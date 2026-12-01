@@ -37,6 +37,17 @@ const parseCsv = (value) => {
 
 const trimTrailingSlash = (value) => value.replace(/\/+$/, '');
 
+// The link page is shown to users, so only a plain http(s) URL without embedded credentials is accepted.
+const parseHttpUrl = (value) => {
+  try {
+    const url = new URL(String(value ?? '').trim());
+    const isHttp = url.protocol === 'https:' || url.protocol === 'http:';
+    return isHttp && !url.username && !url.password ? url.toString() : '';
+  } catch {
+    return '';
+  }
+};
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   discord: {
@@ -62,6 +73,9 @@ export const env = {
     workloadJwtIssuer: process.env.CORE_RAG_WORKLOAD_JWT_ISSUER ?? 'kuchiba-chisa-discord',
     workloadJwtAudience: process.env.CORE_RAG_WORKLOAD_JWT_AUDIENCE ?? 'kuchiba-chisa-api',
   },
+  web: {
+    linkUrl: parseHttpUrl(process.env.CHISA_WEB_LINK_URL),
+  },
   rateLimit: {
     windowMs: parseInteger(process.env.DISCORD_RATE_LIMIT_WINDOW_MS, 15_000),
     maxRequests: parseInteger(process.env.DISCORD_RATE_LIMIT_MAX_REQUESTS, 5),
@@ -72,4 +86,4 @@ export const env = {
   isProd: process.env.NODE_ENV === 'production',
 };
 
-export { parseBoolean, parseInteger, parseCsv, required, trimTrailingSlash };
+export { parseBoolean, parseInteger, parseCsv, parseHttpUrl, required, trimTrailingSlash };
