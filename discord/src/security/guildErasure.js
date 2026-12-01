@@ -1,6 +1,6 @@
 // Guild-wide erasure coordination for `/clear ... scope:all` and `nuke` (B-3).
 //
-// The Discord mapping (`discord_users`: Discord user ↔ Core user ID) is the only
+// The Discord mapping (`discord_users`: Discord user ↔ local row) is the only
 // handle that lets an operator retry a Core erasure later. It is therefore removed
 // only after EVERY mandatory Core erasure step acknowledged completion. Any failure
 // or `pending_retry` keeps the mapping (and interaction records) so the command can
@@ -49,16 +49,17 @@ export async function eraseGuildMembers({
     );
   }
 
+  // Core memory is keyed per (guild, Discord user), so this guild's copy is erased for every mapped member.
   const res = await repositories.users.pool.query(
-    'SELECT core_user_id FROM discord_users WHERE discord_guild_id = $1',
+    'SELECT core_user_id, discord_user_id FROM discord_users WHERE discord_guild_id = $1',
     [guildId],
   );
   const coreUserIds = res.rows.map((row) => row.core_user_id);
-  for (const coreUserId of coreUserIds) {
+  for (const row of res.rows) {
     await runStep(
-      () => coreRagClient.clearMemory(coreUserId, { guildId, scopes: ['chat:clear:any'] }),
+      () => coreRagClient.clearMemory(row.discord_user_id, { guildId, scopes: ['chat:clear:any'] }),
       logger,
-      { guildId, coreUserId, step: 'user' },
+      { guildId, discordUserId: row.discord_user_id, step: 'user' },
       failures,
     );
   }

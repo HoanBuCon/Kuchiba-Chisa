@@ -17,6 +17,7 @@ from app.application.dependencies import (
 )
 from app.application.security.authorization import AuthorizationError, AuthorizationPolicy
 from app.application.security.chat_admission import ChatAdmissionControl
+from app.application.security.memory_subject import memory_subject, memory_subject_uuid
 from app.domain.interfaces.llm_provider import (
     LLMGatewayError,
     LLMInvalidResponseError,
@@ -40,7 +41,6 @@ from app.interface.api.schemas.chat import (
     MemoryConsentResponse,
 )
 from app.interface.middlewares.observability import mark_stream_first_token
-from app.shared.utils.user_identity import normalize_user_id, normalize_user_id_str
 
 log = get_logger(__name__)
 
@@ -59,7 +59,7 @@ def _prepare_chat_context(principal: PrincipalContext, http_request: Request) ->
     enable_clean_log.set(is_test)
 
     username = principal.display_name or ("Web Guest" if principal.source == "web" else "Unknown")
-    normalized_user_id = normalize_user_id_str(principal.subject_id)
+    normalized_user_id = memory_subject(principal)
     return username, normalized_user_id
 
 
@@ -73,7 +73,7 @@ async def get_memory_consent(
     memory_policy_service=Depends(get_memory_policy_service),
 ) -> MemoryConsentResponse:
     """Read only the verified principal's long-term-memory preference."""
-    policy = await memory_policy_service.get(session, normalize_user_id(principal.subject_id))
+    policy = await memory_policy_service.get(session, memory_subject_uuid(principal))
     return MemoryConsentResponse(
         enabled=policy.long_term_memory_enabled,
         retention_days=policy.retention_days,
@@ -91,7 +91,7 @@ async def set_memory_consent(
     """Persist explicit consent; revocation removes active long-term vector memory."""
     policy = await memory_policy_service.update(
         session,
-        normalize_user_id(principal.subject_id),
+        memory_subject_uuid(principal),
         enabled=request.enabled,
         retention_days=request.retention_days,
     )
@@ -244,7 +244,7 @@ async def chat_endpoint(
 
             try:
                 state_obj = EmotionState(
-                    user_id=normalize_user_id(principal.subject_id),
+                    user_id=memory_subject_uuid(principal),
                     trust=float(emotions.get("trust", 0.50)),
                     attachment=float(emotions.get("attachment", 0.00)),
                     joy=float(emotions.get("joy", 0.15)),
@@ -378,7 +378,7 @@ async def chat_stream_endpoint(
 
                 try:
                     state_obj = EmotionState(
-                        user_id=normalize_user_id(principal.subject_id),
+                        user_id=memory_subject_uuid(principal),
                         trust=float(emotions.get("trust", 0.50)),
                         attachment=float(emotions.get("attachment", 0.00)),
                         joy=float(emotions.get("joy", 0.15)),
@@ -526,7 +526,7 @@ async def get_emotions(
             own_scope="chat:read",
             elevated_scope="chat:read:any",
         )
-        emotion = await chat_engine.get_emotion_state(session, normalize_user_id_str(user_id))
+        emotion = await chat_engine.get_emotion_state(session, memory_subject(principal, user_id))
         from app.domain.services.state_manager import StateManager
 
         return {
@@ -563,7 +563,7 @@ async def get_chat_history(
             own_scope="chat:read",
             elevated_scope="chat:read:any",
         )
-        history = await chat_engine.get_history(session, normalize_user_id_str(user_id), limit)
+        history = await chat_engine.get_history(session, memory_subject(principal, user_id), limit)
         return {"history": history}
     except AuthorizationError as error:
         raise HTTPException(status_code=403, detail="Access denied") from error
@@ -594,7 +594,7 @@ async def clear_user_memory(
         )
         if principal.kind == "workload":
             await deny_workload_account_target(admission, session, principal, user_id)
-        result = await clear_use_case.execute(session, normalize_user_id_str(user_id))
+        result = await clear_use_case.execute(session, memory_subject(principal, user_id))
         if result["status"] != "completed":
             return JSONResponse(
                 status_code=202,

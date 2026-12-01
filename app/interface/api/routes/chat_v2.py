@@ -27,6 +27,7 @@ from app.application.dependencies import (
     get_memory_policy_service,
 )
 from app.application.entity_images import EntityImageService, InvalidImageLinkError
+from app.application.security.memory_subject import memory_subject, memory_subject_uuid
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError
 from app.domain.models.rbac import Permission
@@ -39,7 +40,6 @@ from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.chat_admission import Admission, admit_chat
 from app.interface.api.dependencies.security import require_permission, require_scope
 from app.interface.middlewares.observability import mark_stream_first_token
-from app.shared.utils.user_identity import normalize_user_id, normalize_user_id_str
 
 router = APIRouter(tags=["Chat v2"])
 Writer = Annotated[PrincipalContext, Depends(require_scope("chat:write"))]
@@ -144,7 +144,7 @@ def _turn_view(turn: TurnRecord) -> TurnView:
 
 def _owner(principal: PrincipalContext) -> str:
     """The same identity erasure and consent use, so they reach everything stored here."""
-    return normalize_user_id_str(principal.subject_id)
+    return memory_subject(principal)
 
 
 def _bot_thread(principal: PrincipalContext) -> UUID | None:
@@ -318,7 +318,7 @@ async def put_core_memory(
     memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
 ) -> CoreMemory:
     _require_member(principal)
-    policy = await memory_policy.get(session, normalize_user_id(principal.subject_id))
+    policy = await memory_policy.get(session, memory_subject_uuid(principal))
     if not policy.allows_long_term_memory:
         # Storing memory needs consent even when the person typed it (MEM-006).
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Memory is turned off")
