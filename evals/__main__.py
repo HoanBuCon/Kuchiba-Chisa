@@ -10,8 +10,10 @@ from pathlib import Path
 
 import httpx
 
+from app.config.settings import settings
 from evals.dataset import Category, GoldenSet, Split, load_golden_set
 from evals.report import write_report
+from evals.reranker_preflight import RerankerBillingError, preflight_reranker
 from evals.runner import run_golden_set
 from evals.targets import HttpChatTarget, HttpChatV2Target
 
@@ -19,6 +21,7 @@ DEFAULT_DATASET = Path("data/evaluations/golden_v2/golden_v2.yaml")
 DEFAULT_OUTPUT = Path("reports/eval")
 # Agentic or slow providers can take tens of seconds per turn.
 HTTP_TIMEOUT_SECONDS = 120.0
+EXIT_RERANKER_BILLING = 2
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -55,6 +58,12 @@ async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
         and args.split in (None, case.split.value)
     ]
     cases = cases[: args.limit] if args.limit else cases
+    try:
+        async with httpx.AsyncClient(timeout=settings.RERANKER_TIMEOUT_SECONDS) as probe_client:
+            await preflight_reranker(settings, probe_client)
+    except RerankerBillingError as error:
+        print(f"Eval aborted: {error}", file=sys.stderr)
+        return EXIT_RERANKER_BILLING
     async with httpx.AsyncClient(base_url=args.base_url, timeout=HTTP_TIMEOUT_SECONDS) as client:
         target = HttpChatV2Target(client) if args.api == "v2" else HttpChatTarget(client)
         report = await run_golden_set(target, golden, cases)

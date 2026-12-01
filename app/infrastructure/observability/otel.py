@@ -111,7 +111,7 @@ _ALLOWED_VALUES: dict[str, frozenset[str]] = {
         {
             "none", "timeout", "transport", "rate_limited", "provider_unavailable",
             "breaker_open", "circuit_open", "rate_limit", "provider_5xx",
-            "invalid_response", "privacy_rejected",
+            "invalid_response", "privacy_rejected", "provider_billing",
         }
     ),
 }

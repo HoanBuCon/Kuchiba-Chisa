@@ -143,6 +143,44 @@ async def test_remote_adapter_converts_rate_limit_to_typed_unavailability() -> N
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "body", "expected_kind"),
+    [
+        (
+            403,
+            {"detail": "Insufficient account balance", "code": "AUTHZ_INSUFFICIENT_BALANCE"},
+            RerankerFailureKind.BILLING,
+        ),
+        (402, {"detail": "Payment required"}, RerankerFailureKind.BILLING),
+        (403, {"detail": "Forbidden", "code": "AUTHZ_OTHER"}, RerankerFailureKind.PROVIDER),
+        (403, "not json", RerankerFailureKind.PROVIDER),
+        (403, ["AUTHZ_INSUFFICIENT_BALANCE"], RerankerFailureKind.PROVIDER),
+        (500, {"code": "AUTHZ_INSUFFICIENT_BALANCE"}, RerankerFailureKind.PROVIDER),
+    ],
+)
+async def test_remote_adapter_classifies_exhausted_balance_as_billing(
+    status: int, body: object, expected_kind: RerankerFailureKind
+) -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        if isinstance(body, str):
+            return httpx.Response(status, text=body)
+        return httpx.Response(status, json=body)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        reranker = ApiCrossEncoderReranker(
+            provider=ApiRerankerProvider.JINA,
+            api_key="test-key",
+            model_name="test-model",
+            timeout_seconds=1.0,
+            max_documents=15,
+            http_client=client,
+        )
+        with pytest.raises(RerankerUnavailableError) as error:
+            await reranker.rerank("query", ["first"])
+    assert error.value.failure_kind is expected_kind
+
+
+@pytest.mark.asyncio
 async def test_remote_adapter_rejects_candidate_count_over_the_configured_budget() -> None:
     def no_request(_: httpx.Request) -> httpx.Response:
         raise AssertionError("the provider must not be called")
