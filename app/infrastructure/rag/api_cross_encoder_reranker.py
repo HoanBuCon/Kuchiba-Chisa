@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import time
 from collections.abc import Mapping, Sequence
@@ -25,7 +26,13 @@ from app.domain.interfaces.reranker import (
 )
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 
+logger = logging.getLogger(__name__)
+
 _RATE_LIMIT_STATUS = 429
+_PAYMENT_REQUIRED_STATUS = 402
+_FORBIDDEN_STATUS = 403
+# Jina answers 403 (not 402) with this code once the prepaid balance is spent.
+_BILLING_EXHAUSTED_CODE = "AUTHZ_INSUFFICIENT_BALANCE"
 # Longer Retry-After hints are not honoured, so one throttled call cannot eat the deadline.
 _MAX_RETRY_AFTER_SECONDS = 1.0
 
@@ -148,11 +155,7 @@ class ApiCrossEncoderReranker:
                 failure_kind=RerankerFailureKind.TIMEOUT,
             ) from error
         except httpx.HTTPStatusError as error:
-            failure_kind = (
-                RerankerFailureKind.RATE_LIMIT
-                if error.response.status_code == 429
-                else RerankerFailureKind.PROVIDER
-            )
+            failure_kind = self._status_failure_kind(error.response)
             raise RerankerUnavailableError(
                 "remote reranker is unavailable", failure_kind=failure_kind
             ) from error
@@ -172,6 +175,30 @@ class ApiCrossEncoderReranker:
                 "remote reranker returned an invalid response",
                 failure_kind=RerankerFailureKind.INVALID_RESPONSE,
             ) from error
+
+    def _status_failure_kind(self, response: httpx.Response) -> RerankerFailureKind:
+        if response.status_code == _RATE_LIMIT_STATUS:
+            return RerankerFailureKind.RATE_LIMIT
+        if self._is_billing_exhausted(response):
+            # Only the provider code is logged: the body may echo account details.
+            logger.warning(
+                "reranker_billing_exhausted",
+                extra={"provider": self._provider.value, "status": response.status_code},
+            )
+            return RerankerFailureKind.BILLING
+        return RerankerFailureKind.PROVIDER
+
+    @staticmethod
+    def _is_billing_exhausted(response: httpx.Response) -> bool:
+        if response.status_code == _PAYMENT_REQUIRED_STATUS:
+            return True
+        if response.status_code != _FORBIDDEN_STATUS:
+            return False
+        try:
+            body = response.json()
+        except ValueError:
+            return False
+        return isinstance(body, dict) and body.get("code") == _BILLING_EXHAUSTED_CODE
 
     async def _post_with_one_rate_limit_retry(
         self, payload: dict[str, Any], request_started: float
