@@ -1,0 +1,108 @@
+"""Versioned, read-only tool registry with typed failures (AGT-002, STD-AI-006, STD-AI-007)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+
+from app.domain.models.evidence import Evidence
+from app.domain.services.agent_tools.ledger import EvidenceLedger, LedgerEntry
+
+log = logging.getLogger(__name__)
+
+MAX_TOOLS = 12
+
+
+class ToolErrorKind(str, Enum):
+    UNKNOWN_TOOL = "unknown_tool"
+    INVALID_ARGUMENTS = "invalid_arguments"
+    TIMEOUT = "timeout"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class ToolError:
+    kind: ToolErrorKind
+    # Field paths only: never echo argument values back into planner-visible text.
+    fields: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """What the planner may see: neutral description and JSON Schema, nothing internal."""
+
+    name: str
+    version: str
+    description: str
+    parameters: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    tool: str
+    entries: tuple[LedgerEntry, ...] = ()
+    error: ToolError | None = None
+
+
+ToolRun = Callable[[Any], Awaitable[tuple[Evidence, ...]]]
+
+
+@dataclass(frozen=True)
+class AgentTool:
+    """`run` closes over read ports only, so a tool cannot write by construction (AGT-003)."""
+
+    name: str
+    version: str
+    description: str
+    arguments: type[BaseModel]
+    timeout_seconds: float
+    run: ToolRun
+
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            self.name, self.version, self.description, self.arguments.model_json_schema()
+        )
+
+
+class ToolRegistry:
+    def __init__(self, tools: tuple[AgentTool, ...] = ()) -> None:
+        self._tools: dict[str, AgentTool] = {}
+        for tool in tools:
+            self.register(tool)
+
+    def register(self, tool: AgentTool) -> None:
+        if tool.name in self._tools:
+            raise ValueError(f"tool already registered: {tool.name}")
+        if len(self._tools) >= MAX_TOOLS:
+            raise ValueError(f"the agent allows at most {MAX_TOOLS} tools")
+        self._tools[tool.name] = tool
+
+    def specs(self) -> tuple[ToolSpec, ...]:
+        return tuple(tool.spec() for tool in self._tools.values())
+
+    async def execute(
+        self, name: str, raw_arguments: dict[str, Any], *, step: int, ledger: EvidenceLedger
+    ) -> ToolResult:
+        tool = self._tools.get(name)
+        if tool is None:
+            return ToolResult(name, error=ToolError(ToolErrorKind.UNKNOWN_TOOL))
+        try:
+            arguments = tool.arguments.model_validate(raw_arguments)
+        except ValidationError as error:
+            fields = tuple(".".join(str(part) for part in item["loc"]) for item in error.errors())
+            return ToolResult(name, error=ToolError(ToolErrorKind.INVALID_ARGUMENTS, fields))
+        try:
+            evidence = await asyncio.wait_for(tool.run(arguments), tool.timeout_seconds)
+        except TimeoutError:
+            return ToolResult(name, error=ToolError(ToolErrorKind.TIMEOUT))
+        except Exception:
+            # A tool bug or backend outage must end this call, not the whole turn.
+            log.exception("agent tool failed: %s", name)
+            return ToolResult(name, error=ToolError(ToolErrorKind.FAILED))
+        return ToolResult(name, entries=ledger.record(name, step, evidence))
