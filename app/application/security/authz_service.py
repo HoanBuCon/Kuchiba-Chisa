@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -26,6 +27,14 @@ from app.domain.models.rbac import (
 
 SUPERSEDED_REASON = "superseded"
 EXPIRED_REASON = "expired"
+
+
+@dataclass(frozen=True)
+class DiscordIdentity:
+    """Whether a Discord user is linked, and the authority that link resolves to."""
+
+    linked: bool
+    permissions: frozenset[Permission]
 
 
 class StaleAuthzVersionError(Exception):
@@ -78,14 +87,19 @@ class AuthzService:
 
         An unlinked user is a Discord guest; the bot cannot claim any role.
         """
+        return (await self.discord_identity(session, discord_user_id)).permissions
+
+    async def discord_identity(self, session: Any, discord_user_id: str) -> DiscordIdentity:
+        """Link state plus permissions; a link to a missing account counts as unlinked."""
         repo = self._repo_factory(session)
         account_id = await repo.get_account_id_by_identity("discord", discord_user_id)
         if account_id is None:
-            return guest_permissions()
+            return DiscordIdentity(linked=False, permissions=guest_permissions())
         try:
-            return (await self._snapshot(session, account_id)).permissions
+            snapshot = await self._snapshot(session, account_id)
         except AccountNotFoundError:
-            return guest_permissions()
+            return DiscordIdentity(linked=False, permissions=guest_permissions())
+        return DiscordIdentity(linked=True, permissions=snapshot.permissions)
 
     async def grant_chia_con(
         self,

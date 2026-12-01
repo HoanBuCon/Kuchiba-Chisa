@@ -227,6 +227,24 @@ export class CoreRagClient {
     };
   }
 
+  // The workload subject must be the Discord user id: Core links it to an account only through OAuth (IAM-009).
+  async getDiscordLinkStatus({ discordUserId, guildId = null, channelId = null }) {
+    const workloadToken = this.createWorkloadToken({
+      subjectId: discordUserId,
+      tenantId: guildId,
+      channelId,
+      scopes: ['chat:write'],
+    });
+    const payload = await this.requestJson(this.buildUrl('/api/v2/me/discord-link'), {
+      method: 'GET',
+      headers: { authorization: `Bearer ${workloadToken}` },
+    });
+    if (typeof payload.linked !== 'boolean') {
+      throw new Error('Core returned an unexpected link status');
+    }
+    return { linked: payload.linked, modeCeiling: payload.mode_ceiling === 'agentic' ? 'agentic' : 'advanced' };
+  }
+
   async clearMemory(coreUserId, { guildId = null, channelId = null, scopes = ['chat:clear'] } = {}) {
     const path = this.clearPathTemplate.replace('{user_id}', encodeURIComponent(coreUserId));
     const url = this.buildUrl(path);

@@ -1086,6 +1086,29 @@
         "title": "CurrentIdentityResponse",
         "type": "object"
       },
+      "DiscordLinkStatus": {
+        "description": "Deliberately carries no account id, email or role name.",
+        "properties": {
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "mode_ceiling": {
+            "enum": [
+              "advanced",
+              "agentic"
+            ],
+            "title": "Mode Ceiling",
+            "type": "string"
+          }
+        },
+        "required": [
+          "linked",
+          "mode_ceiling"
+        ],
+        "title": "DiscordLinkStatus",
+        "type": "object"
+      },
       "DiscordStartRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3843,6 +3866,27 @@
         "summary": "Get Entity Image",
         "tags": [
           "Chat v2"
+        ]
+      }
+    },
+    "/api/v2/me/discord-link": {
+      "get": {
+        "operationId": "discord_link_status_api_v2_me_discord_link_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordLinkStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Discord Link Status",
+        "tags": [
+          "Discord identity"
         ]
       }
     },
