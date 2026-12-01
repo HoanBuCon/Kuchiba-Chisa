@@ -24,6 +24,8 @@ class Permission(StrEnum):
     ROLE_CHIA_CON_REVOKE = "role:chia_con:revoke"
     ACCOUNT_READ_METADATA = "account:read_metadata"
     ADMIN_CONSOLE = "admin:console"
+    AUDIT_READ = "audit:read"
+    AUDIT_EXPORT = "audit:export"
 
 
 class AccountStatus(StrEnum):
@@ -33,7 +35,7 @@ class AccountStatus(StrEnum):
 
 
 # Bump when the role-permission matrix changes so cached snapshots are discarded.
-PERMISSIONS_VERSION = 1
+PERMISSIONS_VERSION = 2
 # Revocation must take effect within 60 s (IAM-003); a cached snapshot may not outlive half of that.
 SNAPSHOT_TTL_SECONDS = 30
 
@@ -45,6 +47,8 @@ _ADMIN = _CHIA_CON | {
     Permission.ROLE_CHIA_CON_REVOKE,
     Permission.ACCOUNT_READ_METADATA,
     Permission.ADMIN_CONSOLE,
+    Permission.AUDIT_READ,
+    Permission.AUDIT_EXPORT,
 }
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
