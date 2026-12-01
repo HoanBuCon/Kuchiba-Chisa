@@ -530,6 +530,13 @@ class AppContainer:
         )
 
     @cached_property
+    def admin_audit_log(self):
+        """Read, verify and export side of the append-only admin audit (SEC-ADM-007)."""
+        from app.infrastructure.security.postgres_role_audit import PostgresAdminAuditLog
+
+        return PostgresAdminAuditLog()
+
+    @cached_property
     def admin_mfa_service(self):
         """Admin TOTP enrollment, verification and step-up freshness (SEC-ADM-002/006)."""
         from app.application.security.admin_mfa_service import AdminMfaService
@@ -797,6 +804,11 @@ def get_account_auth_service():
 def get_authz_service():
     """FastAPI dependency for RBAC permission checks."""
     return container.authz_service
+
+
+def get_admin_audit_log():
+    """FastAPI dependency for reading the admin audit log."""
+    return container.admin_audit_log
 
 
 def get_admin_mfa_service():

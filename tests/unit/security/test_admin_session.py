@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from mfa_fakes import FakeMfaRepo, FakeSession
 
 from app.application.dependencies import (
+    get_admin_audit_log,
     get_admin_mfa_service,
     get_admin_session_service,
     get_authz_service,
@@ -36,6 +37,7 @@ from app.domain.models.rbac import (
     Role,
     RoleAssignment,
 )
+from app.domain.services.audit_chain import ChainVerification
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.infrastructure.security.totp_engine import DerivedKeyMfaSecretVault, PyOtpTotpEngine
@@ -44,7 +46,7 @@ from app.interface.api.dependencies.security import (
     get_effective_permissions,
     require_permission,
 )
-from app.interface.api.routes import admin_mfa, admin_roles, admin_session
+from app.interface.api.routes import admin_audit, admin_mfa, admin_roles, admin_session
 
 ACCOUNT = uuid.uuid4()
 TARGET = uuid.uuid4()
@@ -102,6 +104,17 @@ class FakeAdminSessionRepo(IAdminSessionRepository):
         self.rows[session_id] = replace(self.rows[session_id], **changes)
 
 
+class _EmptyAuditLog:
+    async def list_page(self, session, query, after_seq, limit):
+        return []
+
+    async def record_export(self, session, **kwargs):
+        return None
+
+    async def verify(self, session):
+        return ChainVerification(checked=0, first_broken_seq=None)
+
+
 class FakeAccounts:
     async def authenticate_password(self, session, email, password):
         if email != EMAIL or password != PASSWORD:
@@ -148,7 +161,12 @@ class Stack:
 
     def client(self) -> TestClient:
         app = FastAPI()
-        for router in (admin_session.router, admin_mfa.router, admin_roles.router):
+        for router in (
+            admin_session.router,
+            admin_mfa.router,
+            admin_roles.router,
+            admin_audit.router,
+        ):
             app.include_router(router, prefix="/api/v2")
 
         async def fake_session():
@@ -158,6 +176,7 @@ class Stack:
         app.dependency_overrides[get_authz_service] = lambda: self.authz
         app.dependency_overrides[get_admin_mfa_service] = lambda: self.mfa
         app.dependency_overrides[get_db_session] = fake_session
+        app.dependency_overrides[get_admin_audit_log] = lambda: _EmptyAuditLog()
         return TestClient(app)
 
     async def enroll_factor(self) -> tuple[str, list[str]]:
@@ -470,3 +489,49 @@ async def test_step_up_is_bound_to_the_admin_session(monkeypatch) -> None:
     assert stale.status_code == 401 and stale.json()["detail"] == {"code": "step_up_required"}
     assert verified.status_code == 200
     assert fresh.status_code == 200
+
+
+AUDIT_URLS = [
+    "/api/v2/admin/audit",
+    "/api/v2/admin/audit/verify",
+    "/api/v2/admin/audit/export?since=2026-01-01T00:00:00Z&until=2026-12-31T00:00:00Z&reason=audit",
+]
+
+
+@pytest.mark.parametrize("url", AUDIT_URLS)
+@pytest.mark.asyncio
+async def test_a_chat_token_of_an_admin_is_rejected_on_every_audit_route(monkeypatch, url) -> None:
+    stack = Stack(monkeypatch)
+    await stack.enroll_factor()
+    client = stack.client()
+
+    chat = client.get(url, headers={"Authorization": "Bearer chat-access-token"})
+    anonymous = client.get(url)
+
+    assert chat.status_code == 403
+    assert anonymous.status_code == 401
+
+
+@pytest.mark.parametrize("url", AUDIT_URLS)
+@pytest.mark.asyncio
+async def test_an_admin_session_reaches_the_audit_routes(monkeypatch, url) -> None:
+    _, client, _, _, _ = await _signed_in(monkeypatch)
+
+    assert client.get(url).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_audit_export_needs_a_fresh_step_up_on_the_admin_session(monkeypatch) -> None:
+    stack, client, secret, _, login = await _signed_in(monkeypatch)
+    export = AUDIT_URLS[2]
+    assert client.get(export).status_code == 200
+
+    stack.clock.advance(timedelta(minutes=6))
+    stale = client.get(export)
+    client.post(
+        f"{MFA_URL}/verify",
+        json={"code": stack.code(secret)},
+        headers=_write_headers(login),
+    )
+
+    assert stale.status_code == 401 and stale.json()["detail"] == {"code": "step_up_required"}
