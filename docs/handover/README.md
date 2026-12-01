@@ -63,8 +63,10 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-11-17 | R3 | [Đăng nhập, liên kết Discord và giải danh tính bot](2026-11-17_r3_discord-oauth.md) |
 | 2026-11-17 | R3 | [Audit chỉ ghi thêm cho thay đổi vai trò](2026-11-17_r3_audit-chi-ghi-them.md) |
 | 2026-12-01 | R3 | [Phiên Admin tách biệt khỏi phiên chat](2026-12-01_r3_phien-admin.md) |
+| 2026-12-01 | R3 | [Admin Console tối thiểu (web)](2026-12-01_r3_admin-console.md) |
 | 2026-12-01 | R2 S7 | [Reranker hết tiền: phân loại billing và chốt chặn trước lượt đo](2026-12-01_r2-s7_rerank-het-tien.md) |
 | 2026-12-01 | R3 | [Đọc, xác minh và xuất audit (SEC-ADM-007)](2026-12-01_r3_doc-xuat-audit.md) |
 | 2026-12-01 | R4 | [Vòng lặp Agentic trên LangGraph](2026-12-01_r4_agentic-runtime.md) |
+| 2026-12-01 | R3 | [Lệnh /link và /whoami của bot Discord (IAM-006, IAM-009)](2026-12-01_r3_discord-link.md) |
 | 2026-11-17 | R2 S7 | [Ảnh thực thể qua URL ký của server (KNW-010)](2026-11-17_r2-s7_anh-thuc-the.md) |
 | 2026-11-16 | R2 S7 | [Độ tin cậy của phép đo: 429 reranker và ca out_of_scope](2026-11-16_r2-s7_do-tin-cay-cua-phep-do.md) |

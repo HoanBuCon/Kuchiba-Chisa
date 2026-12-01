@@ -418,3 +418,22 @@ async def test_linked_but_suspended_account_gives_the_discord_user_nothing() -> 
 
     assert permissions == frozenset()
 
+
+
+@pytest.mark.asyncio
+async def test_discord_identity_reports_unlinked_for_an_unknown_user() -> None:
+    identity = await _service(FakeRepo()).discord_identity(None, "1234567890")
+
+    assert identity.linked is False
+    assert identity.permissions == guest_permissions()
+
+
+@pytest.mark.asyncio
+async def test_discord_identity_reports_linked_with_the_account_permissions() -> None:
+    repo = FakeRepo()
+    repo.identities[("discord", "1234567890")] = ACCOUNT_ID
+
+    identity = await _service(repo).discord_identity(None, "1234567890")
+
+    assert identity.linked is True
+    assert identity.permissions == ROLE_PERMISSIONS[Role.MEMBER]
