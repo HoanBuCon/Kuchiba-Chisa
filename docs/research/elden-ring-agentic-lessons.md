@@ -98,7 +98,7 @@ Mỗi mục kèm ID SRS và cách kiểm. Tất cả là đề xuất, chưa th�
 | Bỏ hết kiểm tra tất định phía server | ER đánh đổi có chủ đích và không đo hậu quả; Chisa có ngưỡng QUAL-001/002 và claim verification, nên giữ sàn tất định (AGT-004, AGT-005) |
 | Agent tự viết câu trả lời cuối | Token vào ×2,3, 6/10 câu viết lại vì trích dẫn; ngoài ra phá PER-001 (persona do Composer chung giữ) |
 | Thinking cho planner | Chậm, vượt hạn, không tăng grounded |
-| Web "luôn bật" | Độ trễ gấp đôi, chi phí +50%, không tăng độ đúng, sinh lỗi 502 |
+| Web "luôn bật" (tìm web ở mọi câu) | Độ trễ gấp đôi, chi phí +50%, không tăng độ đúng, sinh lỗi 502. Không có nghĩa là bỏ `web_search`: ở Chisa nó vẫn là công cụ Agentic gọi theo nhu cầu, tắt cho lore (Phụ lục D), tính vào ngân sách AGT-006 |
 | Kết luận từ khác biệt vài câu | 5 câu trên 183 là nhiễu; một lượt mỗi cấu hình; cần so cặp theo từng case, nhiều lần chạy (đúng với bẫy "golden dao động" trong `docs/knowledge-map.md` mục 16) |
 | Đổi nhãn và người chấm cùng lúc với đổi kiến trúc | Làm mất khả năng so trước/sau (mục 1.4) |
 | Người chấm tự động không có kiểm tra chéo | Script chấm sai làm 175 điểm phải sửa; luôn đối chiếu một lượt chấm mẫu và kiểm tra cách script đánh số nguồn |
