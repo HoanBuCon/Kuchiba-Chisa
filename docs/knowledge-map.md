@@ -222,7 +222,7 @@ Chạy eval cần stack dev với `CHAT_V2_ENABLED=true KNOWLEDGE_CORPUS_VERSION
 
 Cập nhật 17/11/2026.
 
-- **Cổng R2:** đo lại một lần sau khi đã sửa Jina bị giới hạn tốc độ (#105) và lọc lại bộ golden v2.6. Holdout 0,97 vẫn dùng được. `lore-226` là lỗi truy hồi đã biết.
+- **Cổng R2 (nợ kỹ thuật, chủ dự án hoãn 01/12/2026):** chưa có lượt đo hợp lệ. Hai lượt 15/11 và 17/11 chạy khi key Jina hết số dư (403 `AUTHZ_INSUFFICIENT_BALANCE`), nên rerank rơi về thứ tự gộp. Đo dev, holdout và judge đúng một lần khi key Jina còn số dư; `python -m evals run` giờ dừng sớm nếu reranker hết tiền (#116). Holdout 0,97 (15/11) vẫn dùng được; `lore-226` là lỗi truy hồi đã biết.
 - **R3 còn thiếu:** MFA cho Admin và step-up (ROLE-004, SEC-ADM), bảng audit chỉ ghi thêm (SEC-ADM-007), thông báo cấp/thu hồi vai trò (ROLE-005), CLI cấp Admin, Admin Console, nút Discord trên web, lệnh `/link` của bot.
 - **Nợ kỹ thuật vì chưa có VPS và tên miền** (chủ dự án chưa thuê, 17/11/2026):
   - PERF-003 (TTFT) và mọi số đo hiệu năng, RAM trên Linux (CAP-001).

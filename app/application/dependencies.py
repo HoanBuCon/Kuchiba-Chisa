@@ -18,6 +18,7 @@ from app.domain.interfaces.llm_provider import BaseLLMAdapter
 from app.domain.interfaces.personal_context import ICoreMemoryStore
 from app.domain.interfaces.session import IDbSession
 from app.domain.interfaces.threads import IThreadStore
+from app.domain.services.agent_tools.registry import ToolRegistry
 from app.domain.services.chat_engine import ChatEngine
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.context_builder import ContextBuilder
@@ -660,6 +661,8 @@ class ChatTurnRuntime:
     threads: IThreadStore
     turns: AdvancedTurnService
     core_memory: ICoreMemoryStore
+    # Built for the Agentic planner (R4); nothing calls it until that lane is wired.
+    agent_tools: ToolRegistry
 
 
 @lru_cache(maxsize=1)
@@ -682,6 +685,10 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.application.ingestion.vector_stage import staging_collection
     from app.domain.ingestion.entity_linking import EntityLinker
     from app.domain.ingestion.units import Collection
+    from app.domain.services.agent_tools.knowledge_tools import (
+        DialogueSearch,
+        build_knowledge_registry,
+    )
     from app.domain.services.context_builder import ContextBuilder
     from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
     from app.domain.services.knowledge.composer import GroundedComposer
@@ -766,7 +773,16 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         ),
         telemetry=operational_telemetry,
     )
-    return ChatTurnRuntime(threads, turns, core_memory)
+    agent_tools = build_knowledge_registry(
+        retrieval=flow,
+        search=search,
+        structured=StructuredTools(knowledge, version),
+        dialogue=DialogueSearch(
+            QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
+            container.embedder,
+        ),
+    )
+    return ChatTurnRuntime(threads, turns, core_memory, agent_tools)
 
 
 async def get_chat_turn_runtime() -> ChatTurnRuntime:

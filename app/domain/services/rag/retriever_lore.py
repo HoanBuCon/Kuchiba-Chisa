@@ -458,6 +458,7 @@ class LoreRetriever:
         return {
             RerankerFailureKind.TIMEOUT: "provider_timeout",
             RerankerFailureKind.RATE_LIMIT: "provider_rate_limit",
+            RerankerFailureKind.BILLING: "provider_billing",
             RerankerFailureKind.PROVIDER: "provider_unavailable",
             RerankerFailureKind.INVALID_RESPONSE: "provider_invalid_response",
             RerankerFailureKind.UNAVAILABLE: "provider_unavailable",
@@ -468,6 +469,7 @@ class LoreRetriever:
         return {
             RerankerFailureKind.TIMEOUT: "timeout",
             RerankerFailureKind.RATE_LIMIT: "rate_limit",
+            RerankerFailureKind.BILLING: "billing",
             RerankerFailureKind.PROVIDER: "provider_unavailable",
             RerankerFailureKind.INVALID_RESPONSE: "invalid_response",
             RerankerFailureKind.UNAVAILABLE: "provider_unavailable",
