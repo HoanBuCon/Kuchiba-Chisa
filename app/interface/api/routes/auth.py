@@ -199,10 +199,10 @@ async def _throttle_login_email(email: str, action: str = "login") -> None:
     except AccountPolicyError:
         return
     bucket = "auth-email" if action == "login" else f"auth-email-{action}"
-    await _throttle_identity(bucket, normalized)
+    await throttle_identity(bucket, normalized)
 
 
-async def _throttle_identity(bucket: str, identity: str) -> None:
+async def throttle_identity(bucket: str, identity: str) -> None:
     digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     try:
         allowed, _, retry_after = await redis_service.consume_token_bucket(
@@ -388,7 +388,7 @@ async def change_password(
     """Authenticated change: every other session is revoked; this browser gets a new one."""
     _require_client_header(request)
     principal = _account_principal(request)
-    await _throttle_identity("auth-password-change", principal.subject_id)
+    await throttle_identity("auth-password-change", principal.subject_id)
     try:
         issued = await service.change_password(
             session, uuid.UUID(principal.subject_id), body.current_password, body.new_password

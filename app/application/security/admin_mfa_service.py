@@ -72,6 +72,10 @@ class AdminMfaService:
         await repo.save_pending_factor(account_id, self._vault.seal(secret), self._clock())
         return Enrollment(secret, self._totp.provisioning_uri(secret, str(account_id), ISSUER))
 
+    async def has_confirmed_factor(self, session: Any, account_id: uuid.UUID) -> bool:
+        factor = await self._repo_factory(session).get_factor(account_id)
+        return factor is not None and factor.is_confirmed
+
     async def confirm_enrollment(
         self, session: Any, account_id: uuid.UUID, session_id: uuid.UUID, code: str
     ) -> list[str]:

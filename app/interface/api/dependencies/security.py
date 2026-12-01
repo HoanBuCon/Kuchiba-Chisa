@@ -9,15 +9,24 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.dependencies import get_admin_mfa_service, get_authz_service
+from app.application.dependencies import (
+    get_admin_mfa_service,
+    get_admin_session_service,
+    get_authz_service,
+)
 from app.application.security.admin_mfa_service import AdminMfaService
+from app.application.security.admin_session_service import (
+    AdminSessionInvalidError,
+    AdminSessionService,
+)
 from app.application.security.authorization import AuthorizationError, AuthorizationPolicy
 from app.application.security.authz_service import (
     AccountNotFoundError,
     AuthzService,
     StaleAuthzVersionError,
 )
-from app.domain.models.rbac import Permission, guest_permissions
+from app.domain.models.admin_session import SCOPE_ADMIN, SCOPE_ENROLLMENT, AdminSessionRecord
+from app.domain.models.rbac import ADMIN_ONLY_PERMISSIONS, Permission, guest_permissions
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.infrastructure.security.jwt_authenticator import AuthenticationError, jwt_authenticator
@@ -47,15 +56,9 @@ AdminMfaServiceDep = Annotated[AdminMfaService, Depends(get_admin_mfa_service)]
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 
 
-async def get_effective_permissions(
-    principal: CurrentPrincipal, service: AuthzServiceDep, session: DbSession
+async def _permissions_from_database(
+    principal: PrincipalContext, service: AuthzService, session: AsyncSession
 ) -> frozenset[Permission]:
-    """Authority comes from the database; the token only names the account (IAM-002)."""
-    if principal.authentication == "workload":
-        # The bot only names a Discord user; authority comes from a linked account (IAM-009).
-        return await service.permissions_for_discord_user(session, principal.subject_id)
-    if principal.authentication != "account":
-        return guest_permissions()
     try:
         return await service.permissions_for_token(
             session, UUID(principal.subject_id), principal.authz_ver
@@ -66,6 +69,19 @@ async def get_effective_permissions(
             detail="Authentication required",
             headers={"WWW-Authenticate": "Bearer"},
         ) from error
+
+
+async def get_effective_permissions(
+    principal: CurrentPrincipal, service: AuthzServiceDep, session: DbSession
+) -> frozenset[Permission]:
+    """Authority comes from the database; the token only names the account (IAM-002)."""
+    if principal.authentication == "workload":
+        # The bot only names a Discord user; authority comes from a linked account (IAM-009).
+        return await service.permissions_for_discord_user(session, principal.subject_id)
+    if principal.authentication != "account":
+        return guest_permissions()
+    # A chat session never carries Admin authority, even for an Admin account (SEC-ADM-004).
+    return (await _permissions_from_database(principal, service, session)) - ADMIN_ONLY_PERMISSIONS
 
 
 EffectivePermissions = Annotated[frozenset[Permission], Depends(get_effective_permissions)]
@@ -82,27 +98,106 @@ def require_permission(
     return dependency
 
 
+ADMIN_COOKIE = "chisa_admin"
+ADMIN_COOKIE_PATH = "/api/v2/admin"
+CLIENT_HEADER = "x-chisa-client"
+CSRF_HEADER = "x-admin-csrf"
+_READ_ONLY_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+AdminSessionServiceDep = Annotated[AdminSessionService, Depends(get_admin_session_service)]
+
+
+def _denied(code: str, status_code: int = status.HTTP_403_FORBIDDEN) -> HTTPException:
+    return HTTPException(status_code=status_code, detail={"code": code})
+
+
+async def get_admin_session(
+    request: Request, service: AdminSessionServiceDep, session: DbSession
+) -> AdminSessionRecord:
+    """The live Admin session behind the cookie; a chat bearer token never opens one."""
+    try:
+        record = await service.authenticate(session, request.cookies.get(ADMIN_COOKIE))
+    except AdminSessionInvalidError as error:
+        if request.headers.get("Authorization"):
+            raise _denied("admin_session_required") from error
+        raise _denied("admin_session_required", status.HTTP_401_UNAUTHORIZED) from error
+    if request.method not in _READ_ONLY_METHODS and not (
+        request.headers.get(CLIENT_HEADER) == "web"
+        and service.csrf_matches(record, request.headers.get(CSRF_HEADER))
+    ):
+        raise _denied("csrf_failed")
+    return record
+
+
+AdminSession = Annotated[AdminSessionRecord, Depends(get_admin_session)]
+
+
+def get_admin_principal(record: AdminSession) -> PrincipalContext:
+    scope = SCOPE_ENROLLMENT if record.enrollment_only else SCOPE_ADMIN
+    return PrincipalContext(
+        subject_id=str(record.account_id),
+        tenant_id=None,
+        channel_id=None,
+        source="web",
+        kind="user",
+        scopes=frozenset({scope}),
+        authentication="admin",
+        session_id=str(record.id),
+        authz_ver=record.authz_ver,
+    )
+
+
+AdminPrincipal = Annotated[PrincipalContext, Depends(get_admin_principal)]
+
+
+async def get_admin_permissions(
+    principal: AdminPrincipal, service: AuthzServiceDep, session: DbSession
+) -> frozenset[Permission]:
+    return await _permissions_from_database(principal, service, session)
+
+
+AdminPermissions = Annotated[frozenset[Permission], Depends(get_admin_permissions)]
+
+
+def require_admin_permission(
+    permission: Permission,
+) -> Callable[[AdminPrincipal, AdminPermissions], frozenset[Permission]]:
+    """Admin routes accept only a full Admin session holding ``permission`` (SEC-ADM-004)."""
+
+    def dependency(
+        principal: AdminPrincipal, permissions: AdminPermissions
+    ) -> frozenset[Permission]:
+        if not principal.has_scope(SCOPE_ADMIN):
+            raise _denied("mfa_enrollment_required")
+        if permission not in permissions:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+        return permissions
+
+    return dependency
+
+
+def require_admin_enrollment(permissions: AdminPermissions) -> frozenset[Permission]:
+    """The bootstrap session may reach enrollment routes only; a full session may too."""
+    if Permission.ADMIN_CONSOLE not in permissions:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    return permissions
+
+
 async def require_step_up_mfa(
-    principal: CurrentPrincipal, service: AdminMfaServiceDep, session: DbSession
+    principal: AdminPrincipal, service: AdminMfaServiceDep, session: DbSession
 ) -> None:
     """Reject with 401 `step_up_required` unless this session passed MFA recently (SEC-ADM-006)."""
-    session_id = admin_session_id(principal)
-    if session_id is None or not await service.has_fresh_step_up(
-        session, UUID(principal.subject_id), session_id
+    if not await service.has_fresh_step_up(
+        session, UUID(principal.subject_id), admin_session_id(principal)
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail={"code": "step_up_required"}
         )
 
 
-def admin_session_id(principal: PrincipalContext) -> UUID | None:
-    """The server-side session an account token is bound to; None for any other caller."""
-    if principal.authentication != "account" or principal.session_id is None:
-        return None
-    try:
-        return UUID(principal.session_id)
-    except ValueError:
-        return None
+def admin_session_id(principal: PrincipalContext) -> UUID:
+    """The Admin session an admin principal stands for; step-up freshness is bound to it."""
+    return UUID(str(principal.session_id))
 
 
 def require_scope(scope: str) -> Callable[[PrincipalContext], PrincipalContext]:

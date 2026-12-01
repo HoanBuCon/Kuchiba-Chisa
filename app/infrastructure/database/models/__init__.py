@@ -16,6 +16,7 @@ from app.infrastructure.database.models.admin_mfa import (
     AdminRecoveryCodeModel,
     AdminStepUpModel,
 )
+from app.infrastructure.database.models.admin_session import AdminSessionModel
 from app.infrastructure.database.models.background_job import DurableBackgroundJobModel
 from app.infrastructure.database.models.base import Base
 from app.infrastructure.database.models.conversation import Conversation
@@ -86,6 +87,7 @@ __all__ = [
     "RoleAssignmentModel",
     "AdminMfaFactorModel",
     "AdminRecoveryCodeModel",
+    "AdminSessionModel",
     "AdminStepUpModel",
     "DurableBackgroundJobModel",
     "User",

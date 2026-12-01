@@ -18,17 +18,19 @@ from app.domain.models.admin_mfa import STEP_UP_WINDOW
 from app.domain.models.rbac import Permission
 from app.interface.api.dependencies.security import (
     AdminMfaServiceDep,
-    CurrentPrincipal,
+    AdminPrincipal,
+    AdminSession,
+    AdminSessionServiceDep,
     DbSession,
     admin_session_id,
-    require_permission,
+    require_admin_enrollment,
+    require_admin_permission,
 )
 
-router = APIRouter(
-    prefix="/admin/mfa",
-    tags=["Admin MFA"],
-    dependencies=[Depends(require_permission(Permission.ADMIN_CONSOLE))],
-)
+router = APIRouter(prefix="/admin/mfa", tags=["Admin MFA"])
+# Verification needs a full session; only enrollment is open to the bootstrap session.
+_FULL_SESSION = [Depends(require_admin_permission(Permission.ADMIN_CONSOLE))]
+_ENROLLMENT_SESSION = [Depends(require_admin_enrollment)]
 MAX_CODE_CHARS = 32
 
 
@@ -56,16 +58,13 @@ def _error(status_code: int, code: str) -> HTTPException:
     return HTTPException(status_code=status_code, detail={"code": code})
 
 
-def _identity(principal: CurrentPrincipal) -> tuple[UUID, UUID]:
-    session_id = admin_session_id(principal)
-    if session_id is None:
-        raise _error(status.HTTP_401_UNAUTHORIZED, "session_required")
-    return UUID(principal.subject_id), session_id
+def _identity(principal: AdminPrincipal) -> tuple[UUID, UUID]:
+    return UUID(principal.subject_id), admin_session_id(principal)
 
 
-@router.post("/enroll")
+@router.post("/enroll", dependencies=_ENROLLMENT_SESSION)
 async def begin_enrollment(
-    principal: CurrentPrincipal, service: AdminMfaServiceDep, session: DbSession
+    principal: AdminPrincipal, service: AdminMfaServiceDep, session: DbSession
 ) -> EnrollmentView:
     account_id, _ = _identity(principal)
     try:
@@ -75,9 +74,14 @@ async def begin_enrollment(
     return EnrollmentView(secret=enrollment.secret, provisioning_uri=enrollment.provisioning_uri)
 
 
-@router.post("/enroll/confirm")
+@router.post("/enroll/confirm", dependencies=_ENROLLMENT_SESSION)
 async def confirm_enrollment(
-    body: CodeRequest, principal: CurrentPrincipal, service: AdminMfaServiceDep, session: DbSession
+    body: CodeRequest,
+    principal: AdminPrincipal,
+    admin_session: AdminSession,
+    service: AdminMfaServiceDep,
+    sessions: AdminSessionServiceDep,
+    session: DbSession,
 ) -> RecoveryCodesView:
     account_id, session_id = _identity(principal)
     try:
@@ -86,14 +90,15 @@ async def confirm_enrollment(
         raise _error(status.HTTP_409_CONFLICT, "mfa_enrollment_not_pending") from error
     except (InvalidMfaCodeError, MfaLockedError) as error:
         raise _rejection(error) from error
+    await sessions.complete_enrollment(session, admin_session)
     return RecoveryCodesView(
         recovery_codes=codes, step_up_seconds=int(STEP_UP_WINDOW.total_seconds())
     )
 
 
-@router.post("/verify")
+@router.post("/verify", dependencies=_FULL_SESSION)
 async def verify_code(
-    body: CodeRequest, principal: CurrentPrincipal, service: AdminMfaServiceDep, session: DbSession
+    body: CodeRequest, principal: AdminPrincipal, service: AdminMfaServiceDep, session: DbSession
 ) -> StepUpView:
     account_id, session_id = _identity(principal)
     try:
@@ -105,9 +110,9 @@ async def verify_code(
     return StepUpView(step_up_seconds=int(STEP_UP_WINDOW.total_seconds()))
 
 
-@router.post("/verify/recovery")
+@router.post("/verify/recovery", dependencies=_FULL_SESSION)
 async def verify_recovery_code(
-    body: CodeRequest, principal: CurrentPrincipal, service: AdminMfaServiceDep, session: DbSession
+    body: CodeRequest, principal: AdminPrincipal, service: AdminMfaServiceDep, session: DbSession
 ) -> StepUpView:
     account_id, session_id = _identity(principal)
     try:

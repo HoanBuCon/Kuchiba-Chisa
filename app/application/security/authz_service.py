@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.domain.interfaces.authz import IAuthzRepository, IAuthzSnapshotCache, IRoleAuditSink
+from app.domain.models.admin_session import bootstrap_window_open
 from app.domain.models.rbac import (
     EXPIRY_ACTOR,
     AccountAuthzState,
@@ -57,6 +58,15 @@ class GrantIneligibleError(Exception):
         self.rejection = rejection
 
 
+@dataclass(frozen=True, slots=True)
+class LoginAuthority:
+    """What the database says about an account at the moment it signs in to the Admin console."""
+
+    permissions: frozenset[Permission]
+    authz_ver: int
+    bootstrap_open: bool
+
+
 class AuthzService:
     def __init__(
         self,
@@ -79,6 +89,16 @@ class AuthzService:
         if token_authz_ver != snapshot.authz_ver:
             raise StaleAuthzVersionError
         return snapshot.permissions
+
+    async def login_authority(self, session: Any, account_id: uuid.UUID) -> LoginAuthority:
+        """Uncached authority for an Admin sign-in; a stale cache must not open a session."""
+        state = await self._require_account(self._repo_factory(session), account_id)
+        now = self._clock()
+        return LoginAuthority(
+            permissions=effective_permissions(state.status, state.assignments, now),
+            authz_ver=state.authz_ver,
+            bootstrap_open=bootstrap_window_open(state.assignments, now),
+        )
 
     async def permissions_for_discord_user(
         self, session: Any, discord_user_id: str

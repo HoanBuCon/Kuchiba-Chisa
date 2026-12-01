@@ -18,9 +18,9 @@ from app.domain.interfaces.audit import AuditQuery, IAdminAuditLog
 from app.domain.models.rbac import Permission
 from app.domain.services.audit_chain import AuditRecord, ChainVerification
 from app.interface.api.dependencies.security import (
-    CurrentPrincipal,
+    AdminPrincipal,
     DbSession,
-    require_permission,
+    require_admin_permission,
     require_step_up_mfa,
 )
 
@@ -97,7 +97,7 @@ def _filters(
 Filters = Annotated[AuditQuery, Depends(_filters)]
 
 
-@router.get("", dependencies=[Depends(require_permission(Permission.AUDIT_READ))])
+@router.get("", dependencies=[Depends(require_admin_permission(Permission.AUDIT_READ))])
 async def list_audit_events(
     filters: Filters,
     log: AuditLogDep,
@@ -113,7 +113,7 @@ async def list_audit_events(
     )
 
 
-@router.get("/verify", dependencies=[Depends(require_permission(Permission.AUDIT_READ))])
+@router.get("/verify", dependencies=[Depends(require_admin_permission(Permission.AUDIT_READ))])
 async def verify_audit_chain(log: AuditLogDep, session: DbSession) -> ChainVerificationView:
     return ChainVerificationView.of(await log.verify(session))
 
@@ -121,13 +121,13 @@ async def verify_audit_chain(log: AuditLogDep, session: DbSession) -> ChainVerif
 @router.get(
     "/export",
     dependencies=[
-        Depends(require_permission(Permission.AUDIT_EXPORT)),
+        Depends(require_admin_permission(Permission.AUDIT_EXPORT)),
         Depends(require_step_up_mfa),
     ],
 )
 async def export_audit_events(
     request: Request,
-    principal: CurrentPrincipal,
+    principal: AdminPrincipal,
     log: AuditLogDep,
     session: DbSession,
     since: AwareDatetime,

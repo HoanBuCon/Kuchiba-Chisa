@@ -6,8 +6,9 @@ from typing import Literal
 PrincipalKind = Literal["user", "workload"]
 PrincipalSource = Literal["web", "discord"]
 # How a web principal authenticated. Accounts are server-verified identities;
-# anonymous principals are server-minted, device-scoped sessions.
-PrincipalAuthentication = Literal["anonymous", "account", "workload"]
+# anonymous principals are server-minted, device-scoped sessions; "admin" is a separate Admin
+# session (SEC-ADM-003) and never comes from a bearer token.
+PrincipalAuthentication = Literal["anonymous", "account", "admin", "workload"]
 
 
 @dataclass(frozen=True, slots=True)

@@ -26,8 +26,8 @@ from app.domain.services.audit_chain import (
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.security import (
-    get_current_principal,
-    get_effective_permissions,
+    get_admin_permissions,
+    get_admin_principal,
 )
 from app.interface.api.routes import admin_audit
 
@@ -103,8 +103,8 @@ def _client(
         channel_id=None,
         source="web",
         kind="user",
-        scopes=frozenset({"chat:write"}),
-        authentication="account",
+        scopes=frozenset({"admin:session"}),
+        authentication="admin",
         session_id=str(SESSION_ID),
         authz_ver=1,
     )
@@ -112,8 +112,8 @@ def _client(
     async def no_session():
         yield None
 
-    app.dependency_overrides[get_current_principal] = lambda: principal
-    app.dependency_overrides[get_effective_permissions] = lambda: (
+    app.dependency_overrides[get_admin_principal] = lambda: principal
+    app.dependency_overrides[get_admin_permissions] = lambda: (
         permissions if permissions is not None else ROLE_PERMISSIONS[role]
     )
     app.dependency_overrides[get_admin_audit_log] = lambda: log

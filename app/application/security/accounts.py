@@ -167,6 +167,13 @@ class AccountAuthService:
         return await self._issue_email_token(repo, account, "password_reset", kind=kind)
 
     async def login(self, session: IDbSession, email: str, password: str) -> IssuedAccountSession:
+        account = await self.authenticate_password(session, email, password)
+        return await self._issue(self._repo_factory(session), account, "password")
+
+    async def authenticate_password(
+        self, session: IDbSession, email: str, password: str
+    ) -> Account:
+        """Check an e-mail/password pair without opening a session (chat or Admin)."""
         try:
             normalized = normalize_email(email)
         except AccountPolicyError:
@@ -189,7 +196,7 @@ class AccountAuthService:
         if self._hasher.needs_rehash(credentials.password_hash):
             rehashed = await asyncio.to_thread(self._hasher.hash, password)
             await repo.update_password_hash(credentials.account.id, rehashed)
-        return await self._issue(repo, credentials.account, "password")
+        return credentials.account
 
     # ── E-mail verification and password recovery ─────────────────────
     async def verify_email(self, session: IDbSession, token: str) -> None:
