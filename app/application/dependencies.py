@@ -18,6 +18,7 @@ from app.domain.interfaces.llm_provider import BaseLLMAdapter
 from app.domain.interfaces.personal_context import ICoreMemoryStore
 from app.domain.interfaces.session import IDbSession
 from app.domain.interfaces.threads import IThreadStore
+from app.domain.services.agent_tools.registry import ToolRegistry
 from app.domain.services.chat_engine import ChatEngine
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.context_builder import ContextBuilder
@@ -530,6 +531,13 @@ class AppContainer:
         )
 
     @cached_property
+    def admin_audit_log(self):
+        """Read, verify and export side of the append-only admin audit (SEC-ADM-007)."""
+        from app.infrastructure.security.postgres_role_audit import PostgresAdminAuditLog
+
+        return PostgresAdminAuditLog()
+
+    @cached_property
     def admin_mfa_service(self):
         """Admin TOTP enrollment, verification and step-up freshness (SEC-ADM-002/006)."""
         from app.application.security.admin_mfa_service import AdminMfaService
@@ -636,6 +644,8 @@ class ChatTurnRuntime:
     threads: IThreadStore
     turns: AdvancedTurnService
     core_memory: ICoreMemoryStore
+    # Built for the Agentic planner (R4); nothing calls it until that lane is wired.
+    agent_tools: ToolRegistry
 
 
 @lru_cache(maxsize=1)
@@ -658,6 +668,10 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.application.ingestion.vector_stage import staging_collection
     from app.domain.ingestion.entity_linking import EntityLinker
     from app.domain.ingestion.units import Collection
+    from app.domain.services.agent_tools.knowledge_tools import (
+        DialogueSearch,
+        build_knowledge_registry,
+    )
     from app.domain.services.context_builder import ContextBuilder
     from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
     from app.domain.services.knowledge.composer import GroundedComposer
@@ -742,7 +756,16 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         ),
         telemetry=operational_telemetry,
     )
-    return ChatTurnRuntime(threads, turns, core_memory)
+    agent_tools = build_knowledge_registry(
+        retrieval=flow,
+        search=search,
+        structured=StructuredTools(knowledge, version),
+        dialogue=DialogueSearch(
+            QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
+            container.embedder,
+        ),
+    )
+    return ChatTurnRuntime(threads, turns, core_memory, agent_tools)
 
 
 async def get_chat_turn_runtime() -> ChatTurnRuntime:
@@ -780,6 +803,11 @@ def get_account_auth_service():
 def get_authz_service():
     """FastAPI dependency for RBAC permission checks."""
     return container.authz_service
+
+
+def get_admin_audit_log():
+    """FastAPI dependency for reading the admin audit log."""
+    return container.admin_audit_log
 
 
 def get_admin_mfa_service():
