@@ -70,7 +70,7 @@ def test_run_command_exits_non_zero_before_any_case_when_billing_is_exhausted(
     def must_not_run(*_: object) -> None:
         raise AssertionError("no case may run after a billing failure")
 
-    monkeypatch.setattr("evals.__main__.preflight_reranker", exhausted)
+    monkeypatch.setattr("evals.reranker_preflight.preflight_reranker", exhausted)
     monkeypatch.setattr("evals.__main__.run_golden_set", must_not_run)
 
     assert main(["run", "--base-url", "http://test"]) == EXIT_RERANKER_BILLING

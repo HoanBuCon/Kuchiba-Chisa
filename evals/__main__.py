@@ -10,10 +10,8 @@ from pathlib import Path
 
 import httpx
 
-from app.config.settings import settings
 from evals.dataset import Category, GoldenSet, Split, load_golden_set
 from evals.report import write_report
-from evals.reranker_preflight import RerankerBillingError, preflight_reranker
 from evals.runner import run_golden_set
 from evals.targets import HttpChatTarget, HttpChatV2Target
 
@@ -58,6 +56,10 @@ async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
         and args.split in (None, case.split.value)
     ]
     cases = cases[: args.limit] if args.limit else cases
+    # Imported here: app settings need the runtime env, which `validate` must not require.
+    from app.config.settings import settings
+    from evals.reranker_preflight import RerankerBillingError, preflight_reranker
+
     try:
         async with httpx.AsyncClient(timeout=settings.RERANKER_TIMEOUT_SECONDS) as probe_client:
             await preflight_reranker(settings, probe_client)
