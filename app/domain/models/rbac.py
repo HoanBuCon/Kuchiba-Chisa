@@ -51,6 +51,9 @@ _ADMIN = _CHIA_CON | {
     Permission.AUDIT_EXPORT,
 }
 
+# Held only inside an Admin session; a chat token never carries them (SEC-ADM-004).
+ADMIN_ONLY_PERMISSIONS = _ADMIN - _CHIA_CON
+
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.GUEST: _GUEST,
     Role.MEMBER: _MEMBER,
