@@ -13,7 +13,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from mfa_fakes import FakeMfaRepo, FakeSession
 
-from app.application.dependencies import get_admin_mfa_service, get_authz_service
+from app.application.dependencies import (
+    get_admin_mfa_service,
+    get_admin_session_service,
+    get_authz_service,
+)
 from app.application.security.admin_mfa_service import (
     AdminMfaService,
     InvalidMfaCodeError,
@@ -22,13 +26,15 @@ from app.application.security.admin_mfa_service import (
 )
 from app.application.security.authz_service import AuthzService, RoleChangeRejectedError
 from app.domain.models.admin_mfa import MAX_FAILED_ATTEMPTS, STEP_UP_WINDOW
+from app.domain.models.admin_session import ABSOLUTE_TTL, AdminSessionRecord
 from app.domain.models.rbac import ROLE_PERMISSIONS, Role
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.infrastructure.security.totp_engine import DerivedKeyMfaSecretVault, PyOtpTotpEngine
 from app.interface.api.dependencies.security import (
-    get_current_principal,
-    get_effective_permissions,
+    get_admin_permissions,
+    get_admin_principal,
+    get_admin_session,
 )
 from app.interface.api.routes import admin_mfa, admin_roles
 from app.ops import admin_role_cli
@@ -199,8 +205,8 @@ def _client(mfa: AdminMfaService, role: Role = Role.ADMIN):
         channel_id=None,
         source="web",
         kind="user",
-        scopes=frozenset({"chat:write"}),
-        authentication="account",
+        scopes=frozenset({"admin:session"}),
+        authentication="admin",
         session_id=str(SESSION_ID),
         authz_ver=1,
     )
@@ -208,11 +214,21 @@ def _client(mfa: AdminMfaService, role: Role = Role.ADMIN):
     async def fake_session():
         yield FakeSession()
 
+    record = AdminSessionRecord(
+        SESSION_ID, ACCOUNT, "t", "c", 1, False, NOW, NOW, NOW + ABSOLUTE_TTL
+    )
+
+    class FullSessionOnly:
+        async def complete_enrollment(self, session, admin_session) -> None:
+            return None
+
     app = FastAPI()
     app.include_router(admin_roles.router, prefix="/api/v2")
     app.include_router(admin_mfa.router, prefix="/api/v2")
-    app.dependency_overrides[get_current_principal] = lambda: principal
-    app.dependency_overrides[get_effective_permissions] = lambda: ROLE_PERMISSIONS[role]
+    app.dependency_overrides[get_admin_principal] = lambda: principal
+    app.dependency_overrides[get_admin_session] = lambda: record
+    app.dependency_overrides[get_admin_session_service] = lambda: FullSessionOnly()
+    app.dependency_overrides[get_admin_permissions] = lambda: ROLE_PERMISSIONS[role]
     app.dependency_overrides[get_authz_service] = lambda: authz
     app.dependency_overrides[get_admin_mfa_service] = lambda: mfa
     app.dependency_overrides[get_db_session] = fake_session

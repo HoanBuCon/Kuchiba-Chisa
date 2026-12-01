@@ -15,10 +15,10 @@ from app.application.security.authz_service import (
 )
 from app.domain.models.rbac import AccountStatus, AccountSummary, Permission
 from app.interface.api.dependencies.security import (
+    AdminPrincipal,
     AuthzServiceDep,
-    CurrentPrincipal,
     DbSession,
-    require_permission,
+    require_admin_permission,
     require_step_up_mfa,
 )
 
@@ -77,7 +77,7 @@ def _error(status_code: int, code: str) -> HTTPException:
 
 @router.get(
     "/{account_id}/summary",
-    dependencies=[Depends(require_permission(Permission.ACCOUNT_READ_METADATA))],
+    dependencies=[Depends(require_admin_permission(Permission.ACCOUNT_READ_METADATA))],
 )
 async def read_account_summary(
     account_id: UUID, service: AuthzServiceDep, session: DbSession
@@ -91,14 +91,14 @@ async def read_account_summary(
 @router.post(
     "/{account_id}/roles/chia-con/grant",
     dependencies=[
-        Depends(require_permission(Permission.ROLE_CHIA_CON_GRANT)),
+        Depends(require_admin_permission(Permission.ROLE_CHIA_CON_GRANT)),
         Depends(require_step_up_mfa),
     ],
 )
 async def grant_chia_con(
     account_id: UUID,
     body: GrantRequest,
-    principal: CurrentPrincipal,
+    principal: AdminPrincipal,
     service: AuthzServiceDep,
     session: DbSession,
 ) -> GrantResult:
@@ -122,14 +122,14 @@ async def grant_chia_con(
 @router.post(
     "/{account_id}/roles/chia-con/revoke",
     dependencies=[
-        Depends(require_permission(Permission.ROLE_CHIA_CON_REVOKE)),
+        Depends(require_admin_permission(Permission.ROLE_CHIA_CON_REVOKE)),
         Depends(require_step_up_mfa),
     ],
 )
 async def revoke_chia_con(
     account_id: UUID,
     body: RevokeRequest,
-    principal: CurrentPrincipal,
+    principal: AdminPrincipal,
     service: AuthzServiceDep,
     session: DbSession,
 ) -> RevokeResult:

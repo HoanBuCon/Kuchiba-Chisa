@@ -548,6 +548,23 @@ class AppContainer:
         )
 
     @cached_property
+    def admin_session_service(self):
+        """Admin sign-in and the Admin session, separate from chat sessions (SEC-ADM-003)."""
+        from app.application.security.admin_session_service import AdminSessionService
+        from app.infrastructure.database.repositories.admin_session_repository import (
+            SqlAlchemyAdminSessionRepository,
+        )
+
+        return AdminSessionService(
+            repo_factory=lambda session: SqlAlchemyAdminSessionRepository(
+                _require_async_session(session)
+            ),
+            accounts=self.account_auth_service,
+            authz=self.authz_service,
+            mfa=self.admin_mfa_service,
+        )
+
+    @cached_property
     def account_email_dispatcher(self):
         """Account e-mail over SMTP; disabled (and sign-up with it) when SMTP is unset."""
         from app.application.security.account_email import AccountEmailDispatcher
@@ -785,6 +802,11 @@ def get_authz_service():
 def get_admin_mfa_service():
     """FastAPI dependency for Admin MFA and step-up checks."""
     return container.admin_mfa_service
+
+
+def get_admin_session_service():
+    """FastAPI dependency for Admin sign-in and Admin session checks."""
+    return container.admin_session_service
 
 
 def get_google_identity_provider():

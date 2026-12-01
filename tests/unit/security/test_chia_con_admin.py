@@ -24,8 +24,8 @@ from app.domain.models.rbac import (
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.security import (
-    get_current_principal,
-    get_effective_permissions,
+    get_admin_permissions,
+    get_admin_principal,
     require_step_up_mfa,
 )
 from app.interface.api.routes import admin_roles
@@ -54,16 +54,17 @@ def _client(role: Role, repo: FakeRepo, audit: RecordingAudit) -> TestClient:
         channel_id=None,
         source="web",
         kind="user",
-        scopes=frozenset({"chat:write"}),
-        authentication="account",
+        scopes=frozenset({"admin:session"}),
+        authentication="admin",
+        session_id=str(uuid.uuid4()),
         authz_ver=1,
     )
 
     async def no_session():
         yield None
 
-    app.dependency_overrides[get_current_principal] = lambda: principal
-    app.dependency_overrides[get_effective_permissions] = lambda: ROLE_PERMISSIONS[role]
+    app.dependency_overrides[get_admin_principal] = lambda: principal
+    app.dependency_overrides[get_admin_permissions] = lambda: ROLE_PERMISSIONS[role]
     app.dependency_overrides[get_authz_service] = lambda: _service(repo, audit)
     app.dependency_overrides[get_db_session] = no_session
     # Step-up behaviour has its own tests in test_admin_mfa.py.
