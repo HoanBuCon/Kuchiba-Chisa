@@ -56,6 +56,9 @@ class ThreadTurnModel(Base, UUIDMixin):
     status: Mapped[str] = mapped_column(String(LABEL_LENGTH), nullable=False)
     downgrade_reason: Mapped[str | None] = mapped_column(String(LABEL_LENGTH), nullable=True)
     llm_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tool_calls: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     # Null on turns stored before usage was recorded (COST-001).
     input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cached_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)

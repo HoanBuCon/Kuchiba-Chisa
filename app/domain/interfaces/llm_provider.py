@@ -36,6 +36,7 @@ class LLMPurpose(str, Enum):
     PRIVATE_SUMMARY = "private_summary"
     COMMUNITY_SUMMARY = "community_summary"
     CONVERSATION_SUMMARY = "conversation_summary"
+    AGENT_PLANNER = "agent_planner"
 
 
 class LLMFailureClass(str, Enum):
@@ -127,6 +128,18 @@ class StructuredPrompt(BaseModel):
     remote_provider_eligible: bool = True
     call_budget: LLMCallBudget = Field(default_factory=LLMCallBudget, exclude=True)
     deadline_seconds: float | None = Field(default=None, gt=0)
+    # Native function-calling definitions; the model must answer with at least one call.
+    tools: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ToolCall(BaseModel):
+    """One function call the model asked for; `arguments` is None when its JSON was malformed."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    name: str
+    arguments: dict[str, Any] | None = None
 
 
 class LLMResponse(BaseModel):
@@ -142,6 +155,7 @@ class LLMResponse(BaseModel):
     model: str = ""
     finish_reason: str = ""
     reasoning_content: str | None = None
+    tool_calls: list[ToolCall] = Field(default_factory=list)
 
 
 class LLMError(Exception):

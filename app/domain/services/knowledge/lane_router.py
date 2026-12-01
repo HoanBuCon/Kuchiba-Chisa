@@ -39,6 +39,8 @@ _ASKS = re.compile(
 class Lane(StrEnum):
     COMPANION = "companion"
     ADVANCED = "advanced"
+    # Never chosen by triage: the mode decision sends a turn here (MODE-006).
+    AGENTIC = "agentic"
 
 
 def choose_lane(question: str, entities: tuple[str, ...]) -> Lane:

@@ -236,6 +236,14 @@ class Settings(BaseSettings):
     LLM_PRICE_INPUT_PER_MTOK: float = Field(default=0.3, ge=0.0)
     LLM_PRICE_CACHED_INPUT_PER_MTOK: float = Field(default=0.006, ge=0.0)
     LLM_PRICE_OUTPUT_PER_MTOK: float = Field(default=1.2, ge=0.0)
+    # Agentic turn budget (AGT-006). Model calls include the Composer's one.
+    AGENT_MAX_LLM_CALLS: int = Field(default=6, ge=2, le=12)
+    AGENT_MAX_TOOL_CALLS: int = Field(default=8, ge=1, le=16)
+    AGENT_DEADLINE_SECONDS: float = Field(default=30.0, gt=10.0, le=120.0)
+    AGENT_MAX_PLANNER_TOKENS: int = Field(default=30_000, ge=2_000, le=200_000)
+    # Bounds the planner's input, which grows with every round (Elden Ring: 8 x 320).
+    AGENT_MAX_RESULTS_PER_CALL: int = Field(default=6, ge=1, le=20)
+    AGENT_MAX_RESULT_CHARS: int = Field(default=320, ge=80, le=2_000)
     # The corpus release v2 answers from, until automated publishing arrives in I5.
     KNOWLEDGE_CORPUS_VERSION: str = ""
     CHAT_MESSAGE_RATE_LIMIT_PER_MINUTE: int = Field(default=10, ge=1, le=600)
