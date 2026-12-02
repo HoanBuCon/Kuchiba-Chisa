@@ -220,10 +220,10 @@ Chạy eval cần stack dev với `CHAT_V2_ENABLED=true KNOWLEDGE_CORPUS_VERSION
 
 ## 17. Việc mở chính
 
-Cập nhật 17/11/2026.
+Cập nhật 03/12/2026.
 
 - **Cổng R2 (nợ kỹ thuật, chủ dự án hoãn 01/12/2026):** chưa có lượt đo hợp lệ. Hai lượt 15/11 và 17/11 chạy khi key Jina hết số dư (403 `AUTHZ_INSUFFICIENT_BALANCE`), nên rerank rơi về thứ tự gộp. Đo dev, holdout và judge đúng một lần khi key Jina còn số dư; `python -m evals run` giờ dừng sớm nếu reranker hết tiền (#116). Holdout 0,97 (15/11) vẫn dùng được; `lore-226` là lỗi truy hồi đã biết.
-- **R3 còn thiếu:** MFA cho Admin và step-up (ROLE-004, SEC-ADM), bảng audit chỉ ghi thêm (SEC-ADM-007), thông báo cấp/thu hồi vai trò (ROLE-005), CLI cấp Admin, Admin Console, nút Discord trên web, lệnh `/link` của bot.
+- **R3 còn thiếu:** thông báo cấp/thu hồi vai trò (ROLE-005, cần email), mã QR cho TOTP, allowlist Caddy cho Admin (cần VPS). MFA, phiên Admin, audit, Admin Console, đăng nhập và `/link` Discord đã xong (#112–#122). Ký ức cá nhân trên Discord tách theo (Discord ID, guild) (#125).
 - **Nợ kỹ thuật vì chưa có VPS và tên miền** (chủ dự án chưa thuê, 17/11/2026):
   - PERF-003 (TTFT) và mọi số đo hiệu năng, RAM trên Linux (CAP-001).
   - Đăng nhập Discord OAuth: cần redirect `https://<tên miền>/api/v1/auth/discord/callback` trong Discord Developer Portal và ba biến `DISCORD_OAUTH_*`. Code đã có, đang tắt.
@@ -232,7 +232,8 @@ Cập nhật 17/11/2026.
   - Email thật: xác minh email, khôi phục mật khẩu, thông báo vai trò (ROLE-005) cần tên miền gửi thư.
   - Giám sát hosted (OTEL M0), sao lưu và diễn tập rollback trên server.
 - **Nợ khác:** `rarity` trống vì giá trị là ảnh; nhãn infobox dễ đọc (#90) chỉ có hiệu lực khi phát hành corpus mới; provider LLM dự phòng ở backlog BL-003.
-- **Sau R3:** R4 Agentic, R5 Tier B và trí nhớ đầy đủ, R6 gỡ v1 và gộp `thread_turns` vào `messages`.
+- **R4 Agentic:** đã có registry công cụ (#118) và vòng lặp plan-act-check trên LangGraph (#124). Còn: trần chi phí mỗi lượt và metric `chisa.agent.*` (COST-002, MODE-006), sự kiện tiến trình (AGT-009), bulkhead (AGT-012), interrupt và resume (AGT-008), công cụ `expand_context`, `recall_memory`, `web_search` (gọi theo nhu cầu, tắt cho lore), lệnh `/mode` của Discord (MODE-009). ASM-001 (DeepSeek gọi công cụ khi bật thinking) chưa chạy thật. Bài học từ Elden Ring và trạng thái áp dụng: `docs/research/elden-ring-agentic-lessons.md` mục 8.
+- **Sau R4:** R5 Tier B và trí nhớ đầy đủ, R6 gỡ v1 và gộp `thread_turns` vào `messages`.
 
 ## 18. Thuật ngữ
 
