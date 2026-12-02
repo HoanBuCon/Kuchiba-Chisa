@@ -16,6 +16,21 @@ class PersonalContext:
     degraded: tuple[str, ...] = field(default=())
 
 
+@dataclass(frozen=True)
+class RecalledMemory:
+    memory_id: str
+    text: str
+    score: float
+
+
+class IMemoryRecall(Protocol):
+    """Read-only search of one owner's long-term memory (MEM-003)."""
+
+    async def recall(self, owner: str, query: str) -> tuple[RecalledMemory, ...]:
+        """Empty when the owner has not consented to long-term memory (MEM-007)."""
+        ...
+
+
 class IPersonalContext(Protocol):
     async def load(self, owner: str, *, is_guest: bool, question: str) -> PersonalContext:
         """Guests get emotion only: they have no long-term memory (MEM-007)."""

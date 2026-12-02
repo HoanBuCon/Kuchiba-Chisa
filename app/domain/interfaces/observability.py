@@ -51,6 +51,11 @@ class CounterSignal(StrEnum):
     GUARDRAIL_DECISIONS = "chisa.guardrail.decisions"
     GROUNDING_DECISIONS = "chisa.rag.grounding.decisions"
     QUESTION_UNDERSTANDING = "chisa.chat.understanding"
+    AGENT_TURNS = "chisa.agent.turns"
+    AGENT_PLANNER_CALLS = "chisa.agent.planner.calls"
+    AGENT_TOOL_CALLS = "chisa.agent.tool.calls"
+    AGENT_FORCED_FINISH = "chisa.agent.forced_finish"
+    AGENT_BULKHEAD_REJECTIONS = "chisa.agent.bulkhead.rejections"
 
 
 class HistogramSignal(StrEnum):
@@ -69,6 +74,7 @@ class HistogramSignal(StrEnum):
     LLM_BULKHEAD_WAIT = "chisa.llm.bulkhead.wait"
     WORKER_JOB_DURATION = "chisa.worker.job.duration"
     DEPENDENCY_DURATION = "chisa.dependency.duration"
+    AGENT_TURN_DURATION = "chisa.agent.turn.duration"
 
 
 class GaugeSignal(StrEnum):
@@ -78,6 +84,7 @@ class GaugeSignal(StrEnum):
     WORKER_QUEUE_DEPTH = "chisa.worker.queue.depth"
     WORKER_QUEUE_OLDEST_READY_AGE = "chisa.worker.queue.oldest_ready_age"
     DEPENDENCY_AVAILABLE = "chisa.dependency.available"
+    AGENT_BULKHEAD_IN_USE = "chisa.agent.bulkhead.in_use"
 
 
 @dataclass(frozen=True, slots=True)

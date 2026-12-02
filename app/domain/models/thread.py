@@ -20,6 +20,7 @@ class DowngradeReason(StrEnum):
     NOT_ENTITLED = "not_entitled"
     ROLE_REVOKED = "role_revoked"
     CHANNEL_CEILING = "channel_ceiling"
+    AGENTIC_BUSY = "agentic_busy"
 
 
 @dataclass(frozen=True)

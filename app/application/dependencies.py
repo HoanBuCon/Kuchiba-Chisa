@@ -682,6 +682,7 @@ RERANK_MIN_SCORES = {"jina": 0.20, "local": -0.5}
 
 
 async def _build_chat_turn_runtime() -> ChatTurnRuntime:
+    from app.application.agent_bulkhead import AgentBulkhead
     from app.application.ingestion.vector_stage import staging_collection
     from app.domain.ingestion.entity_linking import EntityLinker
     from app.domain.ingestion.units import Collection
@@ -690,7 +691,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         DialogueSearch,
         build_knowledge_registry,
     )
-    from app.domain.services.context_builder import ContextBuilder
+    from app.domain.services.agent_tools.memory_context_tools import memory_context_tools
     from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
     from app.domain.services.knowledge.composer import GroundedComposer
     from app.domain.services.knowledge.lore_search import LoreSearchService, LoreSearchSettings
@@ -765,6 +766,16 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             container.embedder,
         ),
     )
+    for tool in memory_context_tools(
+        neighbours=QdrantLoreIndex(client, staging_collection(Collection.CANON, version)),
+        recall=personal,
+    ):
+        agent_tools.register(tool)
+    prices = TokenPrices(
+        settings.LLM_PRICE_INPUT_PER_MTOK,
+        settings.LLM_PRICE_CACHED_INPUT_PER_MTOK,
+        settings.LLM_PRICE_OUTPUT_PER_MTOK,
+    )
     agent_limits = AgentLimits(
         max_llm_calls=settings.AGENT_MAX_LLM_CALLS,
         max_tool_calls=settings.AGENT_MAX_TOOL_CALLS,
@@ -772,6 +783,8 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         max_planner_tokens=settings.AGENT_MAX_PLANNER_TOKENS,
         max_results_per_call=settings.AGENT_MAX_RESULTS_PER_CALL,
         max_result_chars=settings.AGENT_MAX_RESULT_CHARS,
+        max_cost_usd=settings.AGENT_MAX_COST_USD,
+        prices=prices,
     )
     turns = AdvancedTurnService(
         threads,
@@ -788,14 +801,11 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         summaries=PostgresThreadSummaryStore(AsyncSessionFactory),
         history_token_budget=settings.CHAT_HISTORY_TOKEN_BUDGET,
         summary_trigger_tokens=settings.CHAT_SUMMARY_TRIGGER_TOKENS,
-        prices=TokenPrices(
-            settings.LLM_PRICE_INPUT_PER_MTOK,
-            settings.LLM_PRICE_CACHED_INPUT_PER_MTOK,
-            settings.LLM_PRICE_OUTPUT_PER_MTOK,
-        ),
+        prices=prices,
         telemetry=operational_telemetry,
         agent=LangGraphAgentRuntime(agent_tools, container.llm, agent_limits, linker.link),
         agent_limits=agent_limits,
+        agent_bulkhead=AgentBulkhead(settings.AGENT_MAX_CONCURRENT_TURNS, operational_telemetry),
     )
     return ChatTurnRuntime(
         threads, turns, core_memory, agent_tools, PostgresChannelModeCeilings(AsyncSessionFactory)

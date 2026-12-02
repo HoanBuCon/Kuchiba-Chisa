@@ -6,16 +6,25 @@ import asyncio
 import re
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import asdict, dataclass, replace
+from time import monotonic
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
+from app.application.agent_bulkhead import AgentBulkhead
 from app.application.entity_images import EntityImageService
 from app.domain.entities.emotion import EmotionState
 from app.domain.ingestion.entity_linking import EntityLinker
-from app.domain.interfaces.agent_runtime import AgentRun, AgentStopReason, IAgentRuntime
+from app.domain.interfaces.agent_runtime import (
+    PLANNER_STEP,
+    AgentProgress,
+    AgentRun,
+    AgentStopReason,
+    IAgentRuntime,
+)
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.interfaces.observability import (
     CounterSignal,
+    HistogramSignal,
     IOperationalTelemetry,
     NoopOperationalTelemetry,
     TelemetryDimensions,
@@ -38,7 +47,12 @@ from app.domain.models.thread import (
     resolve_mode,
 )
 from app.domain.services.agent_runtime.limits import AgentLimits
+from app.domain.services.agent_tools.tool_context import TurnScope, bind_turn_scope
 from app.domain.services.chisa_voice import (
+    AGENT_DEFAULT_LABEL,
+    AGENT_PLANNING_LABEL,
+    AGENT_TOOL_LABELS,
+    AGENTIC_BUSY_NOTICE,
     AGENTIC_CHANNEL_CAPPED_NOTICE,
     AGENTIC_NOT_ENTITLED_NOTICE,
     AGENTIC_ROLE_REVOKED_NOTICE,
@@ -83,8 +97,10 @@ _DOWNGRADE_NOTICES = {
     DowngradeReason.NOT_ENTITLED: AGENTIC_NOT_ENTITLED_NOTICE,
     DowngradeReason.ROLE_REVOKED: AGENTIC_ROLE_REVOKED_NOTICE,
     DowngradeReason.CHANNEL_CEILING: AGENTIC_CHANNEL_CAPPED_NOTICE,
+    DowngradeReason.AGENTIC_BUSY: AGENTIC_BUSY_NOTICE,
 }
 EVENT_STARTED = "turn.started"
+EVENT_STEP = "agent.step"
 EVENT_EVIDENCE = "evidence.added"
 EVENT_TOKEN = "token"
 EVENT_COMPLETED = "turn.completed"
@@ -197,6 +213,9 @@ def _only_chisa(entities: Sequence[str]) -> bool:
     return all(entity == CHISA for entity in entities)
 
 
+MEMORY_KIND = "memory"
+
+
 def _evidence_event(item: Evidence) -> TurnEvent:
     return TurnEvent(
         EVENT_EVIDENCE,
@@ -205,6 +224,19 @@ def _evidence_event(item: Evidence) -> TurnEvent:
             "source_kind": item.provenance.source_type,
             "title": item.provenance.source_id,
         },
+    )
+
+
+def _step_event(step: AgentProgress) -> TurnEvent:
+    """Only the step, a registry tool name and a fixed label leave; no prompt or arguments."""
+    label = (
+        AGENT_PLANNING_LABEL
+        if step.tool == PLANNER_STEP
+        else AGENT_TOOL_LABELS.get(step.tool, AGENT_DEFAULT_LABEL)
+    )
+    return TurnEvent(
+        EVENT_STEP,
+        {"step": step.step, "tool": step.tool, "status": step.status, "message": label},
     )
 
 
@@ -241,9 +273,11 @@ class AdvancedTurnService:
         telemetry: IOperationalTelemetry | None = None,
         agent: IAgentRuntime | None = None,
         agent_limits: AgentLimits | None = None,
+        agent_bulkhead: AgentBulkhead | None = None,
     ) -> None:
         self._agent = agent
         self._agent_limits = agent_limits or AgentLimits()
+        self._bulkhead = agent_bulkhead
         self._threads = threads
         self._flow = flow
         self._composer = composer
@@ -289,6 +323,28 @@ class AdvancedTurnService:
             can_use_agentic=request.can_use_agentic,
             channel_ceiling=request.channel_ceiling,
         )
+        decision, holds_slot = self._enter_bulkhead(decision)
+        try:
+            async for event in self._run_decided(request, thread, decision):
+                yield event
+        finally:
+            if holds_slot and self._bulkhead is not None:
+                self._bulkhead.release()
+
+    def _enter_bulkhead(self, decision: ModeDecision) -> tuple[ModeDecision, bool]:
+        """An Agentic turn takes a slot of its own or runs as Advanced, never a shared one."""
+        if self._bulkhead is None or not self._runs_agent(decision):
+            return decision, False
+        if self._bulkhead.try_acquire():
+            return decision, True
+        busy = replace(
+            decision, effective=ChatMode.ADVANCED, downgrade_reason=DowngradeReason.AGENTIC_BUSY
+        )
+        return busy, False
+
+    async def _run_decided(
+        self, request: TurnRequest, thread: Thread, decision: ModeDecision
+    ) -> AsyncIterator[TurnEvent]:
         # Everything below reaches providers or storage, so it sees only the masked text.
         request = replace(request, message=self._pii.redact(request.message).value)
         assessment = self._injection_guard.assess(request.message, ContentSource.USER)
@@ -393,11 +449,31 @@ class AdvancedTurnService:
                 yield event
             return
         yield self._started(request, thread, decision, Lane.AGENTIC)
-        run = await self._agent.run(request.message, budget)
-        for entry in run.entries:
-            yield _evidence_event(entry.evidence)
-        found = AdvancedEvidence(run.evidence, request.message, not run.evidence, False, ())
-        composed = await self._compose(request, conversation, found, personal, budget)
+        started = monotonic()
+        progress: asyncio.Queue[AgentProgress | None] = asyncio.Queue()
+        # The task copies the context here, so tools see the owner, never a planner argument.
+        with bind_turn_scope(TurnScope(request.owner, request.is_guest)):
+            task = asyncio.create_task(
+                self._agent.run(request.message, budget, progress.put_nowait)
+            )
+        # The sentinel ends the stream whether the loop finished or failed.
+        task.add_done_callback(lambda _: progress.put_nowait(None))
+        try:
+            while (step := await progress.get()) is not None:
+                yield _step_event(step)
+            run = task.result()
+        finally:
+            task.cancel()
+        self._record_agent_metrics(run, monotonic() - started)
+        lore = tuple(item for item in run.evidence if item.kind != MEMORY_KIND)
+        recalled = tuple(item.text for item in run.evidence if item.kind == MEMORY_KIND)
+        for item in lore:
+            yield _evidence_event(item)
+        # Recalled memory is personal context, so it neither grounds nor abstains the lore answer.
+        found = AdvancedEvidence(lore, request.message, not lore, False, ())
+        composed = await self._compose(
+            request, conversation, found, personal, budget, recalled=recalled
+        )
         answer = _bounded(request.message, composed)
         record = self._record(
             request,
@@ -412,6 +488,16 @@ class AdvancedTurnService:
         image = self._entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, image):
             yield event
+
+    def _record_agent_metrics(self, run: AgentRun, seconds: float) -> None:
+        """Counts only bounded labels: the stop reason is an enum, never user text (MODE-006)."""
+        outcome = TelemetryDimensions(outcome=run.stop_reason.value)
+        self._telemetry.count(CounterSignal.AGENT_TURNS, outcome)
+        self._telemetry.count(CounterSignal.AGENT_PLANNER_CALLS, outcome, run.planner_calls)
+        self._telemetry.count(CounterSignal.AGENT_TOOL_CALLS, outcome, run.tool_calls)
+        if run.forced_finish:
+            self._telemetry.count(CounterSignal.AGENT_FORCED_FINISH, outcome)
+        self._telemetry.observe(HistogramSignal.AGENT_TURN_DURATION, seconds, outcome)
 
     def _agent_degradation(self, run: AgentRun) -> tuple[str, ...]:
         """A turn that stopped for any reason but an answer-ready one says why (AGT-006)."""
@@ -606,6 +692,7 @@ class AdvancedTurnService:
         found: AdvancedEvidence,
         personal: asyncio.Task[PersonalContext],
         budget: LLMCallBudget,
+        recalled: tuple[str, ...] = (),
     ) -> ComposedAnswer:
         if found.listed:
             return self._composer.compose_list(found.listed)
@@ -615,7 +702,7 @@ class AdvancedTurnService:
             () if found.abstain else found.evidence,
             emotion=loaded.emotion,
             history=_history(conversation.history),
-            memories=list(loaded.memories),
+            memories=[*loaded.memories, *recalled],
             summary=conversation.summary.summary if conversation.summary else None,
             budget=budget,
         )

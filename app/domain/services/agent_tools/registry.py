@@ -13,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.domain.models.evidence import Evidence
 from app.domain.services.agent_tools.ledger import EvidenceLedger, LedgerEntry
+from app.domain.services.agent_tools.tool_context import bind_tool_context
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,8 @@ class ToolErrorKind(str, Enum):
     INVALID_ARGUMENTS = "invalid_arguments"
     TIMEOUT = "timeout"
     FAILED = "failed"
+    UNKNOWN_EVIDENCE = "unknown_evidence"
+    NOT_EXPANDABLE = "not_expandable"
 
 
 @dataclass(frozen=True)
@@ -31,6 +34,14 @@ class ToolError:
     kind: ToolErrorKind
     # Field paths only: never echo argument values back into planner-visible text.
     fields: tuple[str, ...] = ()
+
+
+class ToolRejectedError(Exception):
+    """A tool refuses a call the planner can fix, such as an evidence ID not in the ledger."""
+
+    def __init__(self, error: ToolError) -> None:
+        super().__init__(error.kind.value)
+        self.error = error
 
 
 @dataclass(frozen=True)
@@ -111,7 +122,10 @@ class ToolRegistry:
             return ToolResult(name, error=parsed)
         tool, arguments = parsed
         try:
-            evidence = await asyncio.wait_for(tool.run(arguments), tool.timeout_seconds)
+            with bind_tool_context(ledger):
+                evidence = await asyncio.wait_for(tool.run(arguments), tool.timeout_seconds)
+        except ToolRejectedError as rejected:
+            return ToolResult(name, error=rejected.error)
         except TimeoutError:
             return ToolResult(name, error=ToolError(ToolErrorKind.TIMEOUT))
         except Exception:

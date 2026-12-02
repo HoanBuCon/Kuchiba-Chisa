@@ -8,7 +8,7 @@ from typing import Any, TypedDict
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
-from app.domain.interfaces.agent_runtime import AgentRun
+from app.domain.interfaces.agent_runtime import AgentRun, ProgressSink
 from app.domain.interfaces.llm_provider import BaseLLMAdapter, LLMCallBudget
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_runtime.planner import AgentPlanner
@@ -95,7 +95,9 @@ class LangGraphAgentRuntime:
         self._link_entities = link_entities
         self._graph = _compile()
 
-    async def run(self, question: str, budget: LLMCallBudget) -> AgentRun:
+    async def run(
+        self, question: str, budget: LLMCallBudget, progress: ProgressSink | None = None
+    ) -> AgentRun:
         session = AgentSession(
             question,
             self._registry,
@@ -103,6 +105,7 @@ class LangGraphAgentRuntime:
             self._limits,
             budget,
             EntityCoverage(question, self._link_entities),
+            progress,
         )
         config: RunnableConfig = {
             "configurable": {SESSION_KEY: session},
