@@ -39,6 +39,7 @@ from app.domain.models.thread import (
 )
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.chisa_voice import (
+    AGENTIC_CHANNEL_CAPPED_NOTICE,
     AGENTIC_NOT_ENTITLED_NOTICE,
     AGENTIC_ROLE_REVOKED_NOTICE,
     INPUT_BLOCKED,
@@ -81,6 +82,7 @@ _CLEAN_STOPS = frozenset({AgentStopReason.SUFFICIENT, AgentStopReason.FINISHED})
 _DOWNGRADE_NOTICES = {
     DowngradeReason.NOT_ENTITLED: AGENTIC_NOT_ENTITLED_NOTICE,
     DowngradeReason.ROLE_REVOKED: AGENTIC_ROLE_REVOKED_NOTICE,
+    DowngradeReason.CHANNEL_CEILING: AGENTIC_CHANNEL_CAPPED_NOTICE,
 }
 EVENT_STARTED = "turn.started"
 EVENT_EVIDENCE = "evidence.added"
@@ -111,6 +113,8 @@ class TurnRequest:
     thread_id: UUID | None = None
     mode_override: ChatMode | None = None
     can_use_agentic: bool = False
+    # Set by a guild admin for the channel; it can only lower the mode (MODE-009).
+    channel_ceiling: ChatMode | None = None
     is_guest: bool = True
     # Set for bots, which keep no thread id: the same channel always means the same thread.
     channel_thread_id: UUID | None = None
@@ -283,6 +287,7 @@ class AdvancedTurnService:
             thread_mode=thread.mode,
             account_default=None,
             can_use_agentic=request.can_use_agentic,
+            channel_ceiling=request.channel_ceiling,
         )
         # Everything below reaches providers or storage, so it sees only the masked text.
         request = replace(request, message=self._pii.redact(request.message).value)

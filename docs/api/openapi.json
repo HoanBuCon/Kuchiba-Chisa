@@ -462,6 +462,44 @@
         "title": "ChangePasswordRequest",
         "type": "object"
       },
+      "ChannelCeilingBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ceiling": {
+            "$ref": "#/components/schemas/ChatMode"
+          }
+        },
+        "required": [
+          "ceiling"
+        ],
+        "title": "ChannelCeilingBody",
+        "type": "object"
+      },
+      "ChannelCeilingView": {
+        "properties": {
+          "ceiling": {
+            "$ref": "#/components/schemas/ChatMode"
+          }
+        },
+        "required": [
+          "ceiling"
+        ],
+        "title": "ChannelCeilingView",
+        "type": "object"
+      },
+      "ChannelModeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ChatMode"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "ChannelModeBody",
+        "type": "object"
+      },
       "ChatMode": {
         "enum": [
           "advanced",
@@ -3884,6 +3922,48 @@
         ]
       }
     },
+    "/api/v2/channels/mode-ceiling": {
+      "put": {
+        "description": "Needs the admin scope, which the bot grants only to a Manage Guild member.",
+        "operationId": "set_channel_ceiling_api_v2_channels_mode_ceiling_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelCeilingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelCeilingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Channel Ceiling",
+        "tags": [
+          "Chat v2"
+        ]
+      }
+    },
     "/api/v2/chat/turns": {
       "post": {
         "operationId": "create_turn_api_v2_chat_turns_post",
@@ -3988,6 +4068,48 @@
           }
         },
         "summary": "Get Entity Image",
+        "tags": [
+          "Chat v2"
+        ]
+      }
+    },
+    "/api/v2/me/channel-mode": {
+      "put": {
+        "description": "Sets the mode of the caller's thread in this DM or channel (MODE-009).",
+        "operationId": "set_channel_mode_api_v2_me_channel_mode_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelModeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Channel Mode",
         "tags": [
           "Chat v2"
         ]

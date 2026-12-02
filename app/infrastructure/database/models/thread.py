@@ -115,3 +115,16 @@ class CoreMemoryModel(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class ChannelModeCeilingModel(Base):
+    """Not personal data: it describes a channel, so member erasure leaves it alone."""
+
+    __tablename__ = "channel_mode_ceilings"
+
+    guild_id: Mapped[str] = mapped_column(String(OWNER_LENGTH), primary_key=True)
+    channel_id: Mapped[str] = mapped_column(String(OWNER_LENGTH), primary_key=True)
+    ceiling: Mapped[str] = mapped_column(String(LABEL_LENGTH), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

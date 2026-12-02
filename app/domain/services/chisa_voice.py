@@ -31,6 +31,9 @@ SAFETY_SEXUAL_REFUSAL = (
 AGENTIC_NOT_ENTITLED_NOTICE = (
     "Chế độ Agentic chưa mở cho tài khoản của Senpai, nên em trả lời bằng Advanced nhé."
 )
+AGENTIC_CHANNEL_CAPPED_NOTICE = (
+    "Kênh này đang giới hạn ở Advanced, nên em trả lời bằng Advanced nhé Senpai."
+)
 AGENTIC_ROLE_REVOKED_NOTICE = (
     "Quyền Chía-con của Senpai đã kết thúc, nên cuộc trò chuyện này em chuyển về Advanced nhé."
 )

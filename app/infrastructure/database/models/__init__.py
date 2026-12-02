@@ -61,6 +61,7 @@ from app.infrastructure.database.models.privacy import (
 )
 from app.infrastructure.database.models.role_assignment import RoleAssignmentModel
 from app.infrastructure.database.models.thread import (
+    ChannelModeCeilingModel,
     CoreMemoryConsolidationModel,
     CoreMemoryModel,
     ThreadModel,

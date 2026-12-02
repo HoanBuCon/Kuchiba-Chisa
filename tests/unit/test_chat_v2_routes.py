@@ -55,9 +55,15 @@ class FailingTurns:
         yield
 
 
+class NoCeilings:
+    async def get(self, guild_id, channel_id):
+        return None
+
+
 class Runtime:
     threads = Threads()
     turns = FailingTurns()
+    channel_ceilings = NoCeilings()
 
 
 @pytest.fixture

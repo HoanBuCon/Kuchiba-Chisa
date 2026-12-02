@@ -17,7 +17,7 @@ from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter
 from app.domain.interfaces.personal_context import ICoreMemoryStore
 from app.domain.interfaces.session import IDbSession
-from app.domain.interfaces.threads import IThreadStore
+from app.domain.interfaces.threads import IChannelModeCeilings, IThreadStore
 from app.domain.services.agent_tools.registry import ToolRegistry
 from app.domain.services.chat_engine import ChatEngine
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
@@ -662,6 +662,7 @@ class ChatTurnRuntime:
     turns: AdvancedTurnService
     core_memory: ICoreMemoryStore
     agent_tools: ToolRegistry
+    channel_ceilings: IChannelModeCeilings
 
 
 @lru_cache(maxsize=1)
@@ -702,6 +703,9 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.infrastructure.cache.redis.redis_service import redis_service
     from app.infrastructure.cache.redis.turn_lock import RedisTurnLock
     from app.infrastructure.database.engine import AsyncSessionFactory
+    from app.infrastructure.database.repositories.channel_mode_store import (
+        PostgresChannelModeCeilings,
+    )
     from app.infrastructure.database.repositories.core_memory_store import (
         PostgresCoreMemoryStore,
     )
@@ -793,7 +797,9 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         agent=LangGraphAgentRuntime(agent_tools, container.llm, agent_limits, linker.link),
         agent_limits=agent_limits,
     )
-    return ChatTurnRuntime(threads, turns, core_memory, agent_tools)
+    return ChatTurnRuntime(
+        threads, turns, core_memory, agent_tools, PostgresChannelModeCeilings(AsyncSessionFactory)
+    )
 
 
 async def get_chat_turn_runtime() -> ChatTurnRuntime:

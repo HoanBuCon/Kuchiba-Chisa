@@ -19,6 +19,7 @@ class ChatMode(StrEnum):
 class DowngradeReason(StrEnum):
     NOT_ENTITLED = "not_entitled"
     ROLE_REVOKED = "role_revoked"
+    CHANNEL_CEILING = "channel_ceiling"
 
 
 @dataclass(frozen=True)
@@ -82,10 +83,16 @@ def resolve_mode(
     thread_mode: ChatMode | None,
     account_default: ChatMode | None,
     can_use_agentic: bool,
+    channel_ceiling: ChatMode | None = None,
 ) -> ModeDecision:
-    """Message, then thread, then account, then clamped by permission (MODE-002, MODE-007)."""
+    """Message, thread, account, then clamped by permission and channel (MODE-002, MODE-009)."""
     requested = override or thread_mode or account_default or ChatMode.ADVANCED
-    if requested is ChatMode.AGENTIC and not can_use_agentic:
+    if requested is not ChatMode.AGENTIC:
+        return ModeDecision(requested, requested)
+    if can_use_agentic and channel_ceiling is ChatMode.ADVANCED:
+        # A ceiling only narrows: it lowers what the role allows and never raises it (MODE-009).
+        return ModeDecision(requested, ChatMode.ADVANCED, DowngradeReason.CHANNEL_CEILING)
+    if not can_use_agentic:
         # A thread already in agentic means the person held the role once (ROLE-007).
         inherited = override is None and thread_mode is ChatMode.AGENTIC
         reason = DowngradeReason.ROLE_REVOKED if inherited else DowngradeReason.NOT_ENTITLED
