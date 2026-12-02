@@ -11,6 +11,7 @@ from typing import Any
 from opentelemetry import metrics, trace
 from opentelemetry.trace import Status, StatusCode
 
+from app.domain.interfaces.agent_runtime import AgentStopReason
 from app.domain.interfaces.observability import (
     CounterSignal,
     GaugeSignal,
@@ -78,7 +79,10 @@ _ALLOWED_VALUES: dict[str, frozenset[str]] = {
         }
     ),
     "token_type": frozenset({"input", "output", "total"}),
-    "outcome": frozenset({"skipped_rules", "cache_hit", "llm", "failed", "overridden"}),
+    "outcome": frozenset(
+        {"skipped_rules", "cache_hit", "llm", "failed", "overridden"}
+        | {reason.value for reason in AgentStopReason}
+    ),
     "cache_outcome": frozenset(
         {
             "hit", "miss", "bypass", "stale", "incompatible_version", "acl_mismatch",

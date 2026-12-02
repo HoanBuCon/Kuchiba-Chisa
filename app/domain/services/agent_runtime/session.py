@@ -9,7 +9,15 @@ from collections.abc import Callable, Sequence
 from pydantic import ValidationError
 
 from app.domain.ingestion.entity_linking import fold_for_matching
-from app.domain.interfaces.agent_runtime import AgentRun, AgentStopReason
+from app.domain.interfaces.agent_runtime import (
+    PLANNER_STEP,
+    STATUS_DONE,
+    STATUS_RUNNING,
+    AgentProgress,
+    AgentRun,
+    AgentStopReason,
+    ProgressSink,
+)
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMError, ToolCall
 from app.domain.services.agent_runtime.limits import FINISH_TOOL, AgentLimits
 from app.domain.services.agent_runtime.planner import FINISH_SPEC, AgentPlanner, FinishArguments
@@ -20,6 +28,7 @@ from app.domain.services.agent_runtime.scratchpad import (
 )
 from app.domain.services.agent_tools.ledger import EvidenceLedger, LedgerEntry
 from app.domain.services.agent_tools.registry import ToolError, ToolRegistry, ToolResult
+from app.domain.services.token_cost import estimate_cost_usd
 
 log = logging.getLogger(__name__)
 # Never below this, so a nearly spent clock still lets the tools that were started finish.
@@ -50,7 +59,9 @@ class AgentSession:
         limits: AgentLimits,
         budget: LLMCallBudget,
         coverage: EntityCoverage,
+        progress: ProgressSink | None = None,
     ) -> None:
+        self._progress = progress
         self._question = question
         self._registry = registry
         self._planner = planner
@@ -77,7 +88,22 @@ class AgentSession:
         if self._selected:
             entries = tuple(e for e in entries if e.evidence_id in self._selected)
         reason = self.stop or AgentStopReason.NO_ACTION
-        return AgentRun(entries, reason, self.planner_calls, self.tool_calls)
+        return AgentRun(entries, reason, self.planner_calls, self.tool_calls, self._last_call)
+
+    def _emit(self, tool: str, status: str) -> None:
+        if self._progress is not None:
+            self._progress(AgentProgress(self._step, tool, status))
+
+    def _cost_stop(self) -> bool:
+        """True when one more planner call, priced like the average so far, would pass the cap."""
+        spent = estimate_cost_usd(
+            self._limits.prices,
+            self._budget.input_tokens,
+            self._budget.cached_input_tokens,
+            self._budget.output_tokens,
+        )
+        average_call = spent / self.planner_calls if self.planner_calls else 0.0
+        return spent + average_call > self._limits.max_cost_usd
 
     def _budget_stop(self) -> AgentStopReason | None:
         remaining = self._budget.remaining_seconds()
@@ -86,6 +112,8 @@ class AgentSession:
         spent = self._budget.input_tokens + self._budget.output_tokens
         if spent >= self._limits.max_planner_tokens:
             return AgentStopReason.BUDGET_TOKENS
+        if self._cost_stop():
+            return AgentStopReason.BUDGET_COST
         if self.planner_calls >= self._limits.planner_calls:
             return AgentStopReason.BUDGET_LLM_CALLS
         return None
@@ -105,6 +133,7 @@ class AgentSession:
         )
         self.planner_calls += 1
         self._step += 1
+        self._emit(PLANNER_STEP, STATUS_RUNNING)
         try:
             self._proposed = await self._planner.plan(scratchpad, specs, self._budget)
         except LLMError:
@@ -159,6 +188,8 @@ class AgentSession:
             if remaining is None
             else max(MIN_TOOL_WINDOW_SECONDS, remaining - self._limits.composer_reserve_seconds)
         )
+        for call in calls:
+            self._emit(call.name, STATUS_RUNNING)
         try:
             results = await asyncio.wait_for(
                 asyncio.gather(
@@ -176,6 +207,7 @@ class AgentSession:
             return
         for result in results:
             self._observe(result)
+            self._emit(result.tool, STATUS_DONE)
 
     def _observe(self, result: ToolResult) -> None:
         if result.error is not None:

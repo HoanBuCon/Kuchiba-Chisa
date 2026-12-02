@@ -154,3 +154,37 @@ Số cần có để đổi quyết định (sau R4): QUAL-007 trên golden nhi�
 - Không sửa SRS, ADR, code, prompt persona, hay nhãn golden.
 - Không chạy bất kỳ thứ gì trong repo Elden Ring, không cài đặt, không đọc `.env`.
 - Số liệu ER là số của họ, dùng DeepSeek flash và corpus khác; mọi so sánh với Chisa chỉ có giá trị tham khảo cho tới khi đo lại trên golden của Chisa.
+
+## 8. Tổng hợp: nên học, không nên học và trạng thái áp dụng
+
+Cập nhật 03/12/2026, sau khi merge vòng lặp Agentic R4 (#124). Cột "Trạng thái" đối chiếu với code trên `HBC`.
+
+### 8.1 Nên học
+
+| # | Bài học | ID SRS | Trạng thái |
+|---|---|---|---|
+| 1 | Ngân sách đếm lời gọi model; báo planner số lượt còn lại; lượt cuối chỉ cho `finish` | AGT-006 | **Đã áp dụng** (`agent_runtime/session.py`, `scratchpad.py`) |
+| 2 | Lỗi công cụ, tham số hỏng, vượt ngân sách trả về planner như kết quả có kiểu để tự sửa | AGT-002, AGT-004 | **Đã áp dụng** (`_accept_or_reject`, `render_error`) |
+| 3 | Rút gọn kết quả công cụ trước khi vào ngữ cảnh planner | AGT-004, COST-002 | **Đã áp dụng** (số kết quả và số ký tự mỗi kết quả theo `AgentLimits`) |
+| 4 | Công cụ mở toàn văn bằng chứng khi cần (`open_evidence` của ER) | AGT-004 | Chưa làm: công cụ `expand_context` |
+| 5 | Tách planner trung tính khỏi Composer viết câu trả lời | AGT-001, PER-001 | **Đã áp dụng** |
+| 6 | Server giữ sàn tất định "đủ bằng chứng", planner chỉ rút ngắn | AGT-005 | **Đã áp dụng** (`is_sufficient`) |
+| 7 | Planner không thinking; thinking cho Composer chỉ khi planner đặt cờ `needs_reasoning` | ASM-001, COST-002 | Một nửa: planner đã tắt thinking; cờ `needs_reasoning` chưa có |
+| 8 | Thinking cùng công cụ phải gửi lại `reasoning_content`, thiếu thì DeepSeek trả HTTP 400 | ASM-001, STD-AI-001 | Chưa kiểm: cần một lượt chạy thật (tốn phí, chờ chủ dự án duyệt) |
+| 9 | Hỏi lại khi tham chiếu mơ hồ, có ca golden riêng chấm đạt/không đạt | AGT-008, QUAL-004 | Chưa làm: interrupt và resume |
+| 10 | Chỉ số mỗi lượt: số lời gọi, token, `forced_finish`, thời gian từng node | MODE-006, COST-001 | Chưa làm: metric `chisa.agent.*` |
+| 11 | Trần chi phí mỗi lượt | AGT-006, COST-002 | Chưa làm |
+| 12 | Golden: độ khó, cặp biến thể cùng split, thêm ca nhiều bước, chạy lặp và so theo từng ca | QUAL-007, QUAL-009 | Chờ chủ dự án duyệt golden-v2.7 |
+
+### 8.2 Không nên học
+
+| Không làm | Lý do ngắn |
+|---|---|
+| Bỏ Advanced, cho mọi câu chạy vòng lặp agent | Vượt PERF-004 và COST-002 của Advanced; lợi ích chỉ ở câu nhiều bước (mục 6) |
+| Bỏ kiểm tra tất định phía server | Chisa có ngưỡng QUAL-001/002 và kiểm chứng claim |
+| Để agent tự viết câu trả lời cuối | Token gấp 2,3 lần, sai trích dẫn nhiều hơn, phá persona của Composer |
+| Thinking cho planner | Chậm gần gấp đôi, chạm trần, không tăng độ có căn cứ |
+| Tìm web ở mọi câu | Trễ gấp đôi, chi phí tăng 50%, không tăng độ đúng. `web_search` vẫn giữ là công cụ Agentic gọi theo nhu cầu, tắt cho lore |
+| Gọi LangChain `bind_tools` trực tiếp | Mọi lời gọi LLM phải qua `LLMGateway` (STD-AI-001) |
+| `run_python` do agent tự viết, không có kiểm tra | Chưa có nhu cầu tính toán trong R4 |
+| Kết luận từ chênh lệch vài câu, đổi nhãn và người chấm cùng lúc với đổi kiến trúc | Mất khả năng so trước và sau; chênh lệch trong khoảng tin cậy 95% là nhiễu |
