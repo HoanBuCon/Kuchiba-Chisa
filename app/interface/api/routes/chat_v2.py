@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,12 +25,14 @@ from app.application.chat_turns import (
 from app.application.dependencies import (
     get_chat_turn_runtime,
     get_entity_image_service,
+    get_manage_personal_memory_use_case,
     get_memory_policy_service,
 )
 from app.application.entity_images import EntityImageService, InvalidImageLinkError
 from app.application.security.memory_subject import memory_subject, memory_subject_uuid
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError
+from app.domain.interfaces.memory_text_store import StoredMemory
 from app.domain.models.rbac import Permission
 from app.domain.models.thread import ChatMode, Thread, TurnRecord, channel_thread_id
 from app.domain.services.chisa_voice import TURN_BUSY, TURN_FAILED
@@ -53,6 +56,9 @@ SHA256_PATTERN = r"^[0-9a-f]{64}$"
 MAX_TITLE_CHARS = 255
 THREAD_LIST_LIMIT = 50
 THREAD_TURNS_LIMIT = 50
+MAX_MEMORY_CHARS = 2000
+MEMORY_PAGE_DEFAULT = 20
+MEMORY_PAGE_MAX = 100
 STREAM_HEADERS = {
     "Cache-Control": "no-cache",
     "Connection": "keep-alive",
@@ -405,3 +411,149 @@ async def delete_core_memory(principal: Writer) -> None:
     _require_member(principal)
     runtime = await get_chat_turn_runtime()
     await runtime.core_memory.delete(_owner(principal))
+
+
+class MemoryItemView(BaseModel):
+    id: UUID
+    type: str
+    content: str
+    importance: float
+    created_at: datetime
+
+
+class MemoryItemPage(BaseModel):
+    items: list[MemoryItemView]
+    limit: int
+    offset: int
+
+
+class MemoryItemPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    content: str = Field(min_length=1, max_length=MAX_MEMORY_CHARS)
+
+
+class MemoryFactView(BaseModel):
+    id: UUID
+    subject: str
+    predicate: str
+    object: str
+    valid_from: datetime
+    valid_to: datetime | None
+    superseded_by: UUID | None
+    confidence: float
+
+
+def _memory_view(memory: StoredMemory) -> MemoryItemView:
+    return MemoryItemView(
+        id=UUID(memory.memory_id),
+        type=memory.memory_type,
+        content=memory.content,
+        importance=memory.importance_score,
+        created_at=datetime.fromtimestamp(memory.created_at, UTC),
+    )
+
+
+def _is_member(principal: PrincipalContext) -> bool:
+    return principal.authentication == ACCOUNT_AUTHENTICATION
+
+
+def _memory_not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Memory not found")
+
+
+@router.get("/me/memory/items", dependencies=[Depends(_enabled)])
+async def list_memory_items(
+    principal: Writer,
+    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+    limit: Annotated[int, Query(ge=1, le=MEMORY_PAGE_MAX)] = MEMORY_PAGE_DEFAULT,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> MemoryItemPage:
+    # Guests have no long-term memory (MEM-007), so their list is empty.
+    if not _is_member(principal):
+        return MemoryItemPage(items=[], limit=limit, offset=offset)
+    memories = await manage.list_items(_owner(principal), limit, offset)
+    return MemoryItemPage(items=[_memory_view(m) for m in memories], limit=limit, offset=offset)
+
+
+@router.patch("/me/memory/items/{memory_id}", dependencies=[Depends(_enabled)])
+async def edit_memory_item(
+    memory_id: UUID,
+    body: MemoryItemPatch,
+    principal: Writer,
+    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+) -> MemoryItemView:
+    memory = None
+    if _is_member(principal):
+        memory = await manage.edit_item(_owner(principal), memory_id, body.content)
+    if memory is None:
+        raise _memory_not_found()
+    return _memory_view(memory)
+
+
+@router.delete(
+    "/me/memory/items/{memory_id}",
+    dependencies=[Depends(_enabled)],
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_memory_item(
+    memory_id: UUID,
+    principal: Writer,
+    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+) -> None:
+    if not _is_member(principal) or not await manage.delete_item(_owner(principal), memory_id):
+        raise _memory_not_found()
+
+
+@router.delete(
+    "/me/memory/items",
+    dependencies=[Depends(_enabled)],
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_all_memory_items(
+    principal: Writer,
+    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+) -> None:
+    if _is_member(principal):
+        await manage.delete_all_items(_owner(principal))
+
+
+@router.get("/me/memory/facts", dependencies=[Depends(_enabled)])
+async def list_memory_facts(
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+    history: bool = False,
+) -> list[MemoryFactView]:
+    facts = []
+    if _is_member(principal):
+        facts = await manage.list_facts(session, _owner(principal), history)
+    return [
+        MemoryFactView(
+            id=fact.fact_id,
+            subject=fact.subject,
+            predicate=fact.predicate,
+            object=fact.object,
+            valid_from=fact.valid_from,
+            valid_to=fact.valid_to,
+            superseded_by=fact.superseded_by,
+            confidence=fact.confidence,
+        )
+        for fact in facts
+    ]
+
+
+@router.delete(
+    "/me/memory/facts/{fact_id}",
+    dependencies=[Depends(_enabled)],
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_memory_fact(
+    fact_id: UUID,
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+) -> None:
+    owner = _owner(principal)
+    if not _is_member(principal) or not await manage.delete_fact(session, owner, fact_id):
+        raise _memory_not_found()

@@ -29,3 +29,19 @@ class IMemoryTextStore(Protocol):
     async def list_memories(self, owner: str | None = None) -> list[StoredMemory]:
         """Memories that have text, for one owner or for everyone."""
         ...
+
+    async def list_page(self, owner: str, limit: int, offset: int) -> list[StoredMemory]:
+        """One owner's memories, newest first."""
+        ...
+
+    async def update_content(
+        self, owner: str, memory_id: str, content: str
+    ) -> StoredMemory | None:
+        """None when the id is missing or belongs to someone else."""
+        ...
+
+    async def delete_for_owner(self, owner: str, memory_id: str) -> bool:
+        """False when the id is missing or belongs to someone else."""
+        ...
+
+    async def delete_all_for_owner(self, owner: str) -> None: ...

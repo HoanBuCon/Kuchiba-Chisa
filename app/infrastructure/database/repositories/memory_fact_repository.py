@@ -64,6 +64,23 @@ class SqlAlchemyMemoryFactRepository:
             delete(MemoryFactModel).where(MemoryFactModel.owner_principal == owner)
         )
 
+    async def delete_one(self, owner: str, fact_id: UUID) -> bool:
+        row = await self._session.scalar(
+            select(MemoryFactModel).where(
+                MemoryFactModel.id == fact_id, MemoryFactModel.owner_principal == owner
+            )
+        )
+        if row is None:
+            return False
+        # The older fact keeps its closed validity and skips over the deleted link.
+        await self._session.execute(
+            update(MemoryFactModel)
+            .where(MemoryFactModel.superseded_by == fact_id)
+            .values(superseded_by=row.superseded_by)
+        )
+        await self._session.execute(delete(MemoryFactModel).where(MemoryFactModel.id == fact_id))
+        return True
+
 
 def _to_fact(row: MemoryFactModel) -> MemoryFact:
     return MemoryFact(
