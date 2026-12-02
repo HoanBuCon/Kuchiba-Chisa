@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 from uuid import UUID
@@ -57,18 +58,16 @@ class RedisAgentCheckpointStore:
         await self._redis.set_json(_key(thread_id), _dump(checkpoint), ttl_seconds)
 
     async def take(self, thread_id: UUID) -> AgentCheckpoint | None:
-        data = await self._redis.get_json(_key(thread_id))
-        if data is None:
+        # One atomic read-and-delete: two replies at once cannot both resume the snapshot.
+        raw = await self._redis.get_and_delete(_key(thread_id))
+        if raw is None:
             return None
-        await self._redis.delete(_key(thread_id))
         try:
-            return _load(data)
-        except (KeyError, TypeError, ValidationError):
+            return _load(json.loads(raw))
+        except (KeyError, TypeError, ValueError, ValidationError):
             # An unreadable snapshot must not block the thread; the reply is a new question.
             log.warning("agent checkpoint unreadable, dropped")
             return None
 
     async def discard(self, thread_id: UUID) -> bool:
-        existed = await self._redis.get(_key(thread_id)) is not None
-        await self._redis.delete(_key(thread_id))
-        return existed
+        return await self._redis.remove(_key(thread_id))
