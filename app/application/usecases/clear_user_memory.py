@@ -89,6 +89,7 @@ class ClearUserMemoryUseCase:
                     personal_data = self.personal_data_factory(session)
                     await personal_data.delete_threads(canonical_user_id)
                     await personal_data.delete_core_memory(canonical_user_id)
+                    await personal_data.delete_facts(canonical_user_id)
                 await self.conv_repo_factory(session).delete_all_for_user(user_uuid)
                 await self.emotion_repo_factory(session).delete_all_for_user(user_uuid)
                 await self.user_repo_factory(session).delete_all_for_user(user_uuid)

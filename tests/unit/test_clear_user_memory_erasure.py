@@ -47,7 +47,9 @@ def _use_case(
         or SimpleNamespace(delete_by_user=AsyncMock()),
         image_storage=image_storage,
         personal_data=SimpleNamespace(
-            delete_threads=AsyncMock(), delete_core_memory=AsyncMock()
+            delete_threads=AsyncMock(),
+            delete_core_memory=AsyncMock(),
+            delete_facts=AsyncMock(),
         ),
     )
     use_case = ClearUserMemoryUseCase(
@@ -150,3 +152,4 @@ async def test_user_erasure_reaches_v2_threads_and_core_memory() -> None:
     assert result["status"] == "completed"
     dependencies.personal_data.delete_threads.assert_awaited_once_with(canonical)
     dependencies.personal_data.delete_core_memory.assert_awaited_once_with(canonical)
+    dependencies.personal_data.delete_facts.assert_awaited_once_with(canonical)

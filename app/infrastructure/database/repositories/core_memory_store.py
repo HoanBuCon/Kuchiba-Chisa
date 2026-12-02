@@ -13,6 +13,9 @@ from app.infrastructure.database.models.thread import (
     CoreMemoryModel,
     ThreadModel,
 )
+from app.infrastructure.database.repositories.memory_fact_repository import (
+    SqlAlchemyMemoryFactRepository,
+)
 
 
 class PostgresCoreMemoryStore:
@@ -63,6 +66,9 @@ class SqlAlchemyPersonalDataPurge:
                 CoreMemoryConsolidationModel.owner_principal == owner
             )
         )
+
+    async def delete_facts(self, owner: str) -> None:
+        await SqlAlchemyMemoryFactRepository(self._session).delete_for_owner(owner)
 
     async def delete_threads(self, owner: str) -> None:
         """Turns and their citations go with the thread, by the cascade."""

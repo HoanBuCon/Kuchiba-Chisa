@@ -67,5 +67,7 @@ class MemoryPolicyService:
             for image_id in image_ids:
                 await self._image_storage.delete_image(image_id)
             if self._personal_data_factory is not None:
-                await self._personal_data_factory(session).delete_core_memory(str(user_id))
+                personal_data = self._personal_data_factory(session)
+                await personal_data.delete_core_memory(str(user_id))
+                await personal_data.delete_facts(str(user_id))
         return policy

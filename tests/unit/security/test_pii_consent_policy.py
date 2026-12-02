@@ -337,6 +337,7 @@ async def test_revoking_consent_removes_core_memory() -> None:
     vector_store.delete_by_user = AsyncMock()
     personal_data = MagicMock()
     personal_data.delete_core_memory = AsyncMock()
+    personal_data.delete_facts = AsyncMock()
     service = MemoryPolicyService(
         user_repo_factory=lambda _: user_repo,
         conversation_repo_factory=lambda _: conversation_repo,
@@ -349,3 +350,4 @@ async def test_revoking_consent_removes_core_memory() -> None:
     await service.update(MagicMock(), user_id, enabled=False, retention_days=None)
 
     personal_data.delete_core_memory.assert_awaited_once_with(str(user_id))
+    personal_data.delete_facts.assert_awaited_once_with(str(user_id))

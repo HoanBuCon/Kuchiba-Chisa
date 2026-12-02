@@ -45,6 +45,7 @@ from app.infrastructure.database.models.knowledge import (
     KbQuestModel,
 )
 from app.infrastructure.database.models.lore_parent import LoreParentModel
+from app.infrastructure.database.models.memory_fact import MemoryFactModel
 from app.infrastructure.database.models.memory_metadata import MemoryMetadata, MemoryType
 from app.infrastructure.database.models.message import Message, MessageRole
 from app.infrastructure.database.models.owned_schema import (
@@ -101,6 +102,7 @@ __all__ = [
     "guild_settings",
     "legacy_affection_logs",
     "legacy_emotional_states",
+    "MemoryFactModel",
     "MemoryMetadata",
     "MemoryType",
     "UserPrivacyPreferenceModel",
