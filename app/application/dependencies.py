@@ -16,6 +16,7 @@ from app.application.security.signed_image_url import ImageUrlSigner
 from app.config.settings import settings
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter
+from app.domain.interfaces.memory_text_store import IMemoryTextStore
 from app.domain.interfaces.personal_context import ICoreMemoryStore
 from app.domain.interfaces.session import IDbSession
 from app.domain.interfaces.threads import IChannelModeCeilings, IThreadStore
@@ -100,7 +101,17 @@ class AppContainer:
             llm=self.llm,
             embedder=self.embedder,
             vector_store=qdrant_service,
+            text_store=self.memory_text_store,
         )
+
+    @cached_property
+    def memory_text_store(self) -> IMemoryTextStore:
+        from app.infrastructure.database.engine import AsyncSessionFactory
+        from app.infrastructure.database.repositories.memory_text_store import (
+            PostgresMemoryTextStore,
+        )
+
+        return PostgresMemoryTextStore(AsyncSessionFactory)
 
     @cached_property
     def vector_store(self):

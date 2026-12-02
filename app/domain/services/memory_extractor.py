@@ -5,6 +5,7 @@ from typing import Any
 from app.domain.entities.memory import GuildMemoryPayload, MemoryPayload
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter, LLMPurpose, StructuredPrompt
+from app.domain.interfaces.memory_text_store import IMemoryTextStore, StoredMemory
 from app.domain.interfaces.vector_store import IVectorStore
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.shared.utils.logger import get_logger
@@ -22,11 +23,13 @@ class MemoryExtractor:
         embedder: IEmbeddingProvider,
         vector_store: IVectorStore,
         pii_redactor: PiiRedactor | None = None,
+        text_store: IMemoryTextStore | None = None,
     ):
         self.llm = llm
         self.embedder = embedder
         self.vector_store = vector_store
         self.pii_redactor = pii_redactor or PiiRedactor()
+        self.text_store = text_store
         self.RESPONSE_SCHEMA = {
             "type": "object",
             "properties": {
@@ -511,6 +514,7 @@ class MemoryExtractor:
                     elif action == "CONTRADICT" and conflicting_id and not idempotency_key:
                         log.info("Memory conflict resolved — deleting superseded memory", old_id=conflicting_id, new_content=content, collection=target_collection)
                         try:
+                            await self._forget_text(target_collection, [conflicting_id])
                             await self.vector_store.delete_points(collection=target_collection, ids=[conflicting_id])
                         except Exception as del_err:
                             log.warning("Failed to delete conflicting memory point", id=conflicting_id, error=str(del_err))
@@ -550,6 +554,20 @@ class MemoryExtractor:
                         text_content=content,
                     )
 
+                # Text first: a failed index write can then be rebuilt, never the reverse (MEM-011).
+                if self.text_store is not None and target_collection == "memories":
+                    await self.text_store.save(
+                        StoredMemory(
+                            memory_id=point_id,
+                            owner=user_id,
+                            conversation_id=conversation_id,
+                            memory_type=fact_type,
+                            content=content,
+                            importance_score=importance,
+                            created_at=payload.created_at,
+                            expires_at=expires_at,
+                        )
+                    )
                 await self.vector_store.upsert_memory(
                     collection=target_collection,
                     point_id=point_id,
@@ -562,6 +580,7 @@ class MemoryExtractor:
                     and conflicting_memory_id
                     and str(conflicting_memory_id) != point_id
                 ):
+                    await self._forget_text(target_collection, [conflicting_memory_id])
                     await self.vector_store.delete_points(
                         collection=target_collection,
                         ids=[conflicting_memory_id],
@@ -593,6 +612,11 @@ class MemoryExtractor:
             if propagate_errors:
                 raise
             return 0
+
+    async def _forget_text(self, collection: str, memory_ids: list[str]) -> None:
+        """A superseded memory must leave Postgres too, or an index rebuild would bring it back."""
+        if self.text_store is not None and collection == "memories":
+            await self.text_store.delete(memory_ids)
 
     def _record_pipeline_step(
         self,
