@@ -40,3 +40,6 @@
 - Prompt trích xuất của `MemoryExtractor` chỉ trả `type`, `content`, `importance_score`, không có dữ kiện có cấu trúc (subject, predicate, object), nên `FactLedger` chưa được nối vào extractor. Cần một lát cắt riêng sửa prompt trích xuất (không thuộc persona) rồi gọi `FactLedger.record` trong job; job cần phiên Postgres để giữ giao dịch.
 - Đọc dữ kiện hiện hành vào Composer và API xem, sửa, xoá từng dữ kiện (MEM-008).
 - QUAL-008 (kịch bản nhiều phiên) có đo được hay không do chủ dự án quyết; để là nợ kỹ thuật.
+
+- Rút quyền ghi nhớ và xoá trí nhớ đều gọi `delete_memory_texts`, nên dựng lại chỉ mục không khôi phục trí nhớ đã xoá (c2df0bf).
+- Đã chạy thật trên Postgres 16 tạm (03/12): toàn bộ migration tới `e8a4c2d61f07`; đóng và thay dữ kiện; lưu văn bản idempotent; xoá users kéo theo văn bản.
