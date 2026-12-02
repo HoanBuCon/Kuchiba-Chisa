@@ -152,6 +152,8 @@ class Settings(BaseSettings):
     # RAG-05 remote reranking is opt-in until a provider key and data-processing
     # approval are explicitly provisioned. Local artifacts remain explicit too.
     RERANKER_PROVIDER: Literal["disabled", "voyage", "jina", "cohere", "local"] = "disabled"
+    # Second reranker if the primary fails ("local" needs RERANKER_MODEL); empty keeps fused order.
+    RERANKER_FALLBACK: Literal["", "local"] = ""
     RERANKER_API_MODEL: str = "rerank-3-lite"
     RERANKER_API_MAX_DOCUMENTS: int = Field(default=15, ge=1, le=15)
     VOYAGE_API_KEY: str | None = None

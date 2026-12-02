@@ -30,6 +30,7 @@ class CounterSignal(StrEnum):
     RERANKER_CALLS = "chisa.rag.reranker.calls"
     RERANKER_ERRORS = "chisa.rag.reranker.errors"
     RERANKER_FALLBACKS = "chisa.rag.reranker.fallbacks"
+    RERANKER_SERVED = "chisa.rag.reranker.served"
     RERANKER_PRIVACY_REJECTIONS = "chisa.rag.reranker.privacy_rejections"
     LLM_PROVIDER_CALLS = "chisa.llm.provider.calls"
     LLM_PROVIDER_ERRORS = "chisa.llm.provider.errors"

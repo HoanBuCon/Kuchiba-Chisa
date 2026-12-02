@@ -81,6 +81,7 @@ _ALLOWED_VALUES: dict[str, frozenset[str]] = {
     "token_type": frozenset({"input", "output", "total"}),
     "outcome": frozenset(
         {"skipped_rules", "cache_hit", "llm", "failed", "overridden", "resumed", "cancelled"}
+        | {"primary", "fallback", "fused"}
         | {reason.value for reason in AgentStopReason}
     ),
     "cache_outcome": frozenset(
