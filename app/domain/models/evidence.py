@@ -62,7 +62,7 @@ class Evidence(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     evidence_id: str = Field(min_length=1)
-    kind: Literal["lore", "memory", "guild_memory", "image_memory"]
+    kind: Literal["lore", "memory", "guild_memory", "image_memory", "web"]
     text: str = Field(min_length=1)
     provenance: EvidenceProvenance
     access: EvidenceAccess

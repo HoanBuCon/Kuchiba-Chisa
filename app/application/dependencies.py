@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 from pathlib import Path
@@ -675,10 +676,25 @@ def get_entity_image_service() -> EntityImageService:
     )
 
 
+log = logging.getLogger(__name__)
+
 _chat_turn_runtime: ChatTurnRuntime | None = None
 _chat_turn_runtime_lock = asyncio.Lock()
 # Calibrated per reranker scale on golden v2 (docs/r2-plan.md); none wrongly abstained.
 RERANK_MIN_SCORES = {"jina": 0.20, "local": -0.5}
+
+
+def _register_web_search(agent_tools: ToolRegistry) -> None:
+    """Paid search is opt-in, so without the flag and key the planner never sees the tool."""
+    if not (settings.ENABLE_PAID_SEARCH and settings.TAVILY_API_KEY):
+        log.info("web_search tool not registered: paid search is off or has no key")
+        return
+    from app.domain.services.agent_tools.web_tools import web_search_tool
+    from app.infrastructure.search.providers import TavilySearchProvider
+    from app.infrastructure.search.web_search_adapter import ProviderWebSearch
+
+    provider = TavilySearchProvider(http_client=container.http_client)
+    agent_tools.register(web_search_tool(ProviderWebSearch(provider)))
 
 
 async def _build_chat_turn_runtime() -> ChatTurnRuntime:
@@ -772,6 +788,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         recall=personal,
     ):
         agent_tools.register(tool)
+    _register_web_search(agent_tools)
     prices = TokenPrices(
         settings.LLM_PRICE_INPUT_PER_MTOK,
         settings.LLM_PRICE_CACHED_INPUT_PER_MTOK,
