@@ -70,4 +70,5 @@ class MemoryPolicyService:
                 personal_data = self._personal_data_factory(session)
                 await personal_data.delete_core_memory(str(user_id))
                 await personal_data.delete_facts(str(user_id))
+                await personal_data.delete_memory_texts(str(user_id))
         return policy

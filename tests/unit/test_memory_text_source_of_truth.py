@@ -11,6 +11,7 @@ from app.application.usecases.rebuild_memory_index import RebuildMemoryIndexUseC
 from app.domain.interfaces.llm_provider import LLMResponse
 from app.domain.interfaces.memory_text_store import StoredMemory
 from app.domain.services.memory_extractor import MemoryExtractor
+from app.infrastructure.database.repositories.core_memory_store import SqlAlchemyPersonalDataPurge
 from app.infrastructure.database.repositories.memory_text_store import PostgresMemoryTextStore
 
 OWNER = str(uuid.uuid4())
@@ -196,3 +197,34 @@ async def test_postgres_delete_of_nothing_opens_no_session() -> None:
     store = PostgresMemoryTextStore(lambda: pytest.fail("no session expected"))
 
     await store.delete([])
+
+
+@pytest.mark.asyncio
+async def test_purge_deletes_the_owners_memory_texts() -> None:
+    session = MagicMock()
+    session.execute = AsyncMock()
+
+    await SqlAlchemyPersonalDataPurge(session).delete_memory_texts(OWNER)
+
+    statement = session.execute.await_args.args[0]
+    assert str(statement).startswith("DELETE FROM memory_metadata WHERE")
+    assert "user_id" in str(statement)
+
+
+@pytest.mark.asyncio
+async def test_rebuild_after_withdrawal_restores_nothing() -> None:
+    rows = [_stored("một"), _stored("hai")]
+
+    async def list_memories(owner: str | None = None) -> list[StoredMemory]:
+        return [row for row in rows if owner in (None, row.owner)]
+
+    text_store = MagicMock()
+    text_store.list_memories = list_memories
+    embedder = MagicMock()
+    embedder.embed_batch = AsyncMock()
+    vector_store = MagicMock()
+    vector_store.upsert_memory = AsyncMock()
+    rows.clear()  # what the purge's DELETE leaves behind
+
+    assert await RebuildMemoryIndexUseCase(text_store, embedder, vector_store).execute() == 0
+    vector_store.upsert_memory.assert_not_awaited()

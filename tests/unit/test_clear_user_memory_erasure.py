@@ -50,6 +50,7 @@ def _use_case(
             delete_threads=AsyncMock(),
             delete_core_memory=AsyncMock(),
             delete_facts=AsyncMock(),
+            delete_memory_texts=AsyncMock(),
         ),
     )
     use_case = ClearUserMemoryUseCase(
@@ -153,3 +154,4 @@ async def test_user_erasure_reaches_v2_threads_and_core_memory() -> None:
     dependencies.personal_data.delete_threads.assert_awaited_once_with(canonical)
     dependencies.personal_data.delete_core_memory.assert_awaited_once_with(canonical)
     dependencies.personal_data.delete_facts.assert_awaited_once_with(canonical)
+    dependencies.personal_data.delete_memory_texts.assert_awaited_once_with(canonical)
