@@ -17,6 +17,7 @@ from app.application.chat_turns import (
     TurnEvent,
 )
 from app.application.dependencies import get_chat_admission_control
+from app.application.security.memory_subject import memory_subject
 from app.domain.interfaces.llm_provider import LLMError
 from app.domain.models.rbac import ROLE_PERMISSIONS, Role, guest_permissions
 from app.domain.models.thread import ChatMode, Thread, TurnRecord, channel_thread_id
@@ -28,6 +29,7 @@ from app.interface.api.dependencies.security import (
     get_effective_permissions,
 )
 from app.interface.api.routes import chat_v2
+from app.shared.utils.user_identity import normalize_user_id_str
 
 PRINCIPAL = PrincipalContext(
     subject_id="user-1",
@@ -181,7 +183,7 @@ def _as_member(client) -> None:
 
 def test_thread_turns_read_back_with_their_citations(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
-    threads = OwnedThreads(chat_v2.normalize_user_id_str("user-1"))
+    threads = OwnedThreads(normalize_user_id_str("user-1"))
     monkeypatch.setattr(Runtime, "threads", threads)
 
     response = client.get(f"/api/v2/threads/{threads.thread.id}/turns")
@@ -270,7 +272,7 @@ def test_bot_users_keep_long_term_memory_and_one_thread_per_channel(client, monk
 
     assert request.is_guest is False
     assert request.channel_thread_id == channel_thread_id(
-        chat_v2.normalize_user_id_str("user-1"), "guild-1", "channel-1"
+        memory_subject(_bot()), "guild-1", "channel-1"
     )
 
 

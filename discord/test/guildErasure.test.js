@@ -11,7 +11,12 @@ function fakeRepositories(coreUserIds) {
   const pool = {
     query: async (sql, params) => {
       if (sql.startsWith('SELECT core_user_id')) {
-        return { rows: coreUserIds.map((id) => ({ core_user_id: id })) };
+        return {
+          rows: coreUserIds.map((id) => ({
+            core_user_id: id,
+            discord_user_id: `d${id}`,
+          })),
+        };
       }
       if (sql.startsWith('DELETE')) {
         deleted.push({ sql, params });
@@ -33,10 +38,10 @@ function fakeCore({ failUser = null, pendingUser = null, communityStatus = 'succ
         if (communityStatus === 'throw') throw new Error('core down');
         return { status: communityStatus };
       },
-      clearMemory: async (coreUserId, options) => {
-        calls.push({ type: 'user', coreUserId, options });
-        if (coreUserId === failUser) throw new Error('core 500');
-        if (coreUserId === pendingUser) return { status: 'pending_retry' };
+      clearMemory: async (discordUserId, options) => {
+        calls.push({ type: 'user', discordUserId, options });
+        if (discordUserId === `d${failUser}`) throw new Error('core 500');
+        if (discordUserId === `d${pendingUser}`) return { status: 'pending_retry' };
         return { status: 'ok' };
       },
     },
@@ -55,6 +60,18 @@ test('mappings are deleted only after every erasure step completed', async () =>
   const mappingDelete = deleted.find((d) => d.sql.includes('discord_users'));
   // Scoped to the erased users, so members mapped mid-run keep their retry handle.
   assert.deepEqual(mappingDelete.params, ['g1', ['u1', 'u2']]);
+});
+
+test('erasure targets every member by Discord user id within this guild', async () => {
+  const { repositories, deleted } = fakeRepositories(['u1', 'u2']);
+  const core = fakeCore();
+  const result = await eraseGuildMembers({
+    guildId: 'g1', includeCommunity: false, coreRagClient: core.client, repositories, logger: silentLogger,
+  });
+  assert.equal(result.complete, true);
+  assert.deepEqual(core.calls.filter((c) => c.type === 'user').map((c) => c.discordUserId), ['du1', 'du2']);
+  assert.ok(core.calls.filter((c) => c.type === 'user').every((c) => c.options.guildId === 'g1'));
+  assert.deepEqual(deleted.find((d) => d.sql.includes('discord_users')).params, ['g1', ['u1', 'u2']]);
 });
 
 test('a failed user erasure keeps the Discord mapping for retry', async () => {

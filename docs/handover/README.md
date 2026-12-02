@@ -67,5 +67,6 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-01 | R2 S7 | [Reranker hết tiền: phân loại billing và chốt chặn trước lượt đo](2026-12-01_r2-s7_rerank-het-tien.md) |
 | 2026-12-01 | R3 | [Đọc, xác minh và xuất audit (SEC-ADM-007)](2026-12-01_r3_doc-xuat-audit.md) |
 | 2026-12-01 | R3 | [Lệnh /link và /whoami của bot Discord (IAM-006, IAM-009)](2026-12-01_r3_discord-link.md) |
+| 2026-12-01 | R3 | [Danh tính chat của bot Discord (IAM-009, CONV-001)](2026-12-01_r3_danh-tinh-chat-discord.md) |
 | 2026-11-17 | R2 S7 | [Ảnh thực thể qua URL ký của server (KNW-010)](2026-11-17_r2-s7_anh-thuc-the.md) |
 | 2026-11-16 | R2 S7 | [Độ tin cậy của phép đo: 429 reranker và ca out_of_scope](2026-11-16_r2-s7_do-tin-cay-cua-phep-do.md) |

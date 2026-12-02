@@ -122,9 +122,10 @@ export class CoreRagClient {
     return this.chatV2Enabled && images.length === 0 && !isEphemeralReference;
   }
 
-  async askV2({ coreUserId, guildId = null, channelId = null, message, username, messageId = null }) {
+  // The workload subject is the Discord-verified user id, so Core resolves a linked account by it (IAM-009).
+  async askV2({ discordUserId, guildId = null, channelId = null, message, username, messageId = null }) {
     const workloadToken = this.createWorkloadToken({
-      subjectId: coreUserId,
+      subjectId: discordUserId,
       tenantId: guildId,
       channelId,
       displayName: username,
@@ -154,13 +155,13 @@ export class CoreRagClient {
     };
   }
 
-  async ask({ coreUserId, guildId = null, channelId = null, message, username, channelName, guildName, images = [], isEphemeralReference = false, messageId = null } = {}) {
+  async ask({ discordUserId, guildId = null, channelId = null, message, username, channelName, guildName, images = [], isEphemeralReference = false, messageId = null } = {}) {
     if (this.usesChatV2({ images, isEphemeralReference })) {
-      return this.askV2({ coreUserId, guildId, channelId, message, username, messageId });
+      return this.askV2({ discordUserId, guildId, channelId, message, username, messageId });
     }
     const url = this.buildUrl(this.chatPath);
     const workloadToken = this.createWorkloadToken({
-      subjectId: coreUserId,
+      subjectId: discordUserId,
       tenantId: guildId,
       channelId,
       displayName: username,
@@ -245,11 +246,11 @@ export class CoreRagClient {
     return { linked: payload.linked, modeCeiling: payload.mode_ceiling === 'agentic' ? 'agentic' : 'advanced' };
   }
 
-  async clearMemory(coreUserId, { guildId = null, channelId = null, scopes = ['chat:clear'] } = {}) {
-    const path = this.clearPathTemplate.replace('{user_id}', encodeURIComponent(coreUserId));
+  async clearMemory(discordUserId, { guildId = null, channelId = null, scopes = ['chat:clear'] } = {}) {
+    const path = this.clearPathTemplate.replace('{user_id}', encodeURIComponent(discordUserId));
     const url = this.buildUrl(path);
     const workloadToken = this.createWorkloadToken({
-      subjectId: coreUserId,
+      subjectId: discordUserId,
       tenantId: guildId,
       channelId,
       scopes,

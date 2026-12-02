@@ -177,7 +177,7 @@ export async function execute(client, interaction, discordUser) {
       });
     } else {
       result = await coreRagClient.ask({
-        coreUserId: discordUser.core_user_id,
+        discordUserId: interaction.user.id,
         guildId: interaction.guildId ?? null,
         channelId: interaction.channelId ?? null,
         message: question,
@@ -284,7 +284,7 @@ export async function executePrefix(client, message, question, discordUser, opti
       });
     } else {
       result = await coreRagClient.ask({
-        coreUserId: discordUser.core_user_id,
+        discordUserId: message.author.id,
         guildId: message.guildId ?? null,
         channelId: message.channelId ?? null,
         message: finalQuestion,

@@ -9,19 +9,22 @@ const { CoreRagClient, discordTurnId, parseTurnEvents } = await import(
 const sse = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 const COMPLETED = sse('turn.completed', { response: 'Dạ Senpai.', emotions: { joy: 0.5 } });
 
+const tokenClaims = (headers) =>
+  JSON.parse(Buffer.from(headers.authorization.split('.')[1], 'base64url').toString());
+
 function clientWith(body, { enabled = true } = {}) {
   const client = new CoreRagClient();
   client.chatV2Enabled = enabled;
   const calls = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
-    calls.push({ url, body: JSON.parse(options.body) });
+    calls.push({ url, method: options.method, claims: tokenClaims(options.headers), body: options.body ? JSON.parse(options.body) : null });
     return new Response(body, { status: 200 });
   };
   return { client, calls, restore: () => { globalThis.fetch = original; } };
 }
 
-const ASK = { coreUserId: 'u1', guildId: 'g1', channelId: 'c1', message: 'Chào em', username: 'n' };
+const ASK = { discordUserId: 'discord-user-1', guildId: 'g1', channelId: 'c1', message: 'Chào em', username: 'n' };
 
 test('the same Discord message always gets the same valid turn id', () => {
   const id = discordTurnId('123456');
@@ -84,4 +87,32 @@ test('a stream with no final event throws', async (t) => {
   t.after(restore);
 
   await assert.rejects(client.ask(ASK), /without a final event/);
+});
+
+test('v2 and v1 chat sign the token with the Discord user id, not a per-guild id', async (t) => {
+  const { client, calls, restore } = clientWith(COMPLETED);
+  t.after(restore);
+
+  await client.ask(ASK);
+  await client.ask({ ...ASK, isEphemeralReference: true });
+
+  assert.match(calls[0].url, /\/api\/v2\/chat\/turns$/);
+  assert.match(calls[1].url, /\/api\/v1\/chat$/);
+  for (const call of calls) {
+    assert.equal(call.claims.sub, 'discord-user-1');
+    assert.equal(call.claims.tenant_id, 'g1');
+    assert.deepEqual(call.claims.scopes, ['chat:write']);
+  }
+});
+
+test('clear signs the token and addresses the memory with the Discord user id', async (t) => {
+  const { client, calls, restore } = clientWith('{"status":"ok"}');
+  t.after(restore);
+
+  await client.clearMemory('discord-user-1', { guildId: 'g1', channelId: 'c1' });
+
+  assert.equal(calls[0].method, 'DELETE');
+  assert.match(calls[0].url, /discord-user-1/);
+  assert.equal(calls[0].claims.sub, 'discord-user-1');
+  assert.deepEqual(calls[0].claims.scopes, ['chat:clear']);
 });
