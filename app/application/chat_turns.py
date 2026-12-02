@@ -12,7 +12,7 @@ from time import monotonic
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
-from app.application.agent_bulkhead import AgentBulkhead
+from app.application.agent_bulkhead import AgentBulkhead, BulkheadLease
 from app.application.entity_images import EntityImageService
 from app.domain.entities.emotion import EmotionState
 from app.domain.ingestion.entity_linking import EntityLinker
@@ -346,7 +346,7 @@ class AdvancedTurnService:
             can_use_agentic=request.can_use_agentic,
             channel_ceiling=request.channel_ceiling,
         )
-        decision, holds_slot = self._enter_bulkhead(decision)
+        decision, lease = await self._enter_bulkhead(decision)
         # A reply that cannot reach the loop (MODE-005, full bulkhead) must not resume a later one.
         if not self._runs_agent(decision):
             await self.cancel_interrupt(thread.id)
@@ -354,8 +354,8 @@ class AdvancedTurnService:
             async for event in self._run_decided(request, thread, decision):
                 yield event
         finally:
-            if holds_slot and self._bulkhead is not None:
-                self._bulkhead.release()
+            if lease is not None and self._bulkhead is not None:
+                await self._bulkhead.release_lease(lease)
 
     async def cancel_interrupt(self, thread_id: UUID) -> None:
         """A mode change or a non-Agentic turn drops the question that was waiting (MODE-005)."""
@@ -365,16 +365,19 @@ class AdvancedTurnService:
     def _count_interrupt(self, outcome: str) -> None:
         self._telemetry.count(CounterSignal.AGENT_INTERRUPTS, TelemetryDimensions(outcome=outcome))
 
-    def _enter_bulkhead(self, decision: ModeDecision) -> tuple[ModeDecision, bool]:
+    async def _enter_bulkhead(
+        self, decision: ModeDecision
+    ) -> tuple[ModeDecision, BulkheadLease | None]:
         """An Agentic turn takes a slot of its own or runs as Advanced, never a shared one."""
         if self._bulkhead is None or not self._runs_agent(decision):
-            return decision, False
-        if self._bulkhead.try_acquire():
-            return decision, True
+            return decision, None
+        lease = await self._bulkhead.acquire()
+        if lease is not None:
+            return decision, lease
         busy = replace(
             decision, effective=ChatMode.ADVANCED, downgrade_reason=DowngradeReason.AGENTIC_BUSY
         )
-        return busy, False
+        return busy, None
 
     async def _run_decided(
         self, request: TurnRequest, thread: Thread, decision: ModeDecision

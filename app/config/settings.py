@@ -247,6 +247,8 @@ class Settings(BaseSettings):
     AGENT_MAX_COST_USD: float = Field(default=0.01, gt=0.0, le=1.0)
     # Agentic turns running at once in one process, apart from Advanced and companion (AGT-012).
     AGENT_MAX_CONCURRENT_TURNS: int = Field(default=4, ge=1, le=64)
+    # The same limit across every process, kept in Redis; 0 turns it off (AGT-012).
+    AGENT_MAX_CONCURRENT_TURNS_GLOBAL: int = Field(default=0, ge=0, le=1024)
     # Bounds the planner's input, which grows with every round (Elden Ring: 8 x 320).
     AGENT_MAX_RESULTS_PER_CALL: int = Field(default=6, ge=1, le=20)
     AGENT_MAX_RESULT_CHARS: int = Field(default=320, ge=80, le=2_000)

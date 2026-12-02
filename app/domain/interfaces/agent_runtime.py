@@ -102,3 +102,11 @@ class IAgentCheckpointStore(Protocol):
     async def discard(self, thread_id: UUID) -> bool:
         """True when a checkpoint was waiting."""
         ...
+
+
+class IGlobalAgentSlots(Protocol):
+    """Agentic turns running across every process; a lease frees itself after its TTL (AGT-012)."""
+
+    async def try_acquire(self, lease_id: str, limit: int, ttl_seconds: int) -> bool: ...
+
+    async def release(self, lease_id: str) -> None: ...

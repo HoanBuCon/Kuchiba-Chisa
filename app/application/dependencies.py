@@ -718,6 +718,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.domain.services.token_cost import TokenPrices
     from app.infrastructure.agent.langgraph_runtime import LangGraphAgentRuntime
     from app.infrastructure.cache.redis.agent_checkpoint_store import RedisAgentCheckpointStore
+    from app.infrastructure.cache.redis.global_agent_slots import RedisGlobalAgentSlots
     from app.infrastructure.cache.redis.redis_service import redis_service
     from app.infrastructure.cache.redis.turn_lock import RedisTurnLock
     from app.infrastructure.database.engine import AsyncSessionFactory
@@ -823,7 +824,12 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         telemetry=operational_telemetry,
         agent=LangGraphAgentRuntime(agent_tools, container.llm, agent_limits, linker.link),
         agent_limits=agent_limits,
-        agent_bulkhead=AgentBulkhead(settings.AGENT_MAX_CONCURRENT_TURNS, operational_telemetry),
+        agent_bulkhead=AgentBulkhead(
+            settings.AGENT_MAX_CONCURRENT_TURNS,
+            operational_telemetry,
+            RedisGlobalAgentSlots(redis_service),
+            settings.AGENT_MAX_CONCURRENT_TURNS_GLOBAL,
+        ),
         agent_checkpoints=RedisAgentCheckpointStore(redis_service),
         interrupt_ttl_seconds=settings.AGENT_INTERRUPT_TTL_SECONDS,
     )

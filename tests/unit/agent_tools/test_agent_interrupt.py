@@ -1,5 +1,7 @@
 """Interrupt and resume of the Agentic loop (AGT-008, MODE-005, CH-001)."""
 
+import asyncio
+import json
 from dataclasses import replace
 from uuid import UUID, uuid4
 
@@ -313,11 +315,12 @@ class FakeRedis:
     async def get_json(self, key):
         return self.data.get(key)
 
-    async def get(self, key):
-        return "x" if key in self.data else None
+    async def get_and_delete(self, key):
+        value = self.data.pop(key, None)
+        return None if value is None else json.dumps(value)
 
-    async def delete(self, key):
-        self.data.pop(key, None)
+    async def remove(self, key):
+        return self.data.pop(key, None) is not None
 
 
 async def test_redis_store_round_trips_and_removes_the_checkpoint_on_take() -> None:
@@ -343,3 +346,15 @@ async def test_redis_store_drops_an_unreadable_snapshot_and_reports_discards() -
     assert await store.discard(thread_id) is False
     await redis.set_json(f"chat:v2:agent-checkpoint:{thread_id}", {})
     assert await store.discard(thread_id) is True
+
+
+async def test_two_replies_cannot_both_take_the_same_checkpoint() -> None:
+    runtime, _, limits = _runtime([[_rag()], [ASK_CALL]], link=lambda q: ("Nobody",))
+    run = await runtime.run(QUESTION, limits.new_budget(), can_ask=True)
+    redis, thread_id = FakeRedis(), uuid4()
+    store = RedisAgentCheckpointStore(redis)
+    await store.put(thread_id, run.checkpoint, TTL)
+
+    taken = await asyncio.gather(store.take(thread_id), store.take(thread_id))
+
+    assert sorted(item is None for item in taken) == [False, True]
