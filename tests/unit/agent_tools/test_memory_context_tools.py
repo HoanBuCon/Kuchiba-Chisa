@@ -3,6 +3,7 @@
 import pytest
 from pydantic import BaseModel, ConfigDict
 
+from app.application.chat_turns import EVENT_EVIDENCE
 from app.domain.interfaces.personal_context import RecalledMemory
 from app.domain.models.evidence import (
     Evidence,
@@ -10,6 +11,7 @@ from app.domain.models.evidence import (
     EvidenceProvenance,
     EvidenceScore,
 )
+from app.domain.models.thread import ChatMode
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_tools.ledger import EvidenceLedger
 from app.domain.services.agent_tools.memory_context_tools import (
@@ -31,7 +33,14 @@ from app.domain.services.agent_tools.tool_context import (
 )
 from app.domain.services.knowledge.lore_search import LoreHit
 from app.infrastructure.agent.langgraph_runtime import LangGraphAgentRuntime
-from tests.unit.agent_tools.test_agent_runtime import ScriptedLlm, _call
+from tests.unit.agent_tools.test_agent_runtime import (
+    ScriptedLlm,
+    _call,
+    _events,
+    _request,
+    _runtime,
+    _service,
+)
 
 OWNER = "discord:1:42"
 
@@ -267,3 +276,52 @@ async def test_scope_and_ledger_reach_the_tools_through_the_real_graph() -> None
     assert {entry.evidence_id for entry in run.entries} >= {"wiki:7:1#context", "memory:m1"}
     # The scripted planner repeats its last step, so the call may recur; the owner never changes.
     assert recall.calls and set(recall.calls) == {(OWNER, "cat")}
+
+
+class _QueryArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str
+
+
+def _memory_evidence() -> Evidence:
+    return Evidence(
+        evidence_id="memory:m1",
+        kind="memory",
+        text="Senpai has a cat",
+        provenance=EvidenceProvenance(
+            source_id="memory:m1", source_type="memory", collection="memories"
+        ),
+        access=EvidenceAccess(scope="user", subject_id=OWNER),
+        score=EvidenceScore(final=0.8),
+    )
+
+
+async def _agentic_turn(*evidence: Evidence):
+    async def find(arguments: _QueryArgs):
+        return evidence
+
+    registry = ToolRegistry((AgentTool("find", "1", "neutral", _QueryArgs, 1.0, find),))
+    runtime, _, limits = _runtime([[_call("find", {"query": "q"})]], registry=registry)
+    service, _, composer = _service(runtime, limits)
+    request = _request(mode_override=ChatMode.AGENTIC, can_use_agentic=True)
+    events = await _events(service, request)
+    return events, composer
+
+
+async def test_memory_only_turn_is_not_grounded_lore() -> None:
+    events, composer = await _agentic_turn(_memory_evidence())
+
+    _, lore, context = composer.calls[0]
+    assert lore == ()
+    assert "Senpai has a cat" in context["memories"]
+    assert not [event for event in events if event.type == EVENT_EVIDENCE]
+
+
+async def test_memory_never_becomes_a_shown_citation_beside_lore() -> None:
+    events, composer = await _agentic_turn(_lore("wiki:7:1"), _memory_evidence())
+
+    _, lore, context = composer.calls[0]
+    assert [item.evidence_id for item in lore] == ["wiki:7:1"]
+    assert "Senpai has a cat" in context["memories"]
+    shown = [event.data["evidence_id"] for event in events if event.type == EVENT_EVIDENCE]
+    assert shown == ["wiki:7:1"]

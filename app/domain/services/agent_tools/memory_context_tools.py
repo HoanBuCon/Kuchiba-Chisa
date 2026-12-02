@@ -82,11 +82,11 @@ def _expand_tool(neighbours: ILoreNeighbours) -> AgentTool:
         if not _expandable(evidence):
             raise _reject(ToolErrorKind.NOT_EXPANDABLE, "evidence_id")
         provenance = evidence.provenance
-        assert provenance.page_id is not None and provenance.chunk_index is not None
-        first = max(0, provenance.chunk_index - NEIGHBOUR_RADIUS)
-        hits = await neighbours.neighbours(
-            provenance.page_id, first, provenance.chunk_index + NEIGHBOUR_RADIUS
-        )
+        page_id, position = provenance.page_id, provenance.chunk_index
+        if page_id is None or position is None:
+            raise _reject(ToolErrorKind.NOT_EXPANDABLE, "evidence_id")
+        first = max(0, position - NEIGHBOUR_RADIUS)
+        hits = await neighbours.neighbours(page_id, first, position + NEIGHBOUR_RADIUS)
         if not hits:
             return ()
         # A new ID keeps the original passage citable as it was retrieved.

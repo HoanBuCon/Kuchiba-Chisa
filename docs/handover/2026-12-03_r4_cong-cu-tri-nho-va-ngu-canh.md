@@ -45,6 +45,6 @@
 
 ## Việc còn lại
 
-- Composer vẫn dựng prompt từ mọi bằng chứng như `lore`; cần cho nó đọc `kind="memory"` như trí nhớ cá nhân, không như nguồn canon, trước khi bật `recall_memory` cho người dùng thật.
+- Đã xử lý ở lượt review: `_answer_agentic` tách bằng chứng `kind="memory"` khỏi lore; trí nhớ đi vào khối `[MEMORIES]` sẵn có (dữ liệu tham khảo, không phải chỉ thị), không phát sự kiện trích dẫn, và không tính là bằng chứng lore (lượt chỉ có trí nhớ thì Composer nhận lore rỗng và abstain).
 - Cập nhật Phụ lục D, catalog metric công cụ và checklist SEC-AGT cho hai công cụ.
 - `recall_image`, `web_search`, `emotion_report` chưa làm.

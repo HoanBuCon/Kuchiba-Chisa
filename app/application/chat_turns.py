@@ -194,6 +194,9 @@ def _only_chisa(entities: Sequence[str]) -> bool:
     return all(entity == CHISA for entity in entities)
 
 
+MEMORY_KIND = "memory"
+
+
 def _evidence_event(item: Evidence) -> TurnEvent:
     return TurnEvent(
         EVENT_EVIDENCE,
@@ -392,10 +395,15 @@ class AdvancedTurnService:
         # The owner reaches tools through the turn scope, never through planner arguments.
         with bind_turn_scope(TurnScope(request.owner, request.is_guest)):
             run = await self._agent.run(request.message, budget)
-        for entry in run.entries:
-            yield _evidence_event(entry.evidence)
-        found = AdvancedEvidence(run.evidence, request.message, not run.evidence, False, ())
-        composed = await self._compose(request, conversation, found, personal, budget)
+        lore = tuple(item for item in run.evidence if item.kind != MEMORY_KIND)
+        recalled = tuple(item.text for item in run.evidence if item.kind == MEMORY_KIND)
+        for item in lore:
+            yield _evidence_event(item)
+        # Recalled memory is personal context, so it neither grounds nor abstains the lore answer.
+        found = AdvancedEvidence(lore, request.message, not lore, False, ())
+        composed = await self._compose(
+            request, conversation, found, personal, budget, recalled=recalled
+        )
         answer = _bounded(request.message, composed)
         record = self._record(
             request,
@@ -604,6 +612,7 @@ class AdvancedTurnService:
         found: AdvancedEvidence,
         personal: asyncio.Task[PersonalContext],
         budget: LLMCallBudget,
+        recalled: tuple[str, ...] = (),
     ) -> ComposedAnswer:
         if found.listed:
             return self._composer.compose_list(found.listed)
@@ -613,7 +622,7 @@ class AdvancedTurnService:
             () if found.abstain else found.evidence,
             emotion=loaded.emotion,
             history=_history(conversation.history),
-            memories=list(loaded.memories),
+            memories=[*loaded.memories, *recalled],
             summary=conversation.summary.summary if conversation.summary else None,
             budget=budget,
         )
