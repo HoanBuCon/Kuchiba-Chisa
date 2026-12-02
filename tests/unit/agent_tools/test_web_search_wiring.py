@@ -5,12 +5,18 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
 
-from app.application.chat_turns import EVENT_EVIDENCE, AdvancedTurnService, TurnRequest
+from app.application.chat_turns import (
+    EVENT_COMPLETED,
+    EVENT_EVIDENCE,
+    AdvancedTurnService,
+    TurnRequest,
+)
 from app.domain.interfaces.web_search import WebSearchHit
 from app.domain.models.thread import ChatMode
 from app.domain.services.agent_tools.registry import AgentTool, ToolRegistry
 from app.domain.services.agent_tools.tool_context import current_tool_context
 from app.domain.services.agent_tools.web_tools import web_search_tool
+from app.domain.services.knowledge.composer import ComposedAnswer
 from tests.unit.agent_tools.test_agent_interrupt import ASK_CALL, Store
 from tests.unit.agent_tools.test_agent_runtime import QueryArgs, _call, _evidence, _runtime
 from tests.unit.test_chat_turns import Composer, Flow, Threads
@@ -150,13 +156,36 @@ async def test_web_text_reaches_the_composer_as_its_own_block_and_is_not_cited()
     assert shown == ["l:1"]
 
 
-async def test_web_text_alone_does_not_ground_the_answer() -> None:
-    events, composer = await _web_turn([[_call("web_search", {"query": "weather"})]])
+async def test_web_text_alone_answers_through_the_companion_without_citations() -> None:
+    composer = Composer()
+    asked: list[dict] = []
+
+    async def companion(question, **context):
+        asked.append(context)
+        return ComposedAnswer("Trời nắng nè Senpai.", False, status="companion")
+
+    composer.compose_companion = companion
+    service, _ = _service([[_call("web_search", {"query": "weather"})]], Linker({}), _registry([]))
+    service._composer = composer
+
+    events = await _events(service, _request(WEB_QUESTION))
+
+    assert composer.calls == []
+    assert any(SNIPPET in block for block in asked[0]["web"])
+    assert not [event for event in events if event.type == EVENT_EVIDENCE]
+    done = events[-1]
+    assert done.type == EVENT_COMPLETED
+    assert done.data["citations"] == []
+    assert events[0].data["lane"] == "agentic"
+
+
+async def test_no_lore_and_no_web_still_abstains_through_the_grounded_composer() -> None:
+    service, composer = _service([[_call("probe", {})]], Linker({}), _registry([]))
+
+    await _events(service, _request(WEB_QUESTION))
 
     _, lore, context = composer.calls[0]
-    assert lore == ()
-    assert any(SNIPPET in block for block in context["web"])
-    assert not [event for event in events if event.type == EVENT_EVIDENCE]
+    assert lore == () and not context["web"]
 
 
 async def test_web_evidence_is_not_persisted_in_the_checkpoint() -> None:

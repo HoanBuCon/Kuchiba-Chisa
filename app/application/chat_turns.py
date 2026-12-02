@@ -176,6 +176,7 @@ class IAnswerComposer(Protocol):
         memories: list[str],
         summary: str | None,
         budget: LLMCallBudget,
+        web: Sequence[str] = (),
     ) -> ComposedAnswer: ...
 
     def compose_list(self, listed: Sequence[Evidence]) -> ComposedAnswer: ...
@@ -544,9 +545,15 @@ class AdvancedTurnService:
         asked_about = (
             replace(request, message=f"{resume.question}\n{request.message}") if resume else request
         )
-        composed = await self._compose(
-            asked_about, conversation, found, personal, budget, recalled=recalled, web=web
-        )
+        if not lore and web:
+            # A general question has no lore to ground on; web text may answer it, never as canon.
+            composed = await self._companion(
+                asked_about, conversation, personal, budget, recalled, web
+            )
+        else:
+            composed = await self._compose(
+                asked_about, conversation, found, personal, budget, recalled=recalled, web=web
+            )
         answer = _bounded(request.message, composed)
         record = self._record(
             request,
@@ -751,15 +758,18 @@ class AdvancedTurnService:
         conversation: _Conversation,
         personal: asyncio.Task[PersonalContext],
         budget: LLMCallBudget,
+        recalled: tuple[str, ...] = (),
+        web: tuple[str, ...] = (),
     ) -> ComposedAnswer:
         loaded = await personal
         return await self._composer.compose_companion(
             request.message,
             emotion=loaded.emotion,
             history=_history(conversation.history),
-            memories=list(loaded.memories),
+            memories=[*loaded.memories, *recalled],
             summary=conversation.summary.summary if conversation.summary else None,
             budget=budget,
+            web=web,
         )
 
     async def _thread(self, request: TurnRequest) -> Thread:

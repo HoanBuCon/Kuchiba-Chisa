@@ -184,6 +184,7 @@ class GroundedComposer:
         memories: list[str],
         summary: str | None,
         budget: LLMCallBudget,
+        web: Sequence[str] = (),
     ) -> ComposedAnswer:
         """Conversation in Chisa's own voice; no retrieval and no claims to bind (MODE-008)."""
         built = self._companion_builder.build(
@@ -195,7 +196,9 @@ class GroundedComposer:
             user_message=question,
             intent_name=COMPANION_INTENT,
             conversation_summary=summary,
-            budget_mode=BudgetMode.SMALL_TALK,
+            # Small talk grants the search block no tokens, so web text needs the loop budget.
+            budget_mode=BudgetMode.LOOP if web else BudgetMode.SMALL_TALK,
+            tool_result=_web_block(web),
             is_small_talk=True,
             persona_trait_type=COMPANION_TRAITS,
         ).prompt

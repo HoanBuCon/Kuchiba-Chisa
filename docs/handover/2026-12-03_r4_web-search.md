@@ -31,6 +31,8 @@
 
 `_answer_agentic` đặt `TurnScope.lore_question` khi có thực thể khác `CHISA`; lượt tiếp nối dùng thực thể của câu hỏi gốc nên `web_search` bị từ chối `DISABLED_FOR_LORE` trên câu hỏi lore. Bằng chứng `kind == "web"` tách khỏi lore như bộ nhớ: không là trích dẫn, không làm căn cứ hay abstain, không phát `evidence.added`, không lưu vào checkpoint. Composer nhận khối riêng ghi rõ là văn bản web, không phải canon và không tin cậy (7 test ở `test_web_search_wiring.py`).
 
+Khi không có lore mà có văn bản web, lượt trả lời qua đường companion (vẫn ghi lane AGENTIC, không trích dẫn, không sự kiện bằng chứng) với khối web ở `tool_result`, dùng ngân sách LOOP vì SMALL_TALK không cấp chỗ cho khối này. Có lore thì giữ đường có căn cứ.
+
 ## Kiểm tra
 
 | Kiểm tra | Kết quả |
