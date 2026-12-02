@@ -169,6 +169,8 @@ flowchart TD
 
 Để thiết lập ứng dụng, khởi tạo cơ sở dữ liệu và bật các dịch vụ Docker/FastAPI, vui lòng tham khảo bản **[Hướng dẫn Khởi chạy & Triển khai (Startup & Deployment Guide)](docs/STARTUP_GUIDE.md)** chi tiết.
 
+Mọi thao tác chạy dự án đi qua **Makefile** (GNU make; trên Windows chạy trong Git Bash): `make help` liệt kê lệnh, ví dụ `make dev-start`, `make dev-status`, `make test`, `make lint`.
+
 <div align="center">
   <img src="assets/chisa_cat_spin.gif" alt="Spin" width="200"/>
 </div>

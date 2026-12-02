@@ -3,3 +3,7 @@ data/raw_wiki/** -text -whitespace
 
 # The OpenAPI contract is generated; keep LF so the drift check is byte-stable
 docs/api/openapi.json text eol=lf
+
+# GNU make and sh choke on CR; keep LF even with core.autocrlf=true on Windows
+Makefile text eol=lf
+*.sh text eol=lf

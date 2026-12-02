@@ -1,59 +1,106 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# Chisa AI — Developer Makefile
-# ─────────────────────────────────────────────────────────────────────────────
+# Chisa AI: the single entry point for development, checks and operations.
+# Works with GNU make + Git Bash on Windows and with sh on Linux/macOS: `make help`.
 
-.PHONY: help install dev test test-isolated lint format migrate worker clean
+.DEFAULT_GOAL := help
+.PHONY: help install dev-start dev-restart dev-stop dev-status dev-logs dev-check dev-smoke \
+	dev-migrate dev-bootstrap dev-backfill-lore-acl test test-isolated lint openapi-check evals-validate \
+	migrate migrate-new worker ingest docker-up docker-down docker-logs clean
 
-PYTHON = venv/Scripts/python
-PIP = venv/Scripts/pip
-PYTEST = venv/Scripts/pytest
-RUFF = venv/Scripts/ruff
-UVICORN = venv/Scripts/uvicorn
+# Interpreter, detected once: project venv first (Windows, then POSIX layout), else PATH.
+PY := $(firstword $(wildcard venv/Scripts/python.exe venv/bin/python .venv/Scripts/python.exe .venv/bin/python) python)
+
+# Optional extra arguments for the dev stack, tests and ingestion (see `make help`).
+ARGS ?=
+DEV_STACK = $(PY) -m scripts.dev_stack
 
 help:                          ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*##' Makefile | awk 'BEGIN {FS = ":.*##"}; {printf "  %-20s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*##"}; {printf "  %-22s %s\n", $$1, $$2}'
+	@echo ""
+	@echo "  Extra arguments: make dev-start ARGS=\"--discord\" | make test ARGS=\"tests/unit/test_x.py -k name\""
 
-install:                       ## Install all dependencies into venv
-	$(PIP) install -r requirements-dev.txt
+install:                       ## Install all dependencies into the venv
+	$(PY) -m pip install -r requirements-dev.txt
 
-dev:                           ## Run development server with hot reload
-	$(UVICORN) app.main:app --host 0.0.0.0 --port 8000 --reload
+# ── Local development stack (Docker infra + host apps; never deletes data) ───
 
-test:                          ## Run test suite
-	$(PYTEST) tests/ -v --cov=app --cov-report=term-missing
+dev-start:                     ## Start infra, migrate, run backend/worker/frontend (ARGS="--discord --no-frontend")
+	$(DEV_STACK) start $(ARGS)
 
-test-isolated:                 ## Run migration and checks against disposable Docker services
+dev-restart:                   ## Stop the apps, then start again (ARGS as dev-start)
+	$(DEV_STACK) restart $(ARGS)
+
+dev-stop:                      ## Stop the apps (ARGS="--infra" also stops Postgres/Redis/Qdrant, data kept)
+	$(DEV_STACK) stop $(ARGS)
+
+dev-status:                    ## Show infra, migrations and app state (starts nothing)
+	$(DEV_STACK) status
+
+dev-logs:                      ## Scrubbed service logs (SERVICE=backend ARGS="-n 50 -f")
+	$(DEV_STACK) logs $(SERVICE) $(ARGS)
+
+dev-check:                     ## Validate the development environment only (ARGS="--discord")
+	$(DEV_STACK) check $(ARGS)
+
+dev-smoke:                     ## Smoke test against the running dev stack
+	$(DEV_STACK) test
+
+dev-migrate:                   ## Start infra if needed and run Alembic through the dev stack
+	$(DEV_STACK) migrate $(ARGS)
+
+dev-bootstrap:                 ## Create the Qdrant aliases the runtime needs
+	$(DEV_STACK) bootstrap
+
+dev-backfill-lore-acl:         ## One-off: mark legacy dev lore access_scope=public
+	$(DEV_STACK) backfill-lore-acl
+
+# ── Quality gates ────────────────────────────────────────────────────────────
+
+test:                          ## Unit tests, no Docker needed (ARGS="path -k expr")
+	$(PY) -m pytest -q --ignore=tests/integration $(ARGS)
+
+test-isolated:                 ## Full gates against disposable Docker services
 	@set -e; \
 		cleanup() { docker compose -p kuchiba-chisa-test -f docker-compose.test.yml down --volumes --remove-orphans; }; \
 		trap cleanup EXIT; \
 		docker compose -p kuchiba-chisa-test -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from test
 
-lint:                          ## Run ruff linter
-	$(RUFF) check app/ tests/
+lint:                          ## Ruff on changed lines + debt ratchet + import-linter contracts
+	$(PY) scripts/ruff_changed_lines.py
+	$(PY) scripts/ruff_debt_ratchet.py
+	$(PY) -c "import sys; from importlinter.cli import lint_imports_command; sys.exit(lint_imports_command())"
 
-format:                        ## Auto-format with ruff
-	$(RUFF) format app/ tests/
-	$(RUFF) check --fix app/ tests/
+openapi-check:                 ## Fail if docs/api/openapi.json drifted from the app
+	$(PY) -m scripts.ci.export_openapi --check
 
-migrate:                       ## Run Alembic migrations
-	$(PYTHON) -m alembic upgrade head
+evals-validate:                ## Validate the golden eval sets
+	$(PY) -m evals validate
 
-migrate-new:                   ## Create new Alembic revision (usage: make migrate-new MSG="add users table")
-	$(PYTHON) -m alembic revision --autogenerate -m "$(MSG)"
+# ── Database, worker, ingestion ──────────────────────────────────────────────
 
-worker:                        ## Start the durable PostgreSQL background worker
-	$(PYTHON) -m app.worker
+migrate:                       ## Run Alembic migrations to head
+	$(PY) -m alembic upgrade head
 
-docker-up:                     ## Start all Docker services
+migrate-new:                   ## New Alembic revision (make migrate-new MSG="add users table")
+	$(PY) -m alembic revision --autogenerate -m "$(MSG)"
+
+worker:                        ## Run the durable PostgreSQL background worker
+	$(PY) -m app.worker
+
+ingest:                        ## Canonical ingestion DAG (SOURCE_ID=<uuid> STAGING=<collection__version> [ARGS="--download-limit 5"])
+	$(PY) -m app.infrastructure.ingestion.cli run-dag --source-id "$(SOURCE_ID)" --staging-collection "$(STAGING)" $(ARGS)
+
+# ── Docker and housekeeping ──────────────────────────────────────────────────
+
+docker-up:                     ## Start the production-shaped Docker services
 	docker compose up -d
 
-docker-down:                   ## Stop all Docker services
+docker-down:                   ## Stop the Docker services
 	docker compose down
 
-docker-logs:                   ## Follow logs from all services
+docker-logs:                   ## Follow logs from all Docker services
 	docker compose logs -f
 
-clean:                         ## Remove caches and build artifacts
-	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
-	find . -name "*.pyc" -delete
-	rm -rf .pytest_cache .mypy_cache htmlcov .coverage
+clean:                         ## Remove Python caches and test artifacts (venv, node_modules, .git untouched)
+	find . \( -name venv -o -name .venv -o -name node_modules -o -name .git \) -prune -o \
+		\( -type d -name __pycache__ -o -type d -name .pytest_cache -o -type d -name .mypy_cache -o -type d -name .ruff_cache \) -prune -exec rm -rf {} +
+	rm -rf htmlcov .coverage

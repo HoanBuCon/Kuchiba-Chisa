@@ -3,7 +3,7 @@
 Production-style startup (API readiness and the worker) requires an alias
 ``<collection>__active`` for each of the six logical collections. Older local
 development stacks hold the data in plain collections such as ``world_lore``.
-This tool, run by ``chisa dev start``:
+This tool, run by ``make dev-start``:
 
 * leaves an existing alias untouched;
 * points a missing alias at the *existing* plain collection of that name (no data

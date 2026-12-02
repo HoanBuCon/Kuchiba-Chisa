@@ -150,7 +150,7 @@ Production chỉ khởi động khi đủ 6 alias `*__active`.
      (mục 6.3). Snapshot chứa cả alias.
    - Hoặc chạy governed ingestion + publish theo `reports/ING02_*` và
      `reports/ING03_*`
-     (`python chisa_cli.py ingest --source-id <uuid> --staging-collection <logical__version>`,
+     (`make ingest SOURCE_ID=<uuid> STAGING=<logical__version>`,
      sau đó promote alias). Không dùng `scripts/init_qdrant.py` (legacy, không tạo alias).
 2. **Bộ nhớ riêng (`memories`, `guild_memories`, `image_memories`)**: trên VPS mới là
    collection rỗng:
