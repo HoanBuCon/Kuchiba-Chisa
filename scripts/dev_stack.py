@@ -1,4 +1,4 @@
-"""Chisa DEVELOPMENT stack orchestrator (``chisa dev <command>``).
+"""Chisa DEVELOPMENT stack orchestrator (``make dev-<command>``).
 
 Starts infrastructure (Docker: Postgres, Redis, Qdrant), applies migrations,
 bootstraps the Qdrant alias contract, then runs the backend, worker, frontend and
@@ -524,7 +524,7 @@ def warn_if_lore_invisible(env: Env) -> None:
         step(
             "qdrant",
             f"WARNING {total} lore points have no access_scope and are invisible to retrieval; "
-            "run `chisa dev backfill-lore-acl` (dev corpus predates the ACL payload contract)",
+            "run `make dev-backfill-lore-acl` (dev corpus predates the ACL payload contract)",
         )
 
 
@@ -860,9 +860,9 @@ def cmd_start(args: argparse.Namespace, python: str) -> int:
     if not args.no_frontend:
         say(f"  web       {FRONTEND_URL}")
     say(f"  api       {BACKEND_URL}   (health: /health, readiness: /ready)")
-    say("  logs      chisa dev logs [inference|backend|worker|frontend|discord] [-f]")
-    say("  smoke     chisa dev test")
-    say("  stop      chisa dev stop")
+    say("  logs      make dev-logs SERVICE=[inference|backend|worker|frontend|discord]")
+    say("  smoke     make dev-smoke")
+    say("  stop      make dev-stop")
     return 0
 
 
@@ -1043,7 +1043,7 @@ def cmd_test(args: argparse.Namespace, python: str) -> int:
             smoke.check(
                 "lore corpus visible to retrieval (all points carry access_scope)",
                 not any(gap.values()),
-                "" if not any(gap.values()) else f"missing: {gap} -> chisa dev backfill-lore-acl",
+                "" if not any(gap.values()) else f"missing: {gap} -> make dev-backfill-lore-acl",
             )
         except DevError as error:
             smoke.check("lore corpus visible to retrieval", False, str(error))
@@ -1094,7 +1094,7 @@ def cmd_test(args: argparse.Namespace, python: str) -> int:
                 "chat completes end to end (not blocked by quota, real LLM answer, not a fallback)",
                 status == 200 and bool(str(text).strip()) and real,
                 f"HTTP {status}, {len(str(text))} chars, {time.monotonic() - started:.0f}s"
-                + ("" if real else ", FALLBACK reply (see `chisa dev logs backend`)"),
+                + ("" if real else ", FALLBACK reply (see `make dev-logs SERVICE=backend`)"),
             )
             status, _ = http_json(
                 "DELETE",
@@ -1131,7 +1131,7 @@ def cmd_test(args: argparse.Namespace, python: str) -> int:
             timeout=60,
         )
     else:
-        say("  [skip] discord not running (start with `chisa dev start --discord`)")
+        say("  [skip] discord not running (start with `make dev-start ARGS=--discord`)")
 
     leaks = []
     for path in sorted(LOG_DIR.glob("*.log")) if LOG_DIR.is_dir() else []:
@@ -1151,7 +1151,7 @@ def cmd_test(args: argparse.Namespace, python: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="chisa dev", description="Chisa development stack")
+    parser = argparse.ArgumentParser(prog="make dev-*", description="Chisa development stack")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def start_flags(p: argparse.ArgumentParser) -> None:

@@ -33,11 +33,12 @@ whole system, its real state against the SRS, and the traps already met.
 
 ## Commands
 
+The Makefile is the only entry point (GNU make; on Windows run it from Git Bash). `make help` lists everything.
+
 ```bash
-./venv/Scripts/python.exe -m pytest -q --ignore=tests/integration   # unit tests (integration needs Docker services)
-./venv/Scripts/python.exe -m ruff check <changed files>
-./venv/Scripts/python.exe scripts/ruff_debt_ratchet.py               # lint debt must not grow
-./venv/Scripts/lint-imports                                          # layer contracts (import-linter)
-./chisa dev start | status | stop                                    # local development stack
-make test-isolated                                                   # full gates in disposable Docker services
+make test                       # unit tests (integration needs Docker services); ARGS="path -k expr"
+make lint                       # ruff changed-lines + debt ratchet + import-linter layer contracts
+make openapi-check              # docs/api/openapi.json must not drift
+make dev-start | dev-status | dev-stop   # local development stack (ARGS="--discord", ARGS="--infra")
+make test-isolated              # full gates in disposable Docker services
 ```

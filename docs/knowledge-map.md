@@ -185,7 +185,7 @@ Sự kiện SSE v2: `turn.started` → `evidence.added`… → `token`… → `t
 
 - Compose production: `postgres`, `redis`, `qdrant`, `inference`, `model-warmup`, `app`, `worker`, `discord`, `web` (image Caddy: phục vụ SPA, TLS và reverse proxy `/api` tới `app`), `otel-collector`, `docker-socket-proxy`, `migrate`. Giới hạn RAM tổng khoảng 6,4 GB (CON-003, `scripts/ci/check_ram_budget.py`).
 - Giám sát: OTEL → collector; alert và SLO ở `deploy/observability/`; mỗi alert phải có runbook ở `docs/runbooks/` (CI kiểm). Nhãn route bị giới hạn bởi danh sách `_ROUTES` trong `app/infrastructure/observability/otel.py`: route mới phải thêm vào đó, nếu không sẽ thành `other`.
-- Dev: `./chisa dev start|status|stop` (Postgres, Redis, Qdrant, inference, backend, worker, frontend). **Backend dev không tự nạp lại code**: sửa code xong phải `stop` rồi `start`.
+- Dev: `make dev-start|dev-status|dev-stop` (Makefile là cổng vào duy nhất; `make help`) (Postgres, Redis, Qdrant, inference, backend, worker, frontend). **Backend dev không tự nạp lại code**: sửa code xong phải `stop` rồi `start`.
 
 ## 14. Đánh giá và cổng chất lượng
 
@@ -203,7 +203,7 @@ Chạy eval cần stack dev với `CHAT_V2_ENABLED=true KNOWLEDGE_CORPUS_VERSION
 - Nhánh từ `HBC` (không có `develop`; `freeze/chisa-v1` đóng băng). Conventional Commits tiếng Anh, có `Refs: <mã yêu cầu>`.
 - Mỗi tính năng: test + báo cáo bàn giao trong cùng PR (STD-DOC-007).
 - CI: `changed-lines-lint`, `convention-gates`, `web-client-tests`, `discord-bot-tests`, `secret-scan`, `isolated-verification` (`make test-isolated`: unit, mypy, import-linter, OpenAPI, cùng Postgres/Redis/Qdrant tạm).
-- Trước khi đẩy: `git add` file mới, rồi chạy `GITHUB_BASE_REF=HBC python scripts/ruff_changed_lines.py` và `scripts/ruff_debt_ratchet.py`; `make test-isolated` không chạy lint của CI.
+- Trước khi đẩy: `git add` file mới, rồi chạy `GITHUB_BASE_REF=HBC python scripts/ruff_changed_lines.py` và `scripts/ruff_debt_ratchet.py`; `make lint` chạy đúng các bước lint của CI (changed-lines, ratchet, import-linter); `make test-isolated` thì không.
 - Không ghi đè lịch sử nhánh đã đẩy (amend, force-push) khi chưa được chủ dự án cho phép.
 
 ## 16. Bẫy đã gặp

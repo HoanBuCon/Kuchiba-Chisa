@@ -1,4 +1,4 @@
-"""`chisa dev` orchestrator: development-only safety, secret hygiene and contracts."""
+"""`make dev-*` orchestrator: development-only safety, secret hygiene and contracts."""
 
 from __future__ import annotations
 
