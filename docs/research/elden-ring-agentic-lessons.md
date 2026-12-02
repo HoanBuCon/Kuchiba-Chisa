@@ -188,3 +188,44 @@ Cập nhật 03/12/2026, sau khi merge vòng lặp Agentic R4 (#124). Cột "Tr�
 | Gọi LangChain `bind_tools` trực tiếp | Mọi lời gọi LLM phải qua `LLMGateway` (STD-AI-001) |
 | `run_python` do agent tự viết, không có kiểm tra | Chưa có nhu cầu tính toán trong R4 |
 | Kết luận từ chênh lệch vài câu, đổi nhãn và người chấm cùng lúc với đổi kiến trúc | Mất khả năng so trước và sau; chênh lệch trong khoảng tin cậy 95% là nhiễu |
+
+## 9. Reranker chạy local thay cho Jina
+
+Cập nhật 03/12/2026, theo yêu cầu của chủ dự án.
+
+**[SỰ THẬT] Elden Ring:** model `Xenova/ms-marco-MiniLM-L-12-v2` (L12), chạy CPU qua FastEmbed, 2 luồng, tối đa 20 ứng viên, cắt mỗi đoạn 600 ký tự, batch 8, timeout 3 giây và rơi về thứ tự RRF khi quá hạn (`ER:.env.example` dòng 154–171). Họ chuyển sang L12 vì key Jina hết token. Trên golden 200: Recall@5 từ 83,1% lên 86,6%, MRR từ 0,706 lên 0,739; độ đúng cả luồng tăng 1–2 điểm; p50 chậm thêm khoảng 1,5 giây. Không chạy song song nhiều bản vì tranh CPU (`ER:docs/testing/2026-11-24_golden-200-ablation/README.md`).
+
+**[SỰ THẬT] Chisa:** đã có adapter `app/infrastructure/rag/fastembed_cross_encoder_reranker.py` (`RERANKER_PROVIDER=local`, không tải model lúc chạy, `local_files_only`). Mặc định đang là `disabled`; R2 đo bằng Jina. PERF-009 đã có chỉ tiêu cho local: ≤ 1 giây cho 15 ứng viên.
+
+**Đề xuất (chưa đo trên Chisa):**
+
+| Việc | Ghi chú |
+|---|---|
+| Thêm L12 vào danh sách model local được duyệt, tải sẵn khi build image | Không tải lúc chạy, giữ `local_files_only` |
+| Thứ tự dự phòng: Jina → L12 local → thứ tự RRF | Hết tiền (402/403 `AUTHZ_INSUFFICIENT_BALANCE`) hoặc timeout thì chuyển L12 ngay; preflight của `evals` (#116) cho phép chọn L12 thay vì dừng |
+| Giới hạn: 15 ứng viên, 600 ký tự mỗi đoạn, 2 luồng, timeout 1 giây | Theo PERF-009 và CAP-001 (VPS 4 vCPU / 8 GB); không chạy song song nhiều bản |
+| Đo một lần: Hit@5/MRR trên holdout, Jina so với L12 | Chỉ khi chủ dự án cho đo; đây cũng là cách gỡ nợ "cổng R2" mà không phụ thuộc số dư Jina |
+
+**[GIẢ ĐỊNH] Rủi ro:**
+- L12 là model tiếng Anh. Chisa rerank bằng truy vấn tiếng Anh đã viết lại ở bước hiểu câu hỏi (ADV-010), nên phù hợp. Câu hỏi không qua bước viết lại có thể bị chấm thấp.
+- Thêm khoảng 1–1,5 giây trên CPU sẽ ăn vào PERF-003 (TTFT p50 ≤ 1,8 giây). Có thể chỉ bật L12 cho làn Advanced lore và Agentic, không bật cho companion.
+- RAM thêm khoảng 130 MB cho model (ước tính từ kích thước ONNX), phải kiểm lại trên VPS.
+
+## 10. Công cụ khác của Elden Ring: nên học gì
+
+**[SỰ THẬT]** Bộ công cụ của Elden Ring: `search_corpus`, `search_web`, `check_name`, `open_evidence`, `set_conditions`, `run_python`, `ask_user`, `reply`, `finish` (mục 1.1).
+
+| Công cụ ER | Tương đương ở Chisa | Đề xuất |
+|---|---|---|
+| `search_corpus` | `search_lore`, `search_dialogue`, `advanced_rag` | Đã có |
+| `search_web` | `web_search` | Đang làm (KNW-008), gọi theo nhu cầu, tắt cho lore |
+| `check_name` | `get_entity` và entity linking | Đã có |
+| `open_evidence` | `expand_context` | Đã có (#127) |
+| `ask_user` | AGT-008 interrupt | Đang làm |
+| `finish(evidence_ids, …)` | `finish` | Đã có |
+| `reply` (trả lời không cần tra cứu) | Làn companion | Không cần: triage đã tách |
+| `set_conditions`: ghi lại điều kiện người dùng nêu (cấp độ, nhân vật, vũ khí…), chép nguyên lời, giả định phải đánh dấu `assumption` | Chưa có | **Nên học** khi Chisa trả lời câu hỏi build/đội hình Wuthering Waves: một công cụ ghi điều kiện có kiểu, chỉ tồn tại trong lượt (hoặc thread), để Composer nêu rõ "với điều kiện Senpai nói…" và không tự bịa điều kiện. Gắn với BL-001/BL-002 |
+| `run_python`: sandbox tập con Python (kiểm AST, không import, tiến trình riêng `-I`, môi trường rỗng, timeout 3 giây, output ≤ 4000 ký tự) | Chưa có | **Học có điều kiện:** chỉ khi có nhu cầu tính toán thật (sát thương, so sánh chỉ số, quy đổi tài nguyên) trong BL-001/002. Nếu làm: chạy trong container không mạng, filesystem chỉ đọc (ER tự nhận sandbox của họ chỉ ở mức ngôn ngữ); số liệu đầu vào phải lấy từ bằng chứng trong sổ, server kiểm lại kết quả thay vì tin `assert` của agent (điểm yếu ER ở mục 1.5) |
+| Bảng so sánh do agent tính rồi in | Composer viết bảng Markdown | **Nên học một phần:** cho Composer một khuôn bảng có kiểu (cột, hàng lấy từ bằng chứng) khi câu hỏi là so sánh hoặc liệt kê; web hiển thị Markdown, Discord embed cần bản rút gọn vì giới hạn ký tự. Không cần sandbox cho việc này |
+
+**Kế hoạch:** `set_conditions` và khuôn bảng đưa vào backlog cùng BL-001/002 (theorycrafter), làm sau R4. `run_python` chỉ làm khi BL-001/002 được duyệt và có ADR về sandbox. Không làm trong R4.

@@ -233,6 +233,8 @@ Cập nhật 03/12/2026.
   - Giám sát hosted (OTEL M0), sao lưu và diễn tập rollback trên server.
 - **Nợ khác:** `rarity` trống vì giá trị là ảnh; nhãn infobox dễ đọc (#90) chỉ có hiệu lực khi phát hành corpus mới; provider LLM dự phòng ở backlog BL-003.
 - **R4 Agentic:** đã có registry công cụ (#118) và vòng lặp plan-act-check trên LangGraph (#124). Đã có trần chi phí, metric `chisa.agent.*`, sự kiện `agent.step` và bulkhead theo process (03/12). Còn: bulkhead toàn cục qua Redis (AGT-012), interrupt và resume (AGT-008), công cụ `expand_context`, `recall_memory`, `web_search` (gọi theo nhu cầu, tắt cho lore), lệnh `/mode` của Discord (MODE-009). ASM-001 (DeepSeek gọi công cụ khi bật thinking) chưa chạy thật. Bài học từ Elden Ring và trạng thái áp dụng: `docs/research/elden-ring-agentic-lessons.md` mục 8.
+- **Reranker local (kế hoạch, 03/12/2026):** dùng L12 (`Xenova/ms-marco-MiniLM-L-12-v2`) qua adapter FastEmbed có sẵn làm dự phòng khi Jina hết tiền hoặc quá hạn: Jina → L12 → RRF. Chưa đo trên Chisa. Chi tiết: `docs/research/elden-ring-agentic-lessons.md` mục 9.
+- **Backlog công cụ (sau R4):** `set_conditions` và khuôn bảng so sánh cho Composer, đi cùng BL-001/002; `run_python` chỉ khi có ADR sandbox. Mục 10 của báo cáo trên.
 - **Sau R4:** R5 Tier B và trí nhớ đầy đủ, R6 gỡ v1 và gộp `thread_turns` vào `messages`.
 
 ## 18. Thuật ngữ
