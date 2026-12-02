@@ -34,3 +34,18 @@ AGENTIC_NOT_ENTITLED_NOTICE = (
 AGENTIC_ROLE_REVOKED_NOTICE = (
     "Quyền Chía-con của Senpai đã kết thúc, nên cuộc trò chuyện này em chuyển về Advanced nhé."
 )
+# Shown when every Agentic slot of the process is taken, so the turn runs as Advanced (AGT-012).
+AGENTIC_BUSY_NOTICE = (
+    "Chế độ Agentic đang đông người dùng, nên lượt này em trả lời bằng Advanced nhé Senpai."
+)
+# Progress labels of an Agentic turn: fixed text, never built from a prompt or argument (AGT-009).
+AGENT_PLANNING_LABEL = "Em đang nghĩ xem cần tra gì nè Senpai..."
+AGENT_TOOL_LABELS = {
+    "advanced_rag": "Em đang tra tư liệu gốc nè Senpai...",
+    "search_lore": "Em đang lục lại các đoạn lore liên quan nè...",
+    "search_dialogue": "Em đang nghe lại lời thoại của nhân vật nè...",
+    "get_entity": "Em đang xem hồ sơ nhân vật nè Senpai...",
+    "list_quests": "Em đang lật danh sách nhiệm vụ nè...",
+    "get_quest": "Em đang đọc kỹ một nhiệm vụ nè Senpai...",
+}
+AGENT_DEFAULT_LABEL = "Em đang tra thêm một chút nè Senpai..."

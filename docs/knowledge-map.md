@@ -232,7 +232,7 @@ Cập nhật 03/12/2026.
   - Email thật: xác minh email, khôi phục mật khẩu, thông báo vai trò (ROLE-005) cần tên miền gửi thư.
   - Giám sát hosted (OTEL M0), sao lưu và diễn tập rollback trên server.
 - **Nợ khác:** `rarity` trống vì giá trị là ảnh; nhãn infobox dễ đọc (#90) chỉ có hiệu lực khi phát hành corpus mới; provider LLM dự phòng ở backlog BL-003.
-- **R4 Agentic:** đã có registry công cụ (#118) và vòng lặp plan-act-check trên LangGraph (#124). Còn: trần chi phí mỗi lượt và metric `chisa.agent.*` (COST-002, MODE-006), sự kiện tiến trình (AGT-009), bulkhead (AGT-012), interrupt và resume (AGT-008), công cụ `expand_context`, `recall_memory`, `web_search` (gọi theo nhu cầu, tắt cho lore), lệnh `/mode` của Discord (MODE-009). ASM-001 (DeepSeek gọi công cụ khi bật thinking) chưa chạy thật. Bài học từ Elden Ring và trạng thái áp dụng: `docs/research/elden-ring-agentic-lessons.md` mục 8.
+- **R4 Agentic:** đã có registry công cụ (#118) và vòng lặp plan-act-check trên LangGraph (#124). Đã có trần chi phí, metric `chisa.agent.*`, sự kiện `agent.step` và bulkhead theo process (03/12). Còn: bulkhead toàn cục qua Redis (AGT-012), interrupt và resume (AGT-008), công cụ `expand_context`, `recall_memory`, `web_search` (gọi theo nhu cầu, tắt cho lore), lệnh `/mode` của Discord (MODE-009). ASM-001 (DeepSeek gọi công cụ khi bật thinking) chưa chạy thật. Bài học từ Elden Ring và trạng thái áp dụng: `docs/research/elden-ring-agentic-lessons.md` mục 8.
 - **Sau R4:** R5 Tier B và trí nhớ đầy đủ, R6 gỡ v1 và gộp `thread_turns` vào `messages`.
 
 ## 18. Thuật ngữ
