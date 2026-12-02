@@ -52,3 +52,5 @@ AGENT_TOOL_LABELS = {
     "get_quest": "Em đang đọc kỹ một nhiệm vụ nè Senpai...",
 }
 AGENT_DEFAULT_LABEL = "Em đang tra thêm một chút nè Senpai..."
+# Opens the question the planner asks back; the question itself follows as plain text (AGT-008).
+AGENT_INTERRUPT_PREFIX = "Em cần hỏi lại Senpai một chút nè: "

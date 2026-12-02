@@ -8,7 +8,7 @@ from typing import Any, TypedDict
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
-from app.domain.interfaces.agent_runtime import AgentRun, ProgressSink
+from app.domain.interfaces.agent_runtime import AgentCheckpoint, AgentRun, ProgressSink
 from app.domain.interfaces.llm_provider import BaseLLMAdapter, LLMCallBudget
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_runtime.planner import AgentPlanner
@@ -77,7 +77,7 @@ def _compile() -> Any:
     graph.add_conditional_edges(NODE_VALIDATE, _after_validate, [NODE_ACT, NODE_PLAN, END])
     graph.add_edge(NODE_ACT, NODE_CHECK)
     graph.add_conditional_edges(NODE_CHECK, _after_check, [NODE_PLAN, END])
-    # No checkpointer: a turn is short and interrupt/resume (AGT-008) is a later slice.
+    # No LangGraph checkpointer: the interrupt saves its own small snapshot (AGT-008).
     return graph.compile()
 
 
@@ -96,16 +96,27 @@ class LangGraphAgentRuntime:
         self._graph = _compile()
 
     async def run(
-        self, question: str, budget: LLMCallBudget, progress: ProgressSink | None = None
+        self,
+        question: str,
+        budget: LLMCallBudget,
+        progress: ProgressSink | None = None,
+        *,
+        resume: AgentCheckpoint | None = None,
+        can_ask: bool = False,
     ) -> AgentRun:
+        # The reply may name the entity the first question left out.
+        covered = f"{resume.question} {question}" if resume else question
         session = AgentSession(
             question,
             self._registry,
             self._planner,
             self._limits,
             budget,
-            EntityCoverage(question, self._link_entities),
+            EntityCoverage(covered, self._link_entities),
             progress,
+            resume=resume,
+            reply=question,
+            can_ask=can_ask,
         )
         config: RunnableConfig = {
             "configurable": {SESSION_KEY: session},

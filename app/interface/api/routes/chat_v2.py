@@ -278,6 +278,8 @@ async def set_channel_mode(
     thread = await runtime.threads.update(thread_id, owner, title=None, mode=body.mode)
     if thread is None:
         raise _not_found()
+    if body.mode is not ChatMode.AGENTIC:
+        await runtime.turns.cancel_interrupt(thread_id)
     return _view(thread)
 
 
@@ -353,6 +355,9 @@ async def patch_thread(thread_id: UUID, body: ThreadPatch, principal: Writer) ->
     thread = await runtime.threads.update(thread_id, _owner(principal), title=title, mode=body.mode)
     if thread is None:
         raise _not_found()
+    # Leaving Agentic drops the question it was waiting on (MODE-005).
+    if body.mode is not None and body.mode is not ChatMode.AGENTIC:
+        await runtime.turns.cancel_interrupt(thread_id)
     return _view(thread)
 
 

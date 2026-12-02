@@ -64,9 +64,15 @@ class Ceilings:
         self.stored[(guild_id, channel_id)] = ceiling
 
 
+class Turns:
+    async def cancel_interrupt(self, thread_id):
+        return None
+
+
 class Runtime:
     def __init__(self, ceilings: Ceilings) -> None:
         self.threads = Threads()
+        self.turns = Turns()
         self.channel_ceilings = ceilings
 
 

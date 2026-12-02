@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
+from uuid import UUID
 
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.models.evidence import Evidence
@@ -22,6 +23,8 @@ class AgentStopReason(StrEnum):
     BUDGET_TIME = "budget_time"
     BUDGET_TOKENS = "budget_tokens"
     BUDGET_COST = "budget_cost"
+    # The planner asked the user a question; the turn is saved and resumes on the reply (AGT-008).
+    INTERRUPTED = "interrupted"
 
     @property
     def budget_exhausted(self) -> bool:
@@ -44,6 +47,18 @@ ProgressSink = Callable[[AgentProgress], None]
 
 
 @dataclass(frozen=True)
+class AgentCheckpoint:
+    """What a paused loop needs to continue: the question asked, the ledger and the counters."""
+
+    question: str
+    ask: str
+    entries: tuple[LedgerEntry, ...]
+    step: int
+    planner_calls: int
+    tool_calls: int
+
+
+@dataclass(frozen=True)
 class AgentRun:
     """What the loop found; the answer is written elsewhere, from `evidence` alone."""
 
@@ -53,6 +68,8 @@ class AgentRun:
     tool_calls: int
     # The last planner call could only finish, so the loop was out of room to search.
     forced_finish: bool = False
+    # Set only when the loop stopped as INTERRUPTED.
+    checkpoint: AgentCheckpoint | None = None
 
     @property
     def evidence(self) -> tuple[Evidence, ...]:
@@ -61,5 +78,27 @@ class AgentRun:
 
 class IAgentRuntime(Protocol):
     async def run(
-        self, question: str, budget: LLMCallBudget, progress: ProgressSink | None = None
-    ) -> AgentRun: ...
+        self,
+        question: str,
+        budget: LLMCallBudget,
+        progress: ProgressSink | None = None,
+        *,
+        resume: AgentCheckpoint | None = None,
+        can_ask: bool = False,
+    ) -> AgentRun:
+        """`question` is the user's message; with `resume` it is the reply to the checkpoint."""
+        ...
+
+
+class IAgentCheckpointStore(Protocol):
+    """One pending interrupt per thread, gone after its time to live (AGT-008)."""
+
+    async def put(self, thread_id: UUID, checkpoint: AgentCheckpoint, ttl_seconds: int) -> None: ...
+
+    async def take(self, thread_id: UUID) -> AgentCheckpoint | None:
+        """Reads and removes the checkpoint, so a reply resumes it once."""
+        ...
+
+    async def discard(self, thread_id: UUID) -> bool:
+        """True when a checkpoint was waiting."""
+        ...

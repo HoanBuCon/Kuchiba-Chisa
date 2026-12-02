@@ -240,6 +240,8 @@ class Settings(BaseSettings):
     AGENT_MAX_LLM_CALLS: int = Field(default=6, ge=2, le=12)
     AGENT_MAX_TOOL_CALLS: int = Field(default=8, ge=1, le=16)
     AGENT_DEADLINE_SECONDS: float = Field(default=30.0, gt=10.0, le=120.0)
+    # How long an Agentic question to the user waits for the reply before it is dropped (AGT-008).
+    AGENT_INTERRUPT_TTL_SECONDS: int = Field(default=600, ge=30, le=86_400)
     AGENT_MAX_PLANNER_TOKENS: int = Field(default=30_000, ge=2_000, le=200_000)
     # Hard cap of the estimated spend of one Agentic turn (COST-002).
     AGENT_MAX_COST_USD: float = Field(default=0.01, gt=0.0, le=1.0)

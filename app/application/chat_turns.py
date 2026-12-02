@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 from typing import Any, Protocol
 from uuid import UUID, uuid4
@@ -16,9 +18,11 @@ from app.domain.entities.emotion import EmotionState
 from app.domain.ingestion.entity_linking import EntityLinker
 from app.domain.interfaces.agent_runtime import (
     PLANNER_STEP,
+    AgentCheckpoint,
     AgentProgress,
     AgentRun,
     AgentStopReason,
+    IAgentCheckpointStore,
     IAgentRuntime,
 )
 from app.domain.interfaces.llm_provider import LLMCallBudget
@@ -50,6 +54,7 @@ from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_tools.tool_context import TurnScope, bind_turn_scope
 from app.domain.services.chisa_voice import (
     AGENT_DEFAULT_LABEL,
+    AGENT_INTERRUPT_PREFIX,
     AGENT_PLANNING_LABEL,
     AGENT_TOOL_LABELS,
     AGENTIC_BUSY_NOTICE,
@@ -92,7 +97,14 @@ HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
 DEGRADED_UNDERSTANDING = "understanding_failed"
-_CLEAN_STOPS = frozenset({AgentStopReason.SUFFICIENT, AgentStopReason.FINISHED})
+log = logging.getLogger(__name__)
+# Asking the user back is a planned end of the loop, not a degradation.
+_CLEAN_STOPS = frozenset(
+    {AgentStopReason.SUFFICIENT, AgentStopReason.FINISHED, AgentStopReason.INTERRUPTED}
+)
+OUTCOME_RESUMED = "resumed"
+OUTCOME_CANCELLED = "cancelled"
+DEFAULT_INTERRUPT_TTL_SECONDS = 600
 _DOWNGRADE_NOTICES = {
     DowngradeReason.NOT_ENTITLED: AGENTIC_NOT_ENTITLED_NOTICE,
     DowngradeReason.ROLE_REVOKED: AGENTIC_ROLE_REVOKED_NOTICE,
@@ -101,6 +113,7 @@ _DOWNGRADE_NOTICES = {
 }
 EVENT_STARTED = "turn.started"
 EVENT_STEP = "agent.step"
+EVENT_INTERRUPT = "interrupt"
 EVENT_EVIDENCE = "evidence.added"
 EVENT_TOKEN = "token"
 EVENT_COMPLETED = "turn.completed"
@@ -108,6 +121,7 @@ EVENT_FAILED = "turn.failed"
 ENTITY_COLLECTION = "kb_entities"
 STATUS_INPUT_BLOCKED = "input_blocked"
 STATUS_BOUNDARY_REFUSED = "boundary_refused"
+STATUS_INTERRUPTED = "interrupted"
 # Keeps the whitespace, so the deltas of a turn join back into its exact text.
 _SENTENCE = re.compile(r"(?<=[.!?]\s)")
 
@@ -274,10 +288,14 @@ class AdvancedTurnService:
         agent: IAgentRuntime | None = None,
         agent_limits: AgentLimits | None = None,
         agent_bulkhead: AgentBulkhead | None = None,
+        agent_checkpoints: IAgentCheckpointStore | None = None,
+        interrupt_ttl_seconds: int = DEFAULT_INTERRUPT_TTL_SECONDS,
     ) -> None:
         self._agent = agent
         self._agent_limits = agent_limits or AgentLimits()
         self._bulkhead = agent_bulkhead
+        self._checkpoints = agent_checkpoints
+        self._interrupt_ttl = interrupt_ttl_seconds
         self._threads = threads
         self._flow = flow
         self._composer = composer
@@ -323,6 +341,9 @@ class AdvancedTurnService:
             can_use_agentic=request.can_use_agentic,
             channel_ceiling=request.channel_ceiling,
         )
+        # Judged before the bulkhead, which downgrades one turn without leaving Agentic (MODE-005).
+        if decision.effective is not ChatMode.AGENTIC:
+            await self.cancel_interrupt(thread.id)
         decision, holds_slot = self._enter_bulkhead(decision)
         try:
             async for event in self._run_decided(request, thread, decision):
@@ -330,6 +351,14 @@ class AdvancedTurnService:
         finally:
             if holds_slot and self._bulkhead is not None:
                 self._bulkhead.release()
+
+    async def cancel_interrupt(self, thread_id: UUID) -> None:
+        """A mode change or a non-Agentic turn drops the question that was waiting (MODE-005)."""
+        if self._checkpoints is not None and await self._checkpoints.discard(thread_id):
+            self._count_interrupt(OUTCOME_CANCELLED)
+
+    def _count_interrupt(self, outcome: str) -> None:
+        self._telemetry.count(CounterSignal.AGENT_INTERRUPTS, TelemetryDimensions(outcome=outcome))
 
     def _enter_bulkhead(self, decision: ModeDecision) -> tuple[ModeDecision, bool]:
         """An Agentic turn takes a slot of its own or runs as Advanced, never a shared one."""
@@ -439,9 +468,11 @@ class AdvancedTurnService:
         personal: asyncio.Task[PersonalContext],
     ) -> AsyncIterator[TurnEvent]:
         assert self._agent is not None
+        resume = await self._pending_interrupt(thread.id)
         entities = self._linker.link(request.message) if self._linker is not None else ()
-        # The mode is a ceiling: conversation never enters the tool loop (MODE-008).
-        if choose_lane(request.message, entities) is Lane.COMPANION:
+        # The mode is a ceiling: conversation never enters the tool loop (MODE-008). A reply to a
+        # question the loop asked ("có") looks like conversation, so it skips this check.
+        if resume is None and choose_lane(request.message, entities) is Lane.COMPANION:
             yield self._started(request, thread, decision, Lane.COMPANION)
             async for event in self._companion_turn(
                 request, thread, decision, budget, conversation, personal
@@ -454,7 +485,13 @@ class AdvancedTurnService:
         # The task copies the context here, so tools see the owner, never a planner argument.
         with bind_turn_scope(TurnScope(request.owner, request.is_guest)):
             task = asyncio.create_task(
-                self._agent.run(request.message, budget, progress.put_nowait)
+                self._agent.run(
+                    request.message,
+                    budget,
+                    progress.put_nowait,
+                    resume=resume,
+                    can_ask=self._checkpoints is not None,
+                )
             )
         # The sentinel ends the stream whether the loop finished or failed.
         task.add_done_callback(lambda _: progress.put_nowait(None))
@@ -465,14 +502,38 @@ class AdvancedTurnService:
         finally:
             task.cancel()
         self._record_agent_metrics(run, monotonic() - started)
+        asked = await self._try_interrupt(request, thread.id, run)
+        if asked is not None:
+            answer, expires_at = asked
+            yield TurnEvent(
+                EVENT_INTERRUPT,
+                {"prompt": answer.text, "options": [], "expires_at": expires_at.isoformat()},
+            )
+            record = self._record(
+                request,
+                thread,
+                decision,
+                answer,
+                (),
+                budget,
+                Lane.AGENTIC,
+                tool_calls=run.tool_calls,
+            )
+            async for event in self._deliver(request, record, answer, conversation):
+                yield event
+            return
         lore = tuple(item for item in run.evidence if item.kind != MEMORY_KIND)
         recalled = tuple(item.text for item in run.evidence if item.kind == MEMORY_KIND)
         for item in lore:
             yield _evidence_event(item)
         # Recalled memory is personal context, so it neither grounds nor abstains the lore answer.
         found = AdvancedEvidence(lore, request.message, not lore, False, ())
+        # The Composer reads the question that started the loop together with its reply.
+        asked_about = (
+            replace(request, message=f"{resume.question}\n{request.message}") if resume else request
+        )
         composed = await self._compose(
-            request, conversation, found, personal, budget, recalled=recalled
+            asked_about, conversation, found, personal, budget, recalled=recalled
         )
         answer = _bounded(request.message, composed)
         record = self._record(
@@ -488,6 +549,39 @@ class AdvancedTurnService:
         image = self._entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, image):
             yield event
+
+    async def _pending_interrupt(self, thread_id: UUID) -> AgentCheckpoint | None:
+        if self._checkpoints is None:
+            return None
+        checkpoint = await self._checkpoints.take(thread_id)
+        if checkpoint is not None:
+            self._count_interrupt(OUTCOME_RESUMED)
+        return checkpoint
+
+    async def _try_interrupt(
+        self, request: TurnRequest, thread_id: UUID, run: AgentRun
+    ) -> tuple[ComposedAnswer, datetime] | None:
+        """The question to show and its expiry, or None when the loop has to answer instead."""
+        checkpoint = run.checkpoint
+        if self._checkpoints is None or checkpoint is None:
+            return None
+        asked = ComposedAnswer(
+            AGENT_INTERRUPT_PREFIX + checkpoint.ask, abstained=False, status=STATUS_INTERRUPTED
+        )
+        asked = _bounded(request.message, asked)
+        # A question the boundaries rewrote is not one to wait on.
+        if asked.status != STATUS_INTERRUPTED:
+            return None
+        # Memory is personal context for the Composer only, so it never rests in the store.
+        lore_only = tuple(e for e in checkpoint.entries if e.evidence.kind != MEMORY_KIND)
+        try:
+            await self._checkpoints.put(
+                thread_id, replace(checkpoint, entries=lore_only), self._interrupt_ttl
+            )
+        except Exception:
+            log.warning("agent checkpoint could not be saved; answering instead")
+            return None
+        return asked, datetime.now(UTC) + timedelta(seconds=self._interrupt_ttl)
 
     def _record_agent_metrics(self, run: AgentRun, seconds: float) -> None:
         """Counts only bounded labels: the stop reason is an enum, never user text (MODE-006)."""

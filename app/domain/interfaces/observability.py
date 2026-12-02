@@ -56,6 +56,7 @@ class CounterSignal(StrEnum):
     AGENT_TOOL_CALLS = "chisa.agent.tool.calls"
     AGENT_FORCED_FINISH = "chisa.agent.forced_finish"
     AGENT_BULKHEAD_REJECTIONS = "chisa.agent.bulkhead.rejections"
+    AGENT_INTERRUPTS = "chisa.agent.interrupts"
 
 
 class HistogramSignal(StrEnum):

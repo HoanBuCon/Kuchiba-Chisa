@@ -701,6 +701,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.domain.services.rag.retriever_memory import MemoryRetriever
     from app.domain.services.token_cost import TokenPrices
     from app.infrastructure.agent.langgraph_runtime import LangGraphAgentRuntime
+    from app.infrastructure.cache.redis.agent_checkpoint_store import RedisAgentCheckpointStore
     from app.infrastructure.cache.redis.redis_service import redis_service
     from app.infrastructure.cache.redis.turn_lock import RedisTurnLock
     from app.infrastructure.database.engine import AsyncSessionFactory
@@ -806,6 +807,8 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         agent=LangGraphAgentRuntime(agent_tools, container.llm, agent_limits, linker.link),
         agent_limits=agent_limits,
         agent_bulkhead=AgentBulkhead(settings.AGENT_MAX_CONCURRENT_TURNS, operational_telemetry),
+        agent_checkpoints=RedisAgentCheckpointStore(redis_service),
+        interrupt_ttl_seconds=settings.AGENT_INTERRUPT_TTL_SECONDS,
     )
     return ChatTurnRuntime(
         threads, turns, core_memory, agent_tools, PostgresChannelModeCeilings(AsyncSessionFactory)

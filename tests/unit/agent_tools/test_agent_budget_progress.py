@@ -148,7 +148,7 @@ class _GatedRuntime:
         self.release = asyncio.Event()
         self.runs = 0
 
-    async def run(self, question, budget, progress=None):
+    async def run(self, question, budget, progress=None, **options):
         self.runs += 1
         self.entered.set()
         await self.release.wait()
@@ -163,7 +163,7 @@ async def test_full_bulkhead_sends_the_turn_to_advanced_with_a_notice() -> None:
         agent_bulkhead=AgentBulkhead(1, telemetry), telemetry=telemetry,
     )
     first = asyncio.create_task(_events(service, _request(**AGENTIC)))
-    await gated.entered.wait()
+    await asyncio.wait_for(gated.entered.wait(), 1)
 
     second = await _events(service, _request(**AGENTIC))
 

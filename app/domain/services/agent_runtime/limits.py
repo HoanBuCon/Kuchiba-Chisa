@@ -8,6 +8,7 @@ from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.services.token_cost import TokenPrices
 
 FINISH_TOOL = "finish"
+ASK_TOOL = "ask_user"
 
 
 @dataclass(frozen=True)

@@ -50,9 +50,15 @@ class Threads:
 
 
 class FailingTurns:
+    def __init__(self) -> None:
+        self.cancelled = []
+
     async def run(self, request):
         raise LLMError("provider detail with a secret")
         yield
+
+    async def cancel_interrupt(self, thread_id):
+        self.cancelled.append(thread_id)
 
 
 class NoCeilings:
@@ -230,6 +236,28 @@ def test_thread_title_is_stored_masked_like_the_turns(client, monkeypatch) -> No
     )
 
     assert "a.b@example.com" not in response.json()["title"]
+
+
+@pytest.mark.parametrize(
+    ("body", "cancelled"),
+    [
+        ({"mode": "advanced"}, True),
+        ({"mode": "agentic"}, False),
+        ({"title": "Chỉ đổi tên"}, False),
+    ],
+)
+def test_leaving_agentic_cancels_the_pending_interrupt(
+    client, monkeypatch, body, cancelled
+) -> None:
+    _enable(monkeypatch, True)
+    threads = OwnedThreads("anyone")
+    monkeypatch.setattr(Runtime, "threads", threads)
+    turns = FailingTurns()
+    monkeypatch.setattr(Runtime, "turns", turns)
+
+    client.patch(f"/api/v2/threads/{threads.thread.id}", json=body)
+
+    assert turns.cancelled == ([threads.thread.id] if cancelled else [])
 
 
 def test_stream_disables_proxy_buffering(client, monkeypatch) -> None:

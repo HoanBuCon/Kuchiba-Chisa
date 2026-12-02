@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-03 | R4 | [Interrupt và resume của làn Agentic (AGT-008)](2026-12-03_r4_interrupt-resume.md) |
 | 2026-12-03 | R4 | [Công cụ trí nhớ và mở rộng ngữ cảnh cho làn Agentic](2026-12-03_r4_cong-cu-tri-nho-va-ngu-canh.md) |
 | 2026-12-01 | R4 | [Registry công cụ và sổ bằng chứng cho làn Agentic](2026-12-01_r4_tool-registry.md) |
 | 2026-11-04 | R2 S7 | [Triage, làn companion và đánh giá qua API v2](2026-11-04_r2-s7_triage-lan-companion.md) |
