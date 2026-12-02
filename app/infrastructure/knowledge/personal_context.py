@@ -9,7 +9,11 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
-from app.domain.interfaces.personal_context import ICoreMemoryStore, PersonalContext
+from app.domain.interfaces.personal_context import (
+    ICoreMemoryStore,
+    PersonalContext,
+    RecalledMemory,
+)
 from app.domain.services.core_memory import render_core_memory
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.rag.retriever_memory import MemoryRetriever
@@ -77,6 +81,24 @@ class PostgresPersonalContext:
         )
         lines.extend(memory.text_content for memory in recalled)
         return tuple(lines), tuple(degraded)
+
+    async def recall(self, owner: str, query: str) -> tuple[RecalledMemory, ...]:
+        user_id = normalize_user_id(owner)
+        async with self._sessions() as session:
+            policy = await SqlAlchemyPrivacyPreferenceRepository(session).get_memory_policy(user_id)
+        if not policy.allows_long_term_memory:
+            return ()
+        vector = await self._embedder.embed_text(query, prefix=QUERY_PREFIX)
+        recalled = await self._retriever.retrieve_memories(
+            collection=MEMORY_COLLECTION,
+            query_vector=vector,
+            user_id=str(user_id),
+            limit=RECALL_CANDIDATES,
+            top_k=RECALL_TOP_K,
+        )
+        return tuple(
+            RecalledMemory(item.id, item.text_content, item.final_score) for item in recalled
+        )
 
     async def apply_sentiment(self, owner: str, sentiment: Mapping[str, Any]) -> None:
         user_id = normalize_user_id(owner)

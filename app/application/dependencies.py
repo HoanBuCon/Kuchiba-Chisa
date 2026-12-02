@@ -689,6 +689,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         DialogueSearch,
         build_knowledge_registry,
     )
+    from app.domain.services.agent_tools.memory_context_tools import memory_context_tools
     from app.domain.services.context_builder import ContextBuilder
     from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
     from app.domain.services.knowledge.composer import GroundedComposer
@@ -761,6 +762,11 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             container.embedder,
         ),
     )
+    for tool in memory_context_tools(
+        neighbours=QdrantLoreIndex(client, staging_collection(Collection.CANON, version)),
+        recall=personal,
+    ):
+        agent_tools.register(tool)
     agent_limits = AgentLimits(
         max_llm_calls=settings.AGENT_MAX_LLM_CALLS,
         max_tool_calls=settings.AGENT_MAX_TOOL_CALLS,

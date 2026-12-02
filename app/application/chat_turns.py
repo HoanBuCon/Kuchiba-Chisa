@@ -38,6 +38,7 @@ from app.domain.models.thread import (
     resolve_mode,
 )
 from app.domain.services.agent_runtime.limits import AgentLimits
+from app.domain.services.agent_tools.tool_context import TurnScope, bind_turn_scope
 from app.domain.services.chisa_voice import (
     AGENTIC_NOT_ENTITLED_NOTICE,
     AGENTIC_ROLE_REVOKED_NOTICE,
@@ -388,7 +389,9 @@ class AdvancedTurnService:
                 yield event
             return
         yield self._started(request, thread, decision, Lane.AGENTIC)
-        run = await self._agent.run(request.message, budget)
+        # The owner reaches tools through the turn scope, never through planner arguments.
+        with bind_turn_scope(TurnScope(request.owner, request.is_guest)):
+            run = await self._agent.run(request.message, budget)
         for entry in run.entries:
             yield _evidence_event(entry.evidence)
         found = AdvancedEvidence(run.evidence, request.message, not run.evidence, False, ())
