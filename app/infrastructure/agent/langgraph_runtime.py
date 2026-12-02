@@ -1,0 +1,112 @@
+"""The Agentic loop as a LangGraph graph: plan, validate, act, check (ADR-0005, AGT-005)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from typing import Any, TypedDict
+
+from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END, START, StateGraph
+
+from app.domain.interfaces.agent_runtime import AgentRun
+from app.domain.interfaces.llm_provider import BaseLLMAdapter, LLMCallBudget
+from app.domain.services.agent_runtime.limits import AgentLimits
+from app.domain.services.agent_runtime.planner import AgentPlanner
+from app.domain.services.agent_runtime.session import AgentSession, EntityCoverage
+from app.domain.services.agent_tools.registry import ToolRegistry
+
+NODE_PLAN = "plan"
+NODE_VALIDATE = "validate"
+NODE_ACT = "act"
+NODE_CHECK = "check"
+SESSION_KEY = "session"
+# Four nodes per round and at most one round per planner call, with headroom.
+RECURSION_LIMIT = 64
+
+
+class _State(TypedDict, total=False):
+    # The session owns the data; the state only gives LangGraph something to checkpoint later.
+    round: int
+
+
+def _session(config: RunnableConfig) -> AgentSession:
+    session: AgentSession = config["configurable"][SESSION_KEY]
+    return session
+
+
+async def _plan(state: _State, config: RunnableConfig) -> _State:
+    await _session(config).plan()
+    return {"round": state.get("round", 0) + 1}
+
+
+async def _validate(state: _State, config: RunnableConfig) -> None:
+    _session(config).validate()
+
+
+async def _act(state: _State, config: RunnableConfig) -> None:
+    await _session(config).act()
+
+
+async def _check(state: _State, config: RunnableConfig) -> None:
+    _session(config).check()
+
+
+def _after_plan(state: _State, config: RunnableConfig) -> str:
+    return END if _session(config).stop else NODE_VALIDATE
+
+
+def _after_validate(state: _State, config: RunnableConfig) -> str:
+    session = _session(config)
+    if session.stop:
+        return END
+    return NODE_ACT if session.pending else NODE_PLAN
+
+
+def _after_check(state: _State, config: RunnableConfig) -> str:
+    return END if _session(config).stop else NODE_PLAN
+
+
+def _compile() -> Any:
+    graph = StateGraph(_State)
+    graph.add_node(NODE_PLAN, _plan)
+    graph.add_node(NODE_VALIDATE, _validate)
+    graph.add_node(NODE_ACT, _act)
+    graph.add_node(NODE_CHECK, _check)
+    graph.add_edge(START, NODE_PLAN)
+    graph.add_conditional_edges(NODE_PLAN, _after_plan, [NODE_VALIDATE, END])
+    graph.add_conditional_edges(NODE_VALIDATE, _after_validate, [NODE_ACT, NODE_PLAN, END])
+    graph.add_edge(NODE_ACT, NODE_CHECK)
+    graph.add_conditional_edges(NODE_CHECK, _after_check, [NODE_PLAN, END])
+    # No checkpointer: a turn is short and interrupt/resume (AGT-008) is a later slice.
+    return graph.compile()
+
+
+class LangGraphAgentRuntime:
+    def __init__(
+        self,
+        registry: ToolRegistry,
+        llm: BaseLLMAdapter,
+        limits: AgentLimits,
+        link_entities: Callable[[str], Sequence[str]],
+    ) -> None:
+        self._registry = registry
+        self._planner = AgentPlanner(llm)
+        self._limits = limits
+        self._link_entities = link_entities
+        self._graph = _compile()
+
+    async def run(self, question: str, budget: LLMCallBudget) -> AgentRun:
+        session = AgentSession(
+            question,
+            self._registry,
+            self._planner,
+            self._limits,
+            budget,
+            EntityCoverage(question, self._link_entities),
+        )
+        config: RunnableConfig = {
+            "configurable": {SESSION_KEY: session},
+            "recursion_limit": RECURSION_LIMIT,
+        }
+        await self._graph.ainvoke({}, config)
+        return session.result()

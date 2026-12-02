@@ -86,17 +86,30 @@ class ToolRegistry:
     def specs(self) -> tuple[ToolSpec, ...]:
         return tuple(tool.spec() for tool in self._tools.values())
 
+    def validate(self, name: str, raw_arguments: dict[str, Any]) -> ToolError | None:
+        """Allowlist and schema check alone, so a call can be refused before anything runs."""
+        parsed = self._parse(name, raw_arguments)
+        return parsed if isinstance(parsed, ToolError) else None
+
+    def _parse(
+        self, name: str, raw_arguments: dict[str, Any]
+    ) -> tuple[AgentTool, BaseModel] | ToolError:
+        tool = self._tools.get(name)
+        if tool is None:
+            return ToolError(ToolErrorKind.UNKNOWN_TOOL)
+        try:
+            return tool, tool.arguments.model_validate(raw_arguments)
+        except ValidationError as error:
+            fields = tuple(".".join(str(part) for part in item["loc"]) for item in error.errors())
+            return ToolError(ToolErrorKind.INVALID_ARGUMENTS, fields)
+
     async def execute(
         self, name: str, raw_arguments: dict[str, Any], *, step: int, ledger: EvidenceLedger
     ) -> ToolResult:
-        tool = self._tools.get(name)
-        if tool is None:
-            return ToolResult(name, error=ToolError(ToolErrorKind.UNKNOWN_TOOL))
-        try:
-            arguments = tool.arguments.model_validate(raw_arguments)
-        except ValidationError as error:
-            fields = tuple(".".join(str(part) for part in item["loc"]) for item in error.errors())
-            return ToolResult(name, error=ToolError(ToolErrorKind.INVALID_ARGUMENTS, fields))
+        parsed = self._parse(name, raw_arguments)
+        if isinstance(parsed, ToolError):
+            return ToolResult(name, error=parsed)
+        tool, arguments = parsed
         try:
             evidence = await asyncio.wait_for(tool.run(arguments), tool.timeout_seconds)
         except TimeoutError:

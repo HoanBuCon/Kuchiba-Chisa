@@ -661,7 +661,6 @@ class ChatTurnRuntime:
     threads: IThreadStore
     turns: AdvancedTurnService
     core_memory: ICoreMemoryStore
-    # Built for the Agentic planner (R4); nothing calls it until that lane is wired.
     agent_tools: ToolRegistry
 
 
@@ -685,6 +684,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.application.ingestion.vector_stage import staging_collection
     from app.domain.ingestion.entity_linking import EntityLinker
     from app.domain.ingestion.units import Collection
+    from app.domain.services.agent_runtime.limits import AgentLimits
     from app.domain.services.agent_tools.knowledge_tools import (
         DialogueSearch,
         build_knowledge_registry,
@@ -698,6 +698,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.domain.services.persona_v2 import CompanionContextBuilder, GroundedContextBuilder
     from app.domain.services.rag.retriever_memory import MemoryRetriever
     from app.domain.services.token_cost import TokenPrices
+    from app.infrastructure.agent.langgraph_runtime import LangGraphAgentRuntime
     from app.infrastructure.cache.redis.redis_service import redis_service
     from app.infrastructure.cache.redis.turn_lock import RedisTurnLock
     from app.infrastructure.database.engine import AsyncSessionFactory
@@ -751,6 +752,23 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         container.embedder,
         core_memory,
     )
+    agent_tools = build_knowledge_registry(
+        retrieval=flow,
+        search=search,
+        structured=StructuredTools(knowledge, version),
+        dialogue=DialogueSearch(
+            QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
+            container.embedder,
+        ),
+    )
+    agent_limits = AgentLimits(
+        max_llm_calls=settings.AGENT_MAX_LLM_CALLS,
+        max_tool_calls=settings.AGENT_MAX_TOOL_CALLS,
+        deadline_seconds=settings.AGENT_DEADLINE_SECONDS,
+        max_planner_tokens=settings.AGENT_MAX_PLANNER_TOKENS,
+        max_results_per_call=settings.AGENT_MAX_RESULTS_PER_CALL,
+        max_result_chars=settings.AGENT_MAX_RESULT_CHARS,
+    )
     turns = AdvancedTurnService(
         threads,
         flow,
@@ -772,15 +790,8 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             settings.LLM_PRICE_OUTPUT_PER_MTOK,
         ),
         telemetry=operational_telemetry,
-    )
-    agent_tools = build_knowledge_registry(
-        retrieval=flow,
-        search=search,
-        structured=StructuredTools(knowledge, version),
-        dialogue=DialogueSearch(
-            QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
-            container.embedder,
-        ),
+        agent=LangGraphAgentRuntime(agent_tools, container.llm, agent_limits, linker.link),
+        agent_limits=agent_limits,
     )
     return ChatTurnRuntime(threads, turns, core_memory, agent_tools)
 

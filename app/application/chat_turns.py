@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from app.application.entity_images import EntityImageService
 from app.domain.entities.emotion import EmotionState
 from app.domain.ingestion.entity_linking import EntityLinker
+from app.domain.interfaces.agent_runtime import AgentRun, AgentStopReason, IAgentRuntime
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.interfaces.observability import (
     CounterSignal,
@@ -36,6 +37,7 @@ from app.domain.models.thread import (
     TurnRecord,
     resolve_mode,
 )
+from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.chisa_voice import (
     AGENTIC_NOT_ENTITLED_NOTICE,
     AGENTIC_ROLE_REVOKED_NOTICE,
@@ -75,6 +77,7 @@ HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
 DEGRADED_UNDERSTANDING = "understanding_failed"
+_CLEAN_STOPS = frozenset({AgentStopReason.SUFFICIENT, AgentStopReason.FINISHED})
 _DOWNGRADE_NOTICES = {
     DowngradeReason.NOT_ENTITLED: AGENTIC_NOT_ENTITLED_NOTICE,
     DowngradeReason.ROLE_REVOKED: AGENTIC_ROLE_REVOKED_NOTICE,
@@ -190,6 +193,17 @@ def _only_chisa(entities: Sequence[str]) -> bool:
     return all(entity == CHISA for entity in entities)
 
 
+def _evidence_event(item: Evidence) -> TurnEvent:
+    return TurnEvent(
+        EVENT_EVIDENCE,
+        {
+            "evidence_id": item.evidence_id,
+            "source_kind": item.provenance.source_type,
+            "title": item.provenance.source_id,
+        },
+    )
+
+
 def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
     """A refused reply keeps no sentiment, so it cannot move Chisa's emotions (EMO-002)."""
     check = apply_boundaries(message, answer.text)
@@ -199,7 +213,7 @@ def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
 
 
 class AdvancedTurnService:
-    """Agentic does not exist yet, so the mode is decided here and always clamps to Advanced."""
+    """Decides the mode; Agentic runs only when an agent runtime is wired, else it is Advanced."""
 
     def __init__(
         self,
@@ -221,7 +235,11 @@ class AdvancedTurnService:
         count_tokens: TokenCounter = TokenEstimator.estimate,
         prices: TokenPrices | None = None,
         telemetry: IOperationalTelemetry | None = None,
+        agent: IAgentRuntime | None = None,
+        agent_limits: AgentLimits | None = None,
     ) -> None:
+        self._agent = agent
+        self._agent_limits = agent_limits or AgentLimits()
         self._threads = threads
         self._flow = flow
         self._composer = composer
@@ -270,9 +288,7 @@ class AdvancedTurnService:
         request = replace(request, message=self._pii.redact(request.message).value)
         assessment = self._injection_guard.assess(request.message, ContentSource.USER)
         blocked = assessment.action is GuardAction.BLOCK
-        budget = LLMCallBudget.with_deadline(
-            max_calls=ADVANCED_MAX_LLM_CALLS, timeout_seconds=ADVANCED_DEADLINE_SECONDS
-        )
+        budget = self._new_budget(decision)
         if blocked:
             yield self._started(request, thread, decision, Lane.ADVANCED)
             refused = ComposedAnswer(INPUT_BLOCKED, abstained=True, status=STATUS_INPUT_BLOCKED)
@@ -293,6 +309,16 @@ class AdvancedTurnService:
             # Awaited so a failure in the losing branch is consumed, not left unretrieved.
             await asyncio.gather(personal, return_exceptions=True)
 
+    def _runs_agent(self, decision: ModeDecision) -> bool:
+        return self._agent is not None and decision.effective is ChatMode.AGENTIC
+
+    def _new_budget(self, decision: ModeDecision) -> LLMCallBudget:
+        if self._runs_agent(decision):
+            return self._agent_limits.new_budget()
+        return LLMCallBudget.with_deadline(
+            max_calls=ADVANCED_MAX_LLM_CALLS, timeout_seconds=ADVANCED_DEADLINE_SECONDS
+        )
+
     async def _answer(
         self,
         request: TurnRequest,
@@ -302,32 +328,96 @@ class AdvancedTurnService:
         conversation: _Conversation,
         personal: asyncio.Task[PersonalContext],
     ) -> AsyncIterator[TurnEvent]:
+        if self._runs_agent(decision):
+            async for event in self._answer_agentic(
+                request, thread, decision, budget, conversation, personal
+            ):
+                yield event
+            return
         plan = await self._plan(request, conversation.history, budget)
         yield self._started(request, thread, decision, plan.lane)
         if plan.lane is Lane.COMPANION:
-            companion = await self._companion(request, conversation, personal, budget)
-            answer = _bounded(request.message, companion)
-            record = self._record(request, thread, decision, answer, (), budget, Lane.COMPANION)
-            async for event in self._deliver(request, record, answer, conversation):
+            async for event in self._companion_turn(
+                request, thread, decision, budget, conversation, personal
+            ):
                 yield event
             return
         found = await self._flow.retrieve(request.message, budget, english=plan.english)
         degraded = (*plan.degraded, *found.degraded)
         for item in found.evidence:
-            yield TurnEvent(
-                EVENT_EVIDENCE,
-                {
-                    "evidence_id": item.evidence_id,
-                    "source_kind": item.provenance.source_type,
-                    "title": item.provenance.source_id,
-                },
-            )
+            yield _evidence_event(item)
         composed = await self._compose(request, conversation, found, personal, budget)
         answer = _bounded(request.message, composed)
         record = self._record(request, thread, decision, answer, degraded, budget, Lane.ADVANCED)
         image = self._entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, image):
             yield event
+
+    async def _companion_turn(
+        self,
+        request: TurnRequest,
+        thread: Thread,
+        decision: ModeDecision,
+        budget: LLMCallBudget,
+        conversation: _Conversation,
+        personal: asyncio.Task[PersonalContext],
+    ) -> AsyncIterator[TurnEvent]:
+        companion = await self._companion(request, conversation, personal, budget)
+        answer = _bounded(request.message, companion)
+        record = self._record(request, thread, decision, answer, (), budget, Lane.COMPANION)
+        async for event in self._deliver(request, record, answer, conversation):
+            yield event
+
+    async def _answer_agentic(
+        self,
+        request: TurnRequest,
+        thread: Thread,
+        decision: ModeDecision,
+        budget: LLMCallBudget,
+        conversation: _Conversation,
+        personal: asyncio.Task[PersonalContext],
+    ) -> AsyncIterator[TurnEvent]:
+        assert self._agent is not None
+        entities = self._linker.link(request.message) if self._linker is not None else ()
+        # The mode is a ceiling: conversation never enters the tool loop (MODE-008).
+        if choose_lane(request.message, entities) is Lane.COMPANION:
+            yield self._started(request, thread, decision, Lane.COMPANION)
+            async for event in self._companion_turn(
+                request, thread, decision, budget, conversation, personal
+            ):
+                yield event
+            return
+        yield self._started(request, thread, decision, Lane.AGENTIC)
+        run = await self._agent.run(request.message, budget)
+        for entry in run.entries:
+            yield _evidence_event(entry.evidence)
+        found = AdvancedEvidence(run.evidence, request.message, not run.evidence, False, ())
+        composed = await self._compose(request, conversation, found, personal, budget)
+        answer = _bounded(request.message, composed)
+        record = self._record(
+            request,
+            thread,
+            decision,
+            answer,
+            self._agent_degradation(run),
+            budget,
+            Lane.AGENTIC,
+            tool_calls=run.tool_calls,
+        )
+        image = self._entity_image(found, answer)
+        async for event in self._deliver(request, record, answer, conversation, image):
+            yield event
+
+    def _agent_degradation(self, run: AgentRun) -> tuple[str, ...]:
+        """A turn that stopped for any reason but an answer-ready one says why (AGT-006)."""
+        if run.stop_reason.budget_exhausted:
+            self._telemetry.count(
+                CounterSignal.LLM_BUDGET_EXHAUSTED,
+                TelemetryDimensions(purpose="agent_planner", outcome=run.stop_reason.value),
+            )
+        if run.stop_reason in _CLEAN_STOPS:
+            return ()
+        return (f"agent_{run.stop_reason.value}",)
 
     async def _conversation(self, thread_id: UUID) -> _Conversation:
         summary = await self._summaries.get(thread_id) if self._summaries else None
@@ -541,6 +631,7 @@ class AdvancedTurnService:
         degraded: tuple[str, ...],
         budget: LLMCallBudget,
         lane: Lane,
+        tool_calls: int = 0,
     ) -> TurnRecord:
         return TurnRecord(
             thread_id=thread.id,
@@ -553,6 +644,7 @@ class AdvancedTurnService:
             status=answer.status,
             downgrade_reason=decision.downgrade_reason,
             llm_calls=budget.used_calls,
+            tool_calls=tool_calls,
             input_tokens=budget.input_tokens,
             cached_input_tokens=budget.cached_input_tokens,
             output_tokens=budget.output_tokens,

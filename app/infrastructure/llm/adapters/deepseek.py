@@ -20,6 +20,7 @@ from app.domain.interfaces.llm_provider import (
     LLMTimeoutError,
     LLMTokenOverflowError,
     StructuredPrompt,
+    ToolCall,
 )
 from app.infrastructure.llm.adapters.billing import HTTP_PAYMENT_REQUIRED, billing_exhausted_error
 from app.infrastructure.logging.logger import get_logger
@@ -53,6 +54,27 @@ def _extract_contract_arguments(
     if not isinstance(arguments, str) or not arguments.strip():
         raise LLMInvalidResponseError("Structured response tool call has no arguments")
     return arguments
+
+
+def _parse_tool_calls(message: dict[str, Any]) -> list[ToolCall]:
+    """Malformed argument JSON stays visible as `arguments=None` so the caller can answer it."""
+    calls: list[ToolCall] = []
+    for index, item in enumerate(message.get("tool_calls") or []):
+        function = item.get("function") if isinstance(item, dict) else None
+        if not isinstance(function, dict) or not isinstance(function.get("name"), str):
+            continue
+        try:
+            arguments = json.loads(function.get("arguments") or "{}")
+        except json.JSONDecodeError:
+            arguments = None
+        calls.append(
+            ToolCall(
+                id=str(item.get("id") or f"call_{index}"),
+                name=function["name"],
+                arguments=arguments if isinstance(arguments, dict) else None,
+            )
+        )
+    return calls
 
 
 class DeepSeekAdapter(BaseLLMAdapter):
@@ -124,14 +146,19 @@ class DeepSeekAdapter(BaseLLMAdapter):
                 "function": {"name": prompt.output_contract_name},
             }
         
+        if prompt.tools:
+            payload["tools"] = prompt.tools
+            payload["tool_choice"] = "required"
+
         requested_deep_thinking = prompt.rag_decisions.get(
             "use_deep_thinking", False
         )
         # DeepSeek rejects a forced tool_choice while thinking mode is enabled.
         # Evidence-bound output must preserve the typed contract, so thinking is
         # disabled for this call only; unrelated runtime defaults are unchanged.
-        is_deep_thinking = requested_deep_thinking and contract_tool is None
-        if not is_deep_thinking and contract_tool is None:
+        planning = bool(prompt.tools)
+        is_deep_thinking = requested_deep_thinking and contract_tool is None and not planning
+        if not is_deep_thinking and contract_tool is None and not planning:
             payload["response_format"] = {"type": "json_object"}
             payload["thinking"] = {"type": "disabled"}
         else:
@@ -183,6 +210,7 @@ class DeepSeekAdapter(BaseLLMAdapter):
                 )
             else:
                 raw = message.get("content", "") or ""
+            tool_calls = _parse_tool_calls(message) if prompt.tools else []
             reasoning_content = message.get("reasoning_content")
 
             if not reasoning_content and raw:
@@ -212,7 +240,8 @@ class DeepSeekAdapter(BaseLLMAdapter):
             error_to_raise = LLMTokenOverflowError()
         elif finish_reason in ("content_filter", "safety"):
             error_to_raise = LLMInvalidResponseError(f"Generation interrupted by DeepSeek content filter: {finish_reason}")
-        else:
+        elif not prompt.tools:
+            # A planner turn carries its answer in the calls, not in a JSON body.
             try:
                 parsed = await self.validate_response(raw, prompt.response_schema)
             except Exception as e:
@@ -229,6 +258,7 @@ class DeepSeekAdapter(BaseLLMAdapter):
             model=target_model,
             finish_reason=finish_reason,
             reasoning_content=reasoning_content,
+            tool_calls=tool_calls,
         )
 
         try:

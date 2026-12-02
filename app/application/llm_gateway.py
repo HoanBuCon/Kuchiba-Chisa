@@ -569,7 +569,7 @@ class LLMGateway(BaseLLMAdapter):
             required.add(LLMCapability.STRUCTURED_OUTPUT)
         if prompt.images:
             required.add(LLMCapability.VISION)
-        if prompt.output_contract_name:
+        if prompt.output_contract_name or prompt.tools:
             required.add(LLMCapability.TOOL_CALLING)
         if streaming:
             required.add(LLMCapability.STREAMING)

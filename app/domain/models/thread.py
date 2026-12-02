@@ -67,6 +67,7 @@ class TurnRecord:
     status: str
     downgrade_reason: DowngradeReason | None = None
     llm_calls: int = 0
+    tool_calls: int = 0
     input_tokens: int = 0
     cached_input_tokens: int = 0
     output_tokens: int = 0
