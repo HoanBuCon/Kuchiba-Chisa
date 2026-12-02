@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.application.agent_bulkhead import AgentBulkhead
 from app.application.chat_turns import (
     EVENT_COMPLETED,
     EVENT_INTERRUPT,
@@ -61,7 +62,7 @@ class Telemetry(NoopOperationalTelemetry):
             self.interrupts.append(dimensions.outcome)
 
 
-def _stack(script, *, registry=None, store=None, limits=None):
+def _stack(script, *, registry=None, store=None, limits=None, bulkhead=None):
     runtime, llm, limits = _runtime(
         script, registry=registry, limits=limits, link=lambda q: ("Nobody",)
     )
@@ -75,6 +76,7 @@ def _stack(script, *, registry=None, store=None, limits=None):
         agent=runtime,
         agent_limits=limits,
         agent_checkpoints=store,
+        agent_bulkhead=bulkhead,
         interrupt_ttl_seconds=TTL,
         telemetry=telemetry,
     )
@@ -252,6 +254,22 @@ async def test_a_turn_outside_agentic_never_resumes_and_drops_the_interrupt(enti
     )
 
     await _events(service, later)
+
+    assert store.saved == {}
+    assert telemetry.interrupts == ["cancelled"]
+    assert len(llm.prompts) == calls_before
+
+
+async def test_a_reply_that_meets_a_full_bulkhead_drops_the_interrupt() -> None:
+    bulkhead = AgentBulkhead(1)
+    service, threads, _, store, llm, telemetry = _stack(
+        [[_rag()], [ASK_CALL]], bulkhead=bulkhead
+    )
+    _, thread = await _first_turn(service, threads)
+    calls_before = len(llm.prompts)
+    assert bulkhead.try_acquire()
+
+    await _events(service, _request(thread.id, "Tacet Field là gì nữa?"))
 
     assert store.saved == {}
     assert telemetry.interrupts == ["cancelled"]

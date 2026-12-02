@@ -341,10 +341,10 @@ class AdvancedTurnService:
             can_use_agentic=request.can_use_agentic,
             channel_ceiling=request.channel_ceiling,
         )
-        # Judged before the bulkhead, which downgrades one turn without leaving Agentic (MODE-005).
-        if decision.effective is not ChatMode.AGENTIC:
-            await self.cancel_interrupt(thread.id)
         decision, holds_slot = self._enter_bulkhead(decision)
+        # A reply that cannot reach the loop (MODE-005, full bulkhead) must not resume a later one.
+        if not self._runs_agent(decision):
+            await self.cancel_interrupt(thread.id)
         try:
             async for event in self._run_decided(request, thread, decision):
                 yield event
