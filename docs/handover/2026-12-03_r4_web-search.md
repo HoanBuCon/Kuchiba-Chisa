@@ -27,6 +27,10 @@
 
 `QUOTA_WEB_*` là hạn mức chat theo chủ thể ở `chat_admission`, đã tính mỗi lượt; v1 không có hạn mức riêng cho từng lần tìm. Công cụ này tính vào `max_tool_calls` (AGT-006) như mọi công cụ khác nên không thêm hạn mức mới. Hạn mức tìm web theo chủ thể (nếu cần) để làm sau.
 
+## Nối vào lượt Agentic
+
+`_answer_agentic` đặt `TurnScope.lore_question` khi có thực thể khác `CHISA`; lượt tiếp nối dùng thực thể của câu hỏi gốc nên `web_search` bị từ chối `DISABLED_FOR_LORE` trên câu hỏi lore. Bằng chứng `kind == "web"` tách khỏi lore như bộ nhớ: không là trích dẫn, không làm căn cứ hay abstain, không phát `evidence.added`, không lưu vào checkpoint. Composer nhận khối riêng ghi rõ là văn bản web, không phải canon và không tin cậy (7 test ở `test_web_search_wiring.py`).
+
 ## Kiểm tra
 
 | Kiểm tra | Kết quả |

@@ -190,6 +190,7 @@ class IAnswerComposer(Protocol):
         memories: list[str],
         summary: str | None,
         budget: LLMCallBudget,
+        web: Sequence[str] = (),
     ) -> ComposedAnswer: ...
 
 
@@ -228,6 +229,9 @@ def _only_chisa(entities: Sequence[str]) -> bool:
 
 
 MEMORY_KIND = "memory"
+WEB_KIND = "web"
+# Personal and web text reach the Composer as context, never as lore, so neither is checkpointed.
+CONTEXT_KINDS = frozenset({MEMORY_KIND, WEB_KIND})
 
 
 def _evidence_event(item: Evidence) -> TurnEvent:
@@ -470,6 +474,12 @@ class AdvancedTurnService:
         assert self._agent is not None
         resume = await self._pending_interrupt(thread.id)
         entities = self._linker.link(request.message) if self._linker is not None else ()
+        # A resumed turn is about the question that started the loop, not the reply to it.
+        lore_entities = (
+            self._linker.link(resume.question)
+            if resume is not None and self._linker is not None
+            else entities
+        )
         # The mode is a ceiling: conversation never enters the tool loop (MODE-008). A reply to a
         # question the loop asked ("có") looks like conversation, so it skips this check.
         if resume is None and choose_lane(request.message, entities) is Lane.COMPANION:
@@ -483,7 +493,8 @@ class AdvancedTurnService:
         started = monotonic()
         progress: asyncio.Queue[AgentProgress | None] = asyncio.Queue()
         # The task copies the context here, so tools see the owner, never a planner argument.
-        with bind_turn_scope(TurnScope(request.owner, request.is_guest)):
+        scope = TurnScope(request.owner, request.is_guest, any(e != CHISA for e in lore_entities))
+        with bind_turn_scope(scope):
             task = asyncio.create_task(
                 self._agent.run(
                     request.message,
@@ -522,8 +533,9 @@ class AdvancedTurnService:
             async for event in self._deliver(request, record, answer, conversation):
                 yield event
             return
-        lore = tuple(item for item in run.evidence if item.kind != MEMORY_KIND)
+        lore = tuple(item for item in run.evidence if item.kind not in CONTEXT_KINDS)
         recalled = tuple(item.text for item in run.evidence if item.kind == MEMORY_KIND)
+        web = tuple(item.text for item in run.evidence if item.kind == WEB_KIND)
         for item in lore:
             yield _evidence_event(item)
         # Recalled memory is personal context, so it neither grounds nor abstains the lore answer.
@@ -533,7 +545,7 @@ class AdvancedTurnService:
             replace(request, message=f"{resume.question}\n{request.message}") if resume else request
         )
         composed = await self._compose(
-            asked_about, conversation, found, personal, budget, recalled=recalled
+            asked_about, conversation, found, personal, budget, recalled=recalled, web=web
         )
         answer = _bounded(request.message, composed)
         record = self._record(
@@ -572,8 +584,8 @@ class AdvancedTurnService:
         # A question the boundaries rewrote is not one to wait on.
         if asked.status != STATUS_INTERRUPTED:
             return None
-        # Memory is personal context for the Composer only, so it never rests in the store.
-        lore_only = tuple(e for e in checkpoint.entries if e.evidence.kind != MEMORY_KIND)
+        # Memory and web text are context for the Composer only, so they never rest in the store.
+        lore_only = tuple(e for e in checkpoint.entries if e.evidence.kind not in CONTEXT_KINDS)
         try:
             await self._checkpoints.put(
                 thread_id, replace(checkpoint, entries=lore_only), self._interrupt_ttl
@@ -787,6 +799,7 @@ class AdvancedTurnService:
         personal: asyncio.Task[PersonalContext],
         budget: LLMCallBudget,
         recalled: tuple[str, ...] = (),
+        web: tuple[str, ...] = (),
     ) -> ComposedAnswer:
         if found.listed:
             return self._composer.compose_list(found.listed)
@@ -799,6 +812,7 @@ class AdvancedTurnService:
             memories=[*loaded.memories, *recalled],
             summary=conversation.summary.summary if conversation.summary else None,
             budget=budget,
+            web=web,
         )
 
     async def _personal_context(self, request: TurnRequest) -> PersonalContext:
