@@ -152,9 +152,9 @@ async def test_remote_adapter_converts_rate_limit_to_typed_unavailability() -> N
             RerankerFailureKind.BILLING,
         ),
         (402, {"detail": "Payment required"}, RerankerFailureKind.BILLING),
-        (403, {"detail": "Forbidden", "code": "AUTHZ_OTHER"}, RerankerFailureKind.PROVIDER),
-        (403, "not json", RerankerFailureKind.PROVIDER),
-        (403, ["AUTHZ_INSUFFICIENT_BALANCE"], RerankerFailureKind.PROVIDER),
+        (403, {"detail": "Forbidden", "code": "AUTHZ_OTHER"}, RerankerFailureKind.AUTH),
+        (403, "not json", RerankerFailureKind.AUTH),
+        (403, ["AUTHZ_INSUFFICIENT_BALANCE"], RerankerFailureKind.AUTH),
         (500, {"code": "AUTHZ_INSUFFICIENT_BALANCE"}, RerankerFailureKind.PROVIDER),
     ],
 )
