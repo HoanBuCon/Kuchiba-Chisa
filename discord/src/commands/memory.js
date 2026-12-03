@@ -30,7 +30,7 @@ export const MEMORY_TOO_FAST = 'Senpai bấm nhanh quá, Chisa theo không kịp
 export const MEMORY_OFF_CANCELLED = 'Dạ, Chisa giữ nguyên trí nhớ của Senpai nhé.';
 
 const SERVER_SCOPE = { note: 'chỉ áp dụng ở server này', place: 'ở server này' };
-const DM_SCOPE = { note: 'chỉ áp dụng khi Senpai nhắn riêng với Chisa', place: 'khi nhắn riêng với Chisa' };
+const DM_SCOPE = { note: 'chỉ áp dụng khi Senpai nhắn riêng với Chisa', place: 'trong tin nhắn riêng' };
 
 // A DM has no guild, so the wording must not claim "this server".
 export function scopeFor(interaction) {

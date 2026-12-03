@@ -154,7 +154,7 @@ test('/memory in a DM words every reply for private chat, never "server"', async
 
   const replies = [lastContent(status), lastContent(on), off.calls[1].arg.content, off.clicks[0].content, lastContent(off)];
   for (const text of replies.filter((t) => t !== memory.MEMORY_OFF_CANCELLED)) {
-    assert.match(text, /khi (Senpai )?nhắn riêng với Chisa/);
+    assert.match(text, /nhắn riêng/);
     assert.doesNotMatch(text, /server/);
   }
 });
