@@ -507,3 +507,95 @@ def test_story_entries_without_a_body_keep_their_title() -> None:
     )
 
     assert doc.blocks[0].text == "Top of the Tower Unlocks at Lv. 3"
+
+
+def test_weapon_ascension_section_and_toggle_ui_are_dropped() -> None:
+    doc = _clean(
+        "<p>A sword.</p><h2>Ascensions and Stats</h2>"
+        '<span class="mw-customtoggle-toggle-ascension">Toggle Ascension Materials</span>'
+        '<div class="ascension"><p>Ascension Cost (1 → 2)</p></div>'
+        '<div class="ascension-stats"><p>ATK 100</p></div>'
+        '<a class="wds-button">Expand</a><h2>Passive</h2><p>Raises ATK.</p>',
+        family="weapon",
+    )
+
+    assert [b.text for b in doc.blocks] == ["A sword.", "Raises ATK."]
+    assert doc.unknown_markup == ()
+
+
+def test_toggle_and_ascension_classes_are_dropped_even_outside_the_section() -> None:
+    doc = _clean(
+        '<p>Kept.</p><div class="ascension">Cost</div>'
+        '<span class="mw-customtoggle-toggle-ascension">Toggle</span><a class="wds-button">Go</a>',
+        family="weapon",
+    )
+
+    assert [b.text for b in doc.blocks] == ["Kept."]
+
+
+def test_tier_b_markup_classes_are_in_the_baseline() -> None:
+    body = (
+        '<p class="pi-theme-3 type-item type-weapon pi-horizontal-group-no-labels '
+        'embedvideo-lazymedia alternating2">Text</p>'
+    )
+
+    assert _clean(body).unknown_markup == ()
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        "There are 10 NPCs located in Huanglong:",
+        "There is 1 Item that can be crafted using Iron Ore:",
+        "There are 3 Quests that reward this Item:",
+    ],
+)
+def test_dangling_listing_lead_lines_are_boilerplate(lead) -> None:
+    doc = _clean(f"<p>Real text.</p><p>{lead}</p>", family="npc")
+
+    assert [b.text for b in doc.blocks] == ["Real text."]
+
+
+def test_prose_that_merely_starts_with_there_are_is_kept() -> None:
+    doc = _clean("<p>There are many stories about her.</p>")
+
+    assert [b.text for b in doc.blocks] == ["There are many stories about her."]
+
+
+MAIL = (
+    '<table class="wikitable"><tr><th colspan="2"><big>Thanks</big></th></tr>'
+    "<tr><th>Sender</th><td>Dev Team</td></tr><tr><th>Date</th><td>2024-05-26</td></tr>"
+    '<tr><td colspan="2">Dear Rovers, thank you for playing with us and for your constant support.'
+    "</td></tr><tr><th>Attachments</th><td>{attachments}</td></tr></table>"
+)
+CARD = (
+    '<span class="card-list-container"><div class="card-container"><span class="card-body">'
+    '<span class="card-text card-font"> {count}</span></span>'
+    '<span class="card-caption"> <a title="{name}">{name}</a></span></div></span>'
+)
+
+
+def test_mail_attachments_keep_item_names_and_counts() -> None:
+    cards = CARD.format(name="Voucher", count="1") + CARD.format(name="Shell Credit", count="5000")
+
+    doc = _clean(MAIL.format(attachments=cards), family="mail")
+
+    facts = next(b for b in doc.blocks if b.kind is BlockKind.FACTS)
+    assert "Attachments: Voucher x1, Shell Credit x5000" in facts.text
+    assert "Date: 2024-05-26" in facts.text
+
+
+def test_cards_outside_labelled_fact_rows_are_still_dropped() -> None:
+    card = CARD.format(name="X", count="1")
+    doc = _clean(f"<p>Intro.</p><table><tr><th>Rewards</th><td>{card}</td></tr></table>")
+
+    assert "X" not in "".join(b.text for b in doc.blocks)
+
+
+def test_family_contracts_cover_the_tier_b_text_families() -> None:
+    contracts = RULES.contracts
+
+    for family in ("quest", "npc", "echo", "weapon", "sonata"):
+        assert contracts[family].requires_infobox
+    assert BlockKind.DIALOGUE in contracts["event_story"].required_kinds
+    assert not contracts["quest"].required_kinds

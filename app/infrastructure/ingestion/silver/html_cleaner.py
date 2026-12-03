@@ -181,6 +181,7 @@ class HtmlCleaner:
             raise CleaningError(f"page {page.page_id}: unparseable HTML") from error
         unknown_markup = _markup_classes(body) - self._rules.known_classes
         _resolve_tooltips(body, context)
+        _inline_fact_cards(body, self._rules)
         fragments = _source_fragments(body)
         _drop_noise(body, context)
         _drop_generated_tables(body, context)
@@ -378,6 +379,29 @@ def _record_glossary(content: HtmlElement, visible: str, context: _Context) -> N
         return
     if term and definition and definition != term:
         context.glossary.setdefault(term, definition)
+
+
+CARD_XPATH = ".//*[contains(concat(' ', normalize-space(@class), ' '), ' card-container ')]"
+
+
+def _inline_fact_cards(body: HtmlElement, rules: CleaningRules) -> None:
+    """Cards are dropped as UI, but in a labelled fact row (mail attachments) they are the value."""
+    for row in body.xpath(".//tr[th]"):
+        label = extract_text(row.xpath("./th")[0])
+        for cell in row.xpath("./td[.//*[contains(@class, 'card-container')]]"):
+            if not rules.card_fact_label.search(label):
+                continue
+            items = [_card_label(card) for card in cell.xpath(CARD_XPATH)]
+            for child in list(cell):
+                cell.remove(child)
+            cell.text = ", ".join(filter(None, items))
+
+
+def _card_label(card: HtmlElement) -> str:
+    caption, count = _first(card, "card-caption"), _first(card, "card-text")
+    name = extract_text(caption) if caption is not None else ""
+    amount = extract_text(count) if count is not None else ""
+    return f"{name} x{amount}" if name and amount else name
 
 
 def _drop_noise(body: HtmlElement, context: _Context) -> None:

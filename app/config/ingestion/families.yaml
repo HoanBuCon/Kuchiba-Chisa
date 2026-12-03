@@ -2,6 +2,9 @@
 # category rules. Tier A is enabled for R1; Tier B rules exist so they can be switched on in R5.
 version: 1
 enabled_tiers: [A]
+# Tier B is opened as a separate, explicit step: `enabled_tiers: [A, B]`. To open only some
+# families instead, keep the tiers as they are and list them: `enabled_families: [npc, quest]`.
+# Both switches may be combined. `structured_only` families (infobox to Postgres) never get text.
 excluded_suffixes:
   - Change History
   - Gallery
@@ -27,9 +30,9 @@ families:
   - {name: event_story, tier: B, suffixes: [Story], categories: [Event Stories]}
   - {name: quest, tier: B, categories: [Quests]}
   - {name: npc, tier: B, categories: [Characters]}
-  - {name: location, tier: B, categories: [Locations]}
+  - {name: location, tier: B, categories: [Locations], structured_only: true}
   - {name: echo, tier: B, suffixes: [Echo], categories: [Echoes]}
   - {name: weapon, tier: B, categories: [Weapons]}
   - {name: sonata, tier: B, categories: [Sonatas]}
   - {name: mail, tier: B, categories: [Mails], subcategory_parents: [Mails]}
-  - {name: item, tier: B, categories: [Items]}
+  - {name: item, tier: B, categories: [Items], structured_only: true}

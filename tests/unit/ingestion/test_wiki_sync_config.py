@@ -53,3 +53,48 @@ def test_unknown_keys_are_rejected(tmp_path) -> None:
 
     with pytest.raises(ValidationError):
         load_wiki_sync_config(tmp_path)
+
+
+def test_committed_config_keeps_tier_b_off(config) -> None:
+    assert config.catalog.enabled_tiers == frozenset({"A"})
+    assert config.catalog.enabled_families == frozenset()
+
+
+def _tier_b(config, **override):
+    from dataclasses import replace
+
+    return replace(config.catalog, **override)
+
+
+@pytest.mark.parametrize(
+    ("title", "categories", "family"),
+    [
+        ("Some NPC", ["Category:Characters"], "npc"),
+        ("Side Quest", ["Category:Quests"], "quest"),
+        ("A Weapon", ["Category:Weapons"], "weapon"),
+        ("An Item", ["Category:Items"], None),
+        ("A Place", ["Category:Locations"], None),
+    ],
+)
+def test_enabling_tier_b_keeps_item_and_location_structured_only(
+    config, title, categories, family
+) -> None:
+    rule = _tier_b(config, enabled_tiers=frozenset({"A", "B"})).classify(title, categories)
+
+    assert (rule.name if rule else None) == family
+
+
+def test_enabled_families_open_a_single_family(config) -> None:
+    catalog = _tier_b(config, enabled_families=frozenset({"npc"}))
+
+    assert catalog.classify("Some NPC", ["Category:Characters"]).name == "npc"
+    assert catalog.classify("Side Quest", ["Category:Quests"]) is None
+
+
+def test_cli_page_budget_is_optional_and_must_be_positive() -> None:
+    from app.interface.cli.wiki_sync import _parser
+
+    assert _parser().parse_args(["sync"]).max_pages is None
+    assert _parser().parse_args(["plan", "--max-pages", "4000"]).max_pages == 4000
+    with pytest.raises(SystemExit):
+        _parser().parse_args(["sync", "--max-pages", "0"])

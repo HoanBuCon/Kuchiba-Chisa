@@ -128,3 +128,22 @@ def test_subcategory_parents_expand_into_member_categories() -> None:
     expanded = catalog.with_subcategories({"Factions": ["Black Shores"]})
     assert catalog.classify("Shorekeeper", ["Category:Black Shores"]) is None
     assert expanded.classify("Shorekeeper", ["Category:Black Shores"]).name == "faction"
+
+
+def test_enabled_families_open_one_family_without_its_tier() -> None:
+    rules = (
+        FamilyRule("npc", "B", categories=("Characters",)),
+        FamilyRule("quest", "B", categories=("Quests",)),
+    )
+    catalog = FamilyCatalog(rules=rules, enabled_families=frozenset({"quest"}))
+
+    assert catalog.classify("Q", ["Category:Quests"]).name == "quest"
+    assert catalog.classify("N", ["Category:Characters"]) is None
+
+
+def test_structured_only_family_has_no_text_scope_even_when_enabled() -> None:
+    rules = (FamilyRule("item", "B", categories=("Items",), structured_only=True),)
+    catalog = FamilyCatalog(rules=rules, enabled_tiers=frozenset({"A", "B"}))
+
+    assert catalog.is_enabled(rules[0])
+    assert catalog.classify("Shell Credit", ["Category:Items"]) is None

@@ -30,6 +30,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-03 | R5 | [Cài đặt trí nhớ dài hạn trên web (MEM-008)](2026-12-03_r5_cai-dat-tri-nho-web.md) |
 | 2026-12-03 | R5 | [API xem, sửa, xoá trí nhớ và dữ kiện (MEM-008, MEM-007)](2026-12-03_r5_api-quan-ly-tri-nho.md) |
 | 2026-12-03 | R5 | [Nền tảng trí nhớ: văn bản ở Postgres và dữ kiện có thời hạn (MEM-011, MEM-004)](2026-12-03_r5_nen-tang-tri-nho.md) |
+| 2026-12-03 | R5 | [Chuẩn bị mã và cấu hình để bật Tier B (CAP-004, ING-019, KNW-010)](2026-12-03_r5_chuan-bi-tier-b.md) |
 | 2026-12-03 | R4 | [Reranker dự phòng local (RERANKER_FALLBACK)](2026-12-03_r4_rerank-fallback-local.md) |
 | 2026-12-03 | R4 | [Interrupt và resume của làn Agentic (AGT-008)](2026-12-03_r4_interrupt-resume.md) |
 | 2026-12-03 | R4 | [Công cụ trí nhớ và mở rộng ngữ cảnh cho làn Agentic](2026-12-03_r4_cong-cu-tri-nho-va-ngu-canh.md) |

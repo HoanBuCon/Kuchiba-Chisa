@@ -37,6 +37,7 @@ def load_image_policy(path: Path = CONFIG_DIR / "images.yaml") -> ImagePolicy:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     raw["allowed_hosts"] = tuple(raw["allowed_hosts"])
     raw["excluded_files"] = tuple(raw["excluded_files"])
+    raw["excluded_families"] = tuple(raw.get("excluded_families", ()))
     return ImagePolicy(**raw)
 
 
@@ -128,7 +129,16 @@ class FileImageVault:
         if not path.is_file():
             return {}
         raw = json.loads(path.read_text(encoding="utf-8"))
-        records = (ImageRecord(**{**r, "entities": tuple(r["entities"])}) for r in raw)
+        records = (
+            ImageRecord(
+                **{
+                    **r,
+                    "entities": tuple(r["entities"]),
+                    "positions": tuple(r.get("positions", ())),
+                }
+            )
+            for r in raw
+        )
         return {record.name: record for record in records}
 
     def save_index(self, records: Sequence[ImageRecord]) -> None:

@@ -26,11 +26,13 @@ class _Family(_Strict):
     titles: tuple[str, ...] = ()
     subcategory_parents: tuple[str, ...] = ()
     excluded_categories: tuple[str, ...] = ()
+    structured_only: bool = False
 
 
 class _Families(_Strict):
     version: int
     enabled_tiers: tuple[str, ...]
+    enabled_families: tuple[str, ...] = ()
     excluded_suffixes: tuple[str, ...] = ()
     families: tuple[_Family, ...] = Field(min_length=1)
 
@@ -98,6 +100,7 @@ def load_wiki_sync_config(directory: Path = CONFIG_DIR) -> WikiSyncConfig:
             rules=tuple(FamilyRule(**family.model_dump()) for family in families.families),
             excluded_suffixes=families.excluded_suffixes,
             enabled_tiers=frozenset(families.enabled_tiers),
+            enabled_families=frozenset(families.enabled_families),
         ),
         classifier=TemplateClassifier(templates.chrome_patterns, templates.content_patterns),
         policy=policy(fetch.stabilization_hours),

@@ -1,6 +1,7 @@
 """Entity images are served only through signed server URLs, never from the wiki host (KNW-010)."""
 
 import io
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -250,3 +251,18 @@ def test_a_grounded_answer_about_one_entity_carries_its_image(service) -> None:
 )
 def test_other_answers_carry_no_image(service, found, answer) -> None:
     assert _turn_service(service)._entity_image(found, answer) is None
+
+
+def test_main_image_prefers_name_match_then_infobox_rank(clock) -> None:
+    def ranked(name, sha, rank):
+        return replace(_record(name, sha, ("Npc",)), positions=(rank,))
+
+    records = [ranked("Banner.png", "1" * 64, 0), ranked("Portrait.png", "2" * 64, 1)]
+    signer = ImageUrlSigner(SECRET, TTL, clock)
+
+    url = EntityImageService(Catalog(records, {}), signer, IMAGE_ROUTE_PREFIX).for_entity("Npc")
+
+    assert "1" * 64 in url["url"]
+    named = [ranked("Banner.png", "1" * 64, 0), ranked("Npc Portrait.png", "2" * 64, 3)]
+    url = EntityImageService(Catalog(named, {}), signer, IMAGE_ROUTE_PREFIX).for_entity("Npc")
+    assert "2" * 64 in url["url"]

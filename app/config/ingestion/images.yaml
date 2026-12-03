@@ -4,6 +4,9 @@ allowed_hosts:
 # The wiki's placeholder appears on pages with no real image of their own.
 excluded_files:
   - Site-logo.png
+# Location art is 1.57 GB for 351 pages, so it is not fetched (owner decision 2026-12-03).
+excluded_families:
+  - location
 max_bytes: 26214400
 max_pixels: 60000000
 display_edge: 1024

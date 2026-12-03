@@ -13,6 +13,7 @@ from app.domain.ingestion.entity_images import (
     ImageRecord,
     ImageReport,
     entities_by_file,
+    infobox_positions,
 )
 from app.domain.interfaces.entity_images import (
     IImageInspector,
@@ -22,6 +23,9 @@ from app.domain.interfaces.entity_images import (
     ImageRejectedError,
 )
 from app.domain.interfaces.wiki_ingestion import IBronzeStore, IWikiInventory
+
+# Entities showing a file, and its infobox rank on each of those pages.
+ImageLink = tuple[tuple[str, ...], tuple[int, ...]]
 
 
 class ImageStage:
@@ -50,16 +54,16 @@ class ImageStage:
         for info in await self._infos(linked, failures):
             kept = previous.get(info.name)
             if kept and kept.sha1 == info.sha1 and self._vault.has(kept):
-                records[info.name] = replace(kept, entities=linked[info.name])
+                records[info.name] = _relinked(kept, linked[info.name])
                 reused += 1
                 continue
             try:
-                records[info.name] = await self._fetch(info, linked[info.name])
+                records[info.name] = await self._fetch(info, *linked[info.name])
                 downloaded += 1
             except (ImageRejectedError, ImageDownloadError) as error:
                 failures[info.name] = f"{type(error).__name__}: {error}"
                 if kept:
-                    records[info.name] = replace(kept, entities=linked[info.name])
+                    records[info.name] = _relinked(kept, linked[info.name])
         self._vault.save_index(tuple(records.values()))
         return ImageReport(
             referenced=len(linked),
@@ -70,17 +74,23 @@ class ImageStage:
             max_failure_ratio=self._policy.max_failure_ratio,
         )
 
-    async def _linked_files(self) -> Mapping[str, tuple[str, ...]]:
+    async def _linked_files(self) -> Mapping[str, ImageLink]:
+        """File -> (entities showing it, its infobox rank on each of those pages)."""
         states = await self._inventory.load()
-        pages = (
+        pages = [
             (state.title, self._bronze.load(state.bronze_key).properties)
             for state in states.values()
-            if state.in_text_scope and state.bronze_key is not None
-        )
-        return entities_by_file(pages, self._policy.excluded_files)
+            if state.in_text_scope
+            and state.bronze_key is not None
+            and state.family not in self._policy.excluded_families
+        ]
+        excluded = self._policy.excluded_files
+        entities = entities_by_file(pages, excluded)
+        positions = infobox_positions(pages, excluded)
+        return {name: (titles, positions[name]) for name, titles in entities.items()}
 
     async def _infos(
-        self, linked: Mapping[str, tuple[str, ...]], failures: dict[str, str]
+        self, linked: Mapping[str, ImageLink], failures: dict[str, str]
     ) -> list[ImageInfo]:
         names = sorted(linked)
         size = self._policy.batch_size
@@ -91,7 +101,9 @@ class ImageStage:
         failures.update({name: "missing on the wiki" for name in names if name not in found})
         return infos
 
-    async def _fetch(self, info: ImageInfo, entities: tuple[str, ...]) -> ImageRecord:
+    async def _fetch(
+        self, info: ImageInfo, entities: tuple[str, ...], positions: tuple[int, ...]
+    ) -> ImageRecord:
         if urlsplit(info.url).hostname not in self._policy.allowed_hosts:
             raise ImageRejectedError("image host is not allowed")
         if info.size > self._policy.max_bytes:
@@ -114,4 +126,9 @@ class ImageStage:
             file_page_url=info.file_page_url,
             revid=info.revid,
             entities=entities,
+            positions=positions,
         )
+
+
+def _relinked(record: ImageRecord, link: ImageLink) -> ImageRecord:
+    return replace(record, entities=link[0], positions=link[1])

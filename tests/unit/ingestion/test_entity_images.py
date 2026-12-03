@@ -12,8 +12,10 @@ from app.application.ingestion.image_stage import ImageStage
 from app.domain.ingestion.entity_images import (
     ImageInfo,
     ImagePolicy,
+    ImageRecord,
     entities_by_file,
     infobox_image_files,
+    infobox_positions,
 )
 from app.domain.interfaces.entity_images import ImageDownloadError, ImageRejectedError
 from app.infrastructure.ingestion.entity_image_store import (
@@ -61,7 +63,7 @@ class FakeSource:
 
 def _stage(tmp_path, source, pages=(("Chisa", _box("A.png")),), policy=POLICY) -> ImageStage:
     states = {
-        index: SimpleNamespace(title=title, in_text_scope=True, bronze_key=title)
+        index: SimpleNamespace(title=title, in_text_scope=True, bronze_key=title, family=None)
         for index, (title, _) in enumerate(pages)
     }
     properties = dict(pages)
@@ -234,3 +236,58 @@ def test_display_copy_keeps_the_transparency_of_palette_images() -> None:
     display = PillowImageInspector(POLICY).display_copy(output.getvalue())
 
     assert Image.open(io.BytesIO(display)).getchannel("A").getextrema() == (0, 0)
+
+
+def test_infobox_rank_follows_the_infobox_order_per_page() -> None:
+    pages = [("Chisa", _box("A.png", "B.png")), ("Lynae", _box("B.png"))]
+
+    assert infobox_positions(pages) == {"A.png": (0,), "B.png": (1, 0)}
+
+
+async def test_stage_stores_infobox_rank_and_skips_excluded_families(tmp_path) -> None:
+    states = {
+        1: SimpleNamespace(title="Npc", in_text_scope=True, bronze_key="Npc", family="npc"),
+        2: SimpleNamespace(
+            title="Place", in_text_scope=True, bronze_key="Place", family="location"
+        ),
+    }
+    properties = {"Npc": _box("Wide.png", "Portrait.png"), "Place": _box("Map.png")}
+
+    class Inventory:
+        async def load(self):
+            return states
+
+    class Bronze:
+        def load(self, key):
+            return SimpleNamespace(properties=properties[key])
+
+    policy = replace(POLICY, excluded_families=("location",))
+    source = FakeSource(_info("Wide.png"), _info("Portrait.png"), _info("Map.png"))
+    vault = FileImageVault(tmp_path)
+    stage = ImageStage(
+        Inventory(), Bronze(), source, PillowImageInspector(policy), vault, policy
+    )
+
+    report = await stage.run()
+
+    index = FileImageVault(tmp_path).load_index()
+    assert (report.referenced, sorted(index)) == (2, ["Portrait.png", "Wide.png"])
+    assert (index["Wide.png"].positions, index["Portrait.png"].positions) == ((0,), (1,))
+
+
+def test_index_without_positions_still_loads(tmp_path) -> None:
+    vault = FileImageVault(tmp_path)
+    stage_record = ImageRecord(
+        "A.png", "s", "h", "image/png", 1, 1, 1, "o", "d", "u", 1, ("Chisa",), positions=(2,)
+    )
+    vault.save_index([stage_record])
+    path = tmp_path / "images" / "index.json"
+    stored = json.loads(path.read_text())
+    legacy = [{k: v for k, v in r.items() if k != "positions"} for r in stored]
+    path.write_text(json.dumps(legacy))
+
+    assert vault.load_index()["A.png"].positions == ()
+
+
+def test_shipped_policy_skips_location_images() -> None:
+    assert "location" in load_image_policy().excluded_families
