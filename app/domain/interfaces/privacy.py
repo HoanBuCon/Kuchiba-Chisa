@@ -11,7 +11,7 @@ from app.domain.models.privacy import MemoryPrivacyPolicy
 
 class IPrivacyPreferenceRepository(Protocol):
     async def get_memory_policy(self, user_id: uuid.UUID) -> MemoryPrivacyPolicy:
-        """Return deny-by-default policy when the user has no preference record."""
+        """Return the member default (on) when no record exists; guests go through the resolver."""
         ...
 
     async def set_memory_policy(

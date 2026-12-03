@@ -393,7 +393,9 @@ async def put_core_memory(
     memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
 ) -> CoreMemory:
     _require_member(principal)
-    policy = await memory_policy.get(session, memory_subject_uuid(principal))
+    policy = await memory_policy.get(
+        session, memory_subject_uuid(principal), is_guest=principal.is_guest
+    )
     if not policy.allows_long_term_memory:
         # Storing memory needs consent even when the person typed it (MEM-006).
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Memory is turned off")

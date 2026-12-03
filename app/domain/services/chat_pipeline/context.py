@@ -109,6 +109,7 @@ class ChatContext:
     lore_cache_identity: LoreAnswerCacheIdentity | None = None
     lore_cache_outcome: str = "bypass"
     guardrail_assessment: InjectionAssessment | None = None
+    is_guest: bool = False
     memory_privacy_policy: MemoryPrivacyPolicy = field(default_factory=MemoryPrivacyPolicy)
     provider_pii_redaction_counts: dict[str, int] = field(default_factory=dict)
     estimated_input_tokens: int = 0

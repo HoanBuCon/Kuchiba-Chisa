@@ -16,6 +16,7 @@ from app.domain.interfaces.personal_context import (
 )
 from app.domain.services.core_memory import render_core_memory
 from app.domain.services.emotion_engine import EmotionEngine
+from app.domain.services.memory_policy_resolution import resolve_memory_policy
 from app.domain.services.rag.retriever_memory import MemoryRetriever
 from app.infrastructure.database.repositories.emotion_repository import (
     SqlAlchemyEmotionRepository,
@@ -52,9 +53,11 @@ class PostgresPersonalContext:
         async with self._sessions() as session:
             await SqlAlchemyUserRepository(session).get_or_create_user(user_id)
             emotion = await SqlAlchemyEmotionRepository(session).get_emotion_state(user_id)
-            policy = await SqlAlchemyPrivacyPreferenceRepository(session).get_memory_policy(user_id)
+            policy = await resolve_memory_policy(
+                SqlAlchemyPrivacyPreferenceRepository(session), user_id, is_guest=is_guest
+            )
             await session.commit()
-        if is_guest or not policy.allows_long_term_memory:
+        if not policy.allows_long_term_memory:
             return PersonalContext(emotion)
         memories, degraded = await self._memories(owner, str(user_id), emotion, question)
         return PersonalContext(emotion, memories, degraded)

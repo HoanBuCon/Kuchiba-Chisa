@@ -25,7 +25,7 @@ class SqlAlchemyPrivacyPreferenceRepository(IPrivacyPreferenceRepository):
             select(UserPrivacyPreferenceModel).where(UserPrivacyPreferenceModel.user_id == user_id)
         )
         if row is None:
-            return MemoryPrivacyPolicy()
+            return MemoryPrivacyPolicy.member_default()
         return MemoryPrivacyPolicy(
             long_term_memory_enabled=row.long_term_memory_enabled,
             retention_days=row.retention_days,
