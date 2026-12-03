@@ -512,10 +512,11 @@ async def delete_memory_item(
 )
 async def delete_all_memory_items(
     principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
     manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
 ) -> None:
     if _is_member(principal):
-        await manage.delete_all_items(_owner(principal))
+        await manage.delete_all_items(session, _owner(principal))
 
 
 @router.get("/me/memory/facts", dependencies=[Depends(_enabled)])

@@ -10,16 +10,19 @@ from sqlalchemy import delete, select, update
 
 from app.domain.interfaces.memory_facts import MemoryFact
 from app.infrastructure.database.models.memory_fact import MemoryFactModel
+from app.shared.utils.user_identity import normalize_user_id_str
 
 
 class SqlAlchemyMemoryFactRepository:
+    """Owners are stored in canonical form, so the API, extraction and erasure keys all match."""
+
     def __init__(self, session: Any) -> None:
         self._session = session
 
     async def current(self, owner: str, subject: str, predicate: str) -> MemoryFact | None:
         row = await self._session.scalar(
             select(MemoryFactModel).where(
-                MemoryFactModel.owner_principal == owner,
+                MemoryFactModel.owner_principal == normalize_user_id_str(owner),
                 MemoryFactModel.subject == subject,
                 MemoryFactModel.predicate == predicate,
                 MemoryFactModel.valid_to.is_(None),
@@ -31,7 +34,7 @@ class SqlAlchemyMemoryFactRepository:
         self._session.add(
             MemoryFactModel(
                 id=fact.fact_id,
-                owner_principal=fact.owner,
+                owner_principal=normalize_user_id_str(fact.owner),
                 subject=fact.subject,
                 predicate=fact.predicate,
                 object=fact.object,
@@ -53,7 +56,8 @@ class SqlAlchemyMemoryFactRepository:
         )
 
     async def list_for_owner(self, owner: str, include_history: bool = False) -> list[MemoryFact]:
-        statement = select(MemoryFactModel).where(MemoryFactModel.owner_principal == owner)
+        owner_key = normalize_user_id_str(owner)
+        statement = select(MemoryFactModel).where(MemoryFactModel.owner_principal == owner_key)
         if not include_history:
             statement = statement.where(MemoryFactModel.valid_to.is_(None))
         rows = await self._session.scalars(statement.order_by(MemoryFactModel.valid_from))
@@ -61,13 +65,16 @@ class SqlAlchemyMemoryFactRepository:
 
     async def delete_for_owner(self, owner: str) -> None:
         await self._session.execute(
-            delete(MemoryFactModel).where(MemoryFactModel.owner_principal == owner)
+            delete(MemoryFactModel).where(
+                MemoryFactModel.owner_principal == normalize_user_id_str(owner)
+            )
         )
 
     async def delete_one(self, owner: str, fact_id: UUID) -> bool:
         row = await self._session.scalar(
             select(MemoryFactModel).where(
-                MemoryFactModel.id == fact_id, MemoryFactModel.owner_principal == owner
+                MemoryFactModel.id == fact_id,
+                MemoryFactModel.owner_principal == normalize_user_id_str(owner),
             )
         )
         if row is None:

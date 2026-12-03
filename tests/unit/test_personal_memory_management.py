@@ -85,6 +85,9 @@ class FakeFacts:
             if f.owner == owner and (include_history or f.is_current)
         ]
 
+    async def delete_for_owner(self, owner):
+        self.facts = {k: f for k, f in self.facts.items() if f.owner != owner}
+
     async def delete_one(self, owner, fact_id):
         fact = self.facts.get(fact_id)
         if fact is None or fact.owner != owner:
@@ -226,13 +229,15 @@ def test_another_owners_item_is_404_and_untouched(monkeypatch) -> None:
 
 def test_delete_all_clears_only_the_callers_memories_in_both_stores(monkeypatch) -> None:
     foreign = _memory(OTHER_OWNER)
-    harness = Harness([_memory(MINE), _memory(MINE), foreign], [])
+    foreign_fact = _fact(OTHER_OWNER, "job")
+    harness = Harness([_memory(MINE), _memory(MINE), foreign], [_fact(MINE, "job"), foreign_fact])
 
     response = _client(harness, MEMBER, monkeypatch).delete(f"{BASE}/items")
 
     assert response.status_code == 204
     assert list(harness.text.rows) == [foreign.memory_id]
     harness.vectors.delete_by_user.assert_awaited_once_with("memories", MINE)
+    assert list(harness.facts.facts) == [foreign_fact.fact_id]
 
 
 def test_facts_default_to_current_and_history_shows_validity(monkeypatch) -> None:

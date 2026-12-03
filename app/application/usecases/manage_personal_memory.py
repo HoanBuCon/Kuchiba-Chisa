@@ -53,10 +53,11 @@ class ManagePersonalMemoryUseCase:
         await self._vector_store.delete_points(COLLECTION, [str(memory_id)])
         return True
 
-    async def delete_all_items(self, owner: str) -> None:
-        """Only the personal memories; chat history, emotion and core memory stay."""
+    async def delete_all_items(self, session: Any, owner: str) -> None:
+        """Memories and the facts drawn from them; chat history, emotion and core memory stay."""
         await self._text_store.delete_all_for_owner(owner)
         await self._vector_store.delete_by_user(COLLECTION, owner)
+        await self._fact_repo_factory(session).delete_for_owner(owner)
 
     async def list_facts(
         self, session: Any, owner: str, include_history: bool
