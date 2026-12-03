@@ -32,5 +32,10 @@ class PrincipalContext:
     # Version the token was minted at; compared with the server's value, never trusted for roles.
     authz_ver: int | None = None
 
+    @property
+    def is_guest(self) -> bool:
+        """Anonymous sessions never get long-term memory (MEM-007)."""
+        return self.authentication == "anonymous"
+
     def has_scope(self, scope: str) -> bool:
         return scope in self.scopes

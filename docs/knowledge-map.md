@@ -147,7 +147,7 @@ structured: infobox của toàn wiki ─► Postgres kb_entities, kb_aliases, kb
 | `persona_v2.py` | Persona v2 (chủ dự án duyệt 04/11): lõi nguyên văn từ v1 (test so từng dòng, hash nội dung) + quy tắc "anh" là Senpai, ngọt ngào theo độ thân thiết, ranh giới an toàn, quy tắc từng làn. Chỉ runtime v2 dùng |
 | `chisa_voice.py` | Câu cố định do server viết theo giọng Chisa (PER-005): abstain, khung trích dẫn, lỗi, từ chối an toàn |
 | RESONA | `emotion_engine.py`, `state_manager.py`: 8 chiều cảm xúc, mức Trust/Attachment, chỉ thị hành vi đưa vào prompt |
-| Trí nhớ | Core memory (Postgres, sửa tay qua `/api/v2/me/memory/core`); recall từ Qdrant `memories`; cần consent. Khách không có trí nhớ dài hạn |
+| Trí nhớ | Core memory (Postgres, sửa tay qua `/api/v2/me/memory/core`); recall từ Qdrant `memories`. Thành viên bật mặc định (365 ngày, chủ dự án quyết 03/12, SRS chưa ghi), tắt thì xoá; khách luôn tắt (`resolve_memory_policy`) |
 
 Xưng hô bất biến: Chisa xưng "Em", gọi người dùng "Senpai" (PER-003).
 

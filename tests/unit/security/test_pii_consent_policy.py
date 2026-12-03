@@ -300,6 +300,7 @@ async def test_memory_consent_route_uses_verified_principal_not_client_identity(
         source="web",
         kind="user",
         scopes=frozenset({"chat:write"}),
+        authentication="account",
     )
     policy = MemoryPrivacyPolicy(long_term_memory_enabled=True, retention_days=30)
     service = SimpleNamespace(update=AsyncMock(return_value=policy))

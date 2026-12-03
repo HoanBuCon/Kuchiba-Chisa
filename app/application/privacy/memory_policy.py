@@ -13,6 +13,7 @@ from app.domain.interfaces.repositories import IConversationRepository, IUserRep
 from app.domain.interfaces.session import IDbSession
 from app.domain.interfaces.vector_store import IVectorStore
 from app.domain.models.privacy import MemoryPrivacyPolicy
+from app.domain.services.memory_policy_resolution import resolve_memory_policy
 
 
 class MemoryPolicyService:
@@ -35,8 +36,12 @@ class MemoryPolicyService:
         self._image_storage = image_storage
         self._personal_data_factory = personal_data_factory
 
-    async def get(self, session: IDbSession, user_id: uuid.UUID) -> MemoryPrivacyPolicy:
-        return await self._privacy_repo_factory(session).get_memory_policy(user_id)
+    async def get(
+        self, session: IDbSession, user_id: uuid.UUID, *, is_guest: bool
+    ) -> MemoryPrivacyPolicy:
+        return await resolve_memory_policy(
+            self._privacy_repo_factory(session), user_id, is_guest=is_guest
+        )
 
     async def update(
         self,
