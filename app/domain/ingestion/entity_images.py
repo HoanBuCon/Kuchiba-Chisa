@@ -88,7 +88,7 @@ def _image_items(value: Any) -> Iterator[dict[str, Any]]:
 
 
 def infobox_image_files(properties: Mapping[str, str]) -> tuple[str, ...]:
-    """File names in the page's infoboxes, skipping videos and malformed property data."""
+    """File names in the page's infoboxes, skipping videos, never-uploaded files and bad data."""
     try:
         infoboxes = json.loads(properties.get("infoboxes") or "[]")
     except json.JSONDecodeError:
@@ -97,6 +97,8 @@ def infobox_image_files(properties: Mapping[str, str]) -> tuple[str, ...]:
         image.get("name")
         for image in _image_items(infoboxes)
         if str(image.get("isVideo", False)).lower() != "true"
+        # An empty url is the template's default for a file never uploaded; absent means old bronze.
+        and image.get("url") != ""
     )
     return tuple(dict.fromkeys(name for name in names if isinstance(name, str) and name))
 

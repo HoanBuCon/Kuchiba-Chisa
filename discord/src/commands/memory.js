@@ -7,12 +7,12 @@ import {
   ComponentType,
 } from 'discord.js';
 
-// MEM-008: the consent is per (Discord user, guild) because Core derives memory_subject from the token's guild.
+// MEM-008: the consent is per (Discord user, guild) in servers and per user in DMs, as Core derives memory_subject from the token's guild.
 export const data = new SlashCommandBuilder()
   .setName('memory')
-  .setDescription('Bật, tắt hoặc xem trí nhớ dài hạn của Chisa về Senpai (chỉ áp dụng ở server này)')
-  .addSubcommand((sub) => sub.setName('on').setDescription('Bật trí nhớ dài hạn ở server này'))
-  .addSubcommand((sub) => sub.setName('off').setDescription('Tắt và xoá trí nhớ dài hạn ở server này'))
+  .setDescription('Bật, tắt hoặc xem trí nhớ dài hạn của Chisa về Senpai (áp dụng riêng cho nơi Senpai đang dùng lệnh)')
+  .addSubcommand((sub) => sub.setName('on').setDescription('Bật trí nhớ dài hạn ở nơi này'))
+  .addSubcommand((sub) => sub.setName('off').setDescription('Tắt và xoá trí nhớ dài hạn ở nơi này'))
   .addSubcommand((sub) => sub.setName('status').setDescription('Xem trí nhớ dài hạn đang bật hay tắt'))
   .setContexts([
     InteractionContextType.Guild,
@@ -27,25 +27,38 @@ export const CANCEL_BUTTON_ID = 'memory:off:cancel';
 
 export const MEMORY_FAILED = 'Chisa chưa xử lý được trí nhớ lúc này, Senpai thử lại sau ít phút nhé.';
 export const MEMORY_TOO_FAST = 'Senpai bấm nhanh quá, Chisa theo không kịp ạ. Senpai chờ một chút rồi thử lại nhé.';
-export const MEMORY_OFF_CONFIRM =
-  'Senpai chắc chứ ạ? Tắt trí nhớ sẽ **xoá hết** những gì Chisa nhớ về Senpai, chỉ áp dụng ở server này thôi ạ.';
-export const MEMORY_OFF_WORKING = 'Dạ, Chisa đang xoá trí nhớ của Senpai ở server này...';
 export const MEMORY_OFF_CANCELLED = 'Dạ, Chisa giữ nguyên trí nhớ của Senpai nhé.';
-export const MEMORY_OFF_DONE =
-  'Dạ, Chisa đã tắt và xoá trí nhớ dài hạn về Senpai, chỉ ở server này thôi ạ. Senpai muốn bật lại lúc nào cũng được.';
 
-const SCOPE_NOTE = 'chỉ áp dụng ở server này';
+const SERVER_SCOPE = { note: 'chỉ áp dụng ở server này', place: 'ở server này' };
+const DM_SCOPE = { note: 'chỉ áp dụng khi Senpai nhắn riêng với Chisa', place: 'trong tin nhắn riêng' };
 
-export function buildStatusReply({ enabled, retentionDays }) {
-  if (!enabled) {
-    return `Trí nhớ dài hạn đang **tắt**, Chisa không nhớ gì mới về Senpai (${SCOPE_NOTE}) ạ.`;
-  }
-  const keep = retentionDays ? `, Chisa giữ ${retentionDays} ngày` : '';
-  return `Trí nhớ dài hạn đang **bật**${keep} (${SCOPE_NOTE}) ạ.`;
+// A DM has no guild, so the wording must not claim "this server".
+export function scopeFor(interaction) {
+  return interaction.guildId ? SERVER_SCOPE : DM_SCOPE;
 }
 
-export function buildOnReply({ retentionDays }) {
-  return `Dạ, Chisa đã bật trí nhớ dài hạn, giữ ${retentionDays ?? RETENTION_DAYS} ngày (${SCOPE_NOTE}) ạ.`;
+export function buildOffConfirm(scope) {
+  return `Senpai chắc chứ ạ? Tắt trí nhớ sẽ **xoá hết** những gì Chisa nhớ về Senpai, ${scope.note} thôi ạ.`;
+}
+
+export function buildOffWorking(scope) {
+  return `Dạ, Chisa đang xoá trí nhớ của Senpai ${scope.place}...`;
+}
+
+export function buildOffDone(scope) {
+  return `Dạ, Chisa đã tắt và xoá trí nhớ dài hạn về Senpai, chỉ ${scope.place} thôi ạ. Senpai muốn bật lại lúc nào cũng được.`;
+}
+
+export function buildStatusReply({ enabled, retentionDays }, scope) {
+  if (!enabled) {
+    return `Trí nhớ dài hạn đang **tắt**, Chisa không nhớ gì mới về Senpai (${scope.note}) ạ.`;
+  }
+  const keep = retentionDays ? `, Chisa giữ ${retentionDays} ngày` : '';
+  return `Trí nhớ dài hạn đang **bật**${keep} (${scope.note}) ạ.`;
+}
+
+export function buildOnReply({ retentionDays }, scope) {
+  return `Dạ, Chisa đã bật trí nhớ dài hạn, giữ ${retentionDays ?? RETENTION_DAYS} ngày (${scope.note}) ạ.`;
 }
 
 function identity(interaction) {
@@ -65,7 +78,7 @@ function confirmRow() {
 
 // True only on an explicit confirm click by the same user; a timeout or cancel leaves memory untouched.
 async function askConfirmation(interaction) {
-  const message = await interaction.editReply({ content: MEMORY_OFF_CONFIRM, components: [confirmRow()] });
+  const message = await interaction.editReply({ content: buildOffConfirm(scopeFor(interaction)), components: [confirmRow()] });
   let click;
   try {
     click = await message.awaitMessageComponent({
@@ -81,14 +94,14 @@ async function askConfirmation(interaction) {
     await click.update({ content: MEMORY_OFF_CANCELLED, components: [] });
     return false;
   }
-  await click.update({ content: MEMORY_OFF_WORKING, components: [] });
+  await click.update({ content: buildOffWorking(scopeFor(interaction)), components: [] });
   return true;
 }
 
 async function turnOff({ coreRagClient, interaction }) {
   if (!(await askConfirmation(interaction))) return;
   await coreRagClient.setMemoryConsent({ ...identity(interaction), enabled: false });
-  await interaction.editReply({ content: MEMORY_OFF_DONE, components: [] });
+  await interaction.editReply({ content: buildOffDone(scopeFor(interaction)), components: [] });
 }
 
 async function turnOn({ coreRagClient, interaction }) {
@@ -97,12 +110,12 @@ async function turnOn({ coreRagClient, interaction }) {
     enabled: true,
     retentionDays: RETENTION_DAYS,
   });
-  await interaction.editReply({ content: buildOnReply(consent) });
+  await interaction.editReply({ content: buildOnReply(consent, scopeFor(interaction)) });
 }
 
 async function showStatus({ coreRagClient, interaction }) {
   const consent = await coreRagClient.getMemoryConsent(identity(interaction));
-  await interaction.editReply({ content: buildStatusReply(consent) });
+  await interaction.editReply({ content: buildStatusReply(consent, scopeFor(interaction)) });
 }
 
 const HANDLERS = { on: turnOn, off: turnOff, status: showStatus };

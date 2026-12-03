@@ -7,7 +7,6 @@ crawler that IndexBeast ran on 4,164 pages (docs/ingestion/indexbeast-lessons.md
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -24,7 +23,9 @@ from app.domain.interfaces.wiki_ingestion import ParsedPage, WikiSourceError
 from app.infrastructure.ingestion.silver.html_cleaner import pageprops_infoboxes
 from app.infrastructure.ingestion.wiki_sync_config import SourceSettings
 
-RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+# Fandom's Cloudflare intermittently answers 403 with a challenge page; a later retry succeeds.
+RETRYABLE_STATUS = frozenset({403, 429, 500, 502, 503, 504})
+CHALLENGE_STATUS = 403
 BATCH = 50  # anonymous API limit for multi-page queries
 MAXLAG_RETRIES = 3
 
@@ -113,6 +114,8 @@ class MediaWikiClient:
                     response.headers.get("Retry-After"), attempt, datetime.now(UTC)
                 )
                 reason = f"HTTP {response.status_code}"
+                if response.status_code == CHALLENGE_STATUS:
+                    reason += " (Cloudflare challenge?)"
             if attempt == self._settings.max_retries or pause > self._settings.max_wait_seconds:
                 raise WikiSourceError(f"{reason}; retry budget or wait limit reached")
             await self._sleep(pause)
@@ -125,8 +128,8 @@ class MediaWikiClient:
             raise WikiSourceError("response exceeds the byte limit")
         try:
             payload = response.json()
-        except json.JSONDecodeError as error:
-            raise WikiSourceError("expected JSON; possible challenge page") from error
+        except ValueError as error:
+            raise WikiSourceError("non-JSON body (HTML challenge page?)") from error
         if not isinstance(payload, dict):
             raise WikiSourceError("expected a JSON object")
         return payload

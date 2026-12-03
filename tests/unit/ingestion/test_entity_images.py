@@ -104,6 +104,25 @@ def test_one_file_links_to_every_entity_and_placeholders_are_excluded() -> None:
     assert entities_by_file(pages, ("Site-logo.png",)) == {"A.png": ("Chisa", "Lynae")}
 
 
+def _box_with_urls(*items: tuple[str, str | None]) -> dict[str, str]:
+    images = [{"name": n, **({} if u is None else {"url": u})} for n, u in items]
+    data = [{"type": "image", "data": images}]
+    return {"infoboxes": json.dumps([{"data": data}])}
+
+
+def test_never_uploaded_file_with_empty_url_is_skipped_but_absent_url_is_kept() -> None:
+    box = _box_with_urls(("Gone.png", ""), ("Old.png", None), ("Ok.png", "https://x/Ok.png"))
+
+    assert infobox_image_files(box) == ("Old.png", "Ok.png")
+
+
+def test_positions_stay_aligned_when_empty_url_files_are_skipped() -> None:
+    pages = [("Chisa", _box_with_urls(("Gone.png", ""), ("A.png", "u"))), ("Lynae", _box("A.png"))]
+
+    assert entities_by_file(pages) == {"A.png": ("Chisa", "Lynae")}
+    assert infobox_positions(pages) == {"A.png": (0, 0)}
+
+
 def test_inspector_accepts_a_real_image_and_reports_its_size() -> None:
     inspected = PillowImageInspector(POLICY).inspect(_png((20, 30)), "image/png")
 
