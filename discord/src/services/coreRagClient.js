@@ -278,6 +278,31 @@ export class CoreRagClient {
     return { ceiling: payload.ceiling };
   }
 
+  // Core keys the consent by memory_subject, derived from this token's guild: it applies to that guild only (MEM-008).
+  async getMemoryConsent({ discordUserId, guildId = null, channelId = null }) {
+    return this.requestMemoryConsent({ discordUserId, guildId, channelId, method: 'GET' });
+  }
+
+  async setMemoryConsent({ discordUserId, guildId = null, channelId = null, enabled, retentionDays }) {
+    const body = enabled ? { enabled: true, retention_days: retentionDays } : { enabled: false };
+    return this.requestMemoryConsent({ discordUserId, guildId, channelId, method: 'PUT', body });
+  }
+
+  async requestMemoryConsent({ discordUserId, guildId, channelId, method, body }) {
+    const workloadToken = this.createWorkloadToken({
+      subjectId: discordUserId,
+      tenantId: guildId,
+      channelId,
+      scopes: ['chat:write'],
+    });
+    const payload = await this.requestJson(this.buildUrl('/api/v1/chat/me/memory-consent'), {
+      method,
+      headers: { authorization: `Bearer ${workloadToken}` },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { enabled: payload.enabled === true, retentionDays: payload.retention_days ?? null };
+  }
+
   async clearMemory(discordUserId, { guildId = null, channelId = null, scopes = ['chat:clear'] } = {}) {
     const path = this.clearPathTemplate.replace('{user_id}', encodeURIComponent(discordUserId));
     const url = this.buildUrl(path);

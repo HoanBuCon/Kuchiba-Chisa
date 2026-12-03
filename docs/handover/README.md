@@ -80,5 +80,6 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-03 | R4 | [Bulkhead toàn cục và lấy checkpoint nguyên tử (AGT-012, AGT-008)](2026-12-03_r4_bulkhead-toan-cuc.md) |
 | 2026-12-01 | R3 | [Lệnh /link và /whoami của bot Discord (IAM-006, IAM-009)](2026-12-01_r3_discord-link.md) |
 | 2026-12-01 | R3 | [Danh tính chat của bot Discord (IAM-009, CONV-001)](2026-12-01_r3_danh-tinh-chat-discord.md) |
+| 2026-12-03 | R5 | [Lệnh /memory của bot Discord (MEM-008, MEM-009)](2026-12-03_r5_lenh-memory-discord.md) |
 | 2026-11-17 | R2 S7 | [Ảnh thực thể qua URL ký của server (KNW-010)](2026-11-17_r2-s7_anh-thuc-the.md) |
 | 2026-11-16 | R2 S7 | [Độ tin cậy của phép đo: 429 reranker và ca out_of_scope](2026-11-16_r2-s7_do-tin-cay-cua-phep-do.md) |

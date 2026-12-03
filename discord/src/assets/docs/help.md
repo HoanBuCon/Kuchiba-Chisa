@@ -19,6 +19,8 @@ Em là **Kuchiba Chisa**, học sinh tại **Startorch Academy**. Em luôn ở �
   * `mode: community` + `scope: all` *(Yêu cầu Admin/Mod)*: Xóa toàn bộ Sự kiện Server, Tóm tắt chủ đề và Khí sắc chung của Server.
   * `mode: private` + `scope: all` *(Yêu cầu Admin/Mod)*: Xóa toàn bộ ký ức riêng của tất cả thành viên trong Server.
   * `mode: nuke` *(Yêu cầu Admin/Mod)*: Quét sạch 100% toàn bộ dữ liệu cả Community lẫn Private của Server.
+• 🧠 **`/memory on|off|status`**
+  Bật, tắt hoặc xem trí nhớ dài hạn của Chisa về bạn. Chỉ áp dụng ở server hiện tại (trong DM thì áp dụng cho DM). `off` sẽ xoá trí nhớ dài hạn ở nơi đó và cần bấm xác nhận.
 • ⚙️ **`/setup [action] [mode] [channel] [all]` hoặc `c!setup [mode] [arguments]`**
   *(Yêu cầu quyền Admin/Mod)* Thiết lập 3 chế độ không gian kênh chat:
   * **`community`**: Kênh nhóm đông người. Chisa chỉ trả lời khi được **Tag `@Chisa` hoặc Reply trực tiếp** (nhận thức toàn bộ mạch chat của phòng).
