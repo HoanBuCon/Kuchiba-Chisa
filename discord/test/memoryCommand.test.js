@@ -106,12 +106,12 @@ test('/memory off asks for confirmation and erases only after the confirm button
 
   await memory.execute(client, interaction);
 
-  assert.equal(interaction.calls[1].arg.content, memory.MEMORY_OFF_CONFIRM);
+  assert.equal(interaction.calls[1].arg.content, memory.buildOffConfirm(memory.scopeFor(interaction)));
   assert.equal(interaction.calls[1].arg.components.length, 1);
   assert.deepEqual(client.asked.set, [
     { discordUserId: USER_ID, guildId: 'guild-1', channelId: 'channel-1', enabled: false },
   ]);
-  assert.equal(lastContent(interaction), memory.MEMORY_OFF_DONE);
+  assert.equal(lastContent(interaction), memory.buildOffDone(memory.scopeFor(interaction)));
 });
 
 test('/memory off does nothing when the user cancels', async () => {
@@ -140,6 +140,37 @@ test('/memory in a DM sends no guild', async () => {
   await memory.execute(client, fakeInteraction({ guildId: null }));
 
   assert.equal(client.asked.get[0].guildId, null);
+});
+
+test('/memory in a DM words every reply for private chat, never "server"', async () => {
+  const client = fakeClient({ consent: { enabled: false, retentionDays: null } });
+  const status = fakeInteraction({ guildId: null });
+  const on = fakeInteraction({ subcommand: 'on', guildId: null });
+  const off = fakeInteraction({ subcommand: 'off', guildId: null });
+
+  await memory.execute(client, status);
+  await memory.execute(client, on);
+  await memory.execute(client, off);
+
+  const replies = [lastContent(status), lastContent(on), off.calls[1].arg.content, off.clicks[0].content, lastContent(off)];
+  for (const text of replies.filter((t) => t !== memory.MEMORY_OFF_CANCELLED)) {
+    assert.match(text, /khi (Senpai )?nhắn riêng với Chisa/);
+    assert.doesNotMatch(text, /server/);
+  }
+});
+
+test('/memory in a server keeps the server wording in every reply', async () => {
+  const client = fakeClient({ consent: { enabled: false, retentionDays: null } });
+  const off = fakeInteraction({ subcommand: 'off' });
+  const on = fakeInteraction({ subcommand: 'on' });
+
+  await memory.execute(client, off);
+  await memory.execute(client, on);
+
+  assert.match(off.calls[1].arg.content, /chỉ áp dụng ở server này thôi ạ/);
+  assert.match(off.clicks[0].content, /ở server này/);
+  assert.match(lastContent(off), /chỉ ở server này thôi ạ/);
+  assert.match(lastContent(on), /chỉ áp dụng ở server này/);
 });
 
 test('/memory failure shows a fixed message without error detail', async () => {
