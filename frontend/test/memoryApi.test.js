@@ -40,6 +40,7 @@ test('list, delete one and erase all hit the v2 item routes', async () => {
   assert.deepEqual(calls.map((c) => [c.method, c.url]), [
     ['DELETE', '/v2/me/memory/items/abc'],
     ['DELETE', '/v2/me/memory/items'],
+    ['DELETE', '/v2/me/memory/core'],
   ]);
 });
 

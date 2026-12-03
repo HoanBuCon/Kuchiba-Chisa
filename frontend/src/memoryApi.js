@@ -29,7 +29,11 @@ export function memoryApi({ v1Base, v2Base, getToken, fetchImpl = fetch }) {
       }),
     listItems: () => request(v2Base, '/me/memory/items'),
     deleteItem: (id) => request(v2Base, `/me/memory/items/${id}`, { method: 'DELETE' }),
-    eraseAll: () => request(v2Base, '/me/memory/items', { method: 'DELETE' }),
+    // Memories and their facts, then the core profile: the button promises all long-term memory.
+    eraseAll: async () => {
+      await request(v2Base, '/me/memory/items', { method: 'DELETE' });
+      await request(v2Base, '/me/memory/core', { method: 'DELETE' });
+    },
   };
 }
 
