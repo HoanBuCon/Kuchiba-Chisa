@@ -118,6 +118,20 @@ class AppContainer:
         return qdrant_service
 
     @cached_property
+    def manage_personal_memory_use_case(self):
+        from app.application.usecases.manage_personal_memory import ManagePersonalMemoryUseCase
+        from app.infrastructure.database.repositories.memory_fact_repository import (
+            SqlAlchemyMemoryFactRepository,
+        )
+
+        return ManagePersonalMemoryUseCase(
+            text_store=self.memory_text_store,
+            embedder=self.embedder,
+            vector_store=qdrant_service,
+            fact_repo_factory=SqlAlchemyMemoryFactRepository,
+        )
+
+    @cached_property
     def entity_resolver(self) -> Any:
         from app.domain.services.rag.entity_resolver import EntityResolver
         res = EntityResolver()
@@ -865,6 +879,11 @@ def get_chat_engine() -> ChatEngine:
 def get_clear_user_memory_use_case():
     """FastAPI Dependency for injecting ClearUserMemoryUseCase."""
     return container.clear_user_memory_use_case
+
+def get_manage_personal_memory_use_case():
+    """FastAPI dependency for MEM-008 view, edit and delete of personal memory."""
+    return container.manage_personal_memory_use_case
+
 
 def get_clear_community_memory_use_case():
     """FastAPI Dependency for injecting ClearCommunityMemoryUseCase."""

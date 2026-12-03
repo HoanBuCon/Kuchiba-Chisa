@@ -46,3 +46,7 @@ class IMemoryFactRepository(Protocol):
     async def delete_for_owner(self, owner: str) -> None:
         """Only user erasure deletes facts (MEM-008); supersession never does."""
         ...
+
+    async def delete_one(self, owner: str, fact_id: UUID) -> bool:
+        """Delete one fact, relinking the older fact that points at it; False if not the owner's."""
+        ...

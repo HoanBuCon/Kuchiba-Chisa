@@ -36,12 +36,12 @@ class RebuildMemoryIndexUseCase:
                     collection=COLLECTION,
                     point_id=memory.memory_id,
                     vector=vector,
-                    payload=_payload(memory),
+                    payload=memory_payload(memory),
                 )
         return len(memories)
 
 
-def _payload(memory: StoredMemory) -> MemoryPayload:
+def memory_payload(memory: StoredMemory) -> MemoryPayload:
     return MemoryPayload(
         user_id=memory.owner,
         conversation_id=memory.conversation_id,
