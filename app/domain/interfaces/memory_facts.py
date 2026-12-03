@@ -50,3 +50,16 @@ class IMemoryFactRepository(Protocol):
     async def delete_one(self, owner: str, fact_id: UUID) -> bool:
         """Delete one fact, relinking the older fact that points at it; False if not the owner's."""
         ...
+
+class IFactRecorder(Protocol):
+    """Records one claim in its own transaction; recording the same claim twice changes nothing."""
+
+    async def record(
+        self,
+        owner: str,
+        subject: str,
+        predicate: str,
+        object_: str,
+        source_message_id: UUID | None,
+        confidence: float,
+    ) -> None: ...
