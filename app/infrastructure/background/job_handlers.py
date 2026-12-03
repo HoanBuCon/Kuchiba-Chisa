@@ -160,6 +160,7 @@ class MemoryExtractionJobHandler:
             retention_expires_at=_optional_int(payload, "retention_expires_at"),
             idempotency_key=job.idempotency_key,
             propagate_errors=True,
+            source_message_id=_uuid(payload, "user_message_id"),
         )
 
 

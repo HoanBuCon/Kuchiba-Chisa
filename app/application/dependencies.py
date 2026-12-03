@@ -24,6 +24,7 @@ from app.domain.services.agent_tools.registry import ToolRegistry
 from app.domain.services.chat_engine import ChatEngine
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.context_builder import ContextBuilder
+from app.domain.interfaces.memory_facts import IFactRecorder
 from app.domain.services.memory_extractor import MemoryExtractor
 from app.infrastructure.ingestion.entity_image_store import FileImageVault
 from app.infrastructure.vector.qdrant.qdrant_service import qdrant_service
@@ -102,7 +103,15 @@ class AppContainer:
             embedder=self.embedder,
             vector_store=qdrant_service,
             text_store=self.memory_text_store,
+            fact_recorder=self.fact_recorder,
         )
+
+    @cached_property
+    def fact_recorder(self) -> IFactRecorder:
+        from app.infrastructure.database.engine import AsyncSessionFactory
+        from app.infrastructure.database.repositories.fact_recorder import PostgresFactRecorder
+
+        return PostgresFactRecorder(AsyncSessionFactory)
 
     @cached_property
     def memory_text_store(self) -> IMemoryTextStore:

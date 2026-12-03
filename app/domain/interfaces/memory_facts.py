@@ -46,3 +46,17 @@ class IMemoryFactRepository(Protocol):
     async def delete_for_owner(self, owner: str) -> None:
         """Only user erasure deletes facts (MEM-008); supersession never does."""
         ...
+
+
+class IFactRecorder(Protocol):
+    """Records one claim in its own transaction; recording the same claim twice changes nothing."""
+
+    async def record(
+        self,
+        owner: str,
+        subject: str,
+        predicate: str,
+        object_: str,
+        source_message_id: UUID | None,
+        confidence: float,
+    ) -> None: ...
