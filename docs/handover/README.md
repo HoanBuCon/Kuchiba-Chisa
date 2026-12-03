@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-03 | R5 | [Chuẩn bị mã và cấu hình để bật Tier B (CAP-004, ING-019, KNW-010)](2026-12-03_r5_chuan-bi-tier-b.md) |
 | 2026-12-03 | R4 | [Reranker dự phòng local (RERANKER_FALLBACK)](2026-12-03_r4_rerank-fallback-local.md) |
 | 2026-12-03 | R4 | [Interrupt và resume của làn Agentic (AGT-008)](2026-12-03_r4_interrupt-resume.md) |
 | 2026-12-03 | R4 | [Công cụ trí nhớ và mở rộng ngữ cảnh cho làn Agentic](2026-12-03_r4_cong-cu-tri-nho-va-ngu-canh.md) |

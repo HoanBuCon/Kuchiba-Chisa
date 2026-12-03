@@ -66,16 +66,29 @@ def _emit(payload: dict[str, object]) -> None:
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=1) + "\n")
 
 
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="wiki_sync", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("plan", help="reconcile and list planned fetches without writing")
+    plan = commands.add_parser("plan", help="reconcile and list planned fetches without writing")
     sync = commands.add_parser(
         "sync", help="reconcile, persist and fetch changed pages into bronze"
     )
     sync.add_argument(
         "--release-mode", action="store_true", help="use the shorter stabilisation window"
     )
+    for fetching in (plan, sync):
+        fetching.add_argument(
+            "--max-pages",
+            type=_positive_int,
+            help="page budget for this run instead of sync.yaml (for the first load of a tier)",
+        )
     commands.add_parser("clean", help="clean fetched pages into silver and check them (ING-006)")
     commands.add_parser("assemble", help="build a versioned gold corpus from accepted silver")
     embed = commands.add_parser("embed", help="embed a gold corpus through the vector cache")
@@ -97,7 +110,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 @asynccontextmanager
-async def _service(config: WikiSyncConfig, *, release_mode: bool):
+async def _service(config: WikiSyncConfig, *, release_mode: bool, max_pages: int | None = None):
     source = config.source
     async with httpx.AsyncClient(
         headers={"User-Agent": source.user_agent},
@@ -105,10 +118,11 @@ async def _service(config: WikiSyncConfig, *, release_mode: bool):
         follow_redirects=True,
         max_redirects=MAX_REDIRECTS,
     ) as client:
+        policy = config.release_mode_policy if release_mode else config.policy
         rules = SyncRules(
             catalog=config.catalog,
             classifier=config.classifier,
-            policy=config.release_mode_policy if release_mode else config.policy,
+            policy=replace(policy, budget=max_pages) if max_pages else policy,
         )
         yield WikiSyncService(
             MediaWikiClient(client, source),
@@ -318,7 +332,11 @@ async def _run(args: argparse.Namespace) -> int:
             return 0
         if args.command == "images":
             return 0 if (await _images(config)).passed else 1
-        async with _service(config, release_mode=getattr(args, "release_mode", False)) as service:
+        async with _service(
+            config,
+            release_mode=getattr(args, "release_mode", False),
+            max_pages=getattr(args, "max_pages", None),
+        ) as service:
             report = await (service.plan() if args.command == "plan" else service.sync())
         _emit(_summary(report))
         return 0 if report.status in {RunStatus.PLANNED, RunStatus.SUCCEEDED} else 1

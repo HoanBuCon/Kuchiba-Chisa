@@ -247,3 +247,15 @@ def test_chunks_carry_the_attribution_of_their_page() -> None:
 
     assert (attributed.url, attributed.license) == ("https://w/P", "CC-BY-SA")
     assert attributed.revid == document.revid
+
+
+def test_every_text_family_has_an_owner_priority() -> None:
+    from app.infrastructure.ingestion.wiki_sync_config import load_wiki_sync_config
+
+    text_families = {
+        rule.name
+        for rule in load_wiki_sync_config().catalog.rules
+        if not rule.structured_only
+    }
+
+    assert text_families <= set(load_gold_settings().owner_policy.family_priority)

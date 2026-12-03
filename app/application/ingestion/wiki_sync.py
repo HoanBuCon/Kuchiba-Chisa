@@ -242,7 +242,7 @@ class WikiSyncService:
         parents = {
             parent
             for rule in catalog.rules
-            if rule.tier in catalog.enabled_tiers
+            if catalog.is_enabled(rule)
             for parent in rule.subcategory_parents
         }
         return catalog.with_subcategories(
