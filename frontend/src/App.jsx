@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Send, MessageSquare, Trash2, Zap, Heart, Smile, Frown, Shield, Plus, X, Sparkles, Search, Coffee } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { AccountStatus, AuthModal } from './AuthPanel.jsx';
+import { MemorySettings } from './MemorySettings.jsx';
 import {
   citationLinks,
   entityImage,
@@ -478,6 +479,7 @@ export default function App() {
   const [webSession, setWebSession]         = useState(null);
   const [authCapabilities, setAuthCapabilities] = useState({ password: true, password_registration: false, google: false, discord: false });
   const [isAuthOpen, setIsAuthOpen]         = useState(false);
+  const [isMemoryOpen, setIsMemoryOpen]     = useState(false);
   const [authMode, setAuthMode]             = useState('login');
   const [resetToken, setResetToken]         = useState(null);
   const [authNotice, setAuthNotice]         = useState(null);
@@ -891,8 +893,16 @@ export default function App() {
             onLogout={handleLogout}
             onLink={(provider) => handleOAuth(provider, 'link')}
             onUnlink={handleUnlink}
+            onMemory={() => setIsMemoryOpen(true)}
           />
         }
+      />
+      <MemorySettings
+        open={isMemoryOpen}
+        onClose={() => setIsMemoryOpen(false)}
+        v1Base={BASE}
+        v2Base={V2_BASE}
+        getToken={async () => (await ensureSession()).access_token}
       />
       <AuthModal
         open={isAuthOpen}

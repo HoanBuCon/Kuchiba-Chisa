@@ -1,18 +1,21 @@
 import { useState } from 'react';
-import { KeyRound, LogIn, LogOut, User, X, Link2, Unlink } from 'lucide-react';
+import { KeyRound, LogIn, LogOut, User, X, Link2, Unlink, Brain } from 'lucide-react';
 import { linkableProviders, loginProviders } from './auth.js';
 
 const providerName = (id) => id.charAt(0).toUpperCase() + id.slice(1);
 
 // Minimal account UI: sidebar status + one modal for every account flow.
-export function AccountStatus({ session, capabilities, onOpen, onLogout, onLink, onUnlink, onChangePassword }) {
+export function AccountStatus({ session, capabilities, onOpen, onLogout, onLink, onUnlink, onChangePassword, onMemory }) {
   const account = session?.kind === 'account' ? session.account : null;
   if (!account) {
     return (
-      <button className="sidebar-item" onClick={onOpen} title="Đăng nhập để giữ ký ức trên mọi thiết bị">
-        <LogIn size={14} />
-        Đăng nhập / Đăng ký
-      </button>
+      <>
+        <button className="sidebar-item" onClick={onOpen} title="Đăng nhập để giữ ký ức trên mọi thiết bị">
+          <LogIn size={14} />
+          Đăng nhập / Đăng ký
+        </button>
+        <span className="auth-hint">Đăng nhập để Chisa ghi nhớ lâu dài.</span>
+      </>
     );
   }
   const linked = account.providers ?? [];
@@ -45,6 +48,10 @@ export function AccountStatus({ session, capabilities, onOpen, onLogout, onLink,
           Huỷ liên kết {providerName(id)}
         </button>
       ))}
+      <button className="sidebar-item" onClick={onMemory}>
+        <Brain size={14} />
+        Trí nhớ dài hạn
+      </button>
       {account.has_password && (
         <button className="sidebar-item" onClick={onChangePassword}>
           <KeyRound size={14} />
