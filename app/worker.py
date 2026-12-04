@@ -20,6 +20,7 @@ from app.domain.interfaces.observability import (
 from app.domain.models.background_job import BackgroundJobType
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.core_memory_consolidator import CoreMemoryConsolidator
+from app.domain.services.memory_reflection import MemoryReflector
 from app.domain.services.visual_memory_ingestion import VisualMemoryIngestionWorker
 from app.infrastructure.background.core_memory_consolidation_handler import (
     ConsolidationJobScheduler,
@@ -36,6 +37,10 @@ from app.infrastructure.background.job_handlers import (
     VisualMemoryJobHandler,
 )
 from app.infrastructure.background.llm_thread_summarizer import LlmThreadSummarizer
+from app.infrastructure.background.memory_reflection_handler import (
+    MemoryReflectionJobHandler,
+    MemoryReflectionScheduler,
+)
 from app.infrastructure.background.thread_memory_handler import (
     ThreadMemoryExtractionJobHandler,
 )
@@ -48,6 +53,9 @@ from app.infrastructure.database.engine import (
 )
 from app.infrastructure.database.repositories.core_memory_consolidation_store import (
     PostgresCoreMemoryConsolidationStore,
+)
+from app.infrastructure.database.repositories.reflection_input_source import (
+    PostgresReflectionInputSource,
 )
 from app.infrastructure.database.repositories.thread_summary_store import (
     PostgresThreadSummaryStore,
@@ -110,6 +118,14 @@ async def run_worker() -> None:
                     qdrant_service,
                 ),
             ),
+            BackgroundJobType.MEMORY_REFLECTION: MemoryReflectionJobHandler(
+                source,
+                MemoryReflector(
+                    container.llm,
+                    consolidation_store,
+                    PostgresReflectionInputSource(AsyncSessionFactory, qdrant_service),
+                ),
+            ),
             BackgroundJobType.THREAD_SUMMARY: ThreadSummaryJobHandler(
                 AsyncSessionFactory,
                 source,
@@ -157,11 +173,22 @@ async def run_worker() -> None:
     expiry = asyncio.create_task(
         RoleExpirySweeper(container.authz_service, AsyncSessionFactory).run(expiry_stop)
     )
+    reflection_stop = asyncio.Event()
+    reflection = asyncio.create_task(
+        MemoryReflectionScheduler(
+            AsyncSessionFactory,
+            container.background_job_queue,
+            enabled=settings.MEMORY_REFLECTION_ENABLED,
+            interval_seconds=settings.MEMORY_REFLECTION_CHECK_INTERVAL_SECONDS,
+        ).run(reflection_stop)
+    )
     try:
         await worker.run()
     finally:
         expiry_stop.set()
         await expiry
+        reflection_stop.set()
+        await reflection
         await _stop_heartbeat(heartbeat)
         await redis_service.disconnect()
         await qdrant_service.disconnect()
