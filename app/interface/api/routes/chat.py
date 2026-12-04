@@ -73,7 +73,9 @@ async def get_memory_consent(
     memory_policy_service=Depends(get_memory_policy_service),
 ) -> MemoryConsentResponse:
     """Read only the verified principal's long-term-memory preference."""
-    policy = await memory_policy_service.get(session, memory_subject_uuid(principal))
+    policy = await memory_policy_service.get(
+        session, memory_subject_uuid(principal), is_guest=principal.is_guest
+    )
     return MemoryConsentResponse(
         enabled=policy.long_term_memory_enabled,
         retention_days=policy.retention_days,
@@ -89,6 +91,8 @@ async def set_memory_consent(
     memory_policy_service=Depends(get_memory_policy_service),
 ) -> MemoryConsentResponse:
     """Persist explicit consent; revocation removes active long-term vector memory."""
+    if request.enabled and principal.is_guest:
+        raise HTTPException(status_code=403, detail="Account required")
     policy = await memory_policy_service.update(
         session,
         memory_subject_uuid(principal),
@@ -128,6 +132,7 @@ async def _run_chat_request(
     on_token: Callable[[str], Any] | None = None,
     images: list[str] | None = None,
     is_ephemeral_reference: bool = False,
+    is_guest: bool = True,
 ) -> tuple[str, dict[str, Any] | None, bool, list, list, list[str]]:
     from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
 
@@ -139,6 +144,7 @@ async def _run_chat_request(
             on_token=on_token,
             images=images,
             is_ephemeral_reference=is_ephemeral_reference,
+            is_guest=is_guest,
         )
         reply_text = execution.reply_text
         emotions = execution.emotions
@@ -235,6 +241,7 @@ async def chat_endpoint(
             chat_engine=chat_engine,
             images=request.images,
             is_ephemeral_reference=bool(request.is_ephemeral_reference),
+            is_guest=principal.is_guest,
         )
 
         emotion_caption = None
@@ -368,6 +375,7 @@ async def chat_stream_endpoint(
                     on_token=sse_on_token,
                     images=request.images,
                     is_ephemeral_reference=bool(request.is_ephemeral_reference),
+                    is_guest=principal.is_guest,
                 )
                 await session.commit()
 

@@ -22,6 +22,8 @@ MIME_BY_FORMAT = {
     "WEBP": "image/webp",
     "GIF": "image/gif",
 }
+# The CDN's own rendition of any file, served when the original is unavailable (ING-019).
+CDN_RENDITION_MIME = "image/webp"
 EXTENSION_BY_MIME = {
     "image/jpeg": "jpg",
     "image/png": "png",
@@ -37,6 +39,7 @@ def load_image_policy(path: Path = CONFIG_DIR / "images.yaml") -> ImagePolicy:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     raw["allowed_hosts"] = tuple(raw["allowed_hosts"])
     raw["excluded_files"] = tuple(raw["excluded_files"])
+    raw["excluded_families"] = tuple(raw.get("excluded_families", ()))
     return ImagePolicy(**raw)
 
 
@@ -63,7 +66,7 @@ class PillowImageInspector:
         mime = MIME_BY_FORMAT.get(image_format or "")
         if mime is None:
             raise ImageRejectedError("image format is not allowed")
-        if mime != declared_mime:
+        if mime not in (declared_mime, CDN_RENDITION_MIME):
             raise ImageRejectedError("declared type does not match the file")
         return InspectedImage(mime=mime, width=width, height=height)
 
@@ -128,7 +131,16 @@ class FileImageVault:
         if not path.is_file():
             return {}
         raw = json.loads(path.read_text(encoding="utf-8"))
-        records = (ImageRecord(**{**r, "entities": tuple(r["entities"])}) for r in raw)
+        records = (
+            ImageRecord(
+                **{
+                    **r,
+                    "entities": tuple(r["entities"]),
+                    "positions": tuple(r.get("positions", ())),
+                }
+            )
+            for r in raw
+        )
         return {record.name: record for record in records}
 
     def save_index(self, records: Sequence[ImageRecord]) -> None:

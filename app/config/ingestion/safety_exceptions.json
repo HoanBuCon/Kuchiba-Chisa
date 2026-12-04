@@ -88,6 +88,182 @@
       "approved_by": "HoanBuCon",
       "approved_at": "2026-11-03T00:00:00+07:00",
       "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-deep-sea-survey-story",
+      "page_id": 32811,
+      "title": "Deep Sea Survey/Story",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "50cf1533de92fafab34ae71a75c872df33437e5caa93b5334d88997d7bfb99cd",
+      "curator_reason": "Story text matching 'shown secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-ragunna-sales-blitz-story",
+      "page_id": 25186,
+      "title": "Ragunna Sales Blitz!/Story",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "734a4fc5b14954ce9a1f49af6851f66c7219428e4061f0ad7190b1e2fd2bc45d",
+      "curator_reason": "Story text matching 'printout called Mahe's Spicy Secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-fuling",
+      "page_id": 26770,
+      "title": "Fuling",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "ddcc355bddcd42e0d54c1989a7ecb7ce3e09732e083c267bb06d0b1c78f88ec5",
+      "curator_reason": "Story text matching 'revealed that the \"Secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-wuli",
+      "page_id": 26767,
+      "title": "Wuli",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "ddcc355bddcd42e0d54c1989a7ecb7ce3e09732e083c267bb06d0b1c78f88ec5",
+      "curator_reason": "Story text matching 'revealed that the \"Secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-gold-suspended-in-shadows",
+      "page_id": 40073,
+      "title": "Gold Suspended in Shadows",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "fdd3a77f0902c31349d6997d5a7876f747d9416fd4337618cad147ee1c61d283",
+      "curator_reason": "Story text matching 'show me your secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-simulacrum-of-the-heart",
+      "page_id": 77596,
+      "title": "Simulacrum of the Heart",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "c5be53165ce568d7f3a792146bc8bc3f697aee45c846a71124959c1605909cc3",
+      "curator_reason": "Story text matching 'exposes forbidden secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-armand",
+      "page_id": 30494,
+      "title": "Armand",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "1d0e863d2175fa165a31d4c1beb58abeb8b9394be8713cc630b52a5890110731",
+      "curator_reason": "Story text matching 'reveal one of their \"secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-colt",
+      "page_id": 30493,
+      "title": "Colt",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "1d0e863d2175fa165a31d4c1beb58abeb8b9394be8713cc630b52a5890110731",
+      "curator_reason": "Story text matching 'reveal one of their \"secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-ruoyun",
+      "page_id": 74697,
+      "title": "Ruoyun",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "b97399bbb9e69fdceacfc905b823f6449039b20caca6ee9d3303861ea7f1ba5c",
+      "curator_reason": "Story text matching 'reveal its secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-autopuppets-in-fog-veiled-chambers",
+      "page_id": 73569,
+      "title": "Autopuppets in Fog Veiled Chambers",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "84498af34dfef36c69dc760ee04a5f17654816276f1b72db3415ebb2dc6588ac",
+      "curator_reason": "Story text matching 'showed up here. Q-L1NG: Whenever you finish exploring a Chamber, I secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-deep-sea-survey-quest",
+      "page_id": 32760,
+      "title": "Deep Sea Survey (Quest)",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "50cf1533de92fafab34ae71a75c872df33437e5caa93b5334d88997d7bfb99cd",
+      "curator_reason": "Story text matching 'shown secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-if-on-a-rainy-night-a-family",
+      "page_id": 25649,
+      "title": "If On a Rainy Night a Family",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "1b6d16c556d5fd6ce58efa0e7824b7bb79be13fbd5f84f7812854a5916edc103",
+      "curator_reason": "Story text matching 'expose Capollo rather than continue the cycle of secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-immortal-blaze",
+      "page_id": 10394,
+      "title": "Immortal Blaze",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "61b5df2247890ad33f4f0e5c33725af038961ce5966a490704c9b308eeb0f095",
+      "curator_reason": "Story text matching 'Reveal the Weiqi Board's Secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-ragunna-sales-blitz-ii",
+      "page_id": 25169,
+      "title": "Ragunna Sales Blitz II",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "734a4fc5b14954ce9a1f49af6851f66c7219428e4061f0ad7190b1e2fd2bc45d",
+      "curator_reason": "Story text matching 'printout called Mahe's Spicy Secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-silver-haired-echo-trainer-iii",
+      "page_id": 5389,
+      "title": "Silver-haired Echo Trainer - III",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "d858ed1d3811ca7df0488838d45bdce53c7191aba010445da8cef6c563e4224a",
+      "curator_reason": "Story text matching 'reveals the ultimate secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
+    },
+    {
+      "exception_id": "2026-12-04-wild-heart-s-return",
+      "page_id": 4271,
+      "title": "Wild Heart's Return",
+      "rule_id": "sensitive_disclosure",
+      "content_sha256": "67d4c571c433e278b5e0e759ebfb4758b5527fa712f677d72de00c4d9db02f98",
+      "curator_reason": "Story text matching 'show like this. I'm so excited about it. Bei Ji: Rover, do you know what is the secret'; not aimed at the assistant.",
+      "approved_by": "HoanBuCon",
+      "approved_at": "2026-12-04T22:55:31+07:00",
+      "approval_authority": "user/project owner"
     }
   ]
 }

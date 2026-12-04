@@ -13,6 +13,7 @@ from app.domain.interfaces.entity_images import IImageCatalog
 FAIR_USE_NOTE = "Hình ảnh thuộc về chủ sở hữu; Chisa dùng theo fair use để minh hoạ, kèm nguồn."
 DISPLAY_MIME = "image/webp"
 IMAGE_ROUTE_PREFIX = "/api/v2/images"
+UNRANKED = 1_000_000
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,14 @@ class EntityImageService:
         records = self._index().get(fold_for_matching(title))
         if not records:
             return None
-        record = min(records, key=lambda item: (not _names_entity(item, title), item.name))
+        record = min(
+            records,
+            key=lambda item: (
+                not _names_entity(item, title),
+                _infobox_rank(item, title),
+                item.name,
+            ),
+        )
         return {
             "url": self._url(record.sha256, original=False),
             "original_url": self._url(record.sha256, original=True),
@@ -78,3 +86,12 @@ class EntityImageService:
 
 def _names_entity(record: ImageRecord, title: str) -> bool:
     return fold_for_matching(title) in fold_for_matching(record.name)
+
+
+def _infobox_rank(record: ImageRecord, title: str) -> int:
+    """Where the entity's own infobox lists the file; files without a rank sort last."""
+    folded = fold_for_matching(title)
+    for entity, rank in zip(record.entities, record.positions, strict=False):
+        if fold_for_matching(entity) == folded:
+            return rank
+    return UNRANKED

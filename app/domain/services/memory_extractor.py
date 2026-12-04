@@ -1,15 +1,23 @@
 import time
 import uuid
 from typing import Any
+from uuid import UUID
 
 from app.domain.entities.memory import GuildMemoryPayload, MemoryPayload
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter, LLMPurpose, StructuredPrompt
+from app.domain.interfaces.memory_facts import IFactRecorder
+from app.domain.interfaces.memory_text_store import IMemoryTextStore, StoredMemory
 from app.domain.interfaces.vector_store import IVectorStore
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.shared.utils.logger import get_logger
 
 log = get_logger(__name__)
+
+FACT_FIELD_MAX_CHARS = 120
+EXPLICIT_MEMORY_IMPORTANCE = 0.9
+EXPLICIT_MEMORY_MIN_CHARS = 8
+_FACT_FIELDS = ("subject", "predicate", "object")
 
 class MemoryExtractor:
     """
@@ -22,11 +30,15 @@ class MemoryExtractor:
         embedder: IEmbeddingProvider,
         vector_store: IVectorStore,
         pii_redactor: PiiRedactor | None = None,
+        text_store: IMemoryTextStore | None = None,
+        fact_recorder: IFactRecorder | None = None,
     ):
         self.llm = llm
         self.embedder = embedder
         self.vector_store = vector_store
         self.pii_redactor = pii_redactor or PiiRedactor()
+        self.text_store = text_store
+        self.fact_recorder = fact_recorder
         self.RESPONSE_SCHEMA = {
             "type": "object",
             "properties": {
@@ -60,6 +72,18 @@ class MemoryExtractor:
                                 "type": "number",
                                 "minimum": 0.1,
                                 "maximum": 1.0
+                            },
+                            "fact": {
+                                "type": "object",
+                                "description": (
+                                    "Optional, user_fact only: "
+                                    "one claim as subject/predicate/object"
+                                ),
+                                "properties": {
+                                    "subject": {"type": "string"},
+                                    "predicate": {"type": "string"},
+                                    "object": {"type": "string"}
+                                }
                             },
                             "expires_at": {
                                 "type": "integer",
@@ -287,6 +311,7 @@ class MemoryExtractor:
         retention_expires_at: int | None = None,
         idempotency_key: str | None = None,
         propagate_errors: bool = False,
+        source_message_id: UUID | None = None,
     ) -> int:
         """
         Batched background worker: Analyzes conversation window to extract multi-fact milestones,
@@ -327,7 +352,12 @@ class MemoryExtractor:
                 "  -> Output: {\"facts\": [{\"type\": \"guild_event\", \"content\": \"Server tổ chức giải đấu Custom Valorant vào tối thứ 7 lúc 20:00\", \"importance_score\": 0.85}]}\n\n"
                 if has_guild else ""
             )
-            + "Return valid JSON matching schema: {\"facts\": [{\"type\": \"...\", \"content\": \"...\", \"importance_score\": ...}]}"
+            + "For a 'user_fact' that states one changeable claim, also add "
+            "\"fact\": {\"subject\": \"...\", \"predicate\": \"...\", \"object\": \"...\"} "
+            "(e.g. subject 'senpai', predicate 'làm việc tại', object 'Viettel'). "
+            "Keep each part short and omit 'fact' when unsure.\n"
+            "Return valid JSON matching schema: {\"facts\": [{\"type\": \"...\", "
+            "\"content\": \"...\", \"importance_score\": ..., \"fact\": {...}}]}"
         )
 
         transcript = self.build_batch_transcript(history, current_user_message, current_assistant_reply)
@@ -404,7 +434,10 @@ class MemoryExtractor:
                     "type": fact_type,
                     "content": content,
                     "importance_score": importance,
-                    "expires_at": expires_at
+                    "expires_at": expires_at,
+                    "claim": (
+                        self._valid_claim(fact.get("fact")) if fact_type == "user_fact" else None
+                    ),
                 })
 
             if not valid_facts:
@@ -511,6 +544,7 @@ class MemoryExtractor:
                     elif action == "CONTRADICT" and conflicting_id and not idempotency_key:
                         log.info("Memory conflict resolved — deleting superseded memory", old_id=conflicting_id, new_content=content, collection=target_collection)
                         try:
+                            await self._forget_text(target_collection, [conflicting_id])
                             await self.vector_store.delete_points(collection=target_collection, ids=[conflicting_id])
                         except Exception as del_err:
                             log.warning("Failed to delete conflicting memory point", id=conflicting_id, error=str(del_err))
@@ -526,9 +560,8 @@ class MemoryExtractor:
                     else str(uuid.uuid4())
                 )
 
-                payload: MemoryPayload | GuildMemoryPayload
                 if target_collection == "guild_memories":
-                    payload = GuildMemoryPayload(
+                    guild_payload = GuildMemoryPayload(
                         guild_id=str(guild_id),
                         user_id=user_id,
                         channel_id=str(channel_id) if channel_id else None,
@@ -539,29 +572,27 @@ class MemoryExtractor:
                         text_content=content,
                         recorded_by_speaker=speaker_name,
                     )
-                else:
-                    payload = MemoryPayload(
-                        user_id=user_id,
-                        conversation_id=conversation_id,
-                        memory_type=fact_type,
-                        importance_score=importance,
-                        created_at=int(time.time()),
-                        expires_at=expires_at,
-                        text_content=content,
+                    await self.vector_store.upsert_memory(
+                        collection=target_collection,
+                        point_id=point_id,
+                        vector=vector,
+                        payload=guild_payload,
                     )
-
-                await self.vector_store.upsert_memory(
-                    collection=target_collection,
-                    point_id=point_id,
-                    vector=vector,
-                    payload=payload
-                )
+                else:
+                    await self._write_personal(
+                        point_id, vector, user_id, conversation_id, fact_type, content,
+                        importance, expires_at,
+                    )
+                    await self._record_claim(
+                        user_id, fact.get("claim"), source_message_id, importance
+                    )
                 if (
                     idempotency_key
                     and reconciliation_action == "CONTRADICT"
                     and conflicting_memory_id
                     and str(conflicting_memory_id) != point_id
                 ):
+                    await self._forget_text(target_collection, [conflicting_memory_id])
                     await self.vector_store.delete_points(
                         collection=target_collection,
                         ids=[conflicting_memory_id],
@@ -593,6 +624,106 @@ class MemoryExtractor:
             if propagate_errors:
                 raise
             return 0
+
+    async def store_explicit(
+        self,
+        user_id: str,
+        conversation_id: str,
+        content: str,
+        idempotency_key: str,
+        expires_at: int | None = None,
+    ) -> bool:
+        """Writes one memory the user asked for (MEM-006); False when PII filtering drops it."""
+        content = content.strip()
+        if len(content) < EXPLICIT_MEMORY_MIN_CHARS or self.pii_redactor.redact(content).changed:
+            return False
+        vector = await self.embedder.embed_text(content, prefix="passage: ")
+        point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{idempotency_key}:explicit:{content}"))
+        await self._write_personal(
+            point_id, vector, user_id, conversation_id, "user_fact", content,
+            EXPLICIT_MEMORY_IMPORTANCE, expires_at,
+        )
+        return True
+
+    async def _write_personal(
+        self,
+        point_id: str,
+        vector: list[float],
+        user_id: str,
+        conversation_id: str,
+        fact_type: str,
+        content: str,
+        importance: float,
+        expires_at: int | None,
+    ) -> None:
+        payload = MemoryPayload(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            memory_type=fact_type,
+            importance_score=importance,
+            created_at=int(time.time()),
+            expires_at=expires_at,
+            text_content=content,
+        )
+        # Text first: a failed index write can then be rebuilt, never the reverse (MEM-011).
+        if self.text_store is not None:
+            await self.text_store.save(
+                StoredMemory(
+                    memory_id=point_id,
+                    owner=user_id,
+                    conversation_id=conversation_id,
+                    memory_type=fact_type,
+                    content=content,
+                    importance_score=importance,
+                    created_at=payload.created_at,
+                    expires_at=expires_at,
+                )
+            )
+        await self.vector_store.upsert_memory(
+            collection="memories", point_id=point_id, vector=vector, payload=payload
+        )
+
+    def _valid_claim(self, raw: object) -> dict[str, str] | None:
+        """A malformed or sensitive claim is dropped; the memory itself still stands."""
+        if not isinstance(raw, dict):
+            return None
+        claim: dict[str, str] = {}
+        for field in _FACT_FIELDS:
+            value = raw.get(field)
+            if not isinstance(value, str):
+                return None
+            value = " ".join(value.split())
+            too_long = len(value) > FACT_FIELD_MAX_CHARS
+            if not value or too_long or self.pii_redactor.redact(value).changed:
+                return None
+            claim[field] = value
+        return claim
+
+    async def _record_claim(
+        self,
+        user_id: str,
+        claim: dict[str, str] | None,
+        source_message_id: UUID | None,
+        confidence: float,
+    ) -> None:
+        if claim is None or self.fact_recorder is None:
+            return
+        try:
+            await self.fact_recorder.record(
+                user_id,
+                claim["subject"],
+                claim["predicate"],
+                claim["object"],
+                source_message_id,
+                confidence,
+            )
+        except Exception as error:  # noqa: BLE001 - a fact is best effort; the memory is kept
+            log.warning("Fact ledger write failed", error_type=type(error).__name__)
+
+    async def _forget_text(self, collection: str, memory_ids: list[str]) -> None:
+        """A superseded memory must leave Postgres too, or an index rebuild would bring it back."""
+        if self.text_store is not None and collection == "memories":
+            await self.text_store.delete(memory_ids)
 
     def _record_pipeline_step(
         self,

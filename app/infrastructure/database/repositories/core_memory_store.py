@@ -8,11 +8,16 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.infrastructure.database.models.memory_metadata import MemoryMetadata
 from app.infrastructure.database.models.thread import (
     CoreMemoryConsolidationModel,
     CoreMemoryModel,
     ThreadModel,
 )
+from app.infrastructure.database.repositories.memory_fact_repository import (
+    SqlAlchemyMemoryFactRepository,
+)
+from app.shared.utils.user_identity import normalize_user_id
 
 
 class PostgresCoreMemoryStore:
@@ -62,6 +67,14 @@ class SqlAlchemyPersonalDataPurge:
             delete(CoreMemoryConsolidationModel).where(
                 CoreMemoryConsolidationModel.owner_principal == owner
             )
+        )
+
+    async def delete_facts(self, owner: str) -> None:
+        await SqlAlchemyMemoryFactRepository(self._session).delete_for_owner(owner)
+
+    async def delete_memory_texts(self, owner: str) -> None:
+        await self._session.execute(
+            delete(MemoryMetadata).where(MemoryMetadata.user_id == normalize_user_id(owner))
         )
 
     async def delete_threads(self, owner: str) -> None:

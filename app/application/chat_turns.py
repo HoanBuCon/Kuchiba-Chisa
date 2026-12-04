@@ -25,6 +25,7 @@ from app.domain.interfaces.agent_runtime import (
     IAgentCheckpointStore,
     IAgentRuntime,
 )
+from app.domain.interfaces.explicit_memory import IExplicitMemoryWriter, RememberOutcome
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.interfaces.observability import (
     CounterSignal,
@@ -62,6 +63,7 @@ from app.domain.services.chisa_voice import (
     AGENTIC_NOT_ENTITLED_NOTICE,
     AGENTIC_ROLE_REVOKED_NOTICE,
     INPUT_BLOCKED,
+    MEMORY_CONSENT_REQUIRED,
 )
 from app.domain.services.conversation_window import (
     UNCOVERED_FETCH_LIMIT,
@@ -86,6 +88,7 @@ from app.domain.services.knowledge.understanding import (
     PriorTurn,
     UnderstandingError,
 )
+from app.domain.services.remember_intent import remember_request
 from app.domain.services.state_manager import StateManager
 from app.domain.services.token_cost import TokenPrices, estimate_cost_usd
 from app.shared.utils.token_estimator import TokenEstimator
@@ -122,6 +125,7 @@ ENTITY_COLLECTION = "kb_entities"
 STATUS_INPUT_BLOCKED = "input_blocked"
 STATUS_BOUNDARY_REFUSED = "boundary_refused"
 STATUS_INTERRUPTED = "interrupted"
+STATUS_MEMORY_CONSENT_REQUIRED = "memory_consent_required"
 # Keeps the whitespace, so the deltas of a turn join back into its exact text.
 _SENTENCE = re.compile(r"(?<=[.!?]\s)")
 
@@ -295,8 +299,10 @@ class AdvancedTurnService:
         agent_bulkhead: AgentBulkhead | None = None,
         agent_checkpoints: IAgentCheckpointStore | None = None,
         interrupt_ttl_seconds: int = DEFAULT_INTERRUPT_TTL_SECONDS,
+        explicit_memory: IExplicitMemoryWriter | None = None,
     ) -> None:
         self._agent = agent
+        self._explicit_memory = explicit_memory
         self._agent_limits = agent_limits or AgentLimits()
         self._bulkhead = agent_bulkhead
         self._checkpoints = agent_checkpoints
@@ -388,11 +394,16 @@ class AdvancedTurnService:
         blocked = assessment.action is GuardAction.BLOCK
         budget = self._new_budget(decision)
         if blocked:
-            yield self._started(request, thread, decision, Lane.ADVANCED)
             refused = ComposedAnswer(INPUT_BLOCKED, abstained=True, status=STATUS_INPUT_BLOCKED)
-            record = self._record(request, thread, decision, refused, (), budget, Lane.ADVANCED)
-            await self._threads.save_turn(record)
-            yield await self._completed(request.owner, record, replayed=False)
+            async for event in self._refuse(request, thread, decision, budget, refused):
+                yield event
+            return
+        if await self._unable_to_remember(request, thread):
+            declined = ComposedAnswer(
+                MEMORY_CONSENT_REQUIRED, abstained=True, status=STATUS_MEMORY_CONSENT_REQUIRED
+            )
+            async for event in self._refuse(request, thread, decision, budget, declined):
+                yield event
             return
         conversation = await self._conversation(thread.id)
         # Understanding and retrieval do not need the person's context, so it loads beside them.
@@ -406,6 +417,35 @@ class AdvancedTurnService:
             personal.cancel()
             # Awaited so a failure in the losing branch is consumed, not left unretrieved.
             await asyncio.gather(personal, return_exceptions=True)
+
+    async def _refuse(
+        self,
+        request: TurnRequest,
+        thread: Thread,
+        decision: ModeDecision,
+        budget: LLMCallBudget,
+        answer: ComposedAnswer,
+    ) -> AsyncIterator[TurnEvent]:
+        yield self._started(request, thread, decision, Lane.ADVANCED)
+        record = self._record(request, thread, decision, answer, (), budget, Lane.ADVANCED)
+        await self._threads.save_turn(record)
+        yield await self._completed(request.owner, record, replayed=False)
+
+    async def _unable_to_remember(self, request: TurnRequest, thread: Thread) -> bool:
+        """Writes an explicit "remember this" now (MEM-006); True when consent is missing."""
+        content = remember_request(request.message)
+        if content is None or self._explicit_memory is None:
+            return False
+        if request.is_guest:
+            return True
+        try:
+            outcome = await self._explicit_memory.remember(
+                request.owner, str(thread.id), content, str(request.turn_id)
+            )
+        except Exception:  # noqa: BLE001 - a failed write must not cost the person their answer
+            log.warning("Explicit memory write failed", exc_info=True)
+            return False
+        return outcome is RememberOutcome.NO_CONSENT
 
     def _runs_agent(self, decision: ModeDecision) -> bool:
         return self._agent is not None and decision.effective is ChatMode.AGENTIC

@@ -1,11 +1,13 @@
 # Silver cleaning rules (ING-003, ING-012, E3-E5). Bump cleaner_version on any change that alters output.
 version: 1
-cleaner_version: silver-14
+cleaner_version: silver-15
 # Elements removed with their whole subtree, by CSS class or tag; the key is the removal reason.
 drop:
   ui:
     classes: [navbox, toc, mw-editsection, custom-tabs, mbox, notice, hatnote, toggle-tooltip-icon,
-              mw-empty-elt, change-history, description-separator, wuwawl-choice-header]
+              mw-empty-elt, change-history, description-separator, wuwawl-choice-header,
+              # Weapon ascension toggles and cost tables are UI, not lore (Tier B survey 3.1).
+              ascension, ascension-stats, mw-customtoggle-toggle-ascension, wds-button]
     tags: [script, style, noscript, figure, img, audio, annotation]
   media:
     classes: [audio-button, mobile-player-container, wikia-gallery, gallery]
@@ -28,6 +30,7 @@ skip_sections:
   - ^(Character Mentions|Character Voicelines|Quests and Events|Availability|Event Convenes)$
   - ^(Combat|Combat Overview|Ascension Materials|Forte|Resonance Chain|Rewards|Drops|Shop)$
   - ^(Obtained From|Used In|Recipe|Stats|Upgrade|Ascension|Gameplay Notes|Enemies|See Also)$
+  - ^Ascensions and Stats$
 # Tooltips whose definition is a rendering hint, not a glossary term (E3, E5).
 variant_tooltips:
   - ^Text for (male|female) Rover$
@@ -43,6 +46,8 @@ boilerplate_lines:
   - ^Looks like this map doesn't have a page yet
   - ^Description from the Official Website$
   - ^- (Next|Previous) Page\b
+  # Lead lines of listings the cleaner drops (cards, DPL): "There are 10 NPCs located in X:".
+  - ^There (is|are) \d+ [^:]{1,80}:$
 # Wiki-side template bugs that leak markup into rendered text; repaired before the residue check.
 repairs:
   - {pattern: '\[\[([^\]|]*)(?:\|[^\]]*)?\]\]', replace: '\1'}
@@ -71,6 +76,9 @@ residue_patterns:
   - "Media:|File:"
   - "\\.ogg\\b"
   - "\\[ ?\\]"
+# A fact row whose header matches has its cards kept as "name xN" instead of dropped (mail attachments).
+card_fact_labels:
+  - ^Attachments$
 # A (th, td) row whose cell is longer than this is a titled passage, not a fact.
 story_min_chars: 80
 # Family contracts (design S2): markers present on every page of the family in the 2026-11-02
@@ -81,3 +89,11 @@ contracts:
   faction: {requires_infobox: true}
   region: {requires_infobox: true}
   voicelines: {required_kinds: [story]}
+  # Tier B (survey 3.10); `item` and `location` are structured-only and never cleaned. Quest has no
+  # dialogue requirement: sampled side quests are prose and lists only.
+  quest: {requires_infobox: true}
+  npc: {requires_infobox: true}
+  echo: {requires_infobox: true}
+  weapon: {requires_infobox: true}
+  sonata: {requires_infobox: true}
+  event_story: {required_kinds: [dialogue]}

@@ -13,6 +13,7 @@ from app.domain.interfaces.session import IDbSession
 from app.domain.interfaces.tracker import IPipelineTracker
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stage import PipelineStage
+from app.domain.services.memory_policy_resolution import resolve_memory_policy
 from app.shared.utils.logger import get_logger
 from app.shared.utils.user_identity import normalize_user_id
 
@@ -50,7 +51,9 @@ class InitializationStage(PipelineStage):
         emotion_repo = self.emotion_repo_factory(context.session)
         conv_repo = self.conv_repo_factory(context.session)
         privacy_policy = (
-            await self.privacy_repo_factory(context.session).get_memory_policy(user_uuid)
+            await resolve_memory_policy(
+                self.privacy_repo_factory(context.session), user_uuid, is_guest=context.is_guest
+            )
             if self.privacy_repo_factory
             else context.memory_privacy_policy
         )

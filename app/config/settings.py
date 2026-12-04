@@ -286,6 +286,9 @@ class Settings(BaseSettings):
     WORKER_HEARTBEAT_INTERVAL_SECONDS: float = Field(default=300.0, ge=30.0, le=3_600.0)
     WORKER_RETRY_BASE_SECONDS: float = Field(default=2.0, ge=0.1, le=300.0)
     WORKER_RETRY_MAX_SECONDS: float = Field(default=300.0, ge=1.0, le=3_600.0)
+    # Off by default: it costs one LLM call per active member each week (MEM-010).
+    MEMORY_REFLECTION_ENABLED: bool = False
+    MEMORY_REFLECTION_CHECK_INTERVAL_SECONDS: float = Field(default=3_600.0, ge=60.0, le=86_400.0)
 
     # ── Prompt Budget ──────────────────────────────────────────
     PROMPT_BUDGET_SMALL_TALK: int = 5000

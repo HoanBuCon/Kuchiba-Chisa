@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+DEFAULT_MEMORY_RETENTION_DAYS = 365
+
 
 @dataclass(frozen=True)
 class MemoryPrivacyPolicy:
@@ -17,6 +19,16 @@ class MemoryPrivacyPolicy:
     long_term_memory_enabled: bool = False
     retention_days: int | None = None
     consented_at: datetime | None = None
+
+    @classmethod
+    def member_default(cls) -> MemoryPrivacyPolicy:
+        """Members with no stored choice have memory on; `consented_at` stays null (MEM-001)."""
+        return cls(long_term_memory_enabled=True, retention_days=DEFAULT_MEMORY_RETENTION_DAYS)
+
+    @classmethod
+    def guest(cls) -> MemoryPrivacyPolicy:
+        """Anonymous principals never get long-term memory (MEM-007)."""
+        return cls()
 
     @property
     def allows_long_term_memory(self) -> bool:

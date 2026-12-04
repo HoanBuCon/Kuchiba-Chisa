@@ -77,6 +77,34 @@ async def test_retry_after_is_honoured_then_succeeds() -> None:
     assert 7.0 in fake.sleeps
 
 
+async def test_transient_403_challenge_is_retried_then_succeeds() -> None:
+    fake = FakeTime()
+    handler = _responses(
+        httpx.Response(403, text="<html>Just a moment...</html>"),
+        httpx.Response(200, json={"ok": True}),
+    )
+
+    assert await _client(handler, fake).api(action="query") == {"ok": True}
+    assert len(handler.seen) == 2
+    assert all(gap >= 1.0 for gap in fake.sleeps)
+
+
+async def test_persistent_403_reports_a_clear_error() -> None:
+    challenge = "<html>Just a moment...</html>"
+    handler = _responses(*(httpx.Response(403, text=challenge) for _ in range(3)))
+
+    with pytest.raises(WikiSourceError, match=r"HTTP 403 \(Cloudflare challenge\?\)"):
+        await _client(handler).api(action="query")
+    assert len(handler.seen) == 3
+
+
+async def test_html_body_with_200_is_reported_as_non_json() -> None:
+    handler = _responses(httpx.Response(200, text="<html>Just a moment...</html>"))
+
+    with pytest.raises(WikiSourceError, match="non-JSON"):
+        await _client(handler).api(action="query")
+
+
 async def test_wait_longer_than_limit_fails_fast() -> None:
     handler = _responses(httpx.Response(503, headers={"Retry-After": "600"}))
 
@@ -262,6 +290,27 @@ async def test_download_returns_the_body() -> None:
     client = _client(_responses(httpx.Response(200, content=b"bytes")))
 
     assert await client.download("https://static.example/a.png") == b"bytes"
+
+
+async def test_unavailable_original_falls_back_to_the_plain_file() -> None:
+    handler = _responses(httpx.Response(503), httpx.Response(200, content=b"webp"))
+    client = _client(handler)
+
+    body = await client.download("https://static.example/a.png/revision/latest?cb=1&format=original")
+
+    assert body == b"webp"
+    assert [str(r.url) for r in handler.seen] == [
+        "https://static.example/a.png/revision/latest?cb=1&format=original",
+        "https://static.example/a.png/revision/latest?cb=1",
+    ]
+
+
+async def test_other_failures_and_plain_urls_do_not_fall_back() -> None:
+    for status, url in ((404, "https://static.example/a.png?format=original"), (503, "https://static.example/a.png")):
+        handler = _responses(httpx.Response(status), httpx.Response(200, content=b"x"))
+        with pytest.raises(ImageDownloadError):
+            await _client(handler).download(url)
+        assert len(handler.seen) == 1
 
 
 async def test_download_treats_a_redirect_as_a_failure() -> None:

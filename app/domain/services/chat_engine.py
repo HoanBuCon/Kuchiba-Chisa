@@ -194,6 +194,7 @@ class ChatEngine:
         on_token: Callable[[str], Any] | None = None,
         images: list[str] | None = None,
         is_ephemeral_reference: bool = False,
+        is_guest: bool = False,
     ) -> tuple[str, dict[str, float], list[dict[str, Any]], list[AttachmentManifest]]:
         result = await self.chat_detailed(
             session=session,
@@ -202,6 +203,7 @@ class ChatEngine:
             on_token=on_token,
             images=images,
             is_ephemeral_reference=is_ephemeral_reference,
+            is_guest=is_guest,
         )
         return result.legacy_tuple()
 
@@ -213,6 +215,7 @@ class ChatEngine:
         on_token: Callable[[str], Any] | None = None,
         images: list[str] | None = None,
         is_ephemeral_reference: bool = False,
+        is_guest: bool = False,
     ) -> ChatExecutionResult:
         log.info("Starting ChatEngine cycle", user_id=user_id, has_images=bool(images))
 
@@ -235,6 +238,7 @@ class ChatEngine:
                 on_token=on_token,
                 images=images,
                 is_ephemeral_reference=is_ephemeral_reference,
+                is_guest=is_guest,
             )
             if lease_lost.is_set():
                 raise ChatEngineBusyError(user_id)
@@ -373,6 +377,7 @@ class ChatEngine:
         on_token: Callable[[str], Any] | None = None,
         images: list[str] | None = None,
         is_ephemeral_reference: bool = False,
+        is_guest: bool = False,
     ) -> ChatExecutionResult:
         try:
             # Run Chat Pipeline (CacheStage handles pure-lore caching internally)
@@ -383,6 +388,7 @@ class ChatEngine:
                 on_token=on_token,
                 images=images or [],
                 is_ephemeral_reference=is_ephemeral_reference,
+                is_guest=is_guest,
                 llm_call_budget=self._new_llm_call_budget(),
             )
             context = await self.pipeline.execute(context)

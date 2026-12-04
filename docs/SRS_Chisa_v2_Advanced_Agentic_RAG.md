@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.3.1 |
+| Phiên bản | 2.3.2 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -36,6 +36,7 @@
 | 2.2.6 | 2026-11-14 | Chủ dự án | Persona v2: mức ngọt ngào tăng theo độ thân thiết, Kuudere chiếm ưu thế khi mới quen, không làm quá. PERF-003 ghi là nợ kỹ thuật cho tới khi có VPS |
 | 2.3.0 | 2026-11-14 | Chủ dự án (uỷ quyền chọn kiến trúc và công nghệ) | Kiến trúc sau nghiên cứu, theo ADR-0005 và `docs/design/target-architecture.md`: bộ điều phối và Advanced RAG viết bằng Python thuần, LangGraph chỉ cho làn Agentic (ASM-004 đã kiểm chứng trên máy dev); bước hiểu câu hỏi gộp chọn làn và viết lại câu hỏi (MODE-008, ADV-001…003, ADV-010); claim hai ngôn ngữ và lời dẫn theo giọng Chisa (GRD-001, GRD-003); Redis Streams chỉ bắt buộc cho Agentic (CH-001); thêm REL-007; cập nhật mục 3.2, 3.3, 3.4, 3.5.4, 3.5.6, 3.5.7, 3.5.10, 8.2, 10 |
 | 2.3.1 | 2026-11-15 | Chủ dự án | QUAL-004 đo trong phạm vi Advanced, không tính câu nhiều bước (báo riêng, thuộc QUAL-007); báo kèm khoảng tin cậy 95% |
+| 2.3.2 | 2026-12-03 | Chủ dự án | Trí nhớ dài hạn **bật mặc định cho member** (opt-out, lưu mặc định 365 ngày); vãng lai luôn tắt; tắt là xoá trí nhớ dài hạn. Công tắc trên web và lệnh `/memory on|off|status` trên Discord (đồng ý theo từng guild). Cập nhật MEM-001, MEM-008 |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -1019,14 +1020,14 @@ Vãng lai luôn `advanced`, không lưu gì.
 
 | ID | Yêu cầu | Tiêu chí chấp nhận |
 |---|---|---|
-| MEM-001 | **Core memory** (khoảng 300–600 token, có cấu trúc: tên/biệt danh, mốc quan hệ, sở thích nổi bật, lời hứa còn hiệu lực) PHẢI có trong prompt Composer **ở mọi làn** với member có consent | Sửa lỗi hiện tại: memory chỉ được gợi khi router chọn vector search |
+| MEM-001 | **Core memory** (khoảng 300–600 token, có cấu trúc: tên/biệt danh, mốc quan hệ, sở thích nổi bật, lời hứa còn hiệu lực) PHẢI có trong prompt Composer **ở mọi làn** với member đang bật trí nhớ dài hạn (**bật mặc định**, member tự tắt được; vãng lai luôn tắt theo MEM-007) | Sửa lỗi hiện tại: memory chỉ được gợi khi router chọn vector search |
 | MEM-002 | `recall_lite` PHẢI chạy ở làn companion và advanced: memory top-k theo scorer hiện có (similarity + recency Ebbinghaus + importance + emotion match) | Kịch bản: hỏi chuyện thường vẫn nhớ dữ kiện đã kể |
 | MEM-003 | `recall_memory` là công cụ của Agentic | Test |
 | MEM-004 | **Dữ kiện có thời gian hiệu lực** (`facts`: subject, predicate, object, `valid_from`, `valid_to`, `superseded_by`, `source_message_id`, confidence). Dữ kiện mới mâu thuẫn thì đóng hiệu lực dữ kiện cũ, không xoá lịch sử | Kịch bản "đổi công ty": trả lời theo dữ kiện mới, vẫn biết dữ kiện cũ là quá khứ |
 | MEM-005 | Trích xuất memory chạy nền qua outbox (giữ lọc PII và ngưỡng importance); job hợp nhất cập nhật core memory và facts | Test idempotency theo message ID |
 | MEM-006 | Ghi memory đồng bộ chỉ khi người dùng ra lệnh tường minh ("em nhớ giúp anh…"), qua công cụ có kiểm tra consent | Test có/không consent |
 | MEM-007 | **Vãng lai không có trí nhớ dài hạn** (chỉ thread ngắn hạn, TTL cấu hình, mặc định 30 ngày) | Không có điểm memory nào cho principal guest |
-| MEM-008 | Người dùng PHẢI xem, sửa, xoá core memory và từng memory/fact; tắt trí nhớ dài hạn bất kỳ lúc nào (giữ consent hiện có) | API + UI; test xoá lan đến Qdrant/Postgres/cache |
+| MEM-008 | Người dùng PHẢI xem, sửa, xoá core memory và từng memory/fact; tắt trí nhớ dài hạn bất kỳ lúc nào (mặc định bật; tắt là xoá trí nhớ dài hạn). Web có công tắc trong cài đặt kèm nút xoá trí nhớ; Discord có `/memory on\|off\|status`, áp dụng theo từng guild | API + UI; test xoá lan đến Qdrant/Postgres/cache |
 | MEM-009 | Trí nhớ guild (sự kiện, văn hoá) giữ như hiện tại, tách khỏi trí nhớ cá nhân | Test ACL guild |
 | MEM-010 | **Reflection** hằng tuần (job): tóm tắt diễn biến quan hệ để cập nhật core memory; bật/tắt được | Test job; tôn trọng consent |
 | MEM-011 | Văn bản trí nhớ (memory, fact, core memory) PHẢI lưu ở **Postgres làm nguồn sự thật**; Qdrant chỉ là index dựng lại được | Xoá collection trí nhớ rồi dựng lại từ Postgres cho kết quả truy hồi như cũ |

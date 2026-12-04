@@ -14,6 +14,8 @@ FAIR_USE = "fair_use"
 class ImagePolicy:
     allowed_hosts: tuple[str, ...]
     excluded_files: tuple[str, ...] = ()
+    # Families whose images are never fetched, e.g. huge location art (owner decision 2026-12-03).
+    excluded_families: tuple[str, ...] = ()
     max_bytes: int = 25 * 1024 * 1024
     max_pixels: int = 60_000_000
     display_edge: int = 1024
@@ -54,6 +56,8 @@ class ImageRecord:
     revid: int
     entities: tuple[str, ...]
     license: str = FAIR_USE
+    # Rank of this file in each entity's infobox, aligned with `entities` (0 is the lead image).
+    positions: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -84,7 +88,7 @@ def _image_items(value: Any) -> Iterator[dict[str, Any]]:
 
 
 def infobox_image_files(properties: Mapping[str, str]) -> tuple[str, ...]:
-    """File names in the page's infoboxes, skipping videos and malformed property data."""
+    """File names in the page's infoboxes, skipping videos, never-uploaded files and bad data."""
     try:
         infoboxes = json.loads(properties.get("infoboxes") or "[]")
     except json.JSONDecodeError:
@@ -93,6 +97,8 @@ def infobox_image_files(properties: Mapping[str, str]) -> tuple[str, ...]:
         image.get("name")
         for image in _image_items(infoboxes)
         if str(image.get("isVideo", False)).lower() != "true"
+        # An empty url is the template's default for a file never uploaded; absent means old bronze.
+        and image.get("url") != ""
     )
     return tuple(dict.fromkeys(name for name in names if isinstance(name, str) and name))
 
@@ -108,3 +114,16 @@ def entities_by_file(
             if name not in skip:
                 linked.setdefault(name, []).append(title)
     return {name: tuple(titles) for name, titles in linked.items()}
+
+
+def infobox_positions(
+    pages: Iterable[tuple[str, Mapping[str, str]]], excluded: Iterable[str] = ()
+) -> dict[str, tuple[int, ...]]:
+    """Per file, its infobox rank on each page, in the order `entities_by_file` lists the pages."""
+    skip = frozenset(excluded)
+    ranks: dict[str, list[int]] = {}
+    for _, properties in pages:
+        kept = [name for name in infobox_image_files(properties) if name not in skip]
+        for rank, name in enumerate(kept):
+            ranks.setdefault(name, []).append(rank)
+    return {name: tuple(values) for name, values in ranks.items()}

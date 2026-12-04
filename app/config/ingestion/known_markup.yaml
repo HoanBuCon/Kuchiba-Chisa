@@ -12,7 +12,10 @@ classes:
 - align-center
 - alternating-colors-table
 - alternating-colors-tabletdcN
+- alternatingN
 - article-table
+- ascension
+- ascension-stats
 - audio-button
 - autoResize
 - autofit-image
@@ -66,6 +69,7 @@ classes:
 - embedvideo
 - embedvideo-evl
 - embedvideo-evlbox
+- embedvideo-lazymedia
 - embedvideowrap
 - en-vo
 - enemy
@@ -142,6 +146,7 @@ classes:
 - mw-customtoggle-community
 - mw-customtoggle-mbox
 - mw-customtoggle-stub-dialogue
+- mw-customtoggle-toggle-ascension
 - mw-default-size
 - mw-editsection
 - mw-editsection-bracket
@@ -203,6 +208,7 @@ classes:
 - pi-header
 - pi-horizontal-group
 - pi-horizontal-group-item
+- pi-horizontal-group-no-labels
 - pi-image
 - pi-image-collection
 - pi-image-thumbnail
@@ -213,6 +219,7 @@ classes:
 - pi-panel
 - pi-secondary-background
 - pi-secondary-font
+- pi-theme-N
 - pi-theme-char
 - pi-theme-mobile-stack
 - pi-theme-wikia
@@ -293,6 +300,8 @@ classes:
 - tutorial-table
 - type-Character
 - type-Location
+- type-item
+- type-weapon
 - unsortable
 - upcoming
 - video
@@ -301,6 +310,7 @@ classes:
 - vplayerbox
 - vplink
 - waffle
+- wds-button
 - wds-checkbox
 - wds-icon
 - wds-is-current

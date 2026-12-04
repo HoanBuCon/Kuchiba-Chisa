@@ -16,6 +16,8 @@ from app.application.security.signed_image_url import ImageUrlSigner
 from app.config.settings import settings
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter
+from app.domain.interfaces.memory_facts import IFactRecorder
+from app.domain.interfaces.memory_text_store import IMemoryTextStore
 from app.domain.interfaces.personal_context import ICoreMemoryStore
 from app.domain.interfaces.session import IDbSession
 from app.domain.interfaces.threads import IChannelModeCeilings, IThreadStore
@@ -100,11 +102,43 @@ class AppContainer:
             llm=self.llm,
             embedder=self.embedder,
             vector_store=qdrant_service,
+            text_store=self.memory_text_store,
+            fact_recorder=self.fact_recorder,
         )
+
+    @cached_property
+    def fact_recorder(self) -> IFactRecorder:
+        from app.infrastructure.database.engine import AsyncSessionFactory
+        from app.infrastructure.database.repositories.fact_recorder import PostgresFactRecorder
+
+        return PostgresFactRecorder(AsyncSessionFactory)
+
+    @cached_property
+    def memory_text_store(self) -> IMemoryTextStore:
+        from app.infrastructure.database.engine import AsyncSessionFactory
+        from app.infrastructure.database.repositories.memory_text_store import (
+            PostgresMemoryTextStore,
+        )
+
+        return PostgresMemoryTextStore(AsyncSessionFactory)
 
     @cached_property
     def vector_store(self):
         return qdrant_service
+
+    @cached_property
+    def manage_personal_memory_use_case(self):
+        from app.application.usecases.manage_personal_memory import ManagePersonalMemoryUseCase
+        from app.infrastructure.database.repositories.memory_fact_repository import (
+            SqlAlchemyMemoryFactRepository,
+        )
+
+        return ManagePersonalMemoryUseCase(
+            text_store=self.memory_text_store,
+            embedder=self.embedder,
+            vector_store=qdrant_service,
+            fact_repo_factory=SqlAlchemyMemoryFactRepository,
+        )
 
     @cached_property
     def entity_resolver(self) -> Any:
@@ -734,6 +768,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         PostgresThreadSummaryStore,
     )
     from app.infrastructure.database.repositories.turn_commit import PostgresTurnCommit
+    from app.infrastructure.knowledge.explicit_memory import PostgresExplicitMemoryWriter
     from app.infrastructure.knowledge.llm_query_translator import LlmQueryTranslator
     from app.infrastructure.knowledge.llm_question_understander import LlmQuestionUnderstander
     from app.infrastructure.knowledge.personal_context import PostgresPersonalContext
@@ -816,6 +851,9 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             container.llm, redis_service, telemetry=operational_telemetry
         ),
         commit=PostgresTurnCommit(AsyncSessionFactory, queue=container.background_job_queue),
+        explicit_memory=PostgresExplicitMemoryWriter(
+            AsyncSessionFactory, container.memory_extractor
+        ),
         lock=RedisTurnLock(redis_service),
         summaries=PostgresThreadSummaryStore(AsyncSessionFactory),
         history_token_budget=settings.CHAT_HISTORY_TOKEN_BUDGET,
@@ -854,6 +892,11 @@ def get_chat_engine() -> ChatEngine:
 def get_clear_user_memory_use_case():
     """FastAPI Dependency for injecting ClearUserMemoryUseCase."""
     return container.clear_user_memory_use_case
+
+def get_manage_personal_memory_use_case():
+    """FastAPI dependency for MEM-008 view, edit and delete of personal memory."""
+    return container.manage_personal_memory_use_case
+
 
 def get_clear_community_memory_use_case():
     """FastAPI Dependency for injecting ClearCommunityMemoryUseCase."""

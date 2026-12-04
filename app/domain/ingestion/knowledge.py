@@ -541,6 +541,17 @@ def _structured_aliases(
         yield from (Alias(t, state.title, AliasKind.RENAME, "high") for t in state.aliases)
 
 
+def _outside_text_scope(
+    structured: Mapping[int, StructuredPage], states: Mapping[int, PageState]
+) -> dict[int, StructuredPage]:
+    """A stale structured cache must not duplicate a page that is now a text entity."""
+    return {
+        page_id: page
+        for page_id, page in structured.items()
+        if page_id not in states or not states[page_id].in_text_scope
+    }
+
+
 def build_knowledge(
     documents: Sequence[CanonicalDocument],
     states: Mapping[int, PageState],
@@ -549,7 +560,7 @@ def build_knowledge(
     """Locations use every known page, so places outside the text tiers still anchor the graph."""
     edges = build_location_edges(states.values())
     places = _place_names(edges)
-    wiki_wide = structured or {}
+    wiki_wide = _outside_text_scope(structured or {}, states)
     aliases = (*build_aliases(documents, states, edges), *_structured_aliases(wiki_wide, states))
     built = (build_quest(d, places) for d in documents if d.family in QUEST_FAMILIES)
     quests = tuple(quest for quest in built if _is_playable(quest))

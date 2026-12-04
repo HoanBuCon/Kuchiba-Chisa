@@ -7,7 +7,6 @@ crawler that IndexBeast ran on 4,164 pages (docs/ingestion/indexbeast-lessons.md
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -24,7 +23,9 @@ from app.domain.interfaces.wiki_ingestion import ParsedPage, WikiSourceError
 from app.infrastructure.ingestion.silver.html_cleaner import pageprops_infoboxes
 from app.infrastructure.ingestion.wiki_sync_config import SourceSettings
 
-RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+# Fandom's Cloudflare intermittently answers 403 with a challenge page; a later retry succeeds.
+RETRYABLE_STATUS = frozenset({403, 429, 500, 502, 503, 504})
+CHALLENGE_STATUS = 403
 BATCH = 50  # anonymous API limit for multi-page queries
 MAXLAG_RETRIES = 3
 
@@ -46,11 +47,26 @@ def retry_after_seconds(header: str | None, attempt: int, now: datetime) -> floa
     return float(2 ** (attempt + 1))
 
 
+ORIGINAL_FORMAT = ("format", "original")
+# Fandom's CDN answers "503 Backend fetch failed" for some originals it still serves plainly.
+ORIGINAL_UNAVAILABLE_STATUS = 503
+
+
 def _original_url(url: str) -> str:
     """The image CDN serves a smaller WebP unless the original is requested."""
     parts = urlsplit(url)
-    query = urlencode([*parse_qsl(parts.query), ("format", "original")])
+    query = urlencode([*parse_qsl(parts.query), ORIGINAL_FORMAT])
     return urlunsplit(parts._replace(query=query))
+
+
+def _plain_url(url: str) -> str | None:
+    """The same file without the original-format request, or None when it had none."""
+    parts = urlsplit(url)
+    pairs = parse_qsl(parts.query)
+    if ORIGINAL_FORMAT not in pairs:
+        return None
+    kept = [pair for pair in pairs if pair != ORIGINAL_FORMAT]
+    return urlunsplit(parts._replace(query=urlencode(kept)))
 
 
 def _image_info(page: dict[str, Any]) -> ImageInfo | None:
@@ -113,6 +129,8 @@ class MediaWikiClient:
                     response.headers.get("Retry-After"), attempt, datetime.now(UTC)
                 )
                 reason = f"HTTP {response.status_code}"
+                if response.status_code == CHALLENGE_STATUS:
+                    reason += " (Cloudflare challenge?)"
             if attempt == self._settings.max_retries or pause > self._settings.max_wait_seconds:
                 raise WikiSourceError(f"{reason}; retry budget or wait limit reached")
             await self._sleep(pause)
@@ -125,8 +143,8 @@ class MediaWikiClient:
             raise WikiSourceError("response exceeds the byte limit")
         try:
             payload = response.json()
-        except json.JSONDecodeError as error:
-            raise WikiSourceError("expected JSON; possible challenge page") from error
+        except ValueError as error:
+            raise WikiSourceError("non-JSON body (HTML challenge page?)") from error
         if not isinstance(payload, dict):
             raise WikiSourceError("expected a JSON object")
         return payload
@@ -308,6 +326,16 @@ class MediaWikiClient:
         return [info for info in (_image_info(page) for page in pages) if info is not None]
 
     async def download(self, url: str) -> bytes:
+        """Falls back to the CDN's own rendition when the original is unavailable."""
+        try:
+            return await self._download_once(url)
+        except ImageDownloadError as error:
+            plain = _plain_url(url)
+            if plain is None or str(error) != f"HTTP {ORIGINAL_UNAVAILABLE_STATUS}":
+                raise
+            return await self._download_once(plain)
+
+    async def _download_once(self, url: str) -> bytes:
         """Paced like every wiki request; the byte limit also holds for a lying server."""
         await self._pace()
         self.requests += 1
