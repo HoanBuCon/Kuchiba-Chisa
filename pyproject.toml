@@ -24,6 +24,7 @@ plugins = ["pydantic.mypy"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 testpaths = ["tests"]
+faulthandler_timeout = 60
 
 [tool.coverage.run]
 source = ["app"]

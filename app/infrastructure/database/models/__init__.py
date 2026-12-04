@@ -61,6 +61,7 @@ from app.infrastructure.database.models.privacy import (
 )
 from app.infrastructure.database.models.role_assignment import RoleAssignmentModel
 from app.infrastructure.database.models.thread import (
+    ChannelModeCeilingModel,
     CoreMemoryConsolidationModel,
     CoreMemoryModel,
     ThreadModel,
@@ -73,6 +74,7 @@ from app.infrastructure.database.models.wiki_inventory import WikiPageModel, Wik
 from app.infrastructure.database.models.wiki_silver import WikiPageSilverModel
 
 __all__ = [
+    "ChannelModeCeilingModel",
     "CoreMemoryConsolidationModel",
     "CoreMemoryModel",
     "ThreadModel",

@@ -246,6 +246,38 @@ export class CoreRagClient {
     return { linked: payload.linked, modeCeiling: payload.mode_ceiling === 'agentic' ? 'agentic' : 'advanced' };
   }
 
+  // Core checks the permission itself, so the bot only reports what Core allows (MODE-009).
+  async setChannelMode({ discordUserId, guildId = null, channelId = null, mode }) {
+    const workloadToken = this.createWorkloadToken({
+      subjectId: discordUserId,
+      tenantId: guildId,
+      channelId,
+      scopes: ['chat:write'],
+    });
+    const payload = await this.requestJson(this.buildUrl('/api/v2/me/channel-mode'), {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${workloadToken}` },
+      body: JSON.stringify({ mode }),
+    });
+    return { mode: payload.mode };
+  }
+
+  // Only /mode ceiling requests this scope, and only after a Discord ManageGuild check (MODE-009).
+  async setChannelCeiling({ discordUserId, guildId, channelId, ceiling }) {
+    const workloadToken = this.createWorkloadToken({
+      subjectId: discordUserId,
+      tenantId: guildId,
+      channelId,
+      scopes: ['channel:mode:admin'],
+    });
+    const payload = await this.requestJson(this.buildUrl('/api/v2/channels/mode-ceiling'), {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${workloadToken}` },
+      body: JSON.stringify({ ceiling }),
+    });
+    return { ceiling: payload.ceiling };
+  }
+
   async clearMemory(discordUserId, { guildId = null, channelId = null, scopes = ['chat:clear'] } = {}) {
     const path = this.clearPathTemplate.replace('{user_id}', encodeURIComponent(discordUserId));
     const url = this.buildUrl(path);

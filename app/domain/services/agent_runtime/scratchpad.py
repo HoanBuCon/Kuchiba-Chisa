@@ -63,3 +63,19 @@ def render_scratchpad(
         f"Planning calls left: {planner_calls_left}. Tool calls left: {tool_calls_left}.\n"
         f"Steps so far:\n{steps}"
     )
+
+
+def render_interrupt_exchange(ask: str, reply: str) -> str:
+    """The question the loop asked and the user's answer, both fenced as text, not instructions."""
+    return (
+        f"<assistant_question>{_fence(ask)}</assistant_question>\n"
+        f"<user_reply>{_fence(reply)}</user_reply>"
+    )
+
+
+def restore_observations(entries: Sequence[LedgerEntry], limits: AgentLimits) -> list[str]:
+    """Rebuilds the step blocks from the ledger, so a checkpoint stores no rendered prompt text."""
+    groups: dict[tuple[int, str], list[LedgerEntry]] = {}
+    for entry in entries:
+        groups.setdefault((entry.step, entry.tool), []).append(entry)
+    return [render_results(step, tool, group, limits) for (step, tool), group in groups.items()]

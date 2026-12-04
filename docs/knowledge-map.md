@@ -185,7 +185,7 @@ Sự kiện SSE v2: `turn.started` → `evidence.added`… → `token`… → `t
 
 - Compose production: `postgres`, `redis`, `qdrant`, `inference`, `model-warmup`, `app`, `worker`, `discord`, `web` (image Caddy: phục vụ SPA, TLS và reverse proxy `/api` tới `app`), `otel-collector`, `docker-socket-proxy`, `migrate`. Giới hạn RAM tổng khoảng 6,4 GB (CON-003, `scripts/ci/check_ram_budget.py`).
 - Giám sát: OTEL → collector; alert và SLO ở `deploy/observability/`; mỗi alert phải có runbook ở `docs/runbooks/` (CI kiểm). Nhãn route bị giới hạn bởi danh sách `_ROUTES` trong `app/infrastructure/observability/otel.py`: route mới phải thêm vào đó, nếu không sẽ thành `other`.
-- Dev: `./chisa dev start|status|stop` (Postgres, Redis, Qdrant, inference, backend, worker, frontend). **Backend dev không tự nạp lại code**: sửa code xong phải `stop` rồi `start`.
+- Dev: `make dev-start|dev-status|dev-stop` (Makefile là cổng vào duy nhất; `make help`) (Postgres, Redis, Qdrant, inference, backend, worker, frontend). **Backend dev không tự nạp lại code**: sửa code xong phải `stop` rồi `start`.
 
 ## 14. Đánh giá và cổng chất lượng
 
@@ -203,7 +203,7 @@ Chạy eval cần stack dev với `CHAT_V2_ENABLED=true KNOWLEDGE_CORPUS_VERSION
 - Nhánh từ `HBC` (không có `develop`; `freeze/chisa-v1` đóng băng). Conventional Commits tiếng Anh, có `Refs: <mã yêu cầu>`.
 - Mỗi tính năng: test + báo cáo bàn giao trong cùng PR (STD-DOC-007).
 - CI: `changed-lines-lint`, `convention-gates`, `web-client-tests`, `discord-bot-tests`, `secret-scan`, `isolated-verification` (`make test-isolated`: unit, mypy, import-linter, OpenAPI, cùng Postgres/Redis/Qdrant tạm).
-- Trước khi đẩy: `git add` file mới, rồi chạy `GITHUB_BASE_REF=HBC python scripts/ruff_changed_lines.py` và `scripts/ruff_debt_ratchet.py`; `make test-isolated` không chạy lint của CI.
+- Trước khi đẩy: `git add` file mới, rồi chạy `GITHUB_BASE_REF=HBC python scripts/ruff_changed_lines.py` và `scripts/ruff_debt_ratchet.py`; `make lint` chạy đúng các bước lint của CI (changed-lines, ratchet, import-linter); `make test-isolated` thì không.
 - Không ghi đè lịch sử nhánh đã đẩy (amend, force-push) khi chưa được chủ dự án cho phép.
 
 ## 16. Bẫy đã gặp
@@ -220,10 +220,10 @@ Chạy eval cần stack dev với `CHAT_V2_ENABLED=true KNOWLEDGE_CORPUS_VERSION
 
 ## 17. Việc mở chính
 
-Cập nhật 17/11/2026.
+Cập nhật 03/12/2026.
 
 - **Cổng R2 (nợ kỹ thuật, chủ dự án hoãn 01/12/2026):** chưa có lượt đo hợp lệ. Hai lượt 15/11 và 17/11 chạy khi key Jina hết số dư (403 `AUTHZ_INSUFFICIENT_BALANCE`), nên rerank rơi về thứ tự gộp. Đo dev, holdout và judge đúng một lần khi key Jina còn số dư; `python -m evals run` giờ dừng sớm nếu reranker hết tiền (#116). Holdout 0,97 (15/11) vẫn dùng được; `lore-226` là lỗi truy hồi đã biết.
-- **R3 còn thiếu:** MFA cho Admin và step-up (ROLE-004, SEC-ADM), bảng audit chỉ ghi thêm (SEC-ADM-007), thông báo cấp/thu hồi vai trò (ROLE-005), CLI cấp Admin, Admin Console, nút Discord trên web, lệnh `/link` của bot.
+- **R3 còn thiếu:** thông báo cấp/thu hồi vai trò (ROLE-005, cần email), mã QR cho TOTP, allowlist Caddy cho Admin (cần VPS). MFA, phiên Admin, audit, Admin Console, đăng nhập và `/link` Discord đã xong (#112–#122). Ký ức cá nhân trên Discord tách theo (Discord ID, guild) (#125).
 - **Nợ kỹ thuật vì chưa có VPS và tên miền** (chủ dự án chưa thuê, 17/11/2026):
   - PERF-003 (TTFT) và mọi số đo hiệu năng, RAM trên Linux (CAP-001).
   - Đăng nhập Discord OAuth: cần redirect `https://<tên miền>/api/v1/auth/discord/callback` trong Discord Developer Portal và ba biến `DISCORD_OAUTH_*`. Code đã có, đang tắt.
@@ -231,8 +231,19 @@ Cập nhật 17/11/2026.
   - Ảnh thực thể trong Discord embed (KNW-010): cần URL gốc công khai cho link ảnh đã ký.
   - Email thật: xác minh email, khôi phục mật khẩu, thông báo vai trò (ROLE-005) cần tên miền gửi thư.
   - Giám sát hosted (OTEL M0), sao lưu và diễn tập rollback trên server.
+- **Nợ đo lường (chủ dự án hoãn, 03/12/2026):** code đã có nhưng chưa đo, chỉ chạy khi chủ dự án duyệt vì tốn tiền hoặc cần VPS:
+  - Cổng R2: QUAL-001…004 trên golden v2.6 và judge, khi key Jina còn số dư.
+  - Cổng R4: QUAL-007 (chất lượng Agentic), CAP-001 (RAM, tải), COST-002 (chi phí thật mỗi lượt Agentic so với trần $0,01).
+  - ASM-001: DeepSeek gọi công cụ khi bật thinking, chạy thật một lần.
+  - AGT-012: load test "Agentic bão hoà không làm p95 của Advanced tăng quá 10%"; TTL lease 180 s chưa dựa trên số đo.
+  - AGT-008: planner có hỏi lại đúng lúc không; `web_search` có được gọi đúng câu không (cần LLM thật).
+  - Reranker L12 cục bộ: Recall@5, MRR, độ trễ p50 trên golden của Chisa (số 86,6% và +1,5 s là của Elden Ring).
+  - R5: QUAL-008 (trí nhớ nhiều phiên) và eval entity linking có/không alias Hán-Việt (KNW-009, E9).
 - **Nợ khác:** `rarity` trống vì giá trị là ảnh; nhãn infobox dễ đọc (#90) chỉ có hiệu lực khi phát hành corpus mới; provider LLM dự phòng ở backlog BL-003.
-- **Sau R3:** R4 Agentic, R5 Tier B và trí nhớ đầy đủ, R6 gỡ v1 và gộp `thread_turns` vào `messages`.
+- **R4 Agentic:** đã có registry công cụ (#118), vòng lặp plan-act-check trên LangGraph (#124), và trong #127: trần chi phí, metric `chisa.agent.*`, sự kiện `agent.step`, bulkhead theo process, công cụ `expand_context`, `recall_memory`, `web_search` (gọi theo nhu cầu, tắt cho lore, kết quả web là ngữ cảnh không tin cậy, không bao giờ là trích dẫn lore), interrupt và resume bằng `ask_user` (AGT-008, checkpoint Redis có TTL), lệnh `/mode` và trần chế độ theo kênh (MODE-009). Persona v2.1 coi dữ liệu web là không tin cậy (chủ dự án duyệt 03/12). Bulkhead toàn cục qua Redis (AGT-012, lease có TTL, tắt khi `AGENT_MAX_CONCURRENT_TURNS_GLOBAL=0`) và chuỗi reranker dự phòng Jina → L12 → thứ tự gộp (`RERANKER_FALLBACK=local`) cũng đã có, chưa đo. ASM-001 (DeepSeek gọi công cụ khi bật thinking) chưa chạy thật. Bài học từ Elden Ring: `docs/research/elden-ring-agentic-lessons.md` mục 8.
+- **Reranker local (code đã có 03/12/2026, chưa đo):** dùng L12 (`Xenova/ms-marco-MiniLM-L-12-v2`) qua adapter FastEmbed có sẵn làm dự phòng khi Jina hết tiền hoặc quá hạn: Jina → L12 → RRF. Chưa đo trên Chisa. Chi tiết: `docs/research/elden-ring-agentic-lessons.md` mục 9.
+- **Backlog công cụ (sau R4):** `set_conditions` và khuôn bảng so sánh cho Composer, đi cùng BL-001/002; `run_python` chỉ khi có ADR sandbox. Mục 10 của báo cáo trên.
+- **Sau R4:** R5 Tier B và trí nhớ đầy đủ, R6 gỡ v1 và gộp `thread_turns` vào `messages`.
 
 ## 18. Thuật ngữ
 

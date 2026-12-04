@@ -134,3 +134,17 @@ def test_core_content_hash_is_pinned() -> None:
 def test_companion_keeps_the_frozen_conversation_style(line) -> None:
     assert line in ContextBuilder.PERSONA_TEXT
     assert line in CompanionContextBuilder.PERSONA_TEXT
+
+
+@pytest.mark.parametrize("builder", BUILDERS)
+def test_v2_search_instructions_treat_web_text_as_untrusted(builder) -> None:
+    text = builder.SEARCH_INSTRUCTIONS
+
+    assert "như thể em tự biết" not in text
+    assert "có thể sai" in text
+    assert "không phải nguồn cho lore" in text
+    assert "Kuudere" in text
+
+
+def test_frozen_v1_search_instructions_stay_verbatim() -> None:
+    assert "như thể em tự biết" in ContextBuilder.SEARCH_INSTRUCTIONS

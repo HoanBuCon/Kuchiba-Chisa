@@ -152,6 +152,8 @@ class Settings(BaseSettings):
     # RAG-05 remote reranking is opt-in until a provider key and data-processing
     # approval are explicitly provisioned. Local artifacts remain explicit too.
     RERANKER_PROVIDER: Literal["disabled", "voyage", "jina", "cohere", "local"] = "disabled"
+    # Second reranker if the primary fails ("local" needs RERANKER_MODEL); empty keeps fused order.
+    RERANKER_FALLBACK: Literal["", "local"] = ""
     RERANKER_API_MODEL: str = "rerank-3-lite"
     RERANKER_API_MAX_DOCUMENTS: int = Field(default=15, ge=1, le=15)
     VOYAGE_API_KEY: str | None = None
@@ -240,7 +242,15 @@ class Settings(BaseSettings):
     AGENT_MAX_LLM_CALLS: int = Field(default=6, ge=2, le=12)
     AGENT_MAX_TOOL_CALLS: int = Field(default=8, ge=1, le=16)
     AGENT_DEADLINE_SECONDS: float = Field(default=30.0, gt=10.0, le=120.0)
+    # How long an Agentic question to the user waits for the reply before it is dropped (AGT-008).
+    AGENT_INTERRUPT_TTL_SECONDS: int = Field(default=600, ge=30, le=86_400)
     AGENT_MAX_PLANNER_TOKENS: int = Field(default=30_000, ge=2_000, le=200_000)
+    # Hard cap of the estimated spend of one Agentic turn (COST-002).
+    AGENT_MAX_COST_USD: float = Field(default=0.01, gt=0.0, le=1.0)
+    # Agentic turns running at once in one process, apart from Advanced and companion (AGT-012).
+    AGENT_MAX_CONCURRENT_TURNS: int = Field(default=4, ge=1, le=64)
+    # The same limit across every process, kept in Redis; 0 turns it off (AGT-012).
+    AGENT_MAX_CONCURRENT_TURNS_GLOBAL: int = Field(default=0, ge=0, le=1024)
     # Bounds the planner's input, which grows with every round (Elden Ring: 8 x 320).
     AGENT_MAX_RESULTS_PER_CALL: int = Field(default=6, ge=1, le=20)
     AGENT_MAX_RESULT_CHARS: int = Field(default=320, ge=80, le=2_000)

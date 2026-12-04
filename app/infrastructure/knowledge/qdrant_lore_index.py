@@ -46,7 +46,7 @@ def _public_and(*conditions: models.FieldCondition) -> models.Filter:
     return models.Filter(must=[scope, *conditions])
 
 
-def _hit(point: Any) -> LoreHit:
+def _hit(point: Any, score: float | None = None) -> LoreHit:
     payload = point.payload
     return LoreHit(
         evidence_id=payload["evidence_id"],
@@ -56,7 +56,7 @@ def _hit(point: Any) -> LoreHit:
         section_path=tuple(payload.get("section_path") or ()),
         corpus_version=payload["corpus_version"],
         source_kind=payload["source_kind"],
-        score=point.score,
+        score=point.score if score is None else score,
         offset=payload.get("offset", 0),
         url=payload.get("url", ""),
         license=payload.get("license", ""),
@@ -123,3 +123,16 @@ class QdrantLoreIndex:
             with_payload=PAYLOAD_FIELDS,
         )
         return [_hit(point) for point in response.points]
+
+    async def neighbours(self, page_id: int, first: int, last: int) -> list[LoreHit]:
+        """Passages of one page by chunk position; a scroll, so no score is involved."""
+        points, _ = await self._client.scroll(
+            self._collection,
+            scroll_filter=_public_and(
+                models.FieldCondition(key="page_id", match=models.MatchValue(value=page_id)),
+                models.FieldCondition(key="offset", range=models.Range(gte=first, lte=last)),
+            ),
+            limit=last - first + 1,
+            with_payload=PAYLOAD_FIELDS,
+        )
+        return sorted((_hit(point, score=0.0) for point in points), key=lambda hit: hit.offset)

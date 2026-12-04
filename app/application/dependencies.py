@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 from pathlib import Path
@@ -17,7 +18,7 @@ from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter
 from app.domain.interfaces.personal_context import ICoreMemoryStore
 from app.domain.interfaces.session import IDbSession
-from app.domain.interfaces.threads import IThreadStore
+from app.domain.interfaces.threads import IChannelModeCeilings, IThreadStore
 from app.domain.services.agent_tools.registry import ToolRegistry
 from app.domain.services.chat_engine import ChatEngine
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
@@ -662,6 +663,7 @@ class ChatTurnRuntime:
     turns: AdvancedTurnService
     core_memory: ICoreMemoryStore
     agent_tools: ToolRegistry
+    channel_ceilings: IChannelModeCeilings
 
 
 @lru_cache(maxsize=1)
@@ -674,13 +676,29 @@ def get_entity_image_service() -> EntityImageService:
     )
 
 
+log = logging.getLogger(__name__)
+
 _chat_turn_runtime: ChatTurnRuntime | None = None
 _chat_turn_runtime_lock = asyncio.Lock()
 # Calibrated per reranker scale on golden v2 (docs/r2-plan.md); none wrongly abstained.
 RERANK_MIN_SCORES = {"jina": 0.20, "local": -0.5}
 
 
+def _register_web_search(agent_tools: ToolRegistry) -> None:
+    """Paid search is opt-in, so without the flag and key the planner never sees the tool."""
+    if not (settings.ENABLE_PAID_SEARCH and settings.TAVILY_API_KEY):
+        log.info("web_search tool not registered: paid search is off or has no key")
+        return
+    from app.domain.services.agent_tools.web_tools import web_search_tool
+    from app.infrastructure.search.providers import TavilySearchProvider
+    from app.infrastructure.search.web_search_adapter import ProviderWebSearch
+
+    provider = TavilySearchProvider(http_client=container.http_client)
+    agent_tools.register(web_search_tool(ProviderWebSearch(provider)))
+
+
 async def _build_chat_turn_runtime() -> ChatTurnRuntime:
+    from app.application.agent_bulkhead import AgentBulkhead
     from app.application.ingestion.vector_stage import staging_collection
     from app.domain.ingestion.entity_linking import EntityLinker
     from app.domain.ingestion.units import Collection
@@ -689,7 +707,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         DialogueSearch,
         build_knowledge_registry,
     )
-    from app.domain.services.context_builder import ContextBuilder
+    from app.domain.services.agent_tools.memory_context_tools import memory_context_tools
     from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
     from app.domain.services.knowledge.composer import GroundedComposer
     from app.domain.services.knowledge.lore_search import LoreSearchService, LoreSearchSettings
@@ -699,9 +717,14 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.domain.services.rag.retriever_memory import MemoryRetriever
     from app.domain.services.token_cost import TokenPrices
     from app.infrastructure.agent.langgraph_runtime import LangGraphAgentRuntime
+    from app.infrastructure.cache.redis.agent_checkpoint_store import RedisAgentCheckpointStore
+    from app.infrastructure.cache.redis.global_agent_slots import RedisGlobalAgentSlots
     from app.infrastructure.cache.redis.redis_service import redis_service
     from app.infrastructure.cache.redis.turn_lock import RedisTurnLock
     from app.infrastructure.database.engine import AsyncSessionFactory
+    from app.infrastructure.database.repositories.channel_mode_store import (
+        PostgresChannelModeCeilings,
+    )
     from app.infrastructure.database.repositories.core_memory_store import (
         PostgresCoreMemoryStore,
     )
@@ -761,6 +784,17 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             container.embedder,
         ),
     )
+    for tool in memory_context_tools(
+        neighbours=QdrantLoreIndex(client, staging_collection(Collection.CANON, version)),
+        recall=personal,
+    ):
+        agent_tools.register(tool)
+    _register_web_search(agent_tools)
+    prices = TokenPrices(
+        settings.LLM_PRICE_INPUT_PER_MTOK,
+        settings.LLM_PRICE_CACHED_INPUT_PER_MTOK,
+        settings.LLM_PRICE_OUTPUT_PER_MTOK,
+    )
     agent_limits = AgentLimits(
         max_llm_calls=settings.AGENT_MAX_LLM_CALLS,
         max_tool_calls=settings.AGENT_MAX_TOOL_CALLS,
@@ -768,6 +802,8 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         max_planner_tokens=settings.AGENT_MAX_PLANNER_TOKENS,
         max_results_per_call=settings.AGENT_MAX_RESULTS_PER_CALL,
         max_result_chars=settings.AGENT_MAX_RESULT_CHARS,
+        max_cost_usd=settings.AGENT_MAX_COST_USD,
+        prices=prices,
     )
     turns = AdvancedTurnService(
         threads,
@@ -784,16 +820,22 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         summaries=PostgresThreadSummaryStore(AsyncSessionFactory),
         history_token_budget=settings.CHAT_HISTORY_TOKEN_BUDGET,
         summary_trigger_tokens=settings.CHAT_SUMMARY_TRIGGER_TOKENS,
-        prices=TokenPrices(
-            settings.LLM_PRICE_INPUT_PER_MTOK,
-            settings.LLM_PRICE_CACHED_INPUT_PER_MTOK,
-            settings.LLM_PRICE_OUTPUT_PER_MTOK,
-        ),
+        prices=prices,
         telemetry=operational_telemetry,
         agent=LangGraphAgentRuntime(agent_tools, container.llm, agent_limits, linker.link),
         agent_limits=agent_limits,
+        agent_bulkhead=AgentBulkhead(
+            settings.AGENT_MAX_CONCURRENT_TURNS,
+            operational_telemetry,
+            RedisGlobalAgentSlots(redis_service),
+            settings.AGENT_MAX_CONCURRENT_TURNS_GLOBAL,
+        ),
+        agent_checkpoints=RedisAgentCheckpointStore(redis_service),
+        interrupt_ttl_seconds=settings.AGENT_INTERRUPT_TTL_SECONDS,
     )
-    return ChatTurnRuntime(threads, turns, core_memory, agent_tools)
+    return ChatTurnRuntime(
+        threads, turns, core_memory, agent_tools, PostgresChannelModeCeilings(AsyncSessionFactory)
+    )
 
 
 async def get_chat_turn_runtime() -> ChatTurnRuntime:

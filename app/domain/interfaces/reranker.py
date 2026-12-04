@@ -13,6 +13,7 @@ class RerankerFailureKind(StrEnum):
     TIMEOUT = "timeout"
     RATE_LIMIT = "rate_limit"
     BILLING = "billing"
+    AUTH = "auth"
     PROVIDER = "provider"
     INVALID_RESPONSE = "invalid_response"
     UNAVAILABLE = "unavailable"

@@ -27,6 +27,10 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-03 | R4 | [Reranker dự phòng local (RERANKER_FALLBACK)](2026-12-03_r4_rerank-fallback-local.md) |
+| 2026-12-03 | R4 | [Interrupt và resume của làn Agentic (AGT-008)](2026-12-03_r4_interrupt-resume.md) |
+| 2026-12-03 | R4 | [Công cụ trí nhớ và mở rộng ngữ cảnh cho làn Agentic](2026-12-03_r4_cong-cu-tri-nho-va-ngu-canh.md) |
+| 2026-12-03 | R4 | [Công cụ web_search cho làn Agentic](2026-12-03_r4_web-search.md) |
 | 2026-12-01 | R4 | [Registry công cụ và sổ bằng chứng cho làn Agentic](2026-12-01_r4_tool-registry.md) |
 | 2026-11-04 | R2 S7 | [Triage, làn companion và đánh giá qua API v2](2026-11-04_r2-s7_triage-lan-companion.md) |
 | 2026-11-04 | R2 S7 | [Web chạy trên API v2 và hoàn thiện API v2](2026-11-04_r2-s7_web-chat-v2.md) |
@@ -67,6 +71,9 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-01 | R2 S7 | [Reranker hết tiền: phân loại billing và chốt chặn trước lượt đo](2026-12-01_r2-s7_rerank-het-tien.md) |
 | 2026-12-01 | R3 | [Đọc, xác minh và xuất audit (SEC-ADM-007)](2026-12-01_r3_doc-xuat-audit.md) |
 | 2026-12-01 | R4 | [Vòng lặp Agentic trên LangGraph](2026-12-01_r4_agentic-runtime.md) |
+| 2026-12-03 | R4 | [Lệnh /mode và trần chế độ theo kênh (MODE-009)](2026-12-03_r4_lenh-mode-discord.md) |
+| 2026-12-03 | R4 | [Trần chi phí, sự kiện tiến trình, bulkhead và metric Agentic](2026-12-03_r4_ngan-sach-tien-trinh-bulkhead.md) |
+| 2026-12-03 | R4 | [Bulkhead toàn cục và lấy checkpoint nguyên tử (AGT-012, AGT-008)](2026-12-03_r4_bulkhead-toan-cuc.md) |
 | 2026-12-01 | R3 | [Lệnh /link và /whoami của bot Discord (IAM-006, IAM-009)](2026-12-01_r3_discord-link.md) |
 | 2026-12-01 | R3 | [Danh tính chat của bot Discord (IAM-009, CONV-001)](2026-12-01_r3_danh-tinh-chat-discord.md) |
 | 2026-11-17 | R2 S7 | [Ảnh thực thể qua URL ký của server (KNW-010)](2026-11-17_r2-s7_anh-thuc-the.md) |

@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 _RATE_LIMIT_STATUS = 429
 _PAYMENT_REQUIRED_STATUS = 402
 _FORBIDDEN_STATUS = 403
+_AUTH_STATUSES = frozenset({401, 403})
 # Jina answers 403 (not 402) with this code once the prepaid balance is spent.
 _BILLING_EXHAUSTED_CODE = "AUTHZ_INSUFFICIENT_BALANCE"
 # Longer Retry-After hints are not honoured, so one throttled call cannot eat the deadline.
@@ -186,6 +187,8 @@ class ApiCrossEncoderReranker:
                 extra={"provider": self._provider.value, "status": response.status_code},
             )
             return RerankerFailureKind.BILLING
+        if response.status_code in _AUTH_STATUSES:
+            return RerankerFailureKind.AUTH
         return RerankerFailureKind.PROVIDER
 
     @staticmethod

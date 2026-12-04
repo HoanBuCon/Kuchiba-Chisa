@@ -32,11 +32,13 @@ class JwtAuthenticator(IAccountTokenIssuer):
     # example ``chat:read:any``, ``ingestion:*``). ``chat:clear:any`` is needed
     # for moderator guild erasure; Core separately refuses workload access to
     # registered web accounts (ChatAdmissionControl).
+    # `channel:mode:admin` is added by the bot only for a Manage Guild member (MODE-009).
     _WORKLOAD_ALLOWED_SCOPES = frozenset(
         {
             "chat:write",
             "chat:clear",
             "chat:clear:any",
+            "channel:mode:admin",
             "community:write",
             "community:clear:self",
             "community:clear:any",

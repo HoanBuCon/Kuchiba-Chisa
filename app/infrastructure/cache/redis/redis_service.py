@@ -114,6 +114,37 @@ class RedisService(ICacheProvider):
         )
         return bool(result)
 
+    async def get_and_delete(self, key: str) -> str | None:
+        """Reads and removes a key in one command, so only one caller gets the value."""
+        return await cast(Awaitable[Any], self._client.getdel(key))
+
+    async def remove(self, key: str) -> bool:
+        """True when this call removed the key."""
+        return bool(await cast(Awaitable[Any], self._client.delete(key)))
+
+    # Scored by expiry on the Redis clock, so processes agree; expired leases go before counting.
+    _ACQUIRE_LEASE_LUA = """
+    local now = redis.call('TIME')
+    local now_ms = now[1] * 1000 + math.floor(now[2] / 1000)
+    redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now_ms)
+    if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then
+        return 0
+    end
+    redis.call('ZADD', KEYS[1], now_ms + tonumber(ARGV[3]) * 1000, ARGV[1])
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
+    return 1
+    """
+
+    async def acquire_lease(self, key: str, lease_id: str, limit: int, ttl: int) -> bool:
+        result = await cast(
+            Awaitable[Any],
+            self._client.eval(self._ACQUIRE_LEASE_LUA, 1, key, lease_id, str(limit), str(ttl)),
+        )
+        return bool(int(result))
+
+    async def release_lease(self, key: str, lease_id: str) -> None:
+        await cast(Awaitable[Any], self._client.zrem(key, lease_id))
+
     async def delete(self, key: str) -> None:
         # Versioned projections use a sidecar revision. Deleting both keys in
         # one Redis command prevents a stale revision from blocking recreation.

@@ -41,11 +41,13 @@ from app.interface.api.dependencies.chat_admission import Admission, admit_chat
 from app.interface.api.dependencies.security import require_permission, require_scope
 from app.interface.middlewares.observability import mark_stream_first_token
 
+CHANNEL_ADMIN_SCOPE = "channel:mode:admin"
 router = APIRouter(tags=["Chat v2"])
 Writer = Annotated[PrincipalContext, Depends(require_scope("chat:write"))]
-Chatter = Annotated[
-    frozenset[Permission], Depends(require_permission(Permission.CHAT_WRITE))
-]
+ChannelAdmin = Annotated[PrincipalContext, Depends(require_scope(CHANNEL_ADMIN_SCOPE))]
+Chatter = Annotated[frozenset[Permission], Depends(require_permission(Permission.CHAT_WRITE))]
+CODE_NOT_ENTITLED = "mode_not_entitled"
+CODE_CAPPED_BY_CHANNEL = "mode_capped_by_channel"
 MAX_MESSAGE_CHARS = 4000
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
 MAX_TITLE_CHARS = 255
@@ -84,6 +86,22 @@ class ThreadPatch(BaseModel):
 
     title: str | None = Field(default=None, min_length=1, max_length=MAX_TITLE_CHARS)
     mode: ChatMode | None = None
+
+
+class ChannelModeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: ChatMode
+
+
+class ChannelCeilingBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ceiling: ChatMode
+
+
+class ChannelCeilingView(BaseModel):
+    ceiling: ChatMode
 
 
 class ThreadView(BaseModel):
@@ -153,6 +171,17 @@ def _bot_thread(principal: PrincipalContext) -> UUID | None:
     return channel_thread_id(_owner(principal), principal.tenant_id, principal.channel_id)
 
 
+async def _channel_ceiling(runtime: Any, principal: PrincipalContext) -> ChatMode | None:
+    """Only a guild channel can carry a ceiling; DMs and web callers have none (MODE-009)."""
+    if principal.kind != WORKLOAD_KIND or not principal.tenant_id or not principal.channel_id:
+        return None
+    return await runtime.channel_ceilings.get(principal.tenant_id, principal.channel_id)
+
+
+def _denied(code: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": code})
+
+
 def _require_member(principal: PrincipalContext) -> None:
     """Guests have no long-term memory, so they have no memory to manage (MEM-007)."""
     if principal.authentication != ACCOUNT_AUTHENTICATION:
@@ -190,6 +219,7 @@ async def create_turn(
         thread_id=body.thread_id,
         mode_override=body.mode_override,
         can_use_agentic=Permission.CHAT_AGENTIC in permissions,
+        channel_ceiling=await _channel_ceiling(runtime, principal),
         # Bot users keep the long-term memory they have on v1; consent still decides per person.
         is_guest=principal.authentication == ANONYMOUS_AUTHENTICATION,
         channel_thread_id=_bot_thread(principal),
@@ -227,6 +257,42 @@ async def create_turn(
             raise
 
     return StreamingResponse(events(), media_type="text/event-stream", headers=STREAM_HEADERS)
+
+
+@router.put("/me/channel-mode", dependencies=[Depends(_enabled)])
+async def set_channel_mode(
+    body: ChannelModeBody, principal: Writer, permissions: Chatter
+) -> ThreadView:
+    """Sets the mode of the caller's thread in this DM or channel (MODE-009)."""
+    thread_id = _bot_thread(principal)
+    if thread_id is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Channel required")
+    runtime = await get_chat_turn_runtime()
+    if body.mode is ChatMode.AGENTIC:
+        if Permission.CHAT_AGENTIC not in permissions:
+            raise _denied(CODE_NOT_ENTITLED)
+        if await _channel_ceiling(runtime, principal) is ChatMode.ADVANCED:
+            raise _denied(CODE_CAPPED_BY_CHANNEL)
+    owner = _owner(principal)
+    await runtime.threads.get_or_create(thread_id, owner, principal.source, ChatMode.ADVANCED)
+    thread = await runtime.threads.update(thread_id, owner, title=None, mode=body.mode)
+    if thread is None:
+        raise _not_found()
+    if body.mode is not ChatMode.AGENTIC:
+        await runtime.turns.cancel_interrupt(thread_id)
+    return _view(thread)
+
+
+@router.put("/channels/mode-ceiling", dependencies=[Depends(_enabled)])
+async def set_channel_ceiling(
+    body: ChannelCeilingBody, principal: ChannelAdmin
+) -> ChannelCeilingView:
+    """Needs the admin scope, which the bot grants only to a Manage Guild member."""
+    if principal.kind != WORKLOAD_KIND or not principal.tenant_id or not principal.channel_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Guild channel required")
+    runtime = await get_chat_turn_runtime()
+    await runtime.channel_ceilings.put(principal.tenant_id, principal.channel_id, body.ceiling)
+    return ChannelCeilingView(ceiling=body.ceiling)
 
 
 @router.get("/images/{sha256}", dependencies=[Depends(_enabled)])
@@ -289,6 +355,9 @@ async def patch_thread(thread_id: UUID, body: ThreadPatch, principal: Writer) ->
     thread = await runtime.threads.update(thread_id, _owner(principal), title=title, mode=body.mode)
     if thread is None:
         raise _not_found()
+    # Leaving Agentic drops the question it was waiting on (MODE-005).
+    if body.mode is not None and body.mode is not ChatMode.AGENTIC:
+        await runtime.turns.cancel_interrupt(thread_id)
     return _view(thread)
 
 

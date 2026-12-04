@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Chisa — DEVELOPMENT infrastructure only (Postgres, Redis, Qdrant).
 #
-# Used by `chisa dev start`. The API, worker, frontend and Discord bot run on the
+# Used by `make dev-start`. The API, worker, frontend and Discord bot run on the
 # host (hot reload). This file is NOT for production: ports are bound to loopback,
 # Redis/Qdrant have no auth, and the Postgres password comes from the process
 # environment (the CLI derives it from DATABASE_URL in the git-ignored .env).
@@ -30,7 +30,7 @@ services:
     logging: *no-logs
     environment:
       POSTGRES_USER: chisa
-      POSTGRES_PASSWORD: ${CHISA_DEV_POSTGRES_PASSWORD:?run through "chisa dev start" (derives it from DATABASE_URL)}
+      POSTGRES_PASSWORD: ${CHISA_DEV_POSTGRES_PASSWORD:?run through "make dev-start" (derives it from DATABASE_URL)}
       POSTGRES_DB: chisa_db
     ports:
       - "127.0.0.1:5432:5432"

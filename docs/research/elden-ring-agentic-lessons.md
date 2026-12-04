@@ -154,3 +154,78 @@ Số cần có để đổi quyết định (sau R4): QUAL-007 trên golden nhi�
 - Không sửa SRS, ADR, code, prompt persona, hay nhãn golden.
 - Không chạy bất kỳ thứ gì trong repo Elden Ring, không cài đặt, không đọc `.env`.
 - Số liệu ER là số của họ, dùng DeepSeek flash và corpus khác; mọi so sánh với Chisa chỉ có giá trị tham khảo cho tới khi đo lại trên golden của Chisa.
+
+## 8. Tổng hợp: nên học, không nên học và trạng thái áp dụng
+
+Cập nhật 03/12/2026, sau khi merge vòng lặp Agentic R4 (#124). Cột "Trạng thái" đối chiếu với code trên `HBC`.
+
+### 8.1 Nên học
+
+| # | Bài học | ID SRS | Trạng thái |
+|---|---|---|---|
+| 1 | Ngân sách đếm lời gọi model; báo planner số lượt còn lại; lượt cuối chỉ cho `finish` | AGT-006 | **Đã áp dụng** (`agent_runtime/session.py`, `scratchpad.py`) |
+| 2 | Lỗi công cụ, tham số hỏng, vượt ngân sách trả về planner như kết quả có kiểu để tự sửa | AGT-002, AGT-004 | **Đã áp dụng** (`_accept_or_reject`, `render_error`) |
+| 3 | Rút gọn kết quả công cụ trước khi vào ngữ cảnh planner | AGT-004, COST-002 | **Đã áp dụng** (số kết quả và số ký tự mỗi kết quả theo `AgentLimits`) |
+| 4 | Công cụ mở toàn văn bằng chứng khi cần (`open_evidence` của ER) | AGT-004 | Chưa làm: công cụ `expand_context` |
+| 5 | Tách planner trung tính khỏi Composer viết câu trả lời | AGT-001, PER-001 | **Đã áp dụng** |
+| 6 | Server giữ sàn tất định "đủ bằng chứng", planner chỉ rút ngắn | AGT-005 | **Đã áp dụng** (`is_sufficient`) |
+| 7 | Planner không thinking; thinking cho Composer chỉ khi planner đặt cờ `needs_reasoning` | ASM-001, COST-002 | Một nửa: planner đã tắt thinking; cờ `needs_reasoning` chưa có |
+| 8 | Thinking cùng công cụ phải gửi lại `reasoning_content`, thiếu thì DeepSeek trả HTTP 400 | ASM-001, STD-AI-001 | Chưa kiểm: cần một lượt chạy thật (tốn phí, chờ chủ dự án duyệt) |
+| 9 | Hỏi lại khi tham chiếu mơ hồ, có ca golden riêng chấm đạt/không đạt | AGT-008, QUAL-004 | Chưa làm: interrupt và resume |
+| 10 | Chỉ số mỗi lượt: số lời gọi, token, `forced_finish`, thời gian từng node | MODE-006, COST-001 | Chưa làm: metric `chisa.agent.*` |
+| 11 | Trần chi phí mỗi lượt | AGT-006, COST-002 | Chưa làm |
+| 12 | Golden: độ khó, cặp biến thể cùng split, thêm ca nhiều bước, chạy lặp và so theo từng ca | QUAL-007, QUAL-009 | Chờ chủ dự án duyệt golden-v2.7 |
+
+### 8.2 Không nên học
+
+| Không làm | Lý do ngắn |
+|---|---|
+| Bỏ Advanced, cho mọi câu chạy vòng lặp agent | Vượt PERF-004 và COST-002 của Advanced; lợi ích chỉ ở câu nhiều bước (mục 6) |
+| Bỏ kiểm tra tất định phía server | Chisa có ngưỡng QUAL-001/002 và kiểm chứng claim |
+| Để agent tự viết câu trả lời cuối | Token gấp 2,3 lần, sai trích dẫn nhiều hơn, phá persona của Composer |
+| Thinking cho planner | Chậm gần gấp đôi, chạm trần, không tăng độ có căn cứ |
+| Tìm web ở mọi câu | Trễ gấp đôi, chi phí tăng 50%, không tăng độ đúng. `web_search` vẫn giữ là công cụ Agentic gọi theo nhu cầu, tắt cho lore |
+| Gọi LangChain `bind_tools` trực tiếp | Mọi lời gọi LLM phải qua `LLMGateway` (STD-AI-001) |
+| `run_python` do agent tự viết, không có kiểm tra | Chưa có nhu cầu tính toán trong R4 |
+| Kết luận từ chênh lệch vài câu, đổi nhãn và người chấm cùng lúc với đổi kiến trúc | Mất khả năng so trước và sau; chênh lệch trong khoảng tin cậy 95% là nhiễu |
+
+## 9. Reranker chạy local thay cho Jina
+
+Cập nhật 03/12/2026, theo yêu cầu của chủ dự án.
+
+**[SỰ THẬT] Elden Ring:** model `Xenova/ms-marco-MiniLM-L-12-v2` (L12), chạy CPU qua FastEmbed, 2 luồng, tối đa 20 ứng viên, cắt mỗi đoạn 600 ký tự, batch 8, timeout 3 giây và rơi về thứ tự RRF khi quá hạn (`ER:.env.example` dòng 154–171). Họ chuyển sang L12 vì key Jina hết token. Trên golden 200: Recall@5 từ 83,1% lên 86,6%, MRR từ 0,706 lên 0,739; độ đúng cả luồng tăng 1–2 điểm; p50 chậm thêm khoảng 1,5 giây. Không chạy song song nhiều bản vì tranh CPU (`ER:docs/testing/2026-11-24_golden-200-ablation/README.md`).
+
+**[SỰ THẬT] Chisa:** đã có adapter `app/infrastructure/rag/fastembed_cross_encoder_reranker.py` (`RERANKER_PROVIDER=local`, không tải model lúc chạy, `local_files_only`). Mặc định đang là `disabled`; R2 đo bằng Jina. PERF-009 đã có chỉ tiêu cho local: ≤ 1 giây cho 15 ứng viên.
+
+**Đề xuất (chưa đo trên Chisa):**
+
+| Việc | Ghi chú |
+|---|---|
+| Thêm L12 vào danh sách model local được duyệt, tải sẵn khi build image | Không tải lúc chạy, giữ `local_files_only` |
+| Thứ tự dự phòng: Jina → L12 local → thứ tự RRF | Hết tiền (402/403 `AUTHZ_INSUFFICIENT_BALANCE`) hoặc timeout thì chuyển L12 ngay; preflight của `evals` (#116) cho phép chọn L12 thay vì dừng |
+| Giới hạn: 15 ứng viên, 600 ký tự mỗi đoạn, 2 luồng, timeout 1 giây | Theo PERF-009 và CAP-001 (VPS 4 vCPU / 8 GB); không chạy song song nhiều bản |
+| Đo một lần: Hit@5/MRR trên holdout, Jina so với L12 | Chỉ khi chủ dự án cho đo; đây cũng là cách gỡ nợ "cổng R2" mà không phụ thuộc số dư Jina |
+
+**[GIẢ ĐỊNH] Rủi ro:**
+- L12 là model tiếng Anh. Chisa rerank bằng truy vấn tiếng Anh đã viết lại ở bước hiểu câu hỏi (ADV-010), nên phù hợp. Câu hỏi không qua bước viết lại có thể bị chấm thấp.
+- Thêm khoảng 1–1,5 giây trên CPU sẽ ăn vào PERF-003 (TTFT p50 ≤ 1,8 giây). Có thể chỉ bật L12 cho làn Advanced lore và Agentic, không bật cho companion.
+- RAM thêm khoảng 130 MB cho model (ước tính từ kích thước ONNX), phải kiểm lại trên VPS.
+
+## 10. Công cụ khác của Elden Ring: nên học gì
+
+**[SỰ THẬT]** Bộ công cụ của Elden Ring: `search_corpus`, `search_web`, `check_name`, `open_evidence`, `set_conditions`, `run_python`, `ask_user`, `reply`, `finish` (mục 1.1).
+
+| Công cụ ER | Tương đương ở Chisa | Đề xuất |
+|---|---|---|
+| `search_corpus` | `search_lore`, `search_dialogue`, `advanced_rag` | Đã có |
+| `search_web` | `web_search` | Đang làm (KNW-008), gọi theo nhu cầu, tắt cho lore |
+| `check_name` | `get_entity` và entity linking | Đã có |
+| `open_evidence` | `expand_context` | Đã có (#127) |
+| `ask_user` | AGT-008 interrupt | Đang làm |
+| `finish(evidence_ids, …)` | `finish` | Đã có |
+| `reply` (trả lời không cần tra cứu) | Làn companion | Không cần: triage đã tách |
+| `set_conditions`: ghi lại điều kiện người dùng nêu (cấp độ, nhân vật, vũ khí…), chép nguyên lời, giả định phải đánh dấu `assumption` | Chưa có | **Nên học** khi Chisa trả lời câu hỏi build/đội hình Wuthering Waves: một công cụ ghi điều kiện có kiểu, chỉ tồn tại trong lượt (hoặc thread), để Composer nêu rõ "với điều kiện Senpai nói…" và không tự bịa điều kiện. Gắn với BL-001/BL-002 |
+| `run_python`: sandbox tập con Python (kiểm AST, không import, tiến trình riêng `-I`, môi trường rỗng, timeout 3 giây, output ≤ 4000 ký tự) | Chưa có | **Học có điều kiện:** chỉ khi có nhu cầu tính toán thật (sát thương, so sánh chỉ số, quy đổi tài nguyên) trong BL-001/002. Nếu làm: chạy trong container không mạng, filesystem chỉ đọc (ER tự nhận sandbox của họ chỉ ở mức ngôn ngữ); số liệu đầu vào phải lấy từ bằng chứng trong sổ, server kiểm lại kết quả thay vì tin `assert` của agent (điểm yếu ER ở mục 1.5) |
+| Bảng so sánh do agent tính rồi in | Composer viết bảng Markdown | **Nên học một phần:** cho Composer một khuôn bảng có kiểu (cột, hàng lấy từ bằng chứng) khi câu hỏi là so sánh hoặc liệt kê; web hiển thị Markdown, Discord embed cần bản rút gọn vì giới hạn ký tự. Không cần sandbox cho việc này |
+
+**Kế hoạch:** `set_conditions` và khuôn bảng đưa vào backlog cùng BL-001/002 (theorycrafter), làm sau R4. `run_python` chỉ làm khi BL-001/002 được duyệt và có ADR về sandbox. Không làm trong R4.

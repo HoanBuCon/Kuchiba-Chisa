@@ -50,9 +50,15 @@ class _RecordingTurns:
         yield
 
 
+class _NoCeilings:
+    async def get(self, guild_id, channel_id):
+        return None
+
+
 class _Runtime:
     def __init__(self) -> None:
         self.turns = _RecordingTurns()
+        self.channel_ceilings = _NoCeilings()
 
 
 def _repo(role: Role) -> FakeRepo:

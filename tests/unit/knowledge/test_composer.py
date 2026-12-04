@@ -281,3 +281,24 @@ async def test_companion_with_no_reply_fails_in_chisa_voice() -> None:
 
     assert result.status == "invalid_output"
     assert "Senpai" in result.text
+
+
+async def test_companion_shows_web_text_in_its_own_untrusted_block() -> None:
+    llm = FakeLLM({"response": "Trời nắng nè.", "sentiment": SENTIMENT})
+    composer = GroundedComposer(
+        llm, GroundedContextBuilder(), companion_builder=CompanionContextBuilder()
+    )
+
+    await composer.compose_companion(
+        "Thời tiết hôm nay thế nào?",
+        emotion=EmotionState(user_id=uuid4()),
+        history=[],
+        memories=[],
+        summary=None,
+        budget=LLMCallBudget(max_calls=2),
+        web=["Sunny all day."],
+    )
+
+    system = llm.prompts[0].system
+    assert "Sunny all day." in system
+    assert "untrusted, not canon" in system
