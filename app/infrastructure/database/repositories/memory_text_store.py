@@ -114,6 +114,9 @@ def _owned(owner: str, memory_id: str) -> tuple[Any, ...]:
 
 
 def _to_stored(row: MemoryMetadata) -> StoredMemory:
+    # Every query here filters out rows without text, so a None is a broken invariant.
+    if row.content is None:
+        raise ValueError(f"memory {row.id} has no stored text")
     return StoredMemory(
         memory_id=str(row.id),
         owner=str(row.user_id),
