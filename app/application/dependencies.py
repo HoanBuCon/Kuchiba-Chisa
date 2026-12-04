@@ -16,6 +16,7 @@ from app.application.security.signed_image_url import ImageUrlSigner
 from app.config.settings import settings
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter
+from app.domain.interfaces.memory_facts import IFactRecorder
 from app.domain.interfaces.memory_text_store import IMemoryTextStore
 from app.domain.interfaces.personal_context import ICoreMemoryStore
 from app.domain.interfaces.session import IDbSession
@@ -24,7 +25,6 @@ from app.domain.services.agent_tools.registry import ToolRegistry
 from app.domain.services.chat_engine import ChatEngine
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.context_builder import ContextBuilder
-from app.domain.interfaces.memory_facts import IFactRecorder
 from app.domain.services.memory_extractor import MemoryExtractor
 from app.infrastructure.ingestion.entity_image_store import FileImageVault
 from app.infrastructure.vector.qdrant.qdrant_service import qdrant_service

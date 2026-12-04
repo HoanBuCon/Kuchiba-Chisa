@@ -75,7 +75,10 @@ class MemoryExtractor:
                             },
                             "fact": {
                                 "type": "object",
-                                "description": "Optional, user_fact only: one claim as subject/predicate/object",
+                                "description": (
+                                    "Optional, user_fact only: "
+                                    "one claim as subject/predicate/object"
+                                ),
                                 "properties": {
                                     "subject": {"type": "string"},
                                     "predicate": {"type": "string"},
@@ -349,9 +352,12 @@ class MemoryExtractor:
                 "  -> Output: {\"facts\": [{\"type\": \"guild_event\", \"content\": \"Server tổ chức giải đấu Custom Valorant vào tối thứ 7 lúc 20:00\", \"importance_score\": 0.85}]}\n\n"
                 if has_guild else ""
             )
-            + "For a 'user_fact' that states one changeable claim, also add \"fact\": {\"subject\": \"...\", \"predicate\": \"...\", \"object\": \"...\"} "
-            "(e.g. subject 'senpai', predicate 'làm việc tại', object 'Viettel'). Keep each part short and omit 'fact' when unsure.\n"
-            "Return valid JSON matching schema: {\"facts\": [{\"type\": \"...\", \"content\": \"...\", \"importance_score\": ..., \"fact\": {...}}]}"
+            + "For a 'user_fact' that states one changeable claim, also add "
+            "\"fact\": {\"subject\": \"...\", \"predicate\": \"...\", \"object\": \"...\"} "
+            "(e.g. subject 'senpai', predicate 'làm việc tại', object 'Viettel'). "
+            "Keep each part short and omit 'fact' when unsure.\n"
+            "Return valid JSON matching schema: {\"facts\": [{\"type\": \"...\", "
+            "\"content\": \"...\", \"importance_score\": ..., \"fact\": {...}}]}"
         )
 
         transcript = self.build_batch_transcript(history, current_user_message, current_assistant_reply)
@@ -429,7 +435,9 @@ class MemoryExtractor:
                     "content": content,
                     "importance_score": importance,
                     "expires_at": expires_at,
-                    "claim": self._valid_claim(fact.get("fact")) if fact_type == "user_fact" else None,
+                    "claim": (
+                        self._valid_claim(fact.get("fact")) if fact_type == "user_fact" else None
+                    ),
                 })
 
             if not valid_facts:
@@ -709,7 +717,7 @@ class MemoryExtractor:
                 source_message_id,
                 confidence,
             )
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - a fact is best effort; the memory is kept
             log.warning("Fact ledger write failed", error_type=type(error).__name__)
 
     async def _forget_text(self, collection: str, memory_ids: list[str]) -> None:

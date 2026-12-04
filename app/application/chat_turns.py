@@ -442,8 +442,7 @@ class AdvancedTurnService:
             outcome = await self._explicit_memory.remember(
                 request.owner, str(thread.id), content, str(request.turn_id)
             )
-        except Exception:
-            # The turn goes on: a failed write must not cost the person their answer.
+        except Exception:  # noqa: BLE001 - a failed write must not cost the person their answer
             log.warning("Explicit memory write failed", exc_info=True)
             return False
         return outcome is RememberOutcome.NO_CONSENT
