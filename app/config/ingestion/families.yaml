@@ -1,9 +1,9 @@
 # Page families (ADR-0002, design §10.2). First matching rule wins: keep suffix rules before
-# category rules. Tier A is enabled for R1; Tier B rules exist so they can be switched on in R5.
+# category rules. Tiers A and B are enabled (R5 first Tier B release, owner-approved 2026-12-03).
 version: 1
-enabled_tiers: [A]
-# Tier B is opened as a separate, explicit step: `enabled_tiers: [A, B]`. To open only some
-# families instead, keep the tiers as they are and list them: `enabled_families: [npc, quest]`.
+enabled_tiers: [A, B]
+# To open only some Tier B families instead, set `enabled_tiers: [A]` and list them:
+# `enabled_families: [npc, quest]`.
 # Both switches may be combined. `structured_only` families (infobox to Postgres) never get text.
 excluded_suffixes:
   - Change History

@@ -21,10 +21,10 @@ def config():
         ("Resonator", ["Category:Resonators", "Category:Lore", "Category:Terminology"], "lore"),
         ("Chisa/Backstory", ["Category:Resonator Backstory"], "resonator_backstory"),
         ("Chisa/Gallery", ["Category:Resonators"], None),
-        ("Some Echo", ["Category:Echoes"], None),
+        ("Some Echo", ["Category:Echoes"], "echo"),
     ],
 )
-def test_shipped_catalog_classifies_tier_a_only(config, title, categories, family) -> None:
+def test_shipped_catalog_classifies_tiers_a_and_b(config, title, categories, family) -> None:
     rule = config.catalog.classify(title, categories)
 
     assert (rule.name if rule else None) == family
@@ -55,8 +55,8 @@ def test_unknown_keys_are_rejected(tmp_path) -> None:
         load_wiki_sync_config(tmp_path)
 
 
-def test_committed_config_keeps_tier_b_off(config) -> None:
-    assert config.catalog.enabled_tiers == frozenset({"A"})
+def test_committed_config_enables_tier_b(config) -> None:
+    assert config.catalog.enabled_tiers == frozenset({"A", "B"})
     assert config.catalog.enabled_families == frozenset()
 
 
@@ -85,7 +85,7 @@ def test_enabling_tier_b_keeps_item_and_location_structured_only(
 
 
 def test_enabled_families_open_a_single_family(config) -> None:
-    catalog = _tier_b(config, enabled_families=frozenset({"npc"}))
+    catalog = _tier_b(config, enabled_tiers=frozenset({"A"}), enabled_families=frozenset({"npc"}))
 
     assert catalog.classify("Some NPC", ["Category:Characters"]).name == "npc"
     assert catalog.classify("Side Quest", ["Category:Quests"]) is None
