@@ -22,6 +22,8 @@ MIME_BY_FORMAT = {
     "WEBP": "image/webp",
     "GIF": "image/gif",
 }
+# The CDN's own rendition of any file, served when the original is unavailable (ING-019).
+CDN_RENDITION_MIME = "image/webp"
 EXTENSION_BY_MIME = {
     "image/jpeg": "jpg",
     "image/png": "png",
@@ -64,7 +66,7 @@ class PillowImageInspector:
         mime = MIME_BY_FORMAT.get(image_format or "")
         if mime is None:
             raise ImageRejectedError("image format is not allowed")
-        if mime != declared_mime:
+        if mime not in (declared_mime, CDN_RENDITION_MIME):
             raise ImageRejectedError("declared type does not match the file")
         return InspectedImage(mime=mime, width=width, height=height)
 

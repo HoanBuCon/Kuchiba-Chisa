@@ -143,6 +143,15 @@ def test_inspector_rejects_unsafe_files(content, mime) -> None:
         PillowImageInspector(POLICY).inspect(content, mime)
 
 
+def test_inspector_accepts_the_cdn_webp_rendition_of_a_declared_png() -> None:
+    buffer = io.BytesIO()
+    Image.new("RGB", (20, 30)).save(buffer, format="WEBP")
+
+    inspected = PillowImageInspector(POLICY).inspect(buffer.getvalue(), "image/png")
+
+    assert inspected.mime == "image/webp"
+
+
 def test_inspector_rejects_files_over_the_byte_limit() -> None:
     policy = replace(POLICY, max_bytes=10)
 
