@@ -74,6 +74,7 @@ from app.infrastructure.database.models.wiki_inventory import WikiPageModel, Wik
 from app.infrastructure.database.models.wiki_silver import WikiPageSilverModel
 
 __all__ = [
+    "ChannelModeCeilingModel",
     "CoreMemoryConsolidationModel",
     "CoreMemoryModel",
     "ThreadModel",
