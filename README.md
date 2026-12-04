@@ -8,6 +8,12 @@ Chisa là bạn trò chuyện nhập vai nhân vật **Kuchiba Chisa** (Wutherin
 
 Repo gồm backend Python (FastAPI), worker nền, web SPA (React) và bot Discord (Node.js). Đặc tả gốc là **[SRS v2](docs/SRS_Chisa_v2_Advanced_Agentic_RAG.md)**.
 
+<div align="center">
+  <img src="assets/dance_chisa.gif" alt="Chisa Dance" height="200"/>
+  <img src="assets/Chisa_eat.jpg" alt="Chisa Eat" height="200"/>
+  <img src="assets/play_chisa.gif" alt="Play Chisa" height="200"/>
+</div>
+
 ## Hệ thống làm được gì
 
 - **Hai chế độ trả lời.**
@@ -23,6 +29,8 @@ Repo gồm backend Python (FastAPI), worker nền, web SPA (React) và bot Disco
 - **Phân quyền 4 vai trò.** Khách vãng lai, thành viên, Chía-con (Admin cấp theo ID tài khoản), Admin (bắt buộc MFA). Danh tính Discord chỉ được nhận qua liên kết OAuth của chính người dùng.
 
 ## Kiến trúc
+
+![Chisa Drink](assets/chisa_drink.gif)
 
 ```
         Web SPA (React 19 + Vite)          Discord bot (discord.js 14)
@@ -112,5 +120,12 @@ Tài liệu của v1 (pipeline 12 stage, giữ lại để tra cứu cho tới k
 Chi tiết xem [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md).
 
 <div align="center">
-  <img src="assets/chisa_cat_spin.gif" alt="Chisa" width="160"/>
+  <img src="assets/chisa_cat_spin.gif" alt="Spin" width="200"/>
+</div>
+
+<br>
+
+<div align="center">
+  <img src="assets/chisa_kiss.gif" alt="Chisa Kiss" width="400"/>
+  <p><i>Made with ❤️ for Kuchiba Chisa</i></p>
 </div>
