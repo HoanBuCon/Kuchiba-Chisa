@@ -112,6 +112,22 @@ def _knowledge():
     return build_knowledge(documents, states, structured)
 
 
+def test_stale_structured_cache_does_not_duplicate_a_page_now_in_text_scope() -> None:
+    states = {1: _state(1, "Chisa", family="lore"), 2: _state(2, "Sword")}
+    structured = {
+        1: StructuredPage(11, ({"name": "Chisa"},), ("Old Chisa",)),
+        2: StructuredPage(12, ({"name": "Sword"},)),
+    }
+
+    knowledge = build_knowledge([_doc(1, "Chisa")], states, structured)
+
+    assert [(e.page_id, e.entity_type) for e in knowledge.entities] == [
+        (1, "lore"),
+        (2, STRUCTURED_ONLY),
+    ]
+    assert "Old Chisa" not in {a.alias for a in knowledge.aliases}
+
+
 def test_infobox_pages_become_structured_only_entities() -> None:
     by_title = {entity.title: entity for entity in _knowledge().entities}
 

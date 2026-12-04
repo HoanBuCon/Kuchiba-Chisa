@@ -39,7 +39,7 @@ Chưa crawl, chưa sync, `enabled_tiers: [A]` giữ nguyên. Không gọi mạng
 2. Xin chủ dự án duyệt ngoại lệ gate (mục dưới) trước khi chạy `gate`.
 3. Xem trước: `python -m app.interface.cli.wiki_sync plan --max-pages 4000` (đọc Postgres inventory, gọi API wiki, không ghi).
 4. Nạp bronze: `python -m app.interface.cli.wiki_sync sync --max-pages 4000` (khoảng 1 giờ ở 1 req/s; lặp lại tới khi `planned_by_reason` rỗng).
-5. `... clean`, rồi `... assemble`, `... embed`, `... load`, `... structured`, `... images`, `... report --previous <active>`, `... gate --previous <active>`.
+5. `... clean`, rồi `... structured`, `... assemble`, `... embed`, `... load`, `... images`, `... report --previous <active>`, `... gate --previous <active>`. `structured` chạy trước `assemble` để cache chỉ còn trang ngoài phạm vi text; `assemble` cũng tự bỏ trang trùng nên thứ tự sai không còn gây trùng khoá `pk_kb_entities`.
 6. Chạy `images` sau `sync` (ảnh lấy từ bronze); báo cáo ảnh phải đạt cổng 2%.
 
 ## Gate sẽ vướng ở lần phát hành Tier B đầu (không đổi ngưỡng, không thêm ngoại lệ)
