@@ -21,6 +21,7 @@ class BackgroundJobType(StrEnum):
     THREAD_MEMORY_EXTRACTION = "thread_memory_extraction.v1"
     CORE_MEMORY_CONSOLIDATION = "core_memory_consolidation.v1"
     THREAD_SUMMARY = "thread_summary.v1"
+    MEMORY_REFLECTION = "memory_reflection.v1"
 
 
 class BackgroundJobStatus(StrEnum):
@@ -59,6 +60,17 @@ class CoreMemoryConsolidationPayload:
     """Names only the person; the worker reads memories itself, so no content is queued."""
 
     user_id: uuid.UUID
+
+    def as_json(self) -> dict[str, Any]:
+        return _json_ready(asdict(self))
+
+
+@dataclass(frozen=True)
+class MemoryReflectionPayload:
+    """Names the person and the ISO week; the worker reads what happened itself."""
+
+    user_id: uuid.UUID
+    iso_week: str
 
     def as_json(self) -> dict[str, Any]:
         return _json_ready(asdict(self))
