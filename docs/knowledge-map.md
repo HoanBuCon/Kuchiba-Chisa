@@ -231,6 +231,14 @@ Cập nhật 03/12/2026.
   - Ảnh thực thể trong Discord embed (KNW-010): cần URL gốc công khai cho link ảnh đã ký.
   - Email thật: xác minh email, khôi phục mật khẩu, thông báo vai trò (ROLE-005) cần tên miền gửi thư.
   - Giám sát hosted (OTEL M0), sao lưu và diễn tập rollback trên server.
+- **Nợ đo lường (chủ dự án hoãn, 03/12/2026):** code đã có nhưng chưa đo, chỉ chạy khi chủ dự án duyệt vì tốn tiền hoặc cần VPS:
+  - Cổng R2: QUAL-001…004 trên golden v2.6 và judge, khi key Jina còn số dư.
+  - Cổng R4: QUAL-007 (chất lượng Agentic), CAP-001 (RAM, tải), COST-002 (chi phí thật mỗi lượt Agentic so với trần $0,01).
+  - ASM-001: DeepSeek gọi công cụ khi bật thinking, chạy thật một lần.
+  - AGT-012: load test "Agentic bão hoà không làm p95 của Advanced tăng quá 10%"; TTL lease 180 s chưa dựa trên số đo.
+  - AGT-008: planner có hỏi lại đúng lúc không; `web_search` có được gọi đúng câu không (cần LLM thật).
+  - Reranker L12 cục bộ: Recall@5, MRR, độ trễ p50 trên golden của Chisa (số 86,6% và +1,5 s là của Elden Ring).
+  - R5: QUAL-008 (trí nhớ nhiều phiên) và eval entity linking có/không alias Hán-Việt (KNW-009, E9).
 - **Nợ khác:** `rarity` trống vì giá trị là ảnh; nhãn infobox dễ đọc (#90) chỉ có hiệu lực khi phát hành corpus mới; provider LLM dự phòng ở backlog BL-003.
 - **R4 Agentic:** đã có registry công cụ (#118), vòng lặp plan-act-check trên LangGraph (#124), và trong #127: trần chi phí, metric `chisa.agent.*`, sự kiện `agent.step`, bulkhead theo process, công cụ `expand_context`, `recall_memory`, `web_search` (gọi theo nhu cầu, tắt cho lore, kết quả web là ngữ cảnh không tin cậy, không bao giờ là trích dẫn lore), interrupt và resume bằng `ask_user` (AGT-008, checkpoint Redis có TTL), lệnh `/mode` và trần chế độ theo kênh (MODE-009). Persona v2.1 coi dữ liệu web là không tin cậy (chủ dự án duyệt 03/12). Bulkhead toàn cục qua Redis (AGT-012, lease có TTL, tắt khi `AGENT_MAX_CONCURRENT_TURNS_GLOBAL=0`) và chuỗi reranker dự phòng Jina → L12 → thứ tự gộp (`RERANKER_FALLBACK=local`) cũng đã có, chưa đo. ASM-001 (DeepSeek gọi công cụ khi bật thinking) chưa chạy thật. Bài học từ Elden Ring: `docs/research/elden-ring-agentic-lessons.md` mục 8.
 - **Reranker local (code đã có 03/12/2026, chưa đo):** dùng L12 (`Xenova/ms-marco-MiniLM-L-12-v2`) qua adapter FastEmbed có sẵn làm dự phòng khi Jina hết tiền hoặc quá hạn: Jina → L12 → RRF. Chưa đo trên Chisa. Chi tiết: `docs/research/elden-ring-agentic-lessons.md` mục 9.

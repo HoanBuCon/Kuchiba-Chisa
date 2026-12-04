@@ -641,7 +641,7 @@ class AdvancedTurnService:
             await self._checkpoints.put(
                 thread_id, replace(checkpoint, entries=lore_only), self._interrupt_ttl
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 - a lost checkpoint degrades to a plain answer
             log.warning("agent checkpoint could not be saved; answering instead")
             return None
         return asked, datetime.now(UTC) + timedelta(seconds=self._interrupt_ttl)

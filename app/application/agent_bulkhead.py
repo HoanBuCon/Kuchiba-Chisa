@@ -66,8 +66,7 @@ class AgentBulkhead:
             granted = await self._global_slots.try_acquire(
                 lease_id, self._global_limit, GLOBAL_LEASE_TTL_SECONDS
             )
-        except Exception:
-            # Chat must not depend on Redis: fall back to the process limit alone.
+        except Exception:  # noqa: BLE001 - chat must not depend on Redis: use the process limit
             log.warning("global agent bulkhead unavailable, using the process limit only")
             return BulkheadLease()
         if not granted:
@@ -84,8 +83,7 @@ class AgentBulkhead:
             return
         try:
             await self._global_slots.release(lease.global_lease_id)
-        except Exception:
-            # The lease expires on its own TTL, so a failed release only delays the slot.
+        except Exception:  # noqa: BLE001 - the lease expires on its TTL, so this only delays a slot
             log.warning("global agent bulkhead release failed, the lease will expire")
 
     def release(self) -> None:
