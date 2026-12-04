@@ -292,6 +292,27 @@ async def test_download_returns_the_body() -> None:
     assert await client.download("https://static.example/a.png") == b"bytes"
 
 
+async def test_unavailable_original_falls_back_to_the_plain_file() -> None:
+    handler = _responses(httpx.Response(503), httpx.Response(200, content=b"webp"))
+    client = _client(handler)
+
+    body = await client.download("https://static.example/a.png/revision/latest?cb=1&format=original")
+
+    assert body == b"webp"
+    assert [str(r.url) for r in handler.seen] == [
+        "https://static.example/a.png/revision/latest?cb=1&format=original",
+        "https://static.example/a.png/revision/latest?cb=1",
+    ]
+
+
+async def test_other_failures_and_plain_urls_do_not_fall_back() -> None:
+    for status, url in ((404, "https://static.example/a.png?format=original"), (503, "https://static.example/a.png")):
+        handler = _responses(httpx.Response(status), httpx.Response(200, content=b"x"))
+        with pytest.raises(ImageDownloadError):
+            await _client(handler).download(url)
+        assert len(handler.seen) == 1
+
+
 async def test_download_treats_a_redirect_as_a_failure() -> None:
     redirect = httpx.Response(302, headers={"Location": "http://169.254.169.254/"})
     client = _client(_responses(redirect))

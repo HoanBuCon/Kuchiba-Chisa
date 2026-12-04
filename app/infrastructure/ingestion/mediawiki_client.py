@@ -47,11 +47,26 @@ def retry_after_seconds(header: str | None, attempt: int, now: datetime) -> floa
     return float(2 ** (attempt + 1))
 
 
+ORIGINAL_FORMAT = ("format", "original")
+# Fandom's CDN answers "503 Backend fetch failed" for some originals it still serves plainly.
+ORIGINAL_UNAVAILABLE_STATUS = 503
+
+
 def _original_url(url: str) -> str:
     """The image CDN serves a smaller WebP unless the original is requested."""
     parts = urlsplit(url)
-    query = urlencode([*parse_qsl(parts.query), ("format", "original")])
+    query = urlencode([*parse_qsl(parts.query), ORIGINAL_FORMAT])
     return urlunsplit(parts._replace(query=query))
+
+
+def _plain_url(url: str) -> str | None:
+    """The same file without the original-format request, or None when it had none."""
+    parts = urlsplit(url)
+    pairs = parse_qsl(parts.query)
+    if ORIGINAL_FORMAT not in pairs:
+        return None
+    kept = [pair for pair in pairs if pair != ORIGINAL_FORMAT]
+    return urlunsplit(parts._replace(query=urlencode(kept)))
 
 
 def _image_info(page: dict[str, Any]) -> ImageInfo | None:
@@ -311,6 +326,16 @@ class MediaWikiClient:
         return [info for info in (_image_info(page) for page in pages) if info is not None]
 
     async def download(self, url: str) -> bytes:
+        """Falls back to the CDN's own rendition when the original is unavailable."""
+        try:
+            return await self._download_once(url)
+        except ImageDownloadError as error:
+            plain = _plain_url(url)
+            if plain is None or str(error) != f"HTTP {ORIGINAL_UNAVAILABLE_STATUS}":
+                raise
+            return await self._download_once(plain)
+
+    async def _download_once(self, url: str) -> bytes:
         """Paced like every wiki request; the byte limit also holds for a lying server."""
         await self._pace()
         self.requests += 1
