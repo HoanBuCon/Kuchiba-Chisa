@@ -142,6 +142,8 @@ Bắt buộc **lật mặc định thành bật** và để soak trước khi xo
 
 ### G10. DB: gộp `thread_turns` vào `messages` và gỡ bảng legacy
 
+> **Đã quyết (ADR-0006, CONV-006):** giữ `thread_turns` làm kho duy nhất, gỡ `messages` và `conversations`; không cần dual-write hay backfill, chỉ thêm `memory_metadata.source_turn_id`. Phần đề xuất bên dưới được ADR thay thế.
+
 Hiện trạng (đã đối chiếu model):
 
 - `messages(id, conversation_id FK conversations, user_id FK users, role, content, rewritten_content, token_count, is_success, media_metadata, created_at...)`, một dòng cho mỗi tin; `memory_metadata.source_message_id` có FK sang `messages`.
