@@ -1,6 +1,6 @@
 # Bản đồ tri thức hệ thống Kuchiba Chisa
 
-Tài liệu này giúp người mới, hoặc một phiên AI khác, hiểu nhanh và đúng toàn bộ hệ thống trước khi sửa code. Mọi khẳng định ở đây đã được đối chiếu với code trên `HBC` ngày 14/11/2026; chỗ nào là mục tiêu của SRS mà code chưa làm thì ghi rõ. Khi tài liệu này mâu thuẫn với SRS, SRS thắng (STD-GOV-002); khi mâu thuẫn với code, hãy tin code rồi sửa tài liệu.
+Tài liệu này giúp người mới, hoặc một phiên AI khác, hiểu nhanh và đúng toàn bộ hệ thống trước khi sửa code. Mọi khẳng định ở đây đã được đối chiếu với code trên `HBC` và báo cáo bàn giao đến ngày 05/12/2026; chỗ nào là mục tiêu của SRS mà code chưa làm thì ghi rõ. Khi tài liệu này mâu thuẫn với SRS, SRS thắng (STD-GOV-002); khi mâu thuẫn với code, hãy tin code rồi sửa tài liệu.
 
 ## 1. Đọc theo thứ tự này
 
@@ -30,10 +30,15 @@ Quyết định gốc của chủ dự án (SRS, "Quyết định đã chốt"):
 | Hạng mục | Trạng thái |
 |---|---|
 | Người dùng đang chạy trên | **v1**: `/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat` |
-| v2 | Code xong phần lớn R2, **tắt sau cờ**: `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot) |
-| Lộ trình | R0, R1 xong; R2 chưa qua cổng thoát; R3–R6 chưa bắt đầu |
-| Cổng thoát R2 | Xem [`r2-plan.md`](r2-plan.md): QUAL-001 và QUAL-004 chưa đạt; persona v2 đang được đo |
-| Corpus | `2026.11.03-4` đã qua gate; `2026.11.04-1` (sửa trường lồng tiếng) mới ở staging |
+| v2 | Code R2–R5 xong, **vẫn tắt sau cờ**: `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot) |
+| Lộ trình | R0, R1, R3 xong |
+| R2, R4, R5 | Code xong, **chưa đo cổng thoát** (R5 còn thiếu KNW-009) |
+| R6 | Chưa bắt đầu |
+| Cổng thoát R2 | Xem [`r2-plan.md`](r2-plan.md): chưa có lượt đo hợp lệ; xem mục 17 |
+| Corpus đang dùng (dev) | `2026.12.04-1`: Tier A+B, 20.970 chunk, 2.947 trang, 8.670 thực thể; `item` và `location` chỉ vào kho cấu trúc. Chọn bằng `KNOWLEDGE_CORPUS_VERSION` |
+| Hoàn tác corpus | Đặt `KNOWLEDGE_CORPUS_VERSION=2026.11.04-1` trong `.env`, rồi `make dev-stop` và `make dev-start` |
+| Trí nhớ | Mặc định bật cho thành viên (365 ngày), khách luôn tắt; reflection hằng tuần (MEM-010) có sẵn sau `MEMORY_REFLECTION_ENABLED=false` |
+| Lệnh | Mọi thứ qua `make` (xem [`CONTRIBUTING.md`](CONTRIBUTING.md)); script `./chisa` không còn |
 | Nợ kỹ thuật đã ghi | PERF-003 (TTFT) chờ VPS; xem mục 17 |
 
 ## 4. Kiến trúc thực tế so với mục tiêu
@@ -65,11 +70,11 @@ Postgres    Qdrant 1.20    Redis          Inference svc       LLM Gateway
 
 | SRS mô tả | Code hiện tại |
 |---|---|
-| LangGraph cho làn Agentic (ADR-0005; bộ điều phối và Advanced là Python thuần) | Chưa có dependency LangGraph; làm ở R4 |
+| LangGraph cho làn Agentic (ADR-0005; bộ điều phối và Advanced là Python thuần) | Đã dùng cho vòng plan-act-check (R4, #124) |
 | Sự kiện qua **Redis Streams**, nối lại SSE được | SSE trả thẳng từ route; chưa nối lại được (CH-001 chưa đủ) |
-| Outbox, job memory/summary/reflection cho v2 | Đã có outbox, job trích xuất trí nhớ và job summary cuộn; chưa có job core memory và reflection |
-| Agentic subgraph, evidence ledger, interrupt | Chưa có (R4); mọi lượt bị ép về Advanced |
-| RBAC 4 vai trò, Discord OAuth, Admin MFA | Chưa có (R3); hiện có tài khoản email/Google và phiên ẩn danh |
+| Outbox, job memory/summary/reflection cho v2 | Đã có outbox, job trích xuất trí nhớ, job summary cuộn và reflection hằng tuần cập nhật core memory (MEM-010, tắt mặc định) |
+| Agentic subgraph, evidence ledger, interrupt | Có từ R4 (xem mục 17); lượt bị hạ về Advanced khi thiếu vai trò hoặc kênh đặt trần |
+| RBAC 4 vai trò, Discord OAuth, Admin MFA | Có từ R3 (cùng tài khoản email/Google và phiên ẩn danh); Discord OAuth tắt chờ tên miền |
 | Celery | Không dùng; hàng đợi bền tự viết |
 
 ## 5. Bố cục mã nguồn và quy tắc lớp
@@ -99,7 +104,7 @@ Quy tắc lớp (SRS 3.5.3, import-linter kiểm trong CI): `domain` không impo
 
 1. **Ingress:** `require_scope("chat:write")`, `admit_chat` (quota theo người và theo IP cho khách), `RateLimitMiddleware` (phủ cả `/api/v2`). Bot không gửi thread id: route suy ra một thread cố định cho mỗi người mỗi kênh (`channel_thread_id`, uuid5).
 2. **Idempotent:** cùng `turn_id` trong thread thì phát lại kết quả đã lưu, không gọi LLM lần nữa (CH-004). Bot suy `turn_id` từ id tin nhắn Discord.
-3. **Chế độ:** `resolve_mode` luôn ra Advanced vì chưa có Agentic.
+3. **Chế độ:** `resolve_mode` ra Advanced hoặc Agentic theo vai trò, thread, `/mode` và trần của kênh (MODE-002, MODE-009).
 4. **Che PII** trên tin nhắn trước mọi provider; **injection guard**: nếu chặn thì trả `INPUT_BLOCKED`.
 5. **Triage** (`lane_router.choose_lane`, tất định): trò chuyện rõ ràng → làn companion; còn lại → làn advanced. Sự kiện `turn.started` báo làn.
 6. **Làn companion:** lịch sử thread + trí nhớ (nếu có consent) → `CompanionContextBuilder` (persona v2 + hồ sơ Chisa) → LLM.
@@ -127,8 +132,9 @@ Fandom API ─► bronze (data/ingestion/bronze/<page_id>/, theo revid)
 structured: infobox của toàn wiki ─► Postgres kb_entities, kb_aliases, kb_quests, kb_glossary, kb_location_edges
 ```
 
-- Corpus có version kiểu `2026.11.04-1`. Runtime v2 đọc version từ `KNOWLEDGE_CORPUS_VERSION`.
-- Tier A khoảng 1.054 trang, 9.872 chunk, 8.049 thực thể (phần lớn chỉ có dữ liệu cấu trúc).
+- Corpus có version kiểu `2026.12.04-1`. Runtime v2 đọc version từ `KNOWLEDGE_CORPUS_VERSION`.
+- Tier A (`2026.11.04-1`): khoảng 1.054 trang, 9.872 chunk, 8.049 thực thể.
+- Tier A+B (`2026.12.04-1`, đang dùng trên dev): 2.947 trang, 20.970 chunk, 8.670 thực thể; `item` và `location` chỉ vào kho cấu trúc, chưa tải ảnh location.
 - Gate cấu hình ở `app/config/ingestion/gates.yaml`; ngoại lệ an toàn cần chủ dự án duyệt.
 - Embedding: `intfloat/multilingual-e5-small` fp32 qua inference service (`INFERENCE_URL`, cổng 8090).
 
@@ -147,7 +153,7 @@ structured: infobox của toàn wiki ─► Postgres kb_entities, kb_aliases, kb
 | `persona_v2.py` | Persona v2 (chủ dự án duyệt 04/11): lõi nguyên văn từ v1 (test so từng dòng, hash nội dung) + quy tắc "anh" là Senpai, ngọt ngào theo độ thân thiết, ranh giới an toàn, quy tắc từng làn. Chỉ runtime v2 dùng |
 | `chisa_voice.py` | Câu cố định do server viết theo giọng Chisa (PER-005): abstain, khung trích dẫn, lỗi, từ chối an toàn |
 | RESONA | `emotion_engine.py`, `state_manager.py`: 8 chiều cảm xúc, mức Trust/Attachment, chỉ thị hành vi đưa vào prompt |
-| Trí nhớ | Core memory (Postgres, sửa tay qua `/api/v2/me/memory/core`); recall từ Qdrant `memories`. Thành viên bật mặc định (365 ngày, chủ dự án quyết 03/12, SRS chưa ghi), tắt thì xoá; khách luôn tắt (`resolve_memory_policy`) |
+| Trí nhớ | Core memory (Postgres, sửa tay qua `/api/v2/me/memory/core`); recall từ Qdrant `memories`. Thành viên bật mặc định (365 ngày, SRS v2.3.2), tắt thì xoá; khách luôn tắt (`resolve_memory_policy`). Reflection hằng tuần (MEM-010) sau `MEMORY_REFLECTION_ENABLED=false`. `/memory` trên Discord tách theo (Discord ID, guild) và chọn lời cho máy chủ hay tin nhắn riêng |
 
 Xưng hô bất biến: Chisa xưng "Em", gọi người dùng "Senpai" (PER-003).
 
@@ -220,7 +226,7 @@ Chạy eval cần stack dev với `CHAT_V2_ENABLED=true KNOWLEDGE_CORPUS_VERSION
 
 ## 17. Việc mở chính
 
-Cập nhật 03/12/2026.
+Cập nhật 05/12/2026.
 
 - **Cổng R2 (nợ kỹ thuật, chủ dự án hoãn 01/12/2026):** chưa có lượt đo hợp lệ. Hai lượt 15/11 và 17/11 chạy khi key Jina hết số dư (403 `AUTHZ_INSUFFICIENT_BALANCE`), nên rerank rơi về thứ tự gộp. Đo dev, holdout và judge đúng một lần khi key Jina còn số dư; `python -m evals run` giờ dừng sớm nếu reranker hết tiền (#116). Holdout 0,97 (15/11) vẫn dùng được; `lore-226` là lỗi truy hồi đã biết.
 - **R3 còn thiếu:** thông báo cấp/thu hồi vai trò (ROLE-005, cần email), mã QR cho TOTP, allowlist Caddy cho Admin (cần VPS). MFA, phiên Admin, audit, Admin Console, đăng nhập và `/link` Discord đã xong (#112–#122). Ký ức cá nhân trên Discord tách theo (Discord ID, guild) (#125).
@@ -238,12 +244,13 @@ Cập nhật 03/12/2026.
   - AGT-012: load test "Agentic bão hoà không làm p95 của Advanced tăng quá 10%"; TTL lease 180 s chưa dựa trên số đo.
   - AGT-008: planner có hỏi lại đúng lúc không; `web_search` có được gọi đúng câu không (cần LLM thật).
   - Reranker L12 cục bộ: Recall@5, MRR, độ trễ p50 trên golden của Chisa (số 86,6% và +1,5 s là của Elden Ring).
-  - R5: QUAL-008 (trí nhớ nhiều phiên) và eval entity linking có/không alias Hán-Việt (KNW-009, E9).
+  - R5: QUAL-008 (trí nhớ nhiều phiên), retrieval trên corpus Tier B và eval entity linking có/không alias Hán-Việt (KNW-009, E9).
 - **Nợ khác:** `rarity` trống vì giá trị là ảnh; nhãn infobox dễ đọc (#90) chỉ có hiệu lực khi phát hành corpus mới; provider LLM dự phòng ở backlog BL-003.
 - **R4 Agentic:** đã có registry công cụ (#118), vòng lặp plan-act-check trên LangGraph (#124), và trong #127: trần chi phí, metric `chisa.agent.*`, sự kiện `agent.step`, bulkhead theo process, công cụ `expand_context`, `recall_memory`, `web_search` (gọi theo nhu cầu, tắt cho lore, kết quả web là ngữ cảnh không tin cậy, không bao giờ là trích dẫn lore), interrupt và resume bằng `ask_user` (AGT-008, checkpoint Redis có TTL), lệnh `/mode` và trần chế độ theo kênh (MODE-009). Persona v2.1 coi dữ liệu web là không tin cậy (chủ dự án duyệt 03/12). Bulkhead toàn cục qua Redis (AGT-012, lease có TTL, tắt khi `AGENT_MAX_CONCURRENT_TURNS_GLOBAL=0`) và chuỗi reranker dự phòng Jina → L12 → thứ tự gộp (`RERANKER_FALLBACK=local`) cũng đã có, chưa đo. ASM-001 (DeepSeek gọi công cụ khi bật thinking) chưa chạy thật. Bài học từ Elden Ring: `docs/research/elden-ring-agentic-lessons.md` mục 8.
 - **Reranker local (code đã có 03/12/2026, chưa đo):** dùng L12 (`Xenova/ms-marco-MiniLM-L-12-v2`) qua adapter FastEmbed có sẵn làm dự phòng khi Jina hết tiền hoặc quá hạn: Jina → L12 → RRF. Chưa đo trên Chisa. Chi tiết: `docs/research/elden-ring-agentic-lessons.md` mục 9.
 - **Backlog công cụ (sau R4):** `set_conditions` và khuôn bảng so sánh cho Composer, đi cùng BL-001/002; `run_python` chỉ khi có ADR sandbox. Mục 10 của báo cáo trên.
-- **Sau R4:** R5 Tier B và trí nhớ đầy đủ, R6 gỡ v1 và gộp `thread_turns` vào `messages`.
+- **R5 (đã merge #128):** nền tảng trí nhớ (văn bản ở Postgres, Qdrant dựng lại được), fact có thời hạn hiệu lực, API và cài đặt web, `/memory` Discord, mặc định bật cho thành viên, reflection hằng tuần, Tier B vào corpus `2026.12.04-1`. Chưa làm hoặc chưa đo: KNW-009, golden v2 cho quest, NPC, echo, weapon, retrieval trên corpus mới. Chủ dự án chưa quyết có bật `MEMORY_REFLECTION_ENABLED` ở môi trường thật.
+- **Sau R5:** R6 gỡ v1 và gộp `thread_turns` vào `messages`; chưa bắt đầu.
 
 ## 18. Thuật ngữ
 
