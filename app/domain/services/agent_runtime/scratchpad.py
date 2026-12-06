@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_runtime.planner import UNTRUSTED_TAG
@@ -13,6 +15,7 @@ from app.domain.services.agent_tools.registry import ToolError
 _UNSAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]")
 _WHITESPACE = re.compile(r"\s+")
 TOOL_NAME_MAX_LENGTH = 64
+ARGUMENTS_MAX_CHARS = 200
 CORRECTION_HINTS = {
     "unknown_tool": "That tool does not exist. Use one of the listed tools.",
     "invalid_arguments": "The arguments were rejected. Fix the listed fields and call again.",
@@ -33,8 +36,18 @@ def _safe_name(name: str) -> str:
     return _UNSAFE_NAME.sub("?", name)[:TOOL_NAME_MAX_LENGTH]
 
 
+def _compact_arguments(arguments: Mapping[str, Any]) -> str:
+    """Model-written arguments, shortened and escaped so they cannot close the fence."""
+    raw = json.dumps(arguments, ensure_ascii=False, separators=(",", ":"), default=str)
+    return _fence(_WHITESPACE.sub(" ", raw)[:ARGUMENTS_MAX_CHARS])
+
+
 def render_results(
-    step: int, tool: str, entries: Sequence[LedgerEntry], limits: AgentLimits
+    step: int,
+    tool: str,
+    entries: Sequence[LedgerEntry],
+    limits: AgentLimits,
+    arguments: Mapping[str, Any] | None = None,
 ) -> str:
     shown = entries[: limits.max_results_per_call]
     lines = []
@@ -44,6 +57,8 @@ def render_results(
     if len(entries) > len(shown):
         lines.append(f"(+{len(entries) - len(shown)} more evidence items, not shown)")
     body = "\n".join(lines) or "(no new evidence)"
+    if arguments:
+        body = f"arguments: {_compact_arguments(arguments)}\n{body}"
     return f'<{UNTRUSTED_TAG} step="{step}" tool="{_safe_name(tool)}">\n{body}\n</{UNTRUSTED_TAG}>'
 
 

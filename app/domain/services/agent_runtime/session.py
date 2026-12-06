@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -272,15 +273,17 @@ class AgentSession:
         except TimeoutError:
             self.stop = AgentStopReason.BUDGET_TIME
             return
-        for result in results:
-            self._observe(result)
+        for call, result in zip(calls, results, strict=True):
+            self._observe(result, call.arguments)
             self._emit(result.tool, STATUS_DONE)
 
-    def _observe(self, result: ToolResult) -> None:
+    def _observe(self, result: ToolResult, arguments: Mapping[str, Any] | None) -> None:
         if result.error is not None:
             block = render_error(self._step, result.tool, result.error.kind.value, result.error)
         else:
-            block = render_results(self._step, result.tool, result.entries, self._limits)
+            block = render_results(
+                self._step, result.tool, result.entries, self._limits, arguments
+            )
         self._observations.append(block)
 
     def check(self) -> None:
