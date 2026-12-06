@@ -77,7 +77,8 @@ residue_patterns:
   - "\\{\\|"
   - "&nbsp;|&amp;"
   - "https?://"
-  - "Media:|File:"
+  # A namespace link is glued to its target; prose such as "Log File: 3" is not residue.
+  - "\\b(?:Media|File):\\S"
   - "\\.ogg\\b"
   - "\\[ ?\\]"
 # A fact row whose header matches has its cards kept as "name xN" instead of dropped (mail attachments).

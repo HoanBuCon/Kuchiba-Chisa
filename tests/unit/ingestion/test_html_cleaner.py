@@ -648,3 +648,13 @@ def test_chat_outside_a_dialogue_box_becomes_dialogue() -> None:
 
     assert [b.kind for b in doc.blocks] == [BlockKind.DIALOGUE]
     assert doc.blocks[0].turns[0].speaker == "Bertolt"
+
+
+@pytest.mark.parametrize("text", ["Log File: 3", "She sent you a file: the map", "Media: press"])
+def test_prose_mentioning_a_file_is_not_residue(text: str) -> None:
+    assert RULES.residue.search(text) is None
+
+
+@pytest.mark.parametrize("text", ["File:Lily.png", "see Media:Theme.ogg"])
+def test_namespace_links_are_residue(text: str) -> None:
+    assert RULES.residue.search(text) is not None
