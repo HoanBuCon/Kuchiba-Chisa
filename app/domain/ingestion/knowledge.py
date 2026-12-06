@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 
 from app.domain.ingestion.chunking import Chunk
 from app.domain.ingestion.documents import BlockKind, CanonicalDocument, TurnKind
+from app.domain.ingestion.han_viet import CHINESE_LANGUAGES, han_viet_reading
 from app.domain.ingestion.pages import PageState, PageStatus
 
 LOCATION_CATEGORY = re.compile(r"^(?:Category:)?(.+) Locations$")
@@ -20,6 +21,7 @@ NATION_FIELDS = ("nation",)
 LOCATION_FIELDS = ("region", "area", "location", "startLocation", "base")
 ALIAS_FIELDS = ("alias", "realname")
 QUEST_FAMILIES = frozenset({"main_quest", "quest"})
+UNVERIFIED = "unverified"
 MAX_SPEAKERS = 8
 MIN_GLOSSARY_LETTERS = 3
 MIN_PREFIX_PAGES = 2
@@ -36,6 +38,7 @@ class AliasKind:
     OTHER_LANGUAGE = "other_language"
     INFOBOX = "infobox"
     INFERRED = "inferred"
+    HAN_VIET = "han_viet"
 
 
 # Entities known only from infobox data: their pages are in no text tier yet (ING-014).
@@ -267,7 +270,29 @@ def build_aliases(
                 add(Alias(value.strip(), document.title, AliasKind.INFOBOX, "medium", (key,)))
     for alias in infer_prefix_aliases(edges, _common_words(documents)):
         add(alias)
+    for alias in build_han_viet_aliases(documents):
+        add(alias)
     return list(aliases.values())
+
+
+def build_han_viet_aliases(documents: Iterable[CanonicalDocument]) -> list[Alias]:
+    """Unverified readings of Chinese names; a reading shared by several pages names none."""
+    pages_by_reading: dict[str, set[str]] = defaultdict(set)
+    evidence: dict[tuple[str, str], tuple[str, ...]] = {}
+    for document in documents:
+        root = document.title.split("/")[0]
+        for language, name in document.other_names:
+            reading = han_viet_reading(name) if language in CHINESE_LANGUAGES else None
+            if reading:
+                pages_by_reading[reading].add(root)
+                evidence.setdefault((reading, root), (language, name))
+    unique = {
+        reading: next(iter(pages)) for reading, pages in pages_by_reading.items() if len(pages) == 1
+    }
+    return [
+        Alias(reading, root, AliasKind.HAN_VIET, UNVERIFIED, evidence[reading, root])
+        for reading, root in sorted(unique.items())
+    ]
 
 
 def infer_prefix_aliases(

@@ -230,7 +230,7 @@ async def _evaluate_runtime(version: str) -> list[CaseOutcome]:
         QdrantLoreIndex(client, staging_collection(Collection.CANON, version)),
         FastEmbedAdapter(threads=EMBED_THREADS),
         _FrozenTranslator(golden.cases, load_translations(TRANSLATIONS_PATH)),
-        EntityLinker.from_knowledge(knowledge),
+        EntityLinker.from_knowledge(knowledge, use_han_viet=settings.ENTITY_LINK_HAN_VIET),
         [_LocalReranker()],
         LoreSearchSettings(
             candidates=CANDIDATES,
@@ -263,7 +263,8 @@ async def evaluate(version: str, mode: str) -> tuple[dict[str, Any], list[CaseOu
     knowledge = FileGoldStore(Path(settings.INGESTION_DATA_DIR)).read_knowledge(version)
     embedder = FastEmbedAdapter(threads=EMBED_THREADS)
     client = AsyncQdrantClient(url=settings.QDRANT_URL, api_key=settings.QDRANT_API_KEY, timeout=60)
-    search = StagedCorpusSearch(client, version, EntityLinker.from_knowledge(knowledge))
+    linker = EntityLinker.from_knowledge(knowledge, use_han_viet=settings.ENTITY_LINK_HAN_VIET)
+    search = StagedCorpusSearch(client, version, linker)
     outcomes = []
     http = httpx.AsyncClient()
     reranker: Any = _jina_reranker(http) if mode in PAID_MODES else None
