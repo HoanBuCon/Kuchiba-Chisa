@@ -138,8 +138,6 @@ def validate_environment(env: Env, *, with_discord: bool = False) -> list[str]:
         elif host_of(env[key]) not in LOCAL_HOSTS:
             problems.append(f"{key} must point to localhost (found a non-local host)")
     for key in (
-        "CELERY_BROKER_URL",
-        "CELERY_RESULT_BACKEND",
         "PUBLIC_APP_URL",
         "CORE_RAG_BASE_URL",
     ):
