@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.3.2 |
+| Phiên bản | 2.3.3 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -37,6 +37,7 @@
 | 2.3.0 | 2026-11-14 | Chủ dự án (uỷ quyền chọn kiến trúc và công nghệ) | Kiến trúc sau nghiên cứu, theo ADR-0005 và `docs/design/target-architecture.md`: bộ điều phối và Advanced RAG viết bằng Python thuần, LangGraph chỉ cho làn Agentic (ASM-004 đã kiểm chứng trên máy dev); bước hiểu câu hỏi gộp chọn làn và viết lại câu hỏi (MODE-008, ADV-001…003, ADV-010); claim hai ngôn ngữ và lời dẫn theo giọng Chisa (GRD-001, GRD-003); Redis Streams chỉ bắt buộc cho Agentic (CH-001); thêm REL-007; cập nhật mục 3.2, 3.3, 3.4, 3.5.4, 3.5.6, 3.5.7, 3.5.10, 8.2, 10 |
 | 2.3.1 | 2026-11-15 | Chủ dự án | QUAL-004 đo trong phạm vi Advanced, không tính câu nhiều bước (báo riêng, thuộc QUAL-007); báo kèm khoảng tin cậy 95% |
 | 2.3.2 | 2026-12-03 | Chủ dự án | Trí nhớ dài hạn **bật mặc định cho member** (opt-out, lưu mặc định 365 ngày); vãng lai luôn tắt; tắt là xoá trí nhớ dài hạn. Công tắc trên web và lệnh `/memory on|off|status` trên Discord (đồng ý theo từng guild). Cập nhật MEM-001, MEM-008 |
+| 2.3.3 | 2026-12-07 | Chủ dự án (uỷ quyền chọn phương án) | Thêm CONV-006: một kho tin nhắn duy nhất cho hội thoại, theo [ADR-0006](adr/0006-merge-thread-turns-into-messages.md); không đổi yêu cầu nào khác |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -947,6 +948,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 | CONV-003 | Summary PHẢI được tạo bởi job nền theo ngưỡng token, không chặn lượt chat | Đo: lượt chat không chờ summary |
 | CONV-004 | Người dùng PHẢI xem, đổi tên, xoá thread; xoá thread kích hoạt workflow xoá dẫn xuất (summary, checkpoint, vector liên quan) | Test xoá và xác minh |
 | CONV-005 | Kênh guild PHẢI giữ tính năng cộng đồng hiện có (transcript gần đây do bot gửi, topic summary, ambient mood) | Test hồi quy cộng đồng |
+| CONV-006 | Nội dung hội thoại PHẢI nằm trong **một kho duy nhất**, thuộc thread (`thread_turns`, ADR-0006); bảng `messages` và `conversations` của v1 PHẢI được gỡ theo expand → migrate → contract. Xoá thread hoặc dữ liệu người dùng PHẢI xoá hết nội dung lượt, và telemetry không chứa nội dung đó (MON-013) | Sau contract không còn bảng `messages`/`conversations`; test `conv01`, `rel07`, `mem05` và erasure (SEC-DATA-002) xanh; `alembic check` sạch |
 
 ## 4.4 Chế độ Advanced RAG (ADV)
 
