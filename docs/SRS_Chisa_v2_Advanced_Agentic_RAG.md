@@ -37,7 +37,7 @@
 | 2.3.0 | 2026-11-14 | Chủ dự án (uỷ quyền chọn kiến trúc và công nghệ) | Kiến trúc sau nghiên cứu, theo ADR-0005 và `docs/design/target-architecture.md`: bộ điều phối và Advanced RAG viết bằng Python thuần, LangGraph chỉ cho làn Agentic (ASM-004 đã kiểm chứng trên máy dev); bước hiểu câu hỏi gộp chọn làn và viết lại câu hỏi (MODE-008, ADV-001…003, ADV-010); claim hai ngôn ngữ và lời dẫn theo giọng Chisa (GRD-001, GRD-003); Redis Streams chỉ bắt buộc cho Agentic (CH-001); thêm REL-007; cập nhật mục 3.2, 3.3, 3.4, 3.5.4, 3.5.6, 3.5.7, 3.5.10, 8.2, 10 |
 | 2.3.1 | 2026-11-15 | Chủ dự án | QUAL-004 đo trong phạm vi Advanced, không tính câu nhiều bước (báo riêng, thuộc QUAL-007); báo kèm khoảng tin cậy 95% |
 | 2.3.2 | 2026-12-03 | Chủ dự án | Trí nhớ dài hạn **bật mặc định cho member** (opt-out, lưu mặc định 365 ngày); vãng lai luôn tắt; tắt là xoá trí nhớ dài hạn. Công tắc trên web và lệnh `/memory on|off|status` trên Discord (đồng ý theo từng guild). Cập nhật MEM-001, MEM-008 |
-| 2.3.3 | 2026-12-07 | Chủ dự án (uỷ quyền chọn phương án) | Thêm CONV-006: một kho tin nhắn duy nhất cho hội thoại, theo [ADR-0006](adr/0006-merge-thread-turns-into-messages.md); không đổi yêu cầu nào khác |
+| 2.3.3 | 2026-12-07 | Chủ dự án (uỷ quyền chọn phương án) | Thêm CONV-006: một kho tin nhắn duy nhất cho hội thoại, theo [ADR-0006](adr/0006-thread-turns-single-message-store.md); không đổi yêu cầu nào khác |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
