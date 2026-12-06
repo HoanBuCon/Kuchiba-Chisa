@@ -1,6 +1,6 @@
 # Silver cleaning rules (ING-003, ING-012, E3-E5). Bump cleaner_version on any change that alters output.
 version: 1
-cleaner_version: silver-15
+cleaner_version: silver-16
 # Elements removed with their whole subtree, by CSS class or tag; the key is the removal reason.
 drop:
   ui:
@@ -54,6 +54,10 @@ repairs:
   # A link that lost its opening brackets keeps only its label: "The False Sovereign|figure]]".
   # Page titles are capitalised words, so lower-case words before them are kept.
   - {pattern: '(?:[A-Z][\w''-]* ){0,3}[A-Z][\w''-]*\|([^\]\n]*)\]\]', replace: '\1'}
+  # A half-written link leaves one bracket pair behind: "[[Pilar, uh..." and "(Obtain 5 Pavo Plum]]".
+  - {pattern: '\[\[|\]\]', replace: ''}
+  # A template call that rendered its empty argument list.
+  - {pattern: 'Series\(\[\],?\s*\)\s*', replace: ''}
   - {pattern: '\{\{|\}\}', replace: ''}
   # Game-client text tags: plural form and the touch-input verb stand in for the variable.
   - {pattern: '\{Cus:Sap,S=\S+ P=(\S+)[^}]*\}', replace: '\1'}
@@ -73,7 +77,8 @@ residue_patterns:
   - "\\{\\|"
   - "&nbsp;|&amp;"
   - "https?://"
-  - "Media:|File:"
+  # A namespace link is glued to its target; prose such as "Log File: 3" is not residue.
+  - "\\b(?:Media|File):\\S"
   - "\\.ogg\\b"
   - "\\[ ?\\]"
 # A fact row whose header matches has its cards kept as "name xN" instead of dropped (mail attachments).

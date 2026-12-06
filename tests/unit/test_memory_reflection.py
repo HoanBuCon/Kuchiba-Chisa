@@ -19,6 +19,10 @@ from app.infrastructure.background.memory_reflection_handler import (
     iso_week_label,
     reflection_job,
 )
+from app.infrastructure.database.repositories.reflection_input_source import (
+    MAX_MEMORIES,
+    PostgresReflectionInputSource,
+)
 
 USER = uuid.uuid4()
 NOW = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
@@ -329,3 +333,45 @@ def test_member_query_excludes_members_who_turned_memory_off() -> None:
     assert "long_term_memory_enabled" in sql
     assert "retention_days IS NOT NULL" in sql
     assert "is_active" in sql
+
+
+class _OldestFirstSource:
+    def __init__(self, memories) -> None:
+        self.memories = memories
+        self.asked_limit = None
+
+    async def list_user_memories_since(self, user_id, created_at_from, limit):
+        self.asked_limit = limit
+        return self.memories[:limit]
+
+
+class _EmptySession:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def scalars(self, _query):
+        return []
+
+
+def test_input_source_keeps_the_newest_memories_in_chronological_order(monkeypatch) -> None:
+    from app.domain.interfaces.core_memory_consolidation import EpisodicMemory
+    from app.infrastructure.database.repositories import reflection_input_source as module
+
+    class _NoFacts:
+        def __init__(self, _session) -> None: ...
+
+        async def list_for_owner(self, _owner):
+            return []
+
+    monkeypatch.setattr(module, "SqlAlchemyMemoryFactRepository", _NoFacts)
+    total = MAX_MEMORIES + 5
+    memories = [EpisodicMemory(id=str(i), text=f"m{i}", created_at=1000 + i) for i in range(total)]
+    source = _OldestFirstSource(memories)
+    reader = PostgresReflectionInputSource(lambda: _EmptySession(), source)
+
+    inputs = asyncio.run(reader.load("owner", 0))
+
+    assert inputs.memories == [f"m{i}" for i in range(5, total)]

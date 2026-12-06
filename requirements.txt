@@ -26,7 +26,7 @@ docstring_parser==0.18.0
 duckduckgo_search==8.1.1
 fastapi==0.162.0
 fastembed==0.9.1
-filelock==4.2.1
+filelock==4.3.0
 flatbuffers==25.12.19
 frozenlist==1.8.0
 fsspec==2026.6.0

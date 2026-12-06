@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from itertools import zip_longest
 
 import lxml.html
 from lxml import etree
@@ -38,6 +39,11 @@ DIALOGUE_STRUCTURE = (
 )
 NESTED_STRUCTURE = (
     './/table|.//div[contains(@class, "wds-tabber")]|.//div[contains(@class, "dialogue")]'
+)
+# Fandom nests the tab list in a wrapper div on newer layouts.
+TAB_LABELS_XPATH = (
+    './ul//*[contains(@class, "wds-tabs__tab-label")]'
+    '|./div[contains(@class, "wds-tabs__wrapper")]//*[contains(@class, "wds-tabs__tab-label")]'
 )
 LIST_TAGS = {"ul", "ol", "dl"}
 INLINE_TAGS = {
@@ -490,6 +496,8 @@ def _element_blocks(
         yield from _tabber_blocks(element, section, rules)
     elif _has_class(element, "dialogue"):
         yield from _dialogue_blocks(element, section)
+    elif _has_class(element, "wuwawl-container"):
+        yield from _chat_blocks(element, section)
     elif _has_class(element, "description-wrapper") or element.xpath(
         './div[contains(@class, "description-wrapper")]'
     ):
@@ -522,12 +530,12 @@ def _tabber_blocks(
     tabber: HtmlElement, section: tuple[str, ...], rules: CleaningRules
 ) -> Iterator[Block]:
     """Tabs such as Rover's Male/Female voicelines become variants instead of merged text (E5)."""
-    labels = [
-        extract_text(label)
-        for label in tabber.xpath('./ul//*[contains(@class, "wds-tabs__tab-label")]')
-    ]
+    labels = [extract_text(label) for label in tabber.xpath(TAB_LABELS_XPATH)]
     contents = tabber.xpath('./div[contains(@class, "wds-tab__content")]')
-    for label, content in zip(labels, contents, strict=False):
+    # A tab without a label still holds text, so contents are never trimmed to the labels.
+    for label, content in zip_longest(labels, contents, fillvalue=""):
+        if isinstance(content, str):
+            continue
         _wrap_inline_runs(content)
         for child in content:
             if not isinstance(child.tag, str):
@@ -651,6 +659,13 @@ def _dialogue_blocks(element: HtmlElement, section: tuple[str, ...]) -> Iterator
     containers = [element] if _has_class(element, "dialogue") else element.xpath(TOP_LEVEL_DIALOGUE)
     turns = tuple(turn for container in containers for turn in _dialogue_turns(container, depth=0))
     _require_complete_turns(containers, turns)
+    if turns:
+        yield Block(BlockKind.DIALOGUE, section, "\n".join(t.render() for t in turns), turns=turns)
+
+
+def _chat_blocks(chat: HtmlElement, section: tuple[str, ...]) -> Iterator[Block]:
+    """An in-game chat written outside a dialogue box is still dialogue."""
+    turns = tuple(_chat_turns(chat, depth=0))
     if turns:
         yield Block(BlockKind.DIALOGUE, section, "\n".join(t.render() for t in turns), turns=turns)
 

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 
-from app.domain.interfaces.core_memory_consolidation import IEpisodicMemorySource
+from app.domain.interfaces.core_memory_consolidation import EpisodicMemory, IEpisodicMemorySource
 from app.domain.interfaces.memory_reflection import ReflectionInputs
 from app.infrastructure.database.models.thread import ThreadModel, ThreadSummaryModel
 from app.infrastructure.database.repositories.memory_fact_repository import (
@@ -16,6 +16,8 @@ from app.infrastructure.database.repositories.memory_fact_repository import (
 )
 
 MAX_MEMORIES = 30
+# The store returns oldest first, so the whole window is read to keep its newest end.
+MEMORY_FETCH_CAP = 1000
 MAX_FACTS = 30
 MAX_SUMMARIES = 5
 # Keeps the prompt small however long a stored text is.
@@ -28,7 +30,8 @@ class PostgresReflectionInputSource:
         self._memories = memories
 
     async def load(self, owner: str, since: int) -> ReflectionInputs:
-        episodic = await self._memories.list_user_memories_since(owner, since, MAX_MEMORIES)
+        window = await self._memories.list_user_memories_since(owner, since, MEMORY_FETCH_CAP)
+        episodic = newest_memories(window)
         since_at = datetime.fromtimestamp(since, UTC)
         async with self._sessions() as session:
             facts = await SqlAlchemyMemoryFactRepository(session).list_for_owner(owner)
@@ -53,6 +56,11 @@ class PostgresReflectionInputSource:
             facts=[_clip(text) for text in recent_facts[:MAX_FACTS]],
             thread_summaries=[_clip(text) for text in summary_texts],
         )
+
+
+def newest_memories(oldest_first: Sequence[EpisodicMemory]) -> list[EpisodicMemory]:
+    """The newest MAX_MEMORIES of a window, still in chronological order."""
+    return list(oldest_first[-MAX_MEMORIES:])
 
 
 def _clip(text: str) -> str:

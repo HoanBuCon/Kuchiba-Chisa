@@ -599,3 +599,62 @@ def test_family_contracts_cover_the_tier_b_text_families() -> None:
         assert contracts[family].requires_infobox
     assert BlockKind.DIALOGUE in contracts["event_story"].required_kinds
     assert not contracts["quest"].required_kinds
+
+
+def test_half_written_links_and_empty_template_calls_leave_no_residue() -> None:
+    doc = _clean(
+        '<dl><dd><b>Rebecca:</b> [[<a href="/wiki/Pilar" title="Pilar">Pilar</a>, uh... gone.</dd>'
+        "<dd>Series([], ) <b>Zhezhi:</b> Actually...</dd></dl>"
+        "<dl><dt>(Obtain 5 Pavo Plum]]</dt></dl>"
+    )
+
+    text = "\n".join(b.text for b in doc.blocks)
+    assert RULES.residue.search(text) is None
+    assert "Pilar, uh... gone." in text
+    assert "Zhezhi: Actually..." in text
+
+
+def test_tabber_with_labels_in_a_wrapper_div_keeps_every_tab() -> None:
+    doc = _clean(
+        '<div class="wds-tabber"><div class="wds-tabs__wrapper"><ul class="wds-tabs"><li>'
+        '<div class="wds-tabs__tab-label">Help</div></li>'
+        '<li><div class="wds-tabs__tab-label">Expose</div></li></ul></div>'
+        '<div class="wds-tab__content"><p>Kept quiet.</p></div>'
+        '<div class="wds-tab__content"><p>Told everyone.</p></div></div>'
+    )
+
+    assert [(b.text, b.variant) for b in doc.blocks] == [
+        ("Kept quiet.", "Help"),
+        ("Told everyone.", "Expose"),
+    ]
+    assert doc.unexplained_text == ()
+
+
+def test_tabber_without_labels_still_keeps_its_contents() -> None:
+    doc = _clean(
+        '<div class="wds-tabber"><div class="wds-tab__content"><p>First path.</p></div>'
+        '<div class="wds-tab__content"><p>Second path.</p></div></div>'
+    )
+
+    assert [b.text for b in doc.blocks] == ["First path.", "Second path."]
+
+
+def test_chat_outside_a_dialogue_box_becomes_dialogue() -> None:
+    doc = _clean(
+        '<div class="wuwawl-container"><div class="wuwawl-group">'
+        '<div class="wuwawl-author">Bertolt</div><div class="wuwawl-content">It is me.</div>'
+        "</div></div>"
+    )
+
+    assert [b.kind for b in doc.blocks] == [BlockKind.DIALOGUE]
+    assert doc.blocks[0].turns[0].speaker == "Bertolt"
+
+
+@pytest.mark.parametrize("text", ["Log File: 3", "She sent you a file: the map", "Media: press"])
+def test_prose_mentioning_a_file_is_not_residue(text: str) -> None:
+    assert RULES.residue.search(text) is None
+
+
+@pytest.mark.parametrize("text", ["File:Lily.png", "see Media:Theme.ogg"])
+def test_namespace_links_are_residue(text: str) -> None:
+    assert RULES.residue.search(text) is not None
