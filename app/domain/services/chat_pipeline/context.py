@@ -13,7 +13,7 @@ from app.domain.services.attachment_manifest import AttachmentManifest
 from app.domain.services.context_budget_manager import BudgetAudit
 from app.domain.services.guardrails.injection_guard import InjectionAssessment
 from app.domain.services.lore_answer_cache import LoreAnswerCacheIdentity
-from app.domain.services.rag import RAGContext
+from app.domain.services.rag.base import RAGContext
 
 
 @dataclass
