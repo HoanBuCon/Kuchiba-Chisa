@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -537,20 +536,14 @@ async def test_cache_metadata_never_contains_raw_prompt_query_or_principal() -> 
     assert context.user_id not in key
     assert context.user_id not in raw
 
-    tracker = SimpleNamespace(add_step=MagicMock())
     request = _context(user_id=context.user_id)
     request.history = list(context.history)
     await CacheStage(
         cache,
         CorpusProvider(),
         _contract(),
-        pipeline_tracker=tracker,
         clock=lambda: NOW + 1,
     ).process(request)
-    tracked = json.dumps(tracker.add_step.call_args.kwargs, default=str)
-    assert PROTECTED_SENTINEL not in tracked
-    assert context.cleaned_query not in tracked
-    assert context.chisa_reply not in tracked
 
 
 def test_generation_identity_tracks_only_enabled_be02_models_and_routing() -> None:

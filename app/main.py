@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -75,9 +74,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     redis_ok = await redis_service.health_check()
     if redis_ok:
         log.info("Redis connection verified ✓")
-        from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-
-        asyncio.create_task(pipeline_tracker.start_redis_subscriber())
     else:
         startup_errors.append("Redis: health check failed")
         log.error("Redis startup health check failed")
@@ -186,10 +182,6 @@ def create_app() -> FastAPI:
     # Public API routes.
     app.include_router(chat.router, prefix="/api/v1", tags=["Chat"])
     app.include_router(community.router, prefix="/api/v1", tags=["Community"])
-    # Security boundary (TD-002, SEC-API-007): pipeline traces may contain
-    # prompts, conversation data, and model internals. The legacy visualizer
-    # is intentionally not mounted until its authenticated, redacted admin
-    # replacement is available.
     # app.include_router(users.router, prefix="/api/v1", tags=["Users"])
 
     app.include_router(admin_ingestion.router, prefix="/api/v1")

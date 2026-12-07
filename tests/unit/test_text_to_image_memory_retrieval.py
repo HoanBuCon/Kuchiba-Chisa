@@ -121,7 +121,6 @@ async def test_intent_classification_image_retrieval_anchors():
         embedder=mock_embedder,
         query_rewriter=None,
         conv_repo_factory=None,
-        pipeline_tracker=None,
     )
 
     test_queries = [

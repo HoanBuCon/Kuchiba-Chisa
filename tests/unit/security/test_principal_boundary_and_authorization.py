@@ -153,7 +153,6 @@ async def test_chat_payload_identity_fields_are_rejected_and_principal_is_used(
         )
 
     request = ChatRequest(message="hello")
-    monkeypatch.setattr(chat, "_start_chat_trace", lambda *args: "trace-1")
     monkeypatch.setattr(
         chat,
         "_run_chat_request",
@@ -308,10 +307,6 @@ async def test_community_payload_identity_fields_are_rejected_and_principal_is_u
         ),
     )
     session = SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock())
-    from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-
-    monkeypatch.setattr(pipeline_tracker, "start_trace", lambda **kwargs: "trace-1")
-    monkeypatch.setattr(pipeline_tracker, "end_trace", lambda **kwargs: None)
 
     response = await community.community_chat_endpoint(
         request=request,

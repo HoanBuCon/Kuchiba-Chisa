@@ -4,7 +4,6 @@ from collections.abc import Callable
 from app.domain.interfaces.cache_provider import ICacheProvider
 from app.domain.interfaces.repositories import IConversationRepository, IUserRepository
 from app.domain.interfaces.session import IDbSession
-from app.domain.interfaces.tracker import IPipelineTracker
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stage import PipelineStage
 
@@ -19,12 +18,10 @@ class PersistenceStage(PipelineStage):
         user_repo_factory: Callable[[IDbSession], IUserRepository],
         conv_repo_factory: Callable[[IDbSession], IConversationRepository],
         cache_provider: ICacheProvider | None = None,
-        pipeline_tracker: IPipelineTracker | None = None,
     ):
         self.user_repo_factory = user_repo_factory
         self.conv_repo_factory = conv_repo_factory
         self.cache_provider = cache_provider
-        self.pipeline_tracker = pipeline_tracker
 
     async def process(self, context: ChatContext) -> ChatContext:
         user_uuid = context.user_uuid
@@ -81,27 +78,5 @@ class PersistenceStage(PipelineStage):
         context.stats = stats
         context.state_revision = stats.state_revision
 
-        if self.pipeline_tracker:
-            self.pipeline_tracker.add_step(
-                name="persistence",
-                stage_id="stage_9_persist",
-                depth=0,
-                category="stage_root",
-                status="success",
-                title="Stage 9: [PERSIST] Lưu trữ Dữ liệu Bền vững",
-                subtitle=f"Interaction #{stats.interaction_count} · {total_tokens} tokens",
-                data={
-                    "conv_id": str(conversation_id),
-                    "user_uuid": user_uuid,
-                    "user_message_length": len(context.user_message) if context.user_message else 0,
-                    "assistant_reply_length": len(context.chisa_reply)
-                    if context.chisa_reply
-                    else 0,
-                    "interaction_count": stats.interaction_count,
-                    "last_seen": stats.last_seen,
-                    "total_tokens_persisted": total_tokens,
-                    "status": "success",
-                },
-            )
 
         return context

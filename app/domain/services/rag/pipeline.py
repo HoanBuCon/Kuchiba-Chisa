@@ -5,7 +5,6 @@ from typing import Any
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter, LLMCallBudget
 from app.domain.interfaces.session import IDbSession
-from app.domain.interfaces.tracker import IPipelineTracker
 from app.domain.services.guardrails.injection_guard import (
     ContentSource,
     GuardAction,
@@ -50,7 +49,6 @@ class RAGPipeline:
         image_memory_retriever: ImageMemoryRetriever | None = None,
         assessor: ContextAssessor | None = None,
         thinking_loop_agent: ThinkingLoopAgent | None = None,
-        pipeline_tracker: IPipelineTracker | None = None,
         entity_resolver: EntityResolver | None = None,
         injection_guard: InjectionGuard | None = None,
     ):
@@ -76,11 +74,6 @@ class RAGPipeline:
             raise ValueError("thinking_loop_agent is required")
         else:
             self.thinking_loop_agent = thinking_loop_agent
-            
-        if pipeline_tracker is None:
-            raise ValueError("pipeline_tracker is required")
-        else:
-            self.pipeline_tracker = pipeline_tracker
             
         self.entity_resolver = entity_resolver
         self.injection_guard = injection_guard or InjectionGuard()
@@ -391,76 +384,6 @@ class RAGPipeline:
                     log.error("Failed to retrieve data from Qdrant vector database", error=str(ex))
 
             scoring_details = [x[2] for x in lore_scored[:RAGTuning.TOP_K] if len(x) > 2 and x[2]]
-
-            # Emit sub-nodes 5.1.a, 5.1.c, 5.1.d, 5.1.e
-            if lore_chunks:
-                self.pipeline_tracker.add_step(
-                    name="lore_retrieval",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.a [VECTOR] Truy hồi Lore Qdrant (Parent-Child)",
-                    subtitle=f"\"{cleaned_query[:24]}...\" ({len(lore_chunks)} chunks từ {len(queried_lore_cols)} collections)",
-                    data={
-                        "query": cleaned_query,
-                        "source": "knowledge_retrieval_round_1",
-                        "collections_queried": queried_lore_cols,
-                        "chunks_count": len(lore_chunks),
-                        "chunks": [
-                            {"text": x[0], "score": round(x[1], 3), "metadata": x[2] if len(x) > 2 else {}}
-                            for x in lore_scored[:RAGTuning.TOP_K]
-                        ],
-                        "extracted_entities": list(extracted),
-                        "expanded_entities": list(expanded),
-                    }
-                )
-
-            if memories:
-                self.pipeline_tracker.add_step(
-                    name="memory_retrieval",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.c [MEMORY] Truy hồi Ký ức Dài hạn (Qdrant Memory)",
-                    subtitle=f"Đã tìm thấy {len(memories)} ký ức liên quan",
-                    data={
-                        "source": "knowledge_retrieval_round_1",
-                        "memories_count": len(memories),
-                        "memories": memories,
-                    }
-                )
-
-            if guild_memories:
-                self.pipeline_tracker.add_step(
-                    name="guild_memory_retrieval",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.d [GUILD MEMORY] Truy hồi Tri thức Server (Qdrant Guild)",
-                    subtitle=f"Đã tìm thấy {len(guild_memories)} tri thức / sự kiện chung của Server",
-                    data={
-                        "source": "knowledge_retrieval_round_1",
-                        "guild_id": str(guild_id),
-                        "guild_memories_count": len(guild_memories),
-                        "guild_memories": guild_memories,
-                    }
-                )
-
-            if retrieved_images:
-                self.pipeline_tracker.add_step(
-                    name="image_memory_retrieval",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.e [IMAGE MEMORY] Truy hồi Ký Ức Hình Ảnh (Qdrant Image Memories)",
-                    subtitle=f"Đã tìm thấy {len(retrieved_images)} ảnh phù hợp (Top Score: {retrieved_images[0].get('score', 0):.2f})",
-                    data={
-                        "source": "knowledge_retrieval_round_1",
-                        "retrieved_images_count": len(retrieved_images),
-                        "retrieved_images": retrieved_images,
-                    }
-                )
-
         # Helper coroutine: Execute Web Search & Deep Crawler
         async def _fetch_web_search_data():
             nonlocal web_search_1_res, search_msg
@@ -486,20 +409,6 @@ class RAGPipeline:
                 if assessment.action is GuardAction.QUARANTINE:
                     search_msg = ""
                     web_search_1_res = None
-                from app.domain.services.tools.web_search import web_search_trace_payload
-                self.pipeline_tracker.add_step(
-                    name="web_search",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.b [SEARCH] DuckDuckGo Search & Deep Crawler",
-                    subtitle=f"\"{web_search_1_query[:24]}...\" ({len(web_search_1_res.get('snippets', []))} snippets)",
-                    data=web_search_trace_payload(
-                        web_search_1_res,
-                        source="knowledge_retrieval_round_1",
-                        original_message=web_search_1_query,
-                    ),
-                )
             except Exception as ex:
                 log.error("Failed to execute Web Search Round 1", error=str(ex))
                 search_msg = "(No context retrieved from Web Search)"
@@ -507,20 +416,6 @@ class RAGPipeline:
         # ── EXECUTE STAGE 5 RETRIEVAL ACCORDING TO MODE ──
         if is_hybrid_search_mode:
             # Emit Stage 5 Root Step for Hybrid Mode
-            self.pipeline_tracker.add_step(
-                name="rag_retrieval",
-                stage_id="stage_5_rag",
-                depth=0,
-                category="stage_root",
-                title="Stage 5: [RAG] Truy hồi Tri thức Đa tầng",
-                subtitle="Hybrid Mode · Vector Lore (Qdrant) + DuckDuckGo Web Search",
-                data={
-                    "mode": "HYBRID_SEARCH",
-                    "should_retrieve": True,
-                    "search_query": web_search_1_query,
-                    "intents": list(intent_strs),
-                }
-            )
             await asyncio.gather(_fetch_vector_lore_and_memory(), _fetch_web_search_data())
 
             context_pieces = []
@@ -533,51 +428,11 @@ class RAGPipeline:
             retrieved_context_str = "\n\n".join(context_pieces) if context_pieces else "(No context retrieved)"
 
         elif is_web_search_mode and web_search_tool:
-            self.pipeline_tracker.add_step(
-                name="rag_retrieval",
-                stage_id="stage_5_rag",
-                depth=0,
-                category="stage_root",
-                title="Stage 5: [RAG] Truy hồi Tri thức Đa tầng",
-                subtitle=f"Web Search Mode · \"{web_search_1_query[:25]}...\"",
-                data={
-                    "mode": "WEB_SEARCH",
-                    "should_retrieve": True,
-                    "search_query": web_search_1_query,
-                    "intents": list(intent_strs),
-                }
-            )
             await _fetch_web_search_data()
             retrieved_context_str = f"[Web Search Round 1 Results for '{web_search_1_query}']:\n{search_msg}" if search_msg else "(No context retrieved from Web Search)"
 
         elif is_vector_search_mode and query_vector:
             await _fetch_vector_lore_and_memory()
-            self.pipeline_tracker.add_step(
-                name="rag_retrieval",
-                stage_id="stage_5_rag",
-                depth=0,
-                category="stage_root",
-                title="Stage 5: [RAG] Truy hồi Tri thức Đa tầng",
-                subtitle=f"Vector Search · {len(lore_chunks)} lore · {len(memories)} mems · {len(guild_memories)} guild",
-                data={
-                    "mode": "VECTOR_SEARCH",
-                    "should_retrieve": True,
-                    "intents": list(intent_strs),
-                    "lore_collections_queried": queried_lore_cols,
-                    "extracted_entities": list(extracted),
-                    "expanded_entities": list(expanded),
-                    "retrieved_lore_chunks": lore_chunks,
-                    "lore_scoring_details": scoring_details,
-                    "retrieved_memories": memories,
-                    "retrieved_guild_memories": guild_memories,
-                    "guild_memories_count": len(guild_memories),
-                    "weights": {
-                        "vector": RAGTuning.WEIGHT_VECTOR,
-                        "keyword": RAGTuning.WEIGHT_KEYWORD,
-                        "metadata": RAGTuning.WEIGHT_METADATA
-                    }
-                }
-            )
             context_pieces = []
             if lore_chunks:
                 context_pieces.append("[Retrieved Lore Chunks]:\n" + "\n".join(lore_chunks))
@@ -587,27 +442,6 @@ class RAGPipeline:
                 context_pieces.append("[Retrieved Server Guild Memories]:\n" + "\n".join(guild_memories))
             retrieved_context_str = "\n\n".join(context_pieces) if context_pieces else "(No context retrieved)"
 
-        else:
-            skip_reason = "Code / Technical or Small Talk bypass (0ms RAG)"
-            if is_small_talk:
-                skip_reason = "Small Talk detected (L1 Intent bypass)"
-            elif not has_knowledge_intent:
-                skip_reason = f"Intent '{', '.join(intent_strs)}' does not require Lore or Web retrieval"
-
-            self.pipeline_tracker.add_step(
-                name="rag_retrieval",
-                stage_id="stage_5_rag",
-                depth=0,
-                category="stage_root",
-                title="Stage 5: [RAG] Truy hồi Tri thức Đa tầng",
-                subtitle=f"0ms RAG Bypass ({skip_reason})",
-                data={
-                    "mode": "BYPASS",
-                    "should_retrieve": False,
-                    "skip_reason": skip_reason,
-                    "intents": list(intent_strs),
-                }
-            )
 
         # ── UNIVERSAL CONTEXT ASSESSOR (Đánh giá Đủ Context, Viết lại Query & Chắt lọc Dữ kiện) ──
         is_aligned = True
@@ -643,47 +477,6 @@ class RAGPipeline:
             use_lore = False
             extracted_facts = ""
             
-        # Log assessment result in trace
-        summary_text = conversation_summary or ""
-        history_mode = "summary" if summary_text.strip() else "raw"
-        if history_mode == "summary":
-            history_display = summary_text.strip()
-        elif history and len(history) > 0:
-            history_lines = []
-            for m in history[-4:]:
-                r = m.get("role", "user").upper()
-                c = m.get("content", "")
-                history_lines.append(f"{r}: {c}")
-            history_display = "\n".join(history_lines)
-        else:
-            history_display = "(Không có lịch sử trò chuyện)"
-
-        self.pipeline_tracker.add_step(
-            name="information_alignment_check",
-            stage_id="stage_5_rag",
-            depth=1,
-            category="decision",
-            title="5.2 [LLM & DECISION] Context Assessor & Chắt lọc Dữ kiện",
-            subtitle="✓ Đã đủ thông tin" if is_aligned else f"⚠️ Thiếu dữ liệu ➔ Query 2 ({search_target.upper()}): \"{search_query[:20]}...\"",
-            data={
-                "is_aligned": is_aligned,
-                "reason": alignment_reason,
-                "triggers_loop_thinking": not is_aligned,
-                "use_lore": use_lore,
-                "extracted_facts": extracted_facts,
-                "search_target": search_target,
-                "lore_count": len(lore_chunks),
-                "memory_count": len(memories),
-                "guild_memory_count": len(guild_memories),
-                "has_rag_context": bool(lore_chunks or memories or guild_memories or web_search_1_res),
-                "generated_search_query": search_query,
-                "history_mode": history_mode,
-                "history": history_display,
-                "latest_query": user_message,
-                "retrieved_context": retrieved_context_str
-            }
-        )
-
 
         # ── LOOP THINKING (Search Lần 2 nếu ContextAssessor phát hiện thiếu dữ liệu) ──
         tool_output_msg = ""

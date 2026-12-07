@@ -74,7 +74,6 @@ async def test_ephemeral_flag_propagates_to_ingestion_and_trace_excludes_image_d
     conversation_repo.get_or_create_conversation = AsyncMock(return_value=conv_id)
     conversation_repo.get_recent_history = AsyncMock(return_value=[])
     conversation_repo.get_latest_summary = AsyncMock(return_value=None)
-    tracker = MagicMock()
     session = MagicMock()
     session.commit = AsyncMock()
 
@@ -82,7 +81,6 @@ async def test_ephemeral_flag_propagates_to_ingestion_and_trace_excludes_image_d
         user_repo_factory=lambda _: user_repo,
         emotion_repo_factory=lambda _: emotion_repo,
         conv_repo_factory=lambda _: conversation_repo,
-        pipeline_tracker=tracker,
     )
     context = ChatContext(
         session=session,
@@ -99,18 +97,6 @@ async def test_ephemeral_flag_propagates_to_ingestion_and_trace_excludes_image_d
         save_to_disk=False,
         is_ephemeral=True,
     )
-    trace_data = tracker.add_step.call_args.kwargs["data"]
-    assert "private-image-payload" not in str(trace_data)
-    assert "private-thumbnail" not in str(trace_data)
-    assert trace_data["processed_images"] == [
-        {
-            "image_id": "ephemeral_0",
-            "width": 32,
-            "height": 32,
-            "size_bytes": 15,
-            "is_ephemeral": True,
-        }
-    ]
     assert result.processed_images == ingested
 
 

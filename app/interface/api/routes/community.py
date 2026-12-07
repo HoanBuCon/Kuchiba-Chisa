@@ -89,18 +89,7 @@ async def community_chat_endpoint(
         user_id=actor_id,
         recent_count=len(request.recent_messages),
     )
-    from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-
     message = request.message or ""
-    pipeline_tracker.start_trace(
-        user_id=actor_id,
-        message=message,
-        pipeline="community",
-        source=principal.source,
-        username=username,
-        channel_name=channel_id,
-        guild_name=guild_id,
-    )
     started_at = time.time()
 
     try:
@@ -123,11 +112,6 @@ async def community_chat_endpoint(
         attached_images = execution.attached_images
         citation_ids = execution.citation_ids
         await session.commit()
-        pipeline_tracker.end_trace(
-            response_text=reply_text,
-            emotions=updated_emotions,
-            status="success",
-        )
 
         emotion_caption = None
         if updated_emotions:
@@ -162,22 +146,15 @@ async def community_chat_endpoint(
         )
     except ChatEngineBusyError as error:
         await admission.refund(reservation)
-        pipeline_tracker.end_trace(response_text="Busy", emotions={}, status="error", error="busy")
         raise HTTPException(status_code=429, detail="Chat is busy; try again shortly") from error
     except LLMRateLimitError:
         fallback = "The community chat is busy; please try again shortly."
-        pipeline_tracker.end_trace(
-            response_text=fallback, emotions={}, status="success", error="llm_rate_limited"
-        )
         return CommunityChatResponse(
             response=fallback,
             execution_time_ms=round((time.time() - started_at) * 1000, 2),
         )
     except LLMTimeoutError:
         fallback = "The community chat timed out; please try again shortly."
-        pipeline_tracker.end_trace(
-            response_text=fallback, emotions={}, status="success", error="llm_timeout"
-        )
         return CommunityChatResponse(
             response=fallback,
             execution_time_ms=round((time.time() - started_at) * 1000, 2),
@@ -188,12 +165,6 @@ async def community_chat_endpoint(
             error_type=type(error).__name__,
             channel_id=channel_id,
             user_id=actor_id,
-        )
-        pipeline_tracker.end_trace(
-            response_text="Community chat failed",
-            emotions={},
-            status="error",
-            error=type(error).__name__,
         )
         await session.rollback()
         raise HTTPException(

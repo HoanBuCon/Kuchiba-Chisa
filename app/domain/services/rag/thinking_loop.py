@@ -9,7 +9,6 @@ from app.domain.interfaces.llm_provider import (
     StructuredPrompt,
 )
 from app.domain.interfaces.session import IDbSession
-from app.domain.interfaces.tracker import IPipelineTracker
 from app.shared.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -24,10 +23,8 @@ class ThinkingLoopAgent:
 
     def __init__(
         self,
-        pipeline_tracker: IPipelineTracker,
         lore_retriever: Any | None = None,
     ):
-        self.pipeline_tracker = pipeline_tracker
         self.lore_retriever = lore_retriever
 
     async def run(
@@ -357,23 +354,6 @@ class ThinkingLoopAgent:
                             "search_result": "No further search needed.",
                         }
                     )
-                    self.pipeline_tracker.add_step(
-                        name=f"thinking_loop_cycle_{i}",
-                        stage_id="stage_5_rag",
-                        depth=1,
-                        category="llm_inference",
-                        title=f"5.3.{i} [THINKING] Vòng lặp Loop Thinking Cycle {i}",
-                        subtitle="✓ Đã thu thập đủ thông tin (Dừng vòng lặp)",
-                        data={
-                            "thinking": thinking,
-                            "has_enough_info": True,
-                            "search_query": "",
-                            "search_target": search_target,
-                            "distilled_facts": distilled_facts,
-                            "search_result": "No further search needed.",
-                            "input_context": current_context,
-                        },
-                    )
                     break
 
                 # Execute Adaptive Search (vector, web, or both)
@@ -389,8 +369,6 @@ class ThinkingLoopAgent:
                     lore_retriever=lore_retriever,
                 )
 
-                context_before_search = current_context
-
                 # Append to current context
                 current_context += f"\n\n[Thinking Cycle {i} ({search_target.upper()}) Reasoning]:\n{thinking}\n[Thinking Cycle {i} Results for '{search_query}']:\n{search_result_text}"
 
@@ -405,65 +383,6 @@ class ThinkingLoopAgent:
                     "search_detail": search_details,
                 }
                 thinking_steps.append(step_data)
-
-                # ── Real-time step logging for Inspector / Visualizer ──
-                self.pipeline_tracker.add_step(
-                    name=f"thinking_loop_cycle_{i}",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="llm_inference",
-                    title=f"5.3.{i} [THINKING] Vòng lặp Loop Thinking Cycle {i}",
-                    subtitle=f'Đang tìm kiếm ({search_target.upper()}): "{search_query[:24]}..."',
-                    data={
-                        "thinking": thinking,
-                        "has_enough_info": False,
-                        "search_query": search_query,
-                        "search_target": search_target,
-                        "distilled_facts": distilled_facts,
-                        "search_result": search_result_text,
-                        "input_context": context_before_search,
-                    },
-                )
-
-                # Sub-node for Vector Lore Retrieval (5.3.i.1)
-                if search_target in ("vector", "both") and search_details.get("vector_results"):
-                    self.pipeline_tracker.add_step(
-                        name="lore_retrieval",
-                        stage_id="stage_5_rag",
-                        depth=2,
-                        category="retrieval",
-                        title=f"5.3.{i}.1 [VECTOR] Qdrant Lore Retrieval",
-                        subtitle=f"\"{search_query[:24]}...\" ({len(search_details.get('vector_results', []))} chunks)",
-                        data={
-                            "query": search_query,
-                            "source": f"thinking_loop_cycle_{i}",
-                            "chunks_count": len(search_details.get("vector_results", [])),
-                            "chunks": search_details.get("vector_results", []),
-                        },
-                    )
-
-                # Sub-node for Web Search (5.3.i.1 or 5.3.i.2)
-                if search_target in ("web", "both") and search_details.get("web_results"):
-                    from app.domain.services.tools.web_search import web_search_trace_payload
-
-                    web_sub_idx = (
-                        "2"
-                        if (search_target == "both" and search_details.get("vector_results"))
-                        else "1"
-                    )
-                    self.pipeline_tracker.add_step(
-                        name="web_search",
-                        stage_id="stage_5_rag",
-                        depth=2,
-                        category="tool_execution",
-                        title=f"5.3.{i}.{web_sub_idx} [TOOL] DuckDuckGo Search & Crawler",
-                        subtitle=f"\"{search_query[:24]}...\" ({len(search_details.get('snippets', []))} snippets)",
-                        data=web_search_trace_payload(
-                            search_details["web_results"],
-                            source=f"thinking_loop_cycle_{i}",
-                            original_message=search_query,
-                        ),
-                    )
 
                 # ── AUTO-SATISFY: Skip Cycle 2 LLM if Cycle 1 search returned valid results ──
                 snippets = search_details.get("snippets") or []
@@ -494,22 +413,6 @@ class ThinkingLoopAgent:
                     log.info(
                         "Auto-satisfying after Cycle 1 search",
                         has_reason=bool(satisfied_reason),
-                    )
-                    self.pipeline_tracker.add_step(
-                        name="thinking_loop_auto_satisfy",
-                        stage_id="stage_5_rag",
-                        depth=1,
-                        category="decision",
-                        title="5.3.2 [AUTO-SATISFY] Tự động Thỏa mãn Dữ liệu",
-                        subtitle="Đã đủ dữ liệu ➔ Bỏ qua Cycle 2",
-                        data={
-                            "cycle": 1,
-                            "auto_satisfied": True,
-                            "search_target": search_target,
-                            "snippet_count": len(snippets),
-                            "vector_count": len(vector_hits),
-                            "reason": satisfied_reason,
-                        },
                     )
                     break
 

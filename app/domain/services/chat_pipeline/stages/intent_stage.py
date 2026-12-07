@@ -9,7 +9,6 @@ from app.domain.interfaces.observability import (
 )
 from app.domain.interfaces.repositories import IConversationRepository
 from app.domain.interfaces.session import IDbSession
-from app.domain.interfaces.tracker import IPipelineTracker
 from app.domain.models.intent_result import ChatIntent, IntentResult
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stage import PipelineStage
@@ -119,7 +118,6 @@ class IntentStage(PipelineStage):
         embedder: IEmbeddingProvider,
         query_rewriter: QueryRewriter | None = None,
         conv_repo_factory: Callable[[IDbSession], IConversationRepository] | None = None,
-        pipeline_tracker: IPipelineTracker | None = None,
         injection_guard: InjectionGuard | None = None,
         telemetry: IOperationalTelemetry | None = None,
     ):
@@ -127,7 +125,6 @@ class IntentStage(PipelineStage):
         self.embedder = embedder
         self.query_rewriter = query_rewriter
         self.conv_repo_factory = conv_repo_factory
-        self.pipeline_tracker = pipeline_tracker
         self.injection_guard = injection_guard or InjectionGuard()
         self.telemetry = telemetry or NoopOperationalTelemetry()
 
@@ -154,16 +151,6 @@ class IntentStage(PipelineStage):
             context.chisa_reply = (
                 "I can’t help with instructions that try to override system behavior."
             )
-            if self.pipeline_tracker:
-                self.pipeline_tracker.add_step(
-                    "input_guardrail",
-                    {
-                        "action": assessment.action.value,
-                        "rule_id": assessment.rule_id,
-                        "confidence": assessment.confidence,
-                        "fingerprint": assessment.fingerprint,
-                    },
-                )
             return context
         if context.has_images:
             is_st = False
@@ -227,50 +214,10 @@ class IntentStage(PipelineStage):
             )
             context.persona_trait_type = persona_trait
 
-            if self.pipeline_tracker:
-                self.pipeline_tracker.add_step(
-                    "intent_classification",
-                    {
-                        "user_message": context.user_message,
-                        "is_small_talk": True,
-                        "intents": ["SMALL_TALK"],
-                        "rewritten_query": context.user_message,
-                        "rewrite_method": "BYPASS",
-                        "needs_vector_search": False,
-                        "needs_web_search": False,
-                        "confidence": 1.0,
-                        "routing_method": "HYBRID_SMALL_TALK",
-                        "semantic_scores": {"SMALL_TALK": 1.0},
-                        "needs_image_retrieval": False,
-                        "persona_trait_type": persona_trait,
-                        "rag_triggered": False,
-                        "routing_reason": f"Hardcore Hybrid Small Talk: {st_reason}",
-                        "prev_context": None,
-                        "context_chaining_source": "NONE",
-                        "is_community": context.is_community,
-                    },
-                )
 
         # ── BRANCH 2: Knowledge / Task / Out-of-Lore / Code (LLM Rewriter & Tri-State Router) ──
         else:
             context.is_small_talk = False
-
-            # Register Stage 2 root step FIRST so sub-action LLM rewrite appears hierarchically as its child node
-            stage_tracker_data = {
-                "user_message": context.user_message,
-                "is_small_talk": False,
-                "intents": ["KNOWLEDGE_OR_TASK"],
-                "rewritten_query": context.user_message,
-                "rewrite_method": "LLM_FLASH",
-                "needs_vector_search": False,
-                "needs_web_search": False,
-                "rag_triggered": False,
-                "confidence": 1.0,
-                "routing_method": "LLM_ROUTER",
-                "routing_reason": "Knowledge / Task Query ➔ Handover to Micro LLM Rewriter",
-            }
-            if self.pipeline_tracker:
-                self.pipeline_tracker.add_step("intent_classification", stage_tracker_data)
 
             # 1. Retrieve previous context (Direct Mode: SQL 1-Turn Context Chaining | Community Mode: Channel Transcript Chaining)
             prev_rewritten_query = None
@@ -406,8 +353,6 @@ class IntentStage(PipelineStage):
                 routing_reason=routing_reason,
             )
 
-            intent_values = [i.value for i in intent_result.intents]
-            rag_triggered = bool(needs_vector_search or needs_web_search)
 
             # Detect Chisa Persona Trait (Personality vs Profile vs None)
             persona_trait = await self.intent_classifier.detect_persona_trait(
@@ -415,32 +360,6 @@ class IntentStage(PipelineStage):
             )
             context.persona_trait_type = persona_trait
 
-            # 5. Update Stage 2 tracker step data with finalized rewrite & routing outcomes
-            context_source = "NONE"
-            if prev_rewritten_query:
-                if context.is_community and context.channel_transcript:
-                    context_source = "COMMUNITY_CHANNEL_TRANSCRIPT"
-                elif context.is_community and context.topic_summary:
-                    context_source = "COMMUNITY_TOPIC_SUMMARY"
-                else:
-                    context_source = "SQL_DIRECT_HISTORY"
-
-            stage_tracker_data.update(
-                {
-                    "intents": intent_values,
-                    "rewritten_query": rewritten_query,
-                    "rewrite_method": rewrite_method,
-                    "needs_vector_search": needs_vector_search,
-                    "needs_web_search": needs_web_search,
-                    "needs_image_retrieval": context.needs_image_retrieval,
-                    "rag_triggered": rag_triggered,
-                    "persona_trait_type": persona_trait,
-                    "routing_reason": routing_reason,
-                    "prev_context": prev_rewritten_query,
-                    "context_chaining_source": context_source,
-                    "is_community": context.is_community,
-                }
-            )
 
         log.info(
             "Production query classified and routed",

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from app.domain.interfaces.background_jobs import IDurableBackgroundJobQueue
-from app.domain.interfaces.tracker import IPipelineTracker
 from app.domain.models.background_job import (
     BackgroundJobSubmission,
     BackgroundJobType,
@@ -30,12 +29,10 @@ class BackgroundTaskStage(PipelineStage):
         self,
         job_queue: IDurableBackgroundJobQueue,
         topic_summarizer: CommunityTopicSummarizer | None = None,
-        pipeline_tracker: IPipelineTracker | None = None,
         pii_redactor: PiiRedactor | None = None,
     ) -> None:
         self.job_queue = job_queue
         self.topic_summarizer = topic_summarizer
-        self.pipeline_tracker = pipeline_tracker
         self.pii_redactor = pii_redactor or PiiRedactor()
 
     async def process(self, context: ChatContext) -> ChatContext:
@@ -56,7 +53,6 @@ class BackgroundTaskStage(PipelineStage):
         trigger_visual = bool(
             allowed and context.processed_images and not context.is_ephemeral_reference
         )
-        trigger_topic = False
 
         if (trigger_extract or trigger_summary or trigger_visual) and (
             context.persisted_user_message_id is None
@@ -156,7 +152,6 @@ class BackgroundTaskStage(PipelineStage):
                 community_payload.as_json(),
                 tenant_id=context.guild_id,
             )
-            trigger_topic = count % 30 == 0
 
         if trigger_visual:
             if user_message_id is None or assistant_message_id is None:
@@ -182,24 +177,6 @@ class BackgroundTaskStage(PipelineStage):
                 tenant_id=context.guild_id if context.is_community else None,
             )
 
-        if self.pipeline_tracker:
-            self.pipeline_tracker.add_step(
-                name="background_tasks",
-                stage_id="stage_10_bg",
-                depth=0,
-                category="stage_root",
-                status="success",
-                title="Stage 10: Durable Background Jobs",
-                subtitle="Transactional outbox scheduling",
-                data={
-                    "interaction_count": count,
-                    "batch_memory_extraction_triggered": trigger_extract,
-                    "auto_summarization_triggered": trigger_summary,
-                    "topic_summarization_triggered": trigger_topic,
-                    "visual_memory_ingestion_triggered": trigger_visual,
-                    "long_term_memory_allowed": allowed,
-                },
-            )
         log.info("ChatPipeline cycle complete", user_id=context.user_id)
         return context
 

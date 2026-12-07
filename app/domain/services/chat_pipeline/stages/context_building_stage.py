@@ -2,17 +2,13 @@ from app.domain.services.chat_pipeline.stage import PipelineStage
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.budget_mode import BudgetMode
-from app.domain.interfaces.tracker import IPipelineTracker
 
 class ContextBuildingStage(PipelineStage):
     """
     Stage 5: Build final system prompt and manage context budget.
     """
-    def __init__(
-        self, context_builder: ContextBuilder, pipeline_tracker: IPipelineTracker | None = None
-    ):
+    def __init__(self, context_builder: ContextBuilder):
         self.context_builder = context_builder
-        self.pipeline_tracker = pipeline_tracker
 
     async def process(self, context: ChatContext) -> ChatContext:
         if context.is_cached_answer:
@@ -99,22 +95,5 @@ class ContextBuildingStage(PipelineStage):
         else:
             context.prompt.temperature = 0.8
 
-        if self.pipeline_tracker:
-            self.pipeline_tracker.add_step("context_building", {
-                "system_prompt": context.prompt.system,
-                "prompt_components": build_result.components,
-                "history": context.prompt.history,
-                "history_count": len(context.prompt.history),
-                "conversation_summary": context.conversation_summary,
-                "budget_mode": budget_mode.value,
-                "persona_trait_type": context.persona_trait_type,
-                "budget_audit": context.budget_audit.to_dict(),
-                "total_estimated_tokens": context.budget_audit.total_used,
-                "effective_ceiling": context.budget_audit.effective_ceiling,
-                "within_budget": context.budget_audit.within_budget,
-                "use_deep_thinking": context.prompt.rag_decisions.get("use_deep_thinking", False),
-                "token_source": "tiktoken_cl100k_base",
-                "token_source_note": "Ước lượng nội bộ",
-            })
 
         return context

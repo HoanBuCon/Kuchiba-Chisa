@@ -1,5 +1,4 @@
 from collections.abc import Callable
-from contextlib import suppress
 
 from app.domain.context import request_question_idx, request_turn_idx
 from app.domain.interfaces.cache_provider import ICacheProvider
@@ -10,7 +9,6 @@ from app.domain.interfaces.repositories import (
     IUserRepository,
 )
 from app.domain.interfaces.session import IDbSession
-from app.domain.interfaces.tracker import IPipelineTracker
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stage import PipelineStage
 from app.domain.services.memory_policy_resolution import resolve_memory_policy
@@ -33,7 +31,6 @@ class InitializationStage(PipelineStage):
         emotion_repo_factory: Callable[[IDbSession], IEmotionRepository],
         conv_repo_factory: Callable[[IDbSession], IConversationRepository],
         cache_provider: ICacheProvider | None = None,
-        pipeline_tracker: IPipelineTracker | None = None,
         privacy_repo_factory: (
             Callable[[IDbSession], IPrivacyPreferenceRepository] | None
         ) = None,
@@ -42,7 +39,6 @@ class InitializationStage(PipelineStage):
         self.emotion_repo_factory = emotion_repo_factory
         self.conv_repo_factory = conv_repo_factory
         self.cache_provider = cache_provider
-        self.pipeline_tracker = pipeline_tracker
         self.privacy_repo_factory = privacy_repo_factory
 
     async def process(self, context: ChatContext) -> ChatContext:
@@ -64,7 +60,6 @@ class InitializationStage(PipelineStage):
         stats = await user_repo.get_user_stats(user_uuid)
         emotion = await emotion_repo.get_emotion_state(user_uuid)
         conv_id = await conv_repo.get_or_create_conversation(user_uuid)
-        is_state_cached = False
 
         # 2. Sequentialize conversation history and summary reads
         if context.is_community:
@@ -126,7 +121,6 @@ class InitializationStage(PipelineStage):
         request_turn_idx.set(1)
 
         # Single Source of Truth for emotions
-        attachment_bonus_raw = 0.0
         current_emotions = {
             "joy": emotion.joy,
             "sadness": emotion.sadness,
@@ -175,54 +169,6 @@ class InitializationStage(PipelineStage):
         context.attachment_bonus_raw = 0.0
         context.current_emotions = current_emotions
         context.memory_privacy_policy = privacy_policy
-
-        if self.pipeline_tracker:
-            if not context.trace_id:
-                current_trace = self.pipeline_tracker.get_current_trace()
-                if current_trace:
-                    context.trace_id = current_trace.get("id")
-            self.pipeline_tracker.add_step(
-                name="initialization",
-                stage_id="stage_1_init",
-                depth=0,
-                category="stage_root",
-                title="Stage 1: [INIT] Khởi tạo Phiên & Ngữ cảnh",
-                subtitle=f"Load stats, profile · Turn #{question_idx} ({context.user_id[:8]}...)",
-                data={
-                    "user_uuid": user_uuid,
-                    "user_id": context.user_id,
-                    "speaker_name": context.speaker_name,
-                    "is_community": context.is_community,
-                    "channel_name": context.channel_name,
-                    "guild_name": context.guild_name,
-                    "conv_id": str(conv_id) if conv_id else None,
-                    "turn_index": question_idx,
-                    "interaction_count": stats.interaction_count,
-                    "state_cache_hit": is_state_cached,
-                    "history_count": len(history),
-                    "has_summary": bool(summary),
-                    "summary_preview": (summary[:200] + "...")
-                    if summary and len(summary) > 200
-                    else summary,
-                    "topic_summary": context.topic_summary,
-                    "topic_summary_preview": (context.topic_summary[:200] + "...")
-                    if context.topic_summary and len(context.topic_summary) > 200
-                    else context.topic_summary,
-                    "current_emotions": current_emotions,
-                    "initial_emotions": current_emotions,
-                    "baseline_emotions": current_emotions,
-                    "ambient_mood": context.recent_social_trace,
-                    "channel_transcript_preview": (context.channel_transcript[:300] + "...")
-                    if context.channel_transcript and len(context.channel_transcript) > 300
-                    else context.channel_transcript,
-                    "attachment_bonus_raw": round(attachment_bonus_raw, 4),
-                    "has_images": context.has_images,
-                    "long_term_memory_enabled": privacy_policy.allows_long_term_memory,
-                    "images_count": len(context.processed_images),
-                    "processed_images": _trace_image_metadata(context.processed_images),
-                    "status": "success",
-                },
-            )
 
         # PH-001: Explicitly commit to release the initial read connection back to the pool
         # before the pipeline proceeds to external network LLM calls.

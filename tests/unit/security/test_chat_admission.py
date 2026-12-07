@@ -264,7 +264,6 @@ async def test_chat_route_enforces_quota_before_any_llm_work(monkeypatch, error,
 async def test_busy_chat_is_refunded(monkeypatch) -> None:
     store = MemoryQuotaStore()
     admission = _admission(store)
-    monkeypatch.setattr(chat, "_start_chat_trace", lambda *args: "trace-1")
     monkeypatch.setattr(
         chat, "_run_chat_request", AsyncMock(side_effect=ChatEngineBusyError("u"))
     )
