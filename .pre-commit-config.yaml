@@ -1,5 +1,6 @@
-# Optional local hooks running the same gates as `make lint` and CI (SRS v2 §14.13). Enable with the venv active:
-#   pip install pre-commit && pre-commit install
+# Optional local hooks running the same gates as `make lint` and CI (SRS v2 §14.13). Enable once:
+#   make install && venv/Scripts/pre-commit install   (venv/bin/pre-commit on Linux)
+# Hooks run in pre-commit's own environments pinned to the CI versions, so the active Python does not matter.
 # Ruff checks changed lines only, like CI, so legacy debt in a touched file does not block a commit.
 repos:
   - repo: https://github.com/gitleaks/gitleaks
@@ -11,18 +12,21 @@ repos:
       - id: ruff-changed-lines
         name: ruff on changed lines
         entry: python scripts/ruff_changed_lines.py
-        language: system
+        language: python
+        additional_dependencies: [ruff==0.8.4]
         pass_filenames: false
         types: [python]
       - id: ruff-debt-ratchet
         name: ruff debt ratchet
         entry: python scripts/ruff_debt_ratchet.py
-        language: system
+        language: python
+        additional_dependencies: [ruff==0.8.4]
         pass_filenames: false
         types: [python]
       - id: import-contracts
         name: import-linter layer contracts
         entry: lint-imports
-        language: system
+        language: python
+        additional_dependencies: [import-linter==2.1, grimp==3.18]
         pass_filenames: false
         files: ^app/
