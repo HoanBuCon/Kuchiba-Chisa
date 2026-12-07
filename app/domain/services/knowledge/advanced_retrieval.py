@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.interfaces.observability import IOperationalTelemetry, NoopOperationalTelemetry
@@ -10,6 +13,7 @@ from app.domain.models.evidence import Evidence
 from app.domain.observability.steps import StepKind, register_step
 from app.domain.services.knowledge.lore_search import (
     ILoreIndex,
+    LoreSearchResult,
     LoreSearchService,
     to_evidence,
 )
@@ -17,8 +21,11 @@ from app.domain.services.knowledge.question_router import QuestionRoute, Questio
 from app.domain.services.knowledge.structured_tools import StructuredTools
 
 DIALOGUE_LIMIT = 8
+# Three sub-queries at top_k six would be eighteen passages; the cap keeps the prompt small.
+MAX_MERGED_EVIDENCE = 10
 LORE_SEARCH_STEP = register_step("lore_search", StepKind.RETRIEVE)
 STRUCTURED_LOOKUP_STEP = register_step("structured_lookup", StepKind.RETRIEVE)
+SUBQUERY_SEARCH_STEP = register_step("subquery_search", StepKind.RETRIEVE)
 DIALOGUE_FALLBACK_STEP = register_step("dialogue_fallback", StepKind.RETRIEVE)
 
 
@@ -43,7 +50,10 @@ class AdvancedRetrieval:
         router: QuestionRouter,
         dialogue: ILoreIndex,
         telemetry: IOperationalTelemetry | None = None,
+        *,
+        subqueries_enabled: bool = False,
     ) -> None:
+        self._subqueries_enabled = subqueries_enabled
         self._search = search
         self._tools = tools
         self._router = router
@@ -56,9 +66,14 @@ class AdvancedRetrieval:
         budget: LLMCallBudget | None = None,
         *,
         english: str | None = None,
+        subqueries: Sequence[str] = (),
     ) -> AdvancedEvidence:
-        with self._telemetry.step(LORE_SEARCH_STEP):
-            found = await self._search.search(question, budget, english=english)
+        if self._subqueries_enabled and subqueries:
+            with self._telemetry.step(SUBQUERY_SEARCH_STEP):
+                found = await self._search_subqueries(question, budget, english, subqueries)
+        else:
+            with self._telemetry.step(LORE_SEARCH_STEP):
+                found = await self._search.search(question, budget, english=english)
         route = self._router.route((question, found.query), found.entities)
         if route.unknown_chapter:
             # Search would find a similar name, like "Act VII" for an unreleased "Chapter VII".
@@ -85,6 +100,32 @@ class AdvancedRetrieval:
             expanded=expanded,
             degraded=found.degraded,
             listed=listed,
+        )
+
+    async def _search_subqueries(
+        self,
+        question: str,
+        budget: LLMCallBudget | None,
+        english: str | None,
+        subqueries: Sequence[str],
+    ) -> LoreSearchResult:
+        """One search per sub-query, merged; the sub-queries are English so no translation runs."""
+        results = await asyncio.gather(
+            *(self._search.search(question, budget, english=text) for text in subqueries)
+        )
+        return self._merged(results, english or subqueries[0])
+
+    def _merged(self, results: Sequence[LoreSearchResult], query: str) -> LoreSearchResult:
+        # Round-robin keeps each sub-query's best passage in, so no entity is crowded out.
+        ranked = (item for group in zip_longest(*(r.evidence for r in results)) for item in group)
+        evidence = self._unique(tuple(item for item in ranked if item is not None))
+        return LoreSearchResult(
+            evidence=evidence[:MAX_MERGED_EVIDENCE],
+            query=query,
+            entities=tuple(dict.fromkeys(e for r in results for e in r.entities)),
+            degraded=tuple(dict.fromkeys(d for r in results for d in r.degraded)),
+            strong=any(r.strong for r in results),
+            vector=results[0].vector,
         )
 
     def _listed(self, route: QuestionRoute) -> tuple[Evidence, ...]:

@@ -100,9 +100,11 @@ class Flow:
         self.abstain = abstain
         self.questions = []
         self.english = []
+        self.subqueries = []
 
-    async def retrieve(self, question, budget=None, *, english=None):
+    async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
         self.questions.append(question)
+        self.subqueries.append(tuple(subqueries))
         self.english.append(english)
         evidence = () if self.abstain else (EVIDENCE,)
         return AdvancedEvidence(evidence, question, self.abstain, False, ("translation_failed",))
@@ -293,8 +295,8 @@ async def test_pii_is_masked_before_retrieval_and_storage() -> None:
 
 async def test_exact_list_skips_the_llm_composer() -> None:
     class ListingFlow(Flow):
-        async def retrieve(self, question, budget=None, *, english=None):
-            found = await super().retrieve(question, budget, english=english)
+        async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
+            found = await super().retrieve(question, budget, english=english, subqueries=subqueries)
             return replace(found, listed=(EVIDENCE,))
 
     service, threads, _, composer = _service(flow=ListingFlow())
@@ -817,11 +819,11 @@ class RetrievalSeesLoad(Flow):
         self.personal = personal
         self.load_started_during_retrieval = False
 
-    async def retrieve(self, question, budget=None, *, english=None):
+    async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
         await asyncio.wait_for(self.personal.started.wait(), timeout=1)
         self.load_started_during_retrieval = not self.personal.finished.is_set()
         self.personal.release.set()
-        return await super().retrieve(question, budget, english=english)
+        return await super().retrieve(question, budget, english=english, subqueries=subqueries)
 
 
 async def test_personal_context_loads_while_retrieval_runs() -> None:
@@ -838,7 +840,7 @@ async def test_personal_context_loads_while_retrieval_runs() -> None:
 
 async def test_failed_retrieval_cancels_the_pending_load() -> None:
     class BrokenFlow(Flow):
-        async def retrieve(self, question, budget=None, *, english=None):
+        async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
             await personal.started.wait()
             raise RuntimeError("retrieval down")
 
@@ -917,6 +919,22 @@ async def _understanding_outcomes(understander, linker, message="Tacet Field là
     )
     await _events(service, _request(message=message))
     return telemetry
+
+
+async def test_understood_subqueries_reach_the_retrieval_flow() -> None:
+    flow = Flow()
+    understood = Understanding(Lane.ADVANCED, "Compare A and B", subqueries=("A", "B"))
+    service = AdvancedTurnService(
+        Threads(),
+        flow,
+        Composer(),
+        understander=Understander(understood),
+        linker=Linker("Chisa", "Rover"),
+    )
+
+    await _events(service, _request(message="So sánh A và B"))
+
+    assert flow.subqueries == [("A", "B")]
 
 
 async def test_a_sure_companion_message_counts_one_skipped_rules() -> None:
