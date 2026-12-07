@@ -226,8 +226,9 @@ class Settings(BaseSettings):
     # ── LLM cost / abuse quotas (per UTC day; Redis; fail-closed) ─
     # Applied once per chat request (POST /chat, /chat/stream, /community/chat).
     CHAT_QUOTA_ENABLED: bool = True
-    # v2 chat runs beside v1 until it passes QUAL-001..004; off by default (section 10).
-    CHAT_V2_ENABLED: bool = False
+    # v2 chat is the default path (R6-05a); CHAT_V2_ENABLED=false is the rollback to v1 and needs
+    # KNOWLEDGE_CORPUS_VERSION when on.
+    CHAT_V2_ENABLED: bool = True
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)
     # Turns not yet summarized beyond this many tokens queue a rolling summary (CONV-003).
