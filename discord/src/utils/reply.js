@@ -49,8 +49,7 @@ export function splitDiscordMessage(text, maxLength = 1900) {
     chunks.push(prefix + body + (stillOpen ? `\n${FENCE_CLOSE}` : ''));
     openFence = stillOpen;
     // Drop only the separator, so indentation of the next code line survives.
-    remaining = remaining.slice(splitIndex).replace(/^[
- ]/, '');
+    remaining = remaining.slice(splitIndex).replace(/^[\n ]/, '');
   }
 
   return chunks.filter(Boolean);
