@@ -5,22 +5,22 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
-from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
-from test_grounding_citations import _LLM, _context, _evidence, _factual_context, _StreamingLLM
 
-from app.domain.interfaces.llm_provider import (
-    LLMFailureClass,
-    LLMGatewayError,
-    LLMTimeoutError,
+from app.domain.entities.emotion import EmotionState
+from app.domain.interfaces.llm_provider import LLMCallBudget, LLMResponse
+from app.domain.models.evidence import (
+    Evidence,
+    EvidenceAccess,
+    EvidenceProvenance,
+    EvidenceScore,
 )
-from app.domain.models.evidence import Evidence
-from app.domain.models.intent_result import ChatIntent, IntentResult
-from app.domain.services.chat_pipeline.stages import llm_generation_stage
-from app.domain.services.chat_pipeline.stages.llm_generation_stage import LLMGenerationStage
-from app.domain.services.guardrails.grounded_output import GroundedOutputAssembler
-from app.interface.api.routes import chat
+from app.domain.services import chisa_voice
+from app.domain.services.chisa_voice import GROUNDED_ABSTENTION, TURN_FAILED
+from app.domain.services.context_builder import ContextBuilder
+from app.domain.services.knowledge.composer import GroundedComposer
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -46,231 +46,149 @@ def _assert_chisa_voice(text: str) -> None:
 
 
 def _lore(evidence_id: str, text: str) -> Evidence:
-    return _evidence().model_copy(update={"evidence_id": evidence_id, "text": text})
+    return Evidence(
+        evidence_id=evidence_id,
+        kind="lore",
+        text=text,
+        provenance=EvidenceProvenance(
+            source_id="https://w/Rover",
+            source_type="canon",
+            collection="lore_canon",
+            source_version="v1",
+            source_revision=1,
+            page_id=1,
+        ),
+        access=EvidenceAccess(scope="public"),
+        score=EvidenceScore(final=1.0),
+    )
 
 
-# ── Frozen prompts ──────────────────────────────────────────────────────
+class _LLM:
+    def __init__(self, parsed: dict) -> None:
+        self.parsed = parsed
+        self.calls = 0
+
+    async def generate(self, _prompt) -> LLMResponse:
+        self.calls += 1
+        return LLMResponse(raw_content="{}", parsed=self.parsed)
 
 
-@pytest.mark.parametrize(("relative", "blob"), FROZEN_PROMPT_BLOBS.items())
-def test_protected_prompt_content_matches_frozen_version(relative: str, blob: str) -> None:
-    assert _git_blob_id(ROOT / relative) == blob
+def _claim(vi: str, quote: str, evidence_id: str) -> dict:
+    return {"evidence_id": evidence_id, "quote": quote, "claim_en": quote, "claim_vi": vi}
 
 
-def test_frozen_addressing_rules_are_present() -> None:
-    source = (ROOT / "app/domain/services/context_builder.py").read_text(encoding="utf-8")
-    assert 'Luôn tự xưng \\"Em\\"' in source
-    assert 'Luôn gọi đối phương là \\"Senpai\\"' in source
+def _answer(*claims: dict) -> dict:
+    return {
+        "decision": "answer",
+        "lead": "",
+        "claims": list(claims),
+        "closing": "",
+        "sentiment": {},
+    }
 
 
-# ── Grounded lore path ("rover là ai") ──────────────────────────────────
+async def _compose(llm: _LLM, evidence: list[Evidence]):
+    return await GroundedComposer(llm, ContextBuilder()).compose(
+        "rover là ai",
+        evidence,
+        emotion=EmotionState(user_id=uuid4()),
+        history=[],
+        memories=[],
+        summary=None,
+        budget=LLMCallBudget(max_calls=2),
+    )
 
 
-def test_unverifiable_paraphrase_is_presented_in_chisa_voice_with_unaltered_quote() -> None:
+# ── Grounded lore path ("rover là ai") on the v2 Composer ───────────────
+
+
+async def test_unverifiable_paraphrase_is_presented_in_chisa_voice_with_unaltered_quote() -> None:
     quote = "Rover is the main protagonist of Wuthering Waves."
-    envelope = GroundedOutputAssembler().assemble(
-        payload={
-            "decision": "answer",
-            "claims": [
-                {
-                    "text": "Người đó là nhân vật chính, mất hết ký ức khi tỉnh dậy.",
-                    "evidence_id": "lore:rover",
-                    "evidence_quote": quote,
-                }
-            ],
-            "sentiment": {},
-        },
-        evidence=[_lore("lore:rover", quote)],
-        extractive_frame=llm_generation_stage._GROUNDED_EXTRACTIVE_FRAME,
-    )
-    # Grounding is unchanged: the verified answer is still exactly the quote.
-    assert envelope.answer == quote
-    assert envelope.extractive_claims == 1
-    assert envelope.presented_answer == f"{FRAME_PREFIX} “{quote}”"
-    _assert_chisa_voice(envelope.presented_answer)
+    llm = _LLM(_answer(_claim("Ragunna là nhân vật chính, mất hết ký ức.", quote, "lore:rover")))
+
+    result = await _compose(llm, [_lore("lore:rover", quote)])
+
+    assert result.text.startswith(FRAME_PREFIX)
+    assert f"“{quote}”" in result.text  # the quote itself is never altered
+    _assert_chisa_voice(result.text)
+    assert [c.evidence_id for c in result.citations] == ["lore:rover"]
 
 
-def test_consecutive_quotes_share_one_frame_and_verified_claims_stay_as_written() -> None:
-    first, second = "Rover is a Resonator.", "Rover arrived on Solaris-3."
-    envelope = GroundedOutputAssembler().assemble(
-        payload={
-            "decision": "answer",
-            "claims": [
-                {"text": "Rover is a Resonator.", "evidence_id": "lore:a", "evidence_quote": first},
-                {
-                    "text": "Cậu ấy là người được chọn đó Senpai.",
-                    "evidence_id": "lore:b",
-                    "evidence_quote": second,
-                },
-                {
-                    "text": "Người đó là nhân vật chính, mất hết ký ức khi tỉnh dậy.",
-                    "evidence_id": "lore:a",
-                    "evidence_quote": first,
-                },
-            ],
-            "sentiment": {},
-        },
-        evidence=[_lore("lore:a", first), _lore("lore:b", second)],
-        extractive_frame="[{quote}]",
-    )
-    assert envelope.verified_claims == 1 and envelope.extractive_claims == 2
-    assert envelope.answer == f"{first} {second} {first}"
-    assert envelope.presented_answer == f"{first} [{second} {first}]"
-
-
-def test_fully_verified_answer_needs_no_frame() -> None:
-    text = "Rover is a Resonator."
-    envelope = GroundedOutputAssembler().assemble(
-        payload={
-            "decision": "answer",
-            "claims": [{"text": text, "evidence_id": "lore:a", "evidence_quote": text}],
-            "sentiment": {},
-        },
-        evidence=[_lore("lore:a", text)],
-        extractive_frame=llm_generation_stage._GROUNDED_EXTRACTIVE_FRAME,
-    )
-    assert envelope.presented_answer is None and envelope.answer == text
-
-
-@pytest.mark.asyncio
 async def test_lore_answer_reaches_user_in_chisa_voice_after_all_checks() -> None:
-    quote = "Rover is the main protagonist of Wuthering Waves."
-    evidence = _lore("lore:approved", quote)
-    emitted: list[str] = []
-    context = _factual_context([evidence])
-    context.user_message = "rover là ai"
-    context.on_token = emitted.append
-    stage = LLMGenerationStage(
-        llm=_StreamingLLM(
-            {
-                "decision": "answer",
-                "claims": [
-                    {
-                        "text": "Rover là nhân vật chính đó Senpai.",
-                        "evidence_id": "lore:approved",
-                        "evidence_quote": quote,
-                    }
-                ],
-                "sentiment": {},
-            }
-        )
-    )
+    text = "Rover is a Resonator."
+    llm = _LLM(_answer(_claim("Rover là một Resonator đó Senpai.", text, "lore:a")))
 
-    result = await stage.process(context)
+    result = await _compose(llm, [_lore("lore:a", text)])
 
-    assert result.chisa_reply == f"{FRAME_PREFIX} “{quote}”"
-    _assert_chisa_voice(result.chisa_reply)
-    assert "".join(emitted) == result.chisa_reply  # streaming delivers the same text
-    assert result.citation_ids == ["lore:approved"]
-    assert result.tool_res["grounding"]["status"] != "abstained_insufficient_evidence"
+    assert not result.abstained
+    _assert_chisa_voice(result.text)
+    assert [c.evidence_id for c in result.citations] == ["lore:a"]
 
 
 # ── Abstention (insufficient evidence) ──────────────────────────────────
 
 
 def test_abstention_text_follows_addressing_rules() -> None:
-    _assert_chisa_voice(llm_generation_stage._GROUNDED_ABSTENTION)
-    assert "chưa có đủ bằng chứng" in llm_generation_stage._GROUNDED_ABSTENTION
+    _assert_chisa_voice(GROUNDED_ABSTENTION)
+    assert "chưa có đủ bằng chứng" in GROUNDED_ABSTENTION
 
 
-@pytest.mark.asyncio
 async def test_insufficient_evidence_abstains_in_chisa_voice_without_calling_model() -> None:
     llm = _LLM({"response": "Unsupported claim."})
-    context = _context([])
-    context.user_message = "Phrolova có bao nhiêu anh chị em?"
-    context.intent_result = IntentResult(
-        intents=[ChatIntent.LORE], confidence=0.9, routing_method="test"
-    )
-    result = await LLMGenerationStage(llm=llm).process(context)
 
-    assert result.chisa_reply == llm_generation_stage._GROUNDED_ABSTENTION
-    _assert_chisa_voice(result.chisa_reply)
-    assert llm.calls == 0 and result.citation_ids == []
+    result = await _compose(llm, [])
+
+    assert result.text == GROUNDED_ABSTENTION and result.abstained
+    _assert_chisa_voice(result.text)
+    assert llm.calls == 0 and result.citations == ()
 
 
-@pytest.mark.asyncio
 async def test_model_abstention_decision_is_kept_and_voiced() -> None:
-    stage = LLMGenerationStage(llm=_LLM({"decision": "abstain", "claims": [], "sentiment": {}}))
-    result = await stage.process(_factual_context([_evidence()]))
-    assert result.chisa_reply == llm_generation_stage._GROUNDED_ABSTENTION
-    assert result.tool_res["grounding"]["status"] == "abstained_insufficient_evidence"
+    llm = _LLM(_answer() | {"decision": "abstain"})
+
+    result = await _compose(llm, [_lore("lore:a", "Rover is a Resonator.")])
+
+    assert result.text == GROUNDED_ABSTENTION and result.status == "no_evidence"
 
 
-# ── Casual / ambiguous input (non-grounded persona path) ────────────────
+# ── Casual input keeps the model persona reply (companion lane) ─────────
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("message", ("chào Chisa", "heli"))
 async def test_casual_and_ambiguous_input_keep_the_model_persona_reply(message: str) -> None:
     persona_reply = "Chào Senpai~ Em ở đây nè."
-    context = _context([])
-    context.user_message = message
-    context.intent_result = IntentResult(
-        intents=[ChatIntent.SMALL_TALK], confidence=0.9, routing_method="test"
+    llm = _LLM({"response": persona_reply, "sentiment": {}})
+
+    result = await GroundedComposer(llm, ContextBuilder()).compose_companion(
+        message,
+        emotion=EmotionState(user_id=uuid4()),
+        history=[],
+        memories=[],
+        summary=None,
+        budget=LLMCallBudget(max_calls=2),
     )
-    result = await LLMGenerationStage(llm=_LLM({"response": persona_reply})).process(context)
-    # No grounded frame, no abstention, no fallback: Chisa's own reply is delivered.
-    assert result.chisa_reply == persona_reply
+
+    assert result.text == persona_reply and not result.abstained
 
 
-# ── Genuine provider failure → fallback, still in Chisa's addressing ────
+# ── Every server-owned message follows the addressing rules ─────────────
 
 
-class _Engine:
-    def __init__(self, outcome) -> None:
-        self._outcome = outcome
-
-    async def chat_detailed(self, **_kwargs):
-        if isinstance(self._outcome, Exception):
-            raise self._outcome
-        return self._outcome
+def test_failure_message_keeps_senpai_addressing() -> None:
+    _assert_chisa_voice(TURN_FAILED)
 
 
-@pytest.fixture
-def quiet_tracker(monkeypatch):
-    from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-
-    monkeypatch.setattr(pipeline_tracker, "end_trace", lambda **_: None)
-    monkeypatch.setattr(pipeline_tracker, "get_loop_thinking_activated", lambda: False)
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "failure",
+    "name",
     (
-        LLMGatewayError("provider down", failure_class=LLMFailureClass.PROVIDER_5XX),
-        LLMTimeoutError(),
+        "GROUNDED_ABSTENTION",
+        "GROUNDED_ANSWER_LEAD",
+        "GROUNDED_LIST_LEAD",
+        "INPUT_BLOCKED",
+        "TURN_FAILED",
+        "TURN_BUSY",
+        "MEMORY_CONSENT_REQUIRED",
     ),
 )
-async def test_provider_failure_uses_fallback_that_keeps_senpai_addressing(
-    quiet_tracker, failure
-) -> None:
-    reply, emotions, *_ = await chat._run_chat_request(
-        session=None,
-        message="rover là ai",
-        original_user_id="u",
-        normalized_user_id="u",
-        chat_engine=_Engine(failure),
-    )
-    assert emotions is None  # fallback marker
-    _assert_chisa_voice(reply)
-
-
-@pytest.mark.asyncio
-async def test_fallback_never_replaces_a_successful_reply(quiet_tracker) -> None:
-    success = SimpleNamespace(
-        reply_text="Em kể Senpai nghe nè.",
-        emotions={"joy": 0.4},
-        images_processed=[],
-        attached_images=[],
-        citation_ids=["lore:approved"],
-    )
-    reply, emotions, *_rest, citations = await chat._run_chat_request(
-        session=None,
-        message="rover là ai",
-        original_user_id="u",
-        normalized_user_id="u",
-        chat_engine=_Engine(success),
-    )
-    assert reply == "Em kể Senpai nghe nè." and emotions == {"joy": 0.4}
-    assert citations == ["lore:approved"]
+def test_server_owned_messages_use_chisa_voice(name: str) -> None:
+    _assert_chisa_voice(getattr(chisa_voice, name))

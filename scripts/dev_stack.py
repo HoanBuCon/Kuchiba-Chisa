@@ -138,8 +138,6 @@ def validate_environment(env: Env, *, with_discord: bool = False) -> list[str]:
         elif host_of(env[key]) not in LOCAL_HOSTS:
             problems.append(f"{key} must point to localhost (found a non-local host)")
     for key in (
-        "CELERY_BROKER_URL",
-        "CELERY_RESULT_BACKEND",
         "PUBLIC_APP_URL",
         "CORE_RAG_BASE_URL",
     ):
@@ -325,6 +323,41 @@ def http_json(
         return status, None
 
 
+def http_turn(
+    base: str, token: str, message: str, timeout: float = 240.0
+) -> tuple[int, dict[str, dict]]:
+    """POST one `/api/v2/chat/turns` and return the status with each SSE event's last payload."""
+    body = json.dumps({"message": message, "turn_id": str(uuid.uuid4())}).encode()
+    request = urllib.request.Request(f"{base}/api/v2/chat/turns", data=body, method="POST")
+    request.add_header("Content-Type", "application/json")
+    request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw, status = response.read().decode("utf-8", "replace"), int(response.status)
+    except urllib.error.HTTPError as error:
+        return int(error.code), {}
+    except (urllib.error.URLError, OSError):
+        return 0, {}
+    events: dict[str, dict] = {}
+    name = ""
+    for line in raw.splitlines():
+        if line.startswith("event: "):
+            name = line.removeprefix("event: ")
+        elif line.startswith("data: "):
+            try:
+                events[name] = json.loads(line.removeprefix("data: "))
+            except ValueError:
+                continue
+    return status, events
+
+
+def turn_is_real(events: dict[str, dict]) -> tuple[str, bool]:
+    """A completed turn carries the emotion state; a failed or fallback turn does not."""
+    completed = events.get("turn.completed", {})
+    text = str(completed.get("response", ""))
+    return text, bool(text.strip()) and bool(completed.get("emotions"))
+
+
 def wait_for(
     description: str,
     check: Callable[[], bool],
@@ -406,6 +439,10 @@ def child_env() -> dict[str, str]:
         # FastEmbed's default cache is the OS temp dir, which gets cleaned and forces a
         # 470 MB re-download; keep it with the other (git-ignored) development state.
         FASTEMBED_CACHE_PATH=str(MODEL_CACHE),
+        # The smoke test and the web/Discord clients all talk to /api/v2; an explicit value wins.
+        CHAT_V2_ENABLED=os.environ.get("CHAT_V2_ENABLED", "true"),
+        VITE_CHAT_V2=os.environ.get("VITE_CHAT_V2", "true"),
+        CORE_RAG_CHAT_V2=os.environ.get("CORE_RAG_CHAT_V2", "true"),
     )
 
 
@@ -1067,7 +1104,6 @@ def cmd_test(args: argparse.Namespace, python: str) -> int:
         base = FRONTEND_URL
 
     secrets_seen = list(secrets)
-    subject = ""
     token = ""
     if health == 200:
         status, session = http_json("POST", f"{base}/api/v1/auth/anonymous-session")
@@ -1075,58 +1111,42 @@ def cmd_test(args: argparse.Namespace, python: str) -> int:
         smoke.check("anonymous web session issued", ok)
         if ok:
             token = str(session["access_token"])
-            subject = str(session["subject_id"])
             secrets_seen.append(token)
             say("  ... sending one real chat request (calls the configured LLM, may take a minute)")
             started = time.monotonic()
-            status, reply = http_json(
-                "POST",
-                f"{base}/api/v1/chat",
-                {"message": "Xin chao Chisa, ban la ai?"},
-                {"Authorization": f"Bearer {token}"},
-                timeout=240,
-            )
-            text = reply.get("response", "") if isinstance(reply, dict) else ""
-            # Fallback replies (LLM error, output-safety rejection) carry emotions=null;
-            # only a completed pipeline returns the emotion state.
-            real = isinstance(reply, dict) and bool(reply.get("emotions"))
+            status, events = http_turn(base, token, "Xin chao Chisa, ban la ai?")
+            text, real = turn_is_real(events)
             smoke.check(
                 "chat completes end to end (not blocked by quota, real LLM answer, not a fallback)",
-                status == 200 and bool(str(text).strip()) and real,
-                f"HTTP {status}, {len(str(text))} chars, {time.monotonic() - started:.0f}s"
-                + ("" if real else ", FALLBACK reply (see `make dev-logs SERVICE=backend`)"),
+                status == 200 and real,
+                f"HTTP {status}, {len(text)} chars, {time.monotonic() - started:.0f}s"
+                + ("" if real else ", FALLBACK reply or CHAT_V2_ENABLED off (make dev-logs)"),
             )
+            thread_id = events.get("turn.started", {}).get("thread_id", "")
             status, _ = http_json(
                 "DELETE",
-                f"{base}/api/v1/chat/clear/{subject}",
+                f"{base}/api/v2/threads/{thread_id}",
                 headers={"Authorization": f"Bearer {token}"},
                 timeout=60,
             )
-            smoke.check("smoke-test conversation erased", status in (200, 202), f"HTTP {status}")
+            smoke.check("smoke-test conversation erased", status == 204, f"HTTP {status}")
 
     if is_running("discord"):
         discord_log = (LOG_DIR / "discord.log").read_text(encoding="utf-8", errors="replace")
         smoke.check("discord bot logged in", "Discord bot login completed" in discord_log)
         bot_subject = str(uuid.uuid4())
-        workload = mint_workload_token(env, bot_subject, ["chat:write", "chat:clear"])
+        workload = mint_workload_token(env, bot_subject, ["chat:write"])
         secrets_seen.append(workload)
-        status, reply = http_json(
-            "POST",
-            f"{BACKEND_URL}/api/v1/chat",
-            {"message": "Xin chao tu Discord smoke test"},
-            {"Authorization": f"Bearer {workload}"},
-            timeout=240,
-        )
-        text = reply.get("response", "") if isinstance(reply, dict) else ""
-        real = isinstance(reply, dict) and bool(reply.get("emotions"))
+        status, events = http_turn(BACKEND_URL, workload, "Xin chao tu Discord smoke test")
+        _, real = turn_is_real(events)
         smoke.check(
             "discord workload JWT -> Core -> chat (real answer, not a fallback)",
-            status == 200 and bool(str(text).strip()) and real,
-            f"HTTP {status}" + ("" if real else ", FALLBACK reply"),
+            status == 200 and real,
+            f"HTTP {status}" + ("" if real else ", FALLBACK reply or CHAT_V2_ENABLED off"),
         )
         http_json(
             "DELETE",
-            f"{BACKEND_URL}/api/v1/chat/clear/{bot_subject}",
+            f"{BACKEND_URL}/api/v2/me/channel-memory",
             headers={"Authorization": f"Bearer {workload}"},
             timeout=60,
         )

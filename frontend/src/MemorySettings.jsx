@@ -3,13 +3,13 @@ import { Trash2, X } from 'lucide-react';
 import { eraseMemory, memoryApi, toggleConsent } from './memoryApi.js';
 
 // Long-term memory settings for members: one switch, an erase button and a read-only list (MEM-008).
-export function MemorySettings({ open, onClose, v1Base, v2Base, getToken }) {
+export function MemorySettings({ open, onClose, v1Base, v2Base, chatV2 = false, getToken }) {
   // The token getter changes identity every render; a ref keeps the client (and the load effect) stable.
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
   const api = useMemo(
-    () => memoryApi({ v1Base, v2Base, getToken: () => getTokenRef.current() }),
-    [v1Base, v2Base],
+    () => memoryApi({ v1Base, v2Base, chatV2, getToken: () => getTokenRef.current() }),
+    [v1Base, v2Base, chatV2],
   );
   const [enabled, setEnabled] = useState(false);
   const [items, setItems] = useState([]);

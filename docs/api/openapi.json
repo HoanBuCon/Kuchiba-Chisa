@@ -663,6 +663,46 @@
         "title": "CodeRequest",
         "type": "object"
       },
+      "CommunityBody": {
+        "additionalProperties": false,
+        "description": "Guild channel context from the Discord bot; guild, channel and speaker come from the JWT.",
+        "properties": {
+          "channel_name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Name"
+          },
+          "guild_name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guild Name"
+          },
+          "recent_messages": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityLineBody"
+            },
+            "maxItems": 20,
+            "title": "Recent Messages",
+            "type": "array"
+          }
+        },
+        "title": "CommunityBody",
+        "type": "object"
+      },
       "CommunityChatRequest": {
         "additionalProperties": false,
         "description": "Community content carried by a verified Discord workload envelope.\n\nActor, tenant, and channel claims are deliberately excluded: they are\ntaken only from the verified workload credential at the route boundary.",
@@ -808,6 +848,57 @@
           "response"
         ],
         "title": "CommunityChatResponse",
+        "type": "object"
+      },
+      "CommunityLineBody": {
+        "additionalProperties": false,
+        "description": "One channel message the bot saw; content is untrusted and never carries identity.",
+        "properties": {
+          "content": {
+            "maxLength": 4000,
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "is_bot": {
+            "default": false,
+            "title": "Is Bot",
+            "type": "boolean"
+          },
+          "reply_to_speaker": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply To Speaker"
+          },
+          "speaker_name": {
+            "maxLength": 128,
+            "title": "Speaker Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "speaker_name",
+          "content"
+        ],
+        "title": "CommunityLineBody",
         "type": "object"
       },
       "CommunityMessageIn": {
@@ -1641,6 +1732,74 @@
         "title": "MemoryItemView",
         "type": "object"
       },
+      "PreferencesPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "memory_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Enabled"
+          },
+          "retention_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Days"
+          }
+        },
+        "title": "PreferencesPatch",
+        "type": "object"
+      },
+      "PreferencesView": {
+        "properties": {
+          "consented_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consented At"
+          },
+          "memory_enabled": {
+            "title": "Memory Enabled",
+            "type": "boolean"
+          },
+          "retention_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Days"
+          }
+        },
+        "required": [
+          "memory_enabled",
+          "retention_days",
+          "consented_at"
+        ],
+        "title": "PreferencesView",
+        "type": "object"
+      },
       "ReadinessResponse": {
         "properties": {
           "services": {
@@ -2047,6 +2206,36 @@
       "TurnBody": {
         "additionalProperties": false,
         "properties": {
+          "community": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "images": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Images"
+          },
+          "is_ephemeral_reference": {
+            "default": false,
+            "title": "Is Ephemeral Reference",
+            "type": "boolean"
+          },
           "message": {
             "maxLength": 4000,
             "minLength": 1,
@@ -4216,6 +4405,24 @@
         ]
       }
     },
+    "/api/v2/me/channel-memory": {
+      "delete": {
+        "description": "Discord `/clear`: erases everything filed under this (guild, user) or DM, no other scope.",
+        "operationId": "clear_channel_memory_api_v2_me_channel_memory_delete",
+        "responses": {
+          "202": {
+            "description": "Erasure is pending retry"
+          },
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Channel Memory",
+        "tags": [
+          "Chat v2"
+        ]
+      }
+    },
     "/api/v2/me/channel-mode": {
       "put": {
         "description": "Sets the mode of the caller's thread in this DM or channel (MODE-009).",
@@ -4584,6 +4791,67 @@
           }
         },
         "summary": "Edit Memory Item",
+        "tags": [
+          "Chat v2"
+        ]
+      }
+    },
+    "/api/v2/me/preferences": {
+      "get": {
+        "operationId": "get_preferences_api_v2_me_preferences_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Preferences",
+        "tags": [
+          "Chat v2"
+        ]
+      },
+      "put": {
+        "description": "Turning memory off erases everything derived from it; guests can never turn it on.",
+        "operationId": "update_preferences_api_v2_me_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferencesPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Preferences",
         "tags": [
           "Chat v2"
         ]

@@ -30,8 +30,6 @@ os.environ.setdefault(
 os.environ.setdefault("REDIS_URL", "redis://localhost:56379/15")
 os.environ["REDIS_PASSWORD"] = ""
 os.environ["REDIS_USERNAME"] = ""
-os.environ.setdefault("CELERY_BROKER_URL", "redis://localhost:56379/14")
-os.environ.setdefault("CELERY_RESULT_BACKEND", "redis://localhost:56379/14")
 os.environ.setdefault("QDRANT_URL", "http://localhost:26333")
 os.environ["QDRANT_API_KEY"] = ""
 os.environ.setdefault("GROQ_API_KEY", "test_groq_key_placeholder")

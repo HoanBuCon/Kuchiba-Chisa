@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.chat_turns import (
@@ -23,16 +23,20 @@ from app.application.chat_turns import (
     TurnRequest,
 )
 from app.application.dependencies import (
+    get_chat_admission_control,
     get_chat_turn_runtime,
+    get_clear_user_memory_use_case,
     get_entity_image_service,
     get_manage_personal_memory_use_case,
     get_memory_policy_service,
 )
 from app.application.entity_images import EntityImageService, InvalidImageLinkError
+from app.application.security.input_limits import InputLimitError, InputLimitPolicy
 from app.application.security.memory_subject import memory_subject, memory_subject_uuid
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError
 from app.domain.interfaces.memory_text_store import StoredMemory
+from app.domain.models.community_context import CommunityLine, CommunityRequest
 from app.domain.models.rbac import Permission
 from app.domain.models.thread import ChatMode, Thread, TurnRecord, channel_thread_id
 from app.domain.services.chisa_voice import TURN_BUSY, TURN_FAILED
@@ -40,11 +44,16 @@ from app.domain.services.core_memory import CoreMemory
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
-from app.interface.api.dependencies.chat_admission import Admission, admit_chat
+from app.interface.api.dependencies.chat_admission import (
+    Admission,
+    admit_chat,
+    deny_workload_account_target,
+)
 from app.interface.api.dependencies.security import require_permission, require_scope
 from app.interface.middlewares.observability import mark_stream_first_token
 
 CHANNEL_ADMIN_SCOPE = "channel:mode:admin"
+COMMUNITY_SCOPE = "community:write"
 router = APIRouter(tags=["Chat v2"])
 Writer = Annotated[PrincipalContext, Depends(require_scope("chat:write"))]
 ChannelAdmin = Annotated[PrincipalContext, Depends(require_scope(CHANNEL_ADMIN_SCOPE))]
@@ -57,6 +66,8 @@ MAX_TITLE_CHARS = 255
 THREAD_LIST_LIMIT = 50
 THREAD_TURNS_LIMIT = 50
 MAX_MEMORY_CHARS = 2000
+DEFAULT_RETENTION_DAYS = 365
+MAX_RETENTION_DAYS = 365
 MEMORY_PAGE_DEFAULT = 20
 MEMORY_PAGE_MAX = 100
 STREAM_HEADERS = {
@@ -72,6 +83,34 @@ PII_REDACTOR = PiiRedactor()
 STORED_EVENTS = frozenset({EVENT_TOKEN, EVENT_COMPLETED})
 
 
+class CommunityLineBody(BaseModel):
+    """One channel message the bot saw; content is untrusted and never carries identity."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    speaker_name: str = Field(max_length=settings.COMMUNITY_MAX_IDENTIFIER_CHARS)
+    content: str = Field(max_length=settings.COMMUNITY_MAX_MESSAGE_CHARS)
+    is_bot: bool = False
+    created_at: str | None = Field(default=None, max_length=settings.COMMUNITY_MAX_TIMESTAMP_CHARS)
+    reply_to_speaker: str | None = Field(
+        default=None, max_length=settings.COMMUNITY_MAX_IDENTIFIER_CHARS
+    )
+
+
+class CommunityBody(BaseModel):
+    """Guild channel context from the Discord bot; guild, channel and speaker come from the JWT."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel_name: str | None = Field(
+        default=None, max_length=settings.COMMUNITY_MAX_IDENTIFIER_CHARS
+    )
+    guild_name: str | None = Field(default=None, max_length=settings.COMMUNITY_MAX_IDENTIFIER_CHARS)
+    recent_messages: list[CommunityLineBody] = Field(
+        default_factory=list, max_length=settings.COMMUNITY_MAX_HISTORY_MESSAGES
+    )
+
+
 class TurnBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -79,6 +118,20 @@ class TurnBody(BaseModel):
     turn_id: UUID
     thread_id: UUID | None = None
     mode_override: ChatMode | None = None
+    # HTTP(S) URLs or base64 images; read for this turn only and never stored (CH-001).
+    images: list[str] | None = Field(default=None, max_length=settings.VISION_MAX_IMAGES)
+    # True when the images come from a message the user replied to; kept for v1 parity.
+    is_ephemeral_reference: bool = False
+
+    @field_validator("images")
+    @classmethod
+    def _images_within_limits(cls, images: list[str] | None) -> list[str] | None:
+        try:
+            InputLimitPolicy.validate_images(images)
+        except InputLimitError as error:
+            raise ValueError(str(error)) from error
+        return images
+    community: CommunityBody | None = None
 
 
 class ThreadCreate(BaseModel):
@@ -184,6 +237,40 @@ async def _channel_ceiling(runtime: Any, principal: PrincipalContext) -> ChatMod
     return await runtime.channel_ceilings.get(principal.tenant_id, principal.channel_id)
 
 
+def _community_request(
+    principal: PrincipalContext, body: CommunityBody | None
+) -> CommunityRequest | None:
+    """Only a verified Discord guild workload may add channel context (CONV-005)."""
+    if body is None:
+        return None
+    allowed = (
+        principal.kind == WORKLOAD_KIND
+        and principal.source == "discord"
+        and principal.has_scope(COMMUNITY_SCOPE)
+        and bool(principal.tenant_id)
+        and bool(principal.channel_id)
+    )
+    if not allowed or principal.tenant_id is None or principal.channel_id is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Access denied")
+    return CommunityRequest(
+        guild_id=principal.tenant_id,
+        channel_id=principal.channel_id,
+        speaker_name=principal.display_name or "",
+        channel_name=body.channel_name,
+        guild_name=body.guild_name,
+        lines=tuple(
+            CommunityLine(
+                speaker_name=item.speaker_name,
+                content=item.content,
+                is_bot=item.is_bot,
+                created_at=item.created_at,
+                reply_to_speaker=item.reply_to_speaker,
+            )
+            for item in body.recent_messages
+        ),
+    )
+
+
 def _denied(code: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": code})
 
@@ -215,6 +302,7 @@ async def create_turn(
     admission: Admission,
     permissions: Chatter,
 ) -> StreamingResponse:
+    community = _community_request(principal, body.community)
     reservation = await admit_chat(admission, principal, http_request)
     runtime = await get_chat_turn_runtime()
     request = TurnRequest(
@@ -229,6 +317,9 @@ async def create_turn(
         # Bot users keep the long-term memory they have on v1; consent still decides per person.
         is_guest=principal.authentication == ANONYMOUS_AUTHENTICATION,
         channel_thread_id=_bot_thread(principal),
+        images=tuple(body.images or ()),
+        is_ephemeral_reference=body.is_ephemeral_reference,
+        community=community,
     )
     if (
         body.thread_id is not None
@@ -376,6 +467,84 @@ async def delete_thread(thread_id: UUID, principal: Writer) -> None:
     runtime = await get_chat_turn_runtime()
     if not await runtime.threads.delete(thread_id, _owner(principal)):
         raise _not_found()
+
+
+class PreferencesPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    memory_enabled: bool | None = None
+    retention_days: int | None = Field(default=None, ge=1, le=MAX_RETENTION_DAYS)
+
+
+class PreferencesView(BaseModel):
+    memory_enabled: bool
+    retention_days: int | None
+    consented_at: str | None
+
+
+def _preferences_view(policy: Any) -> PreferencesView:
+    return PreferencesView(
+        memory_enabled=policy.long_term_memory_enabled,
+        retention_days=policy.retention_days,
+        consented_at=policy.consented_at.isoformat() if policy.consented_at else None,
+    )
+
+
+@router.get("/me/preferences", dependencies=[Depends(_enabled)])
+async def get_preferences(
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
+) -> PreferencesView:
+    policy = await memory_policy.get(
+        session, memory_subject_uuid(principal), is_guest=principal.is_guest
+    )
+    return _preferences_view(policy)
+
+
+@router.put("/me/preferences", dependencies=[Depends(_enabled)])
+async def update_preferences(
+    body: PreferencesPatch,
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
+) -> PreferencesView:
+    """Turning memory off erases everything derived from it; guests can never turn it on."""
+    subject = memory_subject_uuid(principal)
+    current = await memory_policy.get(session, subject, is_guest=principal.is_guest)
+    enabled = body.memory_enabled
+    if enabled is None:
+        enabled = current.long_term_memory_enabled
+    if enabled and not _is_member(principal):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account required")
+    retention = body.retention_days or current.retention_days or DEFAULT_RETENTION_DAYS
+    policy = await memory_policy.update(
+        session, subject, enabled=enabled, retention_days=retention if enabled else None
+    )
+    await session.commit()
+    return _preferences_view(policy)
+
+
+@router.delete(
+    "/me/channel-memory",
+    dependencies=[Depends(_enabled)],
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={status.HTTP_202_ACCEPTED: {"description": "Erasure is pending retry"}},
+)
+async def clear_channel_memory(
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    clear_use_case: Annotated[Any, Depends(get_clear_user_memory_use_case)],
+    admission: Annotated[Any, Depends(get_chat_admission_control)],
+) -> Response:
+    """Discord `/clear`: erases everything filed under this (guild, user) or DM, no other scope."""
+    if principal.kind != WORKLOAD_KIND:
+        raise _not_found()
+    await deny_workload_account_target(admission, session, principal, principal.subject_id)
+    result = await clear_use_case.execute(session, _owner(principal))
+    if result["status"] != "completed":
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me/memory/core", dependencies=[Depends(_enabled)])

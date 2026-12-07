@@ -23,6 +23,7 @@ from app.domain.models.rbac import ROLE_PERMISSIONS, Role, guest_permissions
 from app.domain.models.thread import ChatMode, Thread, TurnRecord, channel_thread_id
 from app.domain.services.chisa_voice import TURN_BUSY, TURN_FAILED
 from app.domain.value_objects.principal import PrincipalContext
+from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.chat_admission import admit_chat
 from app.interface.api.dependencies.security import (
     get_current_principal,
@@ -491,3 +492,117 @@ def test_an_account_without_chat_permission_is_refused(client, monkeypatch) -> N
     client.app.dependency_overrides[get_effective_permissions] = lambda: frozenset()
 
     assert client.post("/api/v2/chat/turns", json=_turn()).status_code == 403
+
+
+def test_images_over_the_quota_are_rejected(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+    count = chat_v2.settings.VISION_MAX_IMAGES + 1
+    urls = [f"https://cdn.discordapp.com/a/{n}.png" for n in range(count)]
+
+    assert client.post("/api/v2/chat/turns", json=_turn(images=urls)).status_code == 422
+
+
+def test_malformed_image_payload_is_rejected(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+
+    assert client.post("/api/v2/chat/turns", json=_turn(images=["not base64!"])).status_code == 422
+    too_long = "https://cdn.discordapp.com/" + "a" * chat_v2.settings.VISION_MAX_IMAGE_URL_CHARS
+    assert client.post("/api/v2/chat/turns", json=_turn(images=[too_long])).status_code == 422
+
+
+def test_images_and_reference_flag_reach_the_turn_request(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+    seen = []
+
+    class Recording(FailingTurns):
+        async def run(self, request):
+            seen.append(request)
+            yield TurnEvent(EVENT_COMPLETED, {"response": "ok"})
+
+    monkeypatch.setattr(Runtime, "turns", Recording())
+    url = "https://cdn.discordapp.com/a/1.png"
+
+    response = client.post(
+        "/api/v2/chat/turns", json=_turn(images=[url], is_ephemeral_reference=True)
+    )
+
+    assert response.status_code == 200
+    assert seen[0].images == (url,)
+    assert seen[0].is_ephemeral_reference is True
+class MemoryStore:
+    """Stands in for the erasure use case: memory is filed per owner key, so scope is the key."""
+
+    def __init__(self, owners, status="completed") -> None:
+        self.memory = {owner: "kept" for owner in owners}
+        self.status = status
+        self.executed = []
+
+    async def execute(self, session, owner):
+        self.executed.append(owner)
+        if self.status == "completed":
+            self.memory.pop(owner, None)
+        return {"job_id": "job-1", "status": self.status}
+
+
+class AllowedTargets:
+    def __init__(self) -> None:
+        self.targets = []
+
+    async def ensure_workload_target_allowed(self, session, principal, target):
+        self.targets.append(target)
+
+
+def _clear_client(client, monkeypatch, store, principal) -> AllowedTargets:
+    _enable(monkeypatch, True)
+    admission = AllowedTargets()
+    overrides = client.app.dependency_overrides
+    overrides[get_current_principal] = lambda: principal
+    overrides[get_chat_admission_control] = lambda: admission
+    overrides[chat_v2.get_clear_user_memory_use_case] = lambda: store
+    overrides[get_db_session] = lambda: None
+    return admission
+
+
+def test_discord_clear_erases_only_this_guilds_memory(client, monkeypatch) -> None:
+    here, other_guild, dm = _bot(), _bot(tenant_id="guild-2"), _bot(tenant_id=None)
+    store = MemoryStore([memory_subject(p) for p in (here, other_guild, dm)])
+    admission = _clear_client(client, monkeypatch, store, here)
+
+    response = client.delete("/api/v2/me/channel-memory")
+
+    assert response.status_code == 204
+    assert store.executed == [memory_subject(here)]
+    assert set(store.memory) == {memory_subject(other_guild), memory_subject(dm)}
+    assert admission.targets == ["user-1"]
+
+
+def test_dm_clear_keeps_every_guild_memory(client, monkeypatch) -> None:
+    dm, guild = _bot(tenant_id=None), _bot()
+    store = MemoryStore([memory_subject(dm), memory_subject(guild)])
+    _clear_client(client, monkeypatch, store, dm)
+
+    assert client.delete("/api/v2/me/channel-memory").status_code == 204
+    assert set(store.memory) == {memory_subject(guild)}
+
+
+def test_clearing_twice_is_still_204(client, monkeypatch) -> None:
+    store = MemoryStore([])
+    _clear_client(client, monkeypatch, store, _bot())
+
+    assert client.delete("/api/v2/me/channel-memory").status_code == 204
+    assert client.delete("/api/v2/me/channel-memory").status_code == 204
+
+
+def test_pending_erasure_is_reported_as_202(client, monkeypatch) -> None:
+    store = MemoryStore([memory_subject(_bot())], status="retry_required")
+    _clear_client(client, monkeypatch, store, _bot())
+
+    assert client.delete("/api/v2/me/channel-memory").status_code == 202
+
+
+def test_web_callers_use_the_memory_routes_instead(client, monkeypatch) -> None:
+    store = MemoryStore([])
+    _clear_client(client, monkeypatch, store, PRINCIPAL)
+
+    assert client.delete("/api/v2/me/channel-memory").status_code == 404
+    assert store.executed == []
