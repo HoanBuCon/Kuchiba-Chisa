@@ -349,3 +349,11 @@ async def test_no_pack_span_when_the_flag_is_off(flag) -> None:
 
     steps = {s.attributes["chisa.step"] for s in capture.spans_named("ai.step")}
     assert "context_pack" not in steps
+
+
+def test_a_stored_quote_drops_only_the_packer_label() -> None:
+    from app.domain.services.knowledge.context_packer import without_source_label
+
+    assert without_source_label("[canon: Rover]\nRover wakes.") == "Rover wakes."
+    assert without_source_label("[note] stays\nbody") == "[note] stays\nbody"
+    assert without_source_label("Rover wakes.") == "Rover wakes."

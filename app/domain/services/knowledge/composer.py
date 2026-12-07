@@ -31,6 +31,7 @@ from app.domain.services.guardrails import (
     PromptLeakageGuard,
     build_bilingual_response_schema,
 )
+from app.domain.services.knowledge.context_packer import without_source_label
 
 CONTRACT_NAME = "submit_grounded_answer"
 INTENT_NAME = "lore"
@@ -71,7 +72,8 @@ def _snapshots(ids: Sequence[str], evidence: Sequence[Evidence]) -> tuple[Citati
             title_or_url=item.provenance.source_id,
             source_kind=item.provenance.source_type,
             corpus_version=item.provenance.source_version,
-            quote=item.text,
+            # A stored quote is the source text, not the packer's prompt label.
+            quote=without_source_label(item.text),
             revision=item.provenance.source_revision,
         )
         for item in (by_id[evidence_id] for evidence_id in ids if evidence_id in by_id)

@@ -40,6 +40,8 @@ class AdvancedEvidence:
     # An exact list from structured data; given to the Composer alone, because the LLM
     # skipped these short lines for longer passages when it saw both.
     listed: tuple[Evidence, ...] = ()
+    # The sub-queries actually searched, so the Context Packer can keep one passage for each.
+    subqueries: tuple[str, ...] = ()
 
 
 class AdvancedRetrieval:
@@ -100,6 +102,7 @@ class AdvancedRetrieval:
             expanded=expanded,
             degraded=found.degraded,
             listed=listed,
+            subqueries=tuple(subqueries) if self._subqueries_enabled else (),
         )
 
     async def _search_subqueries(

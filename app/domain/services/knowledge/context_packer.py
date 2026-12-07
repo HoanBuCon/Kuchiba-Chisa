@@ -43,6 +43,14 @@ _TIER_SECTION = {
     TrustTier.STRUCTURED: PackSection.STRUCTURED,
     TrustTier.DIALOGUE: PackSection.DIALOGUE,
 }
+_SOURCE_LABEL = re.compile(
+    r"\A\[(?:" + "|".join(s.value for s in _TIER_SECTION.values()) + r"): [^\]\n]*\]\n"
+)
+
+
+def without_source_label(text: str) -> str:
+    """Passage text as the source wrote it, without the label the packer adds for the Composer."""
+    return _SOURCE_LABEL.sub("", text, count=1)
 
 
 @dataclass(frozen=True)

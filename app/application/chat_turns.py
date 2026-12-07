@@ -1146,7 +1146,7 @@ class AdvancedTurnService:
             reference=request.reference_note,
         )
         if self._context_packer is not None and context.evidence:
-            context = await self._packed(request.message, context)
+            context = await self._packed(found, context)
         with self._telemetry.step(COMPOSE_STEP):
             return await self._composer.compose(
                 request.message,
@@ -1162,13 +1162,15 @@ class AdvancedTurnService:
                 community=community,
             )
 
-    async def _packed(self, question: str, context: _ComposeContext) -> _ComposeContext:
+    async def _packed(self, found: AdvancedEvidence, context: _ComposeContext) -> _ComposeContext:
         """Fits every prompt section to its budget; only the token counts reach the trace."""
         assert self._context_packer is not None
         with self._telemetry.step(CONTEXT_PACK_STEP) as span:
             packed = await self._context_packer.pack(
                 PackInput(
-                    question=question,
+                    # English, like the evidence it ranks sentences against.
+                    question=found.query,
+                    sub_queries=found.subqueries,
                     evidence=context.evidence,
                     history=context.history,
                     memories=context.memories,
