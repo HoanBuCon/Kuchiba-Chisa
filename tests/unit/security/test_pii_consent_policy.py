@@ -75,8 +75,7 @@ def test_pii_redactor_masks_high_confidence_identifier_and_secret_categories() -
     }
 
 
-# TODO(SEC-RAG-001): v2 redacts only the user message (see the v2 tests below); history, memory and
-# evidence in the provider prompt have no v2 stage yet, so this v1 test stays until they do.
+# v1 stage stays while the v1 pipeline exists; v2 is covered by test_gateway_provider_pii.py.
 @pytest.mark.asyncio
 async def test_provider_prompt_is_redacted_copy_and_preserves_evidence_identity() -> None:
     original = StructuredPrompt(
