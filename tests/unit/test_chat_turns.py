@@ -1114,7 +1114,7 @@ async def test_a_turn_is_one_chat_turn_span_holding_its_steps_in_order() -> None
         ("retrieve", "compose"),
     ]:
         assert names.index(earlier) < names.index(later)
-    assert names[-1] in {"persist", "deliver"}
+    assert names[-1] in {"persist", "load_emotion"}
 
 
 async def test_a_turn_span_carries_no_message_text() -> None:

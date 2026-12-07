@@ -116,7 +116,8 @@ UNDERSTAND_STEP = register_step("understand", StepKind.ROUTE)
 RETRIEVE_STEP = register_step("retrieve", StepKind.RETRIEVE)
 COMPOSE_STEP = register_step("compose", StepKind.GENERATE)
 PERSIST_STEP = register_step("persist", StepKind.PERSIST)
-DELIVER_STEP = register_step("deliver", StepKind.DELIVER)
+# Token streaming crosses yields, so only the emotion read before completion is a span.
+LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 AMBIENT_DIMENSIONS = ("joy", "sadness", "irritation", "shyness", "curiosity", "comfort")
 # The understanding step and the Composer; a turn never spends a third call (ADV-009).
 ADVANCED_MAX_LLM_CALLS = 2
@@ -160,6 +161,13 @@ _REFUSAL_STATUSES = frozenset(
 )
 # Keeps the whitespace, so the deltas of a turn join back into its exact text.
 _SENTENCE = re.compile(r"(?<=[.!?]\s)")
+
+
+def _agent_span_status(reason: AgentStopReason) -> str:
+    """Planner failure is an error and other unclean stops degraded, so tail sampling keeps them."""
+    if reason is AgentStopReason.PLANNER_FAILED:
+        return "error"
+    return "ok" if reason in _CLEAN_STOPS else "degraded"
 
 
 class _TurnStream:
@@ -413,11 +421,8 @@ class AdvancedTurnService:
         self._telemetry = telemetry or NoopOperationalTelemetry()
 
     async def run(self, request: TurnRequest) -> AsyncIterator[TurnEvent]:
-        """Runs the turn in its own task, which holds the `chat.turn` span as current.
-
-        A span attached across a `yield` is detached from whichever context resumes the
-        generator, so the task owns it and the generator only drains its events.
-        """
+        """Runs the turn in its own task, which holds the `chat.turn` span as current."""
+        # A span attached across a `yield` detaches in whichever context resumes the generator.
         stream = _TurnStream()
         task = asyncio.create_task(self._traced_turn(request, stream))
         task.add_done_callback(lambda _: stream.close())
@@ -797,7 +802,7 @@ class AdvancedTurnService:
                 message, budget, progress, resume=resume, can_ask=can_ask
             )
             span.set_dimensions(TelemetryDimensions(outcome=run.stop_reason.value))
-            span.set_status("ok")
+            span.set_status(_agent_span_status(run.stop_reason))
             return run
 
     async def _pending_interrupt(self, thread_id: UUID) -> AgentCheckpoint | None:
@@ -984,7 +989,7 @@ class AdvancedTurnService:
         replayed: bool,
         image: dict[str, Any] | None = None,
     ) -> TurnEvent:
-        with self._telemetry.step(DELIVER_STEP):
+        with self._telemetry.step(LOAD_EMOTION_STEP):
             emotion = await self._personal.current_emotion(owner) if self._personal else None
         return TurnEvent(
             EVENT_COMPLETED,
@@ -1041,9 +1046,9 @@ class AdvancedTurnService:
         recalled: tuple[str, ...] = (),
         web: tuple[str, ...] = (),
     ) -> ComposedAnswer:
+        loaded = await personal
+        community, emotion = await self._community_prompt(request, loaded.emotion)
         with self._telemetry.step(COMPOSE_STEP):
-            loaded = await personal
-            community, emotion = await self._community_prompt(request, loaded.emotion)
             return await self._composer.compose_companion(
                 request.message,
                 emotion=emotion,
@@ -1102,11 +1107,11 @@ class AdvancedTurnService:
         recalled: tuple[str, ...] = (),
         web: tuple[str, ...] = (),
     ) -> ComposedAnswer:
+        if found.listed:
+            return self._composer.compose_list(found.listed)
+        loaded = await personal
+        community, emotion = await self._community_prompt(request, loaded.emotion)
         with self._telemetry.step(COMPOSE_STEP):
-            if found.listed:
-                return self._composer.compose_list(found.listed)
-            loaded = await personal
-            community, emotion = await self._community_prompt(request, loaded.emotion)
             return await self._composer.compose(
                 request.message,
                 () if found.abstain else found.evidence,

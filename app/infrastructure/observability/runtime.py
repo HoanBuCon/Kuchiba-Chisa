@@ -48,6 +48,12 @@ _SRS_DURATION_BUCKETS = (
 )
 
 
+def _sampler(ratio: float) -> ParentBased:
+    """Callers cannot force or suppress sampling: a remote parent gets the local ratio too."""
+    local = TraceIdRatioBased(ratio)
+    return ParentBased(local, remote_parent_sampled=local, remote_parent_not_sampled=local)
+
+
 def _metric_views() -> tuple[View, ...]:
     return tuple(
         View(
@@ -113,7 +119,7 @@ def configure_observability(settings: Settings) -> None:
         )
         _tracer_provider = TracerProvider(
             resource=resource,
-            sampler=ParentBased(TraceIdRatioBased(settings.OTEL_TRACE_SAMPLE_RATIO)),
+            sampler=_sampler(settings.OTEL_TRACE_SAMPLE_RATIO),
         )
         _tracer_provider.add_span_processor(
             BatchSpanProcessor(
