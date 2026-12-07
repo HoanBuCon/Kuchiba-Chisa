@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-07 | R5 | [Alias Hán-Việt cho entity linking (KNW-009)](2026-12-07_r5_knw-009-alias-han-viet.md) |
 | 2026-12-04 | R5 | [Reflection hằng tuần của trí nhớ (MEM-010)](2026-12-04_r5_reflection-tri-nho.md) |
 | 2026-12-03 | R5 | [Cài đặt trí nhớ dài hạn trên web (MEM-008)](2026-12-03_r5_cai-dat-tri-nho-web.md) |
 | 2026-12-03 | R5 | [API xem, sửa, xoá trí nhớ và dữ kiện (MEM-008, MEM-007)](2026-12-03_r5_api-quan-ly-tri-nho.md) |
