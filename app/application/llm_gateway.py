@@ -31,6 +31,7 @@ from app.domain.interfaces.observability import (
     TelemetryDimensions,
     TraceOperation,
 )
+from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.shared.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -156,7 +157,9 @@ class LLMGateway(BaseLLMAdapter):
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         jitter: Callable[[float, float], float] = random.uniform,
         telemetry: IOperationalTelemetry | None = None,
+        redactor: PiiRedactor | None = None,
     ) -> None:
+        self._redactor = redactor or PiiRedactor()
         self._providers = tuple(providers)
         self._policy = policy
         self._clock = clock
@@ -382,7 +385,7 @@ class LLMGateway(BaseLLMAdapter):
                 )
                 provider_span = provider_span_context.__enter__()
                 self._telemetry.count(CounterSignal.LLM_PROVIDER_CALLS, dimensions)
-                iterator = candidate.adapter.stream(prompt).__aiter__()
+                iterator = candidate.adapter.stream(self._provider_view(prompt)).__aiter__()
                 total_timeout = self._phase_timeout(
                     prompt, self._policy.per_attempt_timeout_seconds
                 )
@@ -575,6 +578,20 @@ class LLMGateway(BaseLLMAdapter):
             required.add(LLMCapability.STREAMING)
         return frozenset(required)
 
+    def _provider_view(self, prompt: StructuredPrompt) -> StructuredPrompt:
+        """Return the PII-minimized copy a provider sees; the caller's prompt stays intact."""
+        update: dict[str, object] = {}
+        for name in ("system", "user_message", "history", "retrieved_memories", "retrieved_lore"):
+            update[name], _ = self._redactor.redact_value(getattr(prompt, name))
+        # Public wiki text stays verbatim so grounded quotes still match the stored evidence.
+        update["retrieved_evidence"] = [
+            item
+            if item.kind == "lore"
+            else item.model_copy(update={"text": self._redactor.redact(item.text).value})
+            for item in prompt.retrieved_evidence
+        ]
+        return prompt.model_copy(update=update)
+
     def _breaker(self, key: _RouteKey) -> _Breaker:
         return self._breakers.setdefault(
             key,
@@ -646,7 +663,7 @@ class LLMGateway(BaseLLMAdapter):
             with self._telemetry.span(TraceOperation.LLM_PROVIDER, dimensions) as span:
                 try:
                     response = await asyncio.wait_for(
-                        candidate.adapter.generate(prompt),
+                        candidate.adapter.generate(self._provider_view(prompt)),
                         timeout=self._phase_timeout(
                             prompt, self._policy.per_attempt_timeout_seconds
                         ),
