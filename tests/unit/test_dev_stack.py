@@ -244,3 +244,17 @@ def test_child_processes_trace_to_the_local_jaeger_even_if_env_disables_it(monke
     assert env["OTEL_ENABLED"] == "true"
     assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://127.0.0.1:4318"
     assert env["OTEL_TRACE_SAMPLE_RATIO"] == "1.0"
+
+
+def test_inference_gets_its_model_settings_from_env_and_no_secrets():
+    env = {
+        "RERANKER_MODEL": "Xenova/ms-marco-MiniLM-L-12-v2",
+        "RERANKER_TIMEOUT_SECONDS": "5",
+        "EMBEDDING_MODEL": "",
+        "DEEPSEEK_API_KEY": "not-for-inference",
+    }
+
+    assert dev_stack.inference_env(env) == {
+        "RERANKER_MODEL": "Xenova/ms-marco-MiniLM-L-12-v2",
+        "RERANKER_TIMEOUT_SECONDS": "5",
+    }

@@ -18,6 +18,9 @@ class InferenceSettings(BaseSettings):
     # Measured in a Linux cgroup with e5-small fp32 (~512-token passages): batch 8 peaks at
     # 1.07 GB, batch 32 at 1.86 GB; 8 keeps the service inside its 1.4 GB limit.
     INFERENCE_MAX_BATCH: int = Field(default=8, ge=1, le=64)
+    # Rerank pairs are short and batched by RERANKER_BATCH_SIZE, so they get their own cap above
+    # the retrieval candidate count (15), separate from the embedding batch limit.
+    INFERENCE_MAX_RERANK_DOCUMENTS: int = Field(default=32, ge=1, le=128)
     INFERENCE_MAX_TEXT_CHARS: int = Field(default=8000, ge=256, le=32_000)
     # Concurrent passage batches; one bounds peak RAM inside the container budget (SRS 3.4).
     INFERENCE_CONCURRENCY: int = Field(default=1, ge=1, le=4)

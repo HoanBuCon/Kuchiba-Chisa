@@ -66,9 +66,11 @@ class InfoResponse(_Strict):
     reranker: str | None
 
 
-def _enforce_limits(texts: Sequence[str], settings: InferenceSettings, *, query: str = "") -> None:
-    if len(texts) > settings.INFERENCE_MAX_BATCH:
-        raise HTTPException(413, f"at most {settings.INFERENCE_MAX_BATCH} texts per request")
+def _enforce_limits(
+    texts: Sequence[str], settings: InferenceSettings, *, max_texts: int, query: str = ""
+) -> None:
+    if len(texts) > max_texts:
+        raise HTTPException(413, f"at most {max_texts} texts per request")
     if any(len(text) > settings.INFERENCE_MAX_TEXT_CHARS for text in (query, *texts)):
         raise HTTPException(
             413, f"texts are limited to {settings.INFERENCE_MAX_TEXT_CHARS} characters"
@@ -117,7 +119,7 @@ def create_app(
 
     @app.post("/v1/embed", response_model=EmbedResponse)
     async def embed(request: EmbedRequest) -> EmbedResponse:
-        _enforce_limits(request.texts, settings)
+        _enforce_limits(request.texts, settings, max_texts=settings.INFERENCE_MAX_BATCH)
         prefixed = [with_e5_prefix(text, f"{request.kind}: ") for text in request.texts]
         async with lanes[request.kind]:
             try:
@@ -134,7 +136,12 @@ def create_app(
     async def rerank(request: RerankRequest) -> RerankResponse:
         if reranker is None:
             raise HTTPException(404, "local reranker is not provisioned")
-        _enforce_limits(request.documents, settings, query=request.query)
+        _enforce_limits(
+            request.documents,
+            settings,
+            max_texts=settings.INFERENCE_MAX_RERANK_DOCUMENTS,
+            query=request.query,
+        )
         # Rerank sits on the chat path, so it shares the interactive lane.
         async with lanes["query"]:
             try:
