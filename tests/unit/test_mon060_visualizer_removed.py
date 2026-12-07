@@ -25,16 +25,3 @@ def test_no_runtime_code_writes_the_removed_redis_keys() -> None:
         if any(name in path.read_text(encoding="utf-8") for name in REMOVED_REDIS_NAMES)
     ]
     assert offenders == []
-
-
-def test_llm_log_request_id_is_the_opentelemetry_trace_id() -> None:
-    from opentelemetry import trace
-    from opentelemetry.sdk.trace import TracerProvider
-
-    from app.infrastructure.logging.llm_logger import _current_request_id
-
-    assert _current_request_id() is None
-    with TracerProvider().get_tracer(__name__).start_as_current_span("turn") as span:
-        expected = format(span.get_span_context().trace_id, "032x")
-        assert _current_request_id() == expected
-    assert trace.get_current_span().get_span_context().is_valid is False

@@ -1,6 +1,5 @@
 from collections.abc import Callable
 
-from app.domain.context import request_question_idx, request_turn_idx
 from app.domain.interfaces.cache_provider import ICacheProvider
 from app.domain.interfaces.privacy import IPrivacyPreferenceRepository
 from app.domain.interfaces.repositories import (
@@ -114,11 +113,6 @@ class InitializationStage(PipelineStage):
                     log.warning(
                         "Failed to load topic summary in InitializationStage", error=str(ts_err)
                     )
-
-        # Initialize ContextVars for request-scoped logging
-        question_idx = len([m for m in history if m.get("role") == "user"]) + 1
-        request_question_idx.set(question_idx)
-        request_turn_idx.set(1)
 
         # Single Source of Truth for emotions
         current_emotions = {

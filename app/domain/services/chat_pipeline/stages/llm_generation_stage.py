@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import Awaitable, Callable
 from time import monotonic
 
 from app.config.settings import settings
@@ -8,7 +7,6 @@ from app.domain.interfaces.llm_provider import (
     LLMGatewayError,
     LLMInvalidResponseError,
     LLMResponse,
-    StructuredPrompt,
 )
 from app.domain.interfaces.observability import (
     CounterSignal,
@@ -53,9 +51,6 @@ class LLMGenerationStage(PipelineStage):
     def __init__(
         self,
         llm: BaseLLMAdapter,
-        llm_logger_callback: (
-            Callable[[StructuredPrompt, LLMResponse], Awaitable[None]] | None
-        ) = None,
         output_leakage_guard: PromptLeakageGuard | None = None,
         citation_guard: EvidenceCitationGuard | None = None,
         claim_evidence_guard: ClaimEvidenceGuard | None = None,
@@ -63,7 +58,6 @@ class LLMGenerationStage(PipelineStage):
         telemetry: IOperationalTelemetry | None = None,
     ):
         self.llm = llm
-        self.llm_logger_callback = llm_logger_callback
         self.output_leakage_guard = output_leakage_guard or PromptLeakageGuard()
         self.citation_guard = citation_guard or EvidenceCitationGuard()
         self.claim_evidence_guard = claim_evidence_guard or ClaimEvidenceGuard()
@@ -149,12 +143,6 @@ class LLMGenerationStage(PipelineStage):
                 reasoning_content=reasoning_content,
             )
 
-            try:
-                if self.llm_logger_callback:
-                    await self.llm_logger_callback(prompt, response)
-            except Exception as log_ex:
-                log.warning("Failed to log streaming transaction", error=str(log_ex))
-                
             if error_to_raise:
                 if isinstance(error_to_raise, LLMGatewayError) and context.has_images:
                     context.vision_failed = True
