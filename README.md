@@ -50,7 +50,7 @@ Repo gồm backend Python (FastAPI), worker nền, web SPA (React) và bot Disco
 - Mã Python theo Clean Architecture: `domain`, `application`, `infrastructure`, `interface`. Quy tắc phụ thuộc giữa các lớp được kiểm bằng import-linter trong CI.
 - Quyết định kiến trúc nằm ở [`docs/adr/`](docs/adr/). Kiến trúc mục tiêu nằm ở [`docs/design/target-architecture.md`](docs/design/target-architecture.md).
 
-## Tiến độ (cập nhật 05/12/2026)
+## Tiến độ (cập nhật 07/12/2026)
 
 | Pha | Nội dung | Trạng thái |
 |---|---|---|
@@ -58,8 +58,8 @@ Repo gồm backend Python (FastAPI), worker nền, web SPA (React) và bot Disco
 | R2 | Advanced RAG | Code xong; chưa qua cổng chất lượng |
 | R3 | IAM v2, danh tính Discord | Xong |
 | R4 | Agentic RAG | Code xong; chưa đo cổng thoát |
-| R5 | Trí nhớ đầy đủ, corpus Tier B, ảnh Tier B | Code xong (trừ KNW-009); chưa đo cổng thoát |
-| R6 | Gỡ v1, diễn tập rollback | Chưa bắt đầu |
+| R5 | Trí nhớ đầy đủ, corpus Tier B, ảnh Tier B | Code xong (KNW-009 đang tắt); chưa đo cổng thoát |
+| R6 | Gỡ v1, diễn tập rollback | Đang làm: xong tiên quyết P1–P5 và R6-01…R6-04 |
 
 v2 vẫn nằm sau cờ: `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot). Corpus đang dùng trên dev là `2026.12.04-1`.
 
