@@ -516,6 +516,20 @@ class AppContainer:
             erasure_repo_factory=ErasureJobRepository,
         )
 
+    @cached_property
+    def clear_guild_memory_use_case(self):
+        from app.application.usecases.clear_guild_memory import ClearGuildMemoryUseCase
+        from app.infrastructure.database.repositories.guild_member_repository import (
+            GuildMemberRepository,
+        )
+
+        return ClearGuildMemoryUseCase(
+            clear_user=self.clear_user_memory_use_case,
+            clear_community=self.clear_community_memory_use_case,
+            directory_factory=GuildMemberRepository,
+        )
+
+
 # Global container instance
     @cached_property
     def account_auth_service(self):
@@ -920,6 +934,11 @@ def get_manage_personal_memory_use_case():
 def get_clear_community_memory_use_case():
     """FastAPI Dependency for injecting ClearCommunityMemoryUseCase."""
     return container.clear_community_memory_use_case
+
+
+def get_clear_guild_memory_use_case():
+    """FastAPI dependency for the Discord admin guild erasure."""
+    return container.clear_guild_memory_use_case
 
 
 def get_memory_policy_service():
