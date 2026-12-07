@@ -3,13 +3,13 @@ import { test } from 'node:test';
 
 import { eraseMemory, memoryApi, toggleConsent } from '../src/memoryApi.js';
 
-function recorder(status = 200, body = {}) {
+function recorder(status = 200, body = {}, chatV2 = false) {
   const calls = [];
   const fetchImpl = async (url, options) => {
     calls.push({ url, ...options });
     return new Response(status === 204 ? null : JSON.stringify(body), { status });
   };
-  const api = memoryApi({ v1Base: '/v1', v2Base: '/v2', getToken: async () => 'tok', fetchImpl });
+  const api = memoryApi({ v1Base: '/v1', v2Base: '/v2', getToken: async () => 'tok', chatV2, fetchImpl });
   return { api, calls };
 }
 
@@ -72,4 +72,15 @@ test('erase only calls the API after confirm', async () => {
   assert.equal(erased, 0);
   assert.equal(await eraseMemory(api, () => true), true);
   assert.equal(erased, 1);
+});
+
+test('with chatV2 consent goes through /me/preferences and maps the field', async () => {
+  const { api, calls } = recorder(200, { memory_enabled: true }, true);
+  assert.equal((await api.getConsent()).enabled, true);
+  await api.setConsent(false);
+  assert.equal(calls[0].url, '/v2/me/preferences');
+  assert.equal(calls[1].method, 'PUT');
+  assert.deepEqual(JSON.parse(calls[1].body), { memory_enabled: false });
+  await api.setConsent(true);
+  assert.deepEqual(JSON.parse(calls[2].body), { memory_enabled: true, retention_days: 365 });
 });
