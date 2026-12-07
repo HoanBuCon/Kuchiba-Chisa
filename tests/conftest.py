@@ -259,15 +259,6 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
-@pytest_asyncio.fixture(autouse=True)
-async def flush_pipeline_tracker_after_test() -> AsyncIterator[None]:
-    """Drain test-created trace publication tasks before their request loop closes."""
-    yield
-    from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-
-    await pipeline_tracker.flush()
-
-
 @pytest_asyncio.fixture
 async def client() -> AsyncClient:
     """

@@ -20,7 +20,7 @@ class ImageMemoryPayload(BaseModel):
     channel_id: Optional[str] = None
     conversation_id: Optional[str] = None
     url: str                           # Web URL / Static path: e.g. "/static/uploads/2026/08/abc.webp"
-    thumbnail_url: str | None = None # 300px thumbnail URL for visualizer preview
+    thumbnail_url: str | None = None # 300px thumbnail URL
     local_path: Optional[str] = None   # Server local path for Discord AttachmentBuilder
     visual_caption: str                # Detailed Vietnamese visual caption (60-120 words)
     tags: List[str] = Field(default_factory=list) # Visual tags: ["du lịch", "biển", "hoàng hôn", "kỷ niệm"]

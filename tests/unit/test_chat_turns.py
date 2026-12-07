@@ -64,12 +64,12 @@ class Threads:
         self.threads: dict[UUID, Thread] = {}
         self.turns = []
 
-    async def create(self, owner, channel, mode):
+    async def create(self, owner, channel, mode, *, is_guest=False):
         thread = Thread(uuid4(), owner, channel, mode, None, datetime.now(UTC))
         self.threads[thread.id] = thread
         return thread
 
-    async def get_or_create(self, thread_id, owner, channel, mode):
+    async def get_or_create(self, thread_id, owner, channel, mode, *, is_guest=False):
         thread = Thread(thread_id, owner, channel, mode, None, datetime.now(UTC))
         return self.threads.setdefault(thread_id, thread)
 

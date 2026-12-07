@@ -289,6 +289,12 @@ class Settings(BaseSettings):
     # Off by default: it costs one LLM call per active member each week (MEM-010).
     MEMORY_REFLECTION_ENABLED: bool = False
     MEMORY_REFLECTION_CHECK_INTERVAL_SECONDS: float = Field(default=3_600.0, ge=60.0, le=86_400.0)
+    # Guest threads live 30 days by default (SEC-DATA-003); on by default because it is erasure.
+    GUEST_RETENTION_ENABLED: bool = True
+    GUEST_RETENTION_DAYS: int = Field(default=30, ge=1, le=365)
+    GUEST_RETENTION_INTERVAL_SECONDS: float = Field(default=3_600.0, ge=60.0, le=86_400.0)
+    GUEST_RETENTION_BATCH_SIZE: int = Field(default=200, ge=1, le=5_000)
+    GUEST_RETENTION_MAX_BATCHES_PER_SWEEP: int = Field(default=50, ge=1, le=1_000)
 
     # ── Prompt Budget ──────────────────────────────────────────
     PROMPT_BUDGET_SMALL_TALK: int = 5000
@@ -314,7 +320,6 @@ class Settings(BaseSettings):
     LLM_LOG_FILE: str = "logs/llm_api.jsonl"
     LLM_LOG_MAX_BYTES: int = 10 * 1024 * 1024  # 10 MB default
     LLM_LOG_BACKUP_COUNT: int = 5
-    PIPELINE_TRACE_TTL_SECONDS: int = Field(default=3_600, ge=60, le=2_592_000)
     LORE_ANSWER_CACHE_TTL_SECONDS: int = Field(default=86_400, ge=60, le=604_800)
     LORE_ANSWER_CACHE_PROMPT_VERSION: str = Field(
         default="context-builder-v1", min_length=1, max_length=128

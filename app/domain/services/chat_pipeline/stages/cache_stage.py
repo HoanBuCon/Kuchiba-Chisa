@@ -15,7 +15,6 @@ from app.domain.interfaces.observability import (
     NoopOperationalTelemetry,
     TelemetryDimensions,
 )
-from app.domain.interfaces.tracker import IPipelineTracker
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stage import PipelineStage
 from app.domain.services.guardrails.injection_guard import GuardAction
@@ -36,14 +35,12 @@ class CacheStage(PipelineStage):
         cache: ICacheProvider,
         corpus_identity_provider: ILoreCorpusIdentityProvider,
         contract: LoreAnswerCacheContract,
-        pipeline_tracker: IPipelineTracker | None = None,
         clock: Callable[[], float] = time,
         telemetry: IOperationalTelemetry | None = None,
     ) -> None:
         self.cache = cache
         self.corpus_identity_provider = corpus_identity_provider
         self.contract = contract
-        self.pipeline_tracker = pipeline_tracker
         self.clock = clock
         self.telemetry = telemetry or NoopOperationalTelemetry()
 
@@ -98,20 +95,4 @@ class CacheStage(PipelineStage):
             CounterSignal.CACHE_OPERATIONS,
             TelemetryDimensions(cache_outcome=outcome, status="read"),
         )
-        if self.pipeline_tracker:
-            self.pipeline_tracker.add_step(
-                name="cache_check",
-                stage_id="stage_3_cache",
-                depth=0,
-                category="stage_root",
-                status="cached" if outcome == "hit" else "skipped",
-                title="Stage 3: [CACHE] Versioned lore answer cache",
-                subtitle=f"Cache outcome: {outcome}",
-                data={
-                    "hit": outcome == "hit",
-                    "is_hit": outcome == "hit",
-                    "outcome": outcome,
-                    "cache_schema": "lore-answer-v2",
-                },
-            )
         return context

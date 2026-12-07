@@ -442,12 +442,6 @@ class MemoryExtractor:
 
             if not valid_facts:
                 log.info("No valid facts to store after batch extraction", user_id=user_id)
-                self._record_pipeline_step(
-                    status="skipped",
-                    facts=[],
-                    extracted_input_context=transcript,
-                    raw_facts_count=len(extracted_facts)
-                )
                 return 0
 
             # Step 2: Concurrently / sequentially embed facts & search candidates in Qdrant
@@ -610,14 +604,6 @@ class MemoryExtractor:
                     "recorded_by_speaker": speaker_name
                 })
 
-            # Record step to visualizer pipeline tracker
-            self._record_pipeline_step(
-                status="extracted" if stored_facts else "skipped",
-                facts=stored_facts,
-                extracted_input_context=transcript,
-                raw_facts_count=len(extracted_facts),
-                trace_id=trace_id
-            )
             return sum(1 for fact in stored_facts if fact["status"] == "extracted")
         except Exception as e:
             log.warning("Batch memory extraction failed", error_type=type(e).__name__)
@@ -724,35 +710,6 @@ class MemoryExtractor:
         """A superseded memory must leave Postgres too, or an index rebuild would bring it back."""
         if self.text_store is not None and collection == "memories":
             await self.text_store.delete(memory_ids)
-
-    def _record_pipeline_step(
-        self,
-        status: str,
-        facts: list[dict[str, Any]],
-        extracted_input_context: str,
-        raw_facts_count: int = 0,
-        trace_id: str | None = None
-    ) -> None:
-        try:
-            from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-            pipeline_tracker.add_step(
-                name="memory_extraction",
-                stage_id="stage_10_bg",
-                depth=1,
-                category="task",
-                title="10.1 [BG] Trích xuất Ký ức (Batch 3 lượt)",
-                subtitle=f"{len(facts)} facts trích xuất",
-                trace_id=trace_id,
-                data={
-                    "status": status,
-                    "facts": facts,
-                    "fact_count": len(facts),
-                    "raw_facts_count": raw_facts_count,
-                    "extracted_input_context": extracted_input_context,
-                }
-            )
-        except Exception:
-            pass
 
 
 def _bounded_expiry(extracted_expiry: object, retention_expires_at: int | None) -> int | None:

@@ -7,6 +7,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -15,7 +16,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -37,8 +40,15 @@ class ThreadModel(Base, UUIDMixin):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A guest's owner key is a hash of its session id, so only this marker finds its threads.
+    is_guest: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
-    __table_args__ = (Index("ix_threads_owner_created", "owner_principal", "created_at"),)
+    __table_args__ = (
+        Index("ix_threads_owner_created", "owner_principal", "created_at"),
+        Index("ix_threads_guest_created", "created_at", postgresql_where=text("is_guest")),
+    )
 
 
 class ThreadTurnModel(Base, UUIDMixin):

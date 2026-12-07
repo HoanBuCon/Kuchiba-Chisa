@@ -49,6 +49,8 @@ export class CoreRagClient {
     this.chatV2Path = env.coreRag.chatV2Path;
     this.clearPathTemplate = env.coreRag.clearPathTemplate;
     this.channelMemoryPath = env.coreRag.channelMemoryPath;
+    this.guildMemoryPath = env.coreRag.guildMemoryPath;
+    this.communityMemoryPath = env.coreRag.communityMemoryPath;
     this.timeoutMs = env.coreRag.timeoutMs;
     this.retryCount = env.coreRag.retryCount;
   }
@@ -376,7 +378,49 @@ export class CoreRagClient {
     });
   }
 
-  async clearCommunityMemory({ guildId, scope = 'all', channelId, coreUserId } = {}) {
+  // Guild-wide erasure for the admin modes. The bot has already checked Discord permissions; Core takes the guild
+  // from the token and erases only that guild (IAM-009). Scopes mirror v1: community:clear:any / chat:clear:any.
+  usesGuildErasureV2() {
+    return this.chatV2Enabled;
+  }
+
+  async clearGuildMemory({ guildId, mode }) {
+    const scopes = {
+      community: ['community:clear:any'],
+      private: ['chat:clear:any'],
+      all: ['community:clear:any', 'chat:clear:any'],
+    }[mode];
+    if (!scopes) throw new Error(`Unsupported guild clear mode: ${mode}`);
+    const workloadToken = this.createWorkloadToken({
+      subjectId: 'discord-guild-admin',
+      tenantId: guildId,
+      scopes,
+    });
+    return this.requestJson(`${this.buildUrl(this.guildMemoryPath)}?mode=${mode}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${workloadToken}` },
+    });
+  }
+
+  async clearOwnCommunityMemory({ discordUserId, guildId, channelId }) {
+    const workloadToken = this.createWorkloadToken({
+      subjectId: discordUserId,
+      tenantId: guildId,
+      channelId,
+      scopes: ['community:clear:self'],
+    });
+    return this.requestJson(this.buildUrl(this.communityMemoryPath), {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${workloadToken}` },
+    });
+  }
+
+  async clearCommunityMemory({ guildId, scope = 'all', channelId, coreUserId, discordUserId } = {}) {
+    if (this.chatV2Enabled) {
+      return scope === 'all'
+        ? this.clearGuildMemory({ guildId, mode: 'community' })
+        : this.clearOwnCommunityMemory({ discordUserId, guildId, channelId });
+    }
     let queryParams = `scope=${encodeURIComponent(scope)}`;
     if (channelId) queryParams += `&channel_id=${encodeURIComponent(channelId)}`;
     if (coreUserId) queryParams += `&user_id=${encodeURIComponent(coreUserId)}`;

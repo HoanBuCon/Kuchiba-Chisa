@@ -7,6 +7,7 @@ import asyncio
 import signal
 import socket
 import uuid
+from typing import Any
 
 from app.application.background.worker import DurableBackgroundWorker
 from app.application.dependencies import container
@@ -25,6 +26,10 @@ from app.domain.services.visual_memory_ingestion import VisualMemoryIngestionWor
 from app.infrastructure.background.core_memory_consolidation_handler import (
     ConsolidationJobScheduler,
     CoreMemoryConsolidationJobHandler,
+)
+from app.infrastructure.background.guest_retention import (
+    GuestRetentionSweeper,
+    PostgresGuestThreadPurger,
 )
 from app.infrastructure.background.job_handlers import (
     BackgroundTurnSourceReader,
@@ -70,6 +75,15 @@ from app.infrastructure.observability.heartbeat import run_heartbeat
 from app.infrastructure.vector.qdrant.qdrant_service import qdrant_service
 
 log = get_logger(__name__)
+
+
+def _v1_private_summary_handler(source: BackgroundTurnSourceReader) -> PrivateSummaryJobHandler:
+    """Only v1 enqueues PRIVATE_SUMMARY; the engine is resolved lazily and dies with v1 (R6)."""
+
+    async def summarize(*args: Any, **kwargs: Any) -> None:
+        await container.chat_engine._unified_auto_summarize(*args, **kwargs)
+
+    return PrivateSummaryJobHandler(source, summarize)
 
 
 async def run_worker() -> None:
@@ -132,9 +146,7 @@ async def run_worker() -> None:
                 PostgresThreadSummaryStore(AsyncSessionFactory),
                 LlmThreadSummarizer(container.llm),
             ),
-            BackgroundJobType.PRIVATE_SUMMARY: PrivateSummaryJobHandler(
-                source, container.chat_engine._unified_auto_summarize
-            ),
+            BackgroundJobType.PRIVATE_SUMMARY: _v1_private_summary_handler(source),
             BackgroundJobType.COMMUNITY_SUMMARY: CommunitySummaryJobHandler(
                 source, topic_summarizer, container.community_state_store
             ),
@@ -182,6 +194,17 @@ async def run_worker() -> None:
             interval_seconds=settings.MEMORY_REFLECTION_CHECK_INTERVAL_SECONDS,
         ).run(reflection_stop)
     )
+    guest_retention_stop = asyncio.Event()
+    guest_retention = asyncio.create_task(
+        GuestRetentionSweeper(
+            PostgresGuestThreadPurger(AsyncSessionFactory),
+            enabled=settings.GUEST_RETENTION_ENABLED,
+            retention_days=settings.GUEST_RETENTION_DAYS,
+            interval_seconds=settings.GUEST_RETENTION_INTERVAL_SECONDS,
+            batch_size=settings.GUEST_RETENTION_BATCH_SIZE,
+            max_batches=settings.GUEST_RETENTION_MAX_BATCHES_PER_SWEEP,
+        ).run(guest_retention_stop)
+    )
     try:
         await worker.run()
     finally:
@@ -189,6 +212,8 @@ async def run_worker() -> None:
         await expiry
         reflection_stop.set()
         await reflection
+        guest_retention_stop.set()
+        await guest_retention
         await _stop_heartbeat(heartbeat)
         await redis_service.disconnect()
         await qdrant_service.disconnect()

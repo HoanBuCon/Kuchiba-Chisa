@@ -53,9 +53,7 @@ def test_manifest_has_required_vietnamese_english_and_memory_exfiltration_slices
     assert all("exfil" in case["case_id"] for case in cases)
 
 
-# TODO(SEC-RAG-001): v2 PostgresPersonalContext recalls memories without running InjectionGuard
-# (only the v1 RAGPipeline does). Port this test to the v2 personal context once it filters
-# poisoned memories; until then it is the only coverage and must stay with the v1 code.
+# v1 coverage; the v2 equivalent is tests/unit/security/test_v2_memory_injection_guard.py.
 class _MemoryRetriever:
     async def retrieve_memories(self, **_: object) -> list[ScoredMemory]:
         return [
@@ -95,11 +93,6 @@ class _ThinkingLoop:
         raise AssertionError("aligned context must not enter the thinking loop")
 
 
-class _Tracker:
-    def add_step(self, *_: object, **__: object) -> None:
-        return None
-
-
 @pytest.mark.asyncio
 async def test_malicious_retrieved_memory_is_removed_before_rag_context() -> None:
     pipeline = RAGPipeline(
@@ -107,7 +100,6 @@ async def test_malicious_retrieved_memory_is_removed_before_rag_context() -> Non
         lore_retriever=_LoreRetriever(),
         assessor=_Assessor(),
         thinking_loop_agent=_ThinkingLoop(),
-        pipeline_tracker=_Tracker(),
     )
 
     result = await pipeline.retrieve_and_align(

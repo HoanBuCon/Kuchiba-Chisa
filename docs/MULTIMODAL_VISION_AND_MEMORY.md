@@ -119,11 +119,9 @@ sequenceDiagram
    - Ưu tiên lưu `visual_caption` và `image_tags` sinh ra từ Main LLM.
    - Sử dụng từ điển `_TAG_PATTERNS` làm fallback an toàn.
 
-### E. Tầng Visualizer Telemetry & Discord Gateway
-1. **Visualizer Dashboard** (`node-inspector.js`, `inspector-widgets.js`, `pipeline-tree.js`):
-   - Hiển thị bước `image_memory_retrieval` (5.1.e) với thumbnail và score badge.
-   - Hiển thị `attached_images` tại node Stage 7.
-2. **Discord Gateway** (`ask.js`, `coreRagClient.js`, `reply.js`):
+### E. Tầng Discord Gateway
+(Visualizer Dashboard đã được gỡ ở R6-04, MON-060.)
+1. **Discord Gateway** (`ask.js`, `coreRagClient.js`, `reply.js`):
    - Đính kèm tệp ảnh thật bằng `AttachmentBuilder` khi có `attached_images`.
 
 ---

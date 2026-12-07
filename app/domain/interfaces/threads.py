@@ -10,10 +10,14 @@ from app.domain.models.thread import ChatMode, Thread, ThreadSummary, TurnRecord
 
 
 class IThreadStore(Protocol):
-    async def create(self, owner: str, channel: str, mode: ChatMode) -> Thread: ...
+    async def create(
+        self, owner: str, channel: str, mode: ChatMode, *, is_guest: bool = False
+    ) -> Thread:
+        """`is_guest` marks the thread for the guest retention job (SEC-DATA-003)."""
+        ...
 
     async def get_or_create(
-        self, thread_id: UUID, owner: str, channel: str, mode: ChatMode
+        self, thread_id: UUID, owner: str, channel: str, mode: ChatMode, *, is_guest: bool = False
     ) -> Thread:
         """Racing first messages of a channel end up in the same thread."""
         ...

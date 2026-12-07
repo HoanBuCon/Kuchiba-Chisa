@@ -13,7 +13,7 @@ market-specific legal retention schedule.
 | Image original and derived caption | Vision request / Product | Approved image storage and Qdrant image memory | Ephemeral image references are never persisted. Long-term image indexing requires the same explicit memory consent and carries `expires_at`. |
 | Guild/channel content | Community interaction / Guild policy owner | Tenant-scoped PostgreSQL, Redis, and Qdrant | Adapter-derived tenant/channel identity and authorization are mandatory. Derived community state is not created without the acting principal's consent. |
 | Retrieval documents and embeddings | Grounded answer / Content curator | Versioned Qdrant and PostgreSQL parent store | Source provenance, ACL, corpus version, and collection route are required. Retrieval enforces ACL before ranking and hydration. |
-| Operational log, trace, and metric data | Reliability and incident response / SRE | Structured logs and Redis trace store | Metadata-only by default; no prompt/history/evidence/raw output. Pipeline trace TTL is `PIPELINE_TRACE_TTL_SECONDS`. |
+| Operational log, trace, and metric data | Reliability and incident response / SRE | Structured logs and OpenTelemetry | Metadata-only by default; no prompt/history/evidence/raw output. |
 
 ## Provider minimization
 

@@ -130,19 +130,11 @@ async def test_end_to_end_chisa_ability_chat(test_chat_engine):
     print("=" * 80)
 
     from app.infrastructure.database.engine import AsyncSessionFactory
-    from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
 
     chat_engine = test_chat_engine
     import uuid
     user_id = f"test_user_{uuid.uuid4().hex[:8]}"
     query = "vậy em có năng lực gì"
-
-    trace_id = pipeline_tracker.start_trace(
-        user_id=user_id,
-        message=query,
-        pipeline="production",
-        source="unit_test"
-    )
 
     async with AsyncSessionFactory() as session:
         reply, emotions, _, _ = await chat_engine.chat(
@@ -152,16 +144,6 @@ async def test_end_to_end_chisa_ability_chat(test_chat_engine):
         )
         await session.commit()
 
-    pipeline_tracker.end_trace(response_text=reply, emotions=emotions, status="success")
-
-    # Verify Trace
-    traces = pipeline_tracker.get_traces()
-    current_trace = next((t for t in traces if t.get("id") == trace_id), {})
-    steps = current_trace.get("steps", [])
-
-    intent_step = next((s for s in steps if s.get("name") in ("intent_classification", "intent_stage")), {})
-    intent_data = intent_step.get("data", {})
-    trace_input_length = current_trace.get("input_char_count")
     actual_intents = "<redacted>"
     rewritten_query = "<redacted>"
 
@@ -169,12 +151,6 @@ async def test_end_to_end_chisa_ability_chat(test_chat_engine):
     print(f"  • Actual Intents: {actual_intents}")
     print(f"  • Rewritten Q   : '{rewritten_query}'")
     print(f"  • Chisa Reply   : {reply[:120]}...\n")
-
-    # SEC-03: stage telemetry proves the route ran but must not retain content.
-    assert intent_step
-    assert "user_message" not in intent_data
-    assert "rewritten_query" not in intent_data
-    assert trace_input_length == len(query)
 
     print("  ✓ PASS: Query 'vậy em có năng lực gì' đã được resolve sang Kuchiba Chisa và truy xuất chuẩn xác!")
 

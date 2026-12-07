@@ -45,7 +45,6 @@ forbidden_modules = ["app.application", "app.infrastructure", "app.interface"]
 ignore_imports = [
     "app.domain.services.image_ingestion -> app.infrastructure.logging.logger",
     "app.domain.services.image_ingestion -> app.infrastructure.storage.factory",
-    "app.domain.services.memory_extractor -> app.infrastructure.logging.pipeline_tracker",
     "app.domain.services.rag.retriever_image_memory -> app.infrastructure.logging.logger",
     "app.domain.services.rag.retriever_image_memory -> app.infrastructure.vector.qdrant.qdrant_service",
     "app.domain.services.visual_memory_ingestion -> app.infrastructure.logging.logger",

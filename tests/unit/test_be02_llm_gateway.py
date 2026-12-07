@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -303,7 +303,6 @@ async def test_shared_budget_cannot_be_bypassed_by_nested_prompts() -> None:
 
 @pytest.mark.asyncio
 async def test_thinking_loop_preserves_last_call_for_final_generation() -> None:
-    tracker = MagicMock()
     embedder = AsyncMock()
     embedder.embed_text.return_value = [0.1, 0.2, 0.3]
     lore_retriever = AsyncMock()
@@ -311,7 +310,6 @@ async def test_thinking_loop_preserves_last_call_for_final_generation() -> None:
     llm = AsyncMock()
     budget = LLMCallBudget(max_calls=2, used_calls=1)
     agent = ThinkingLoopAgent(
-        pipeline_tracker=tracker,
         lore_retriever=lore_retriever,
     )
 

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import uuid
 from collections.abc import Callable
 from contextlib import suppress
 from typing import Annotated, Any
@@ -107,20 +108,8 @@ async def set_memory_consent(
     )
 
 
-def _start_chat_trace(
-    principal: PrincipalContext, username: str | None, message: str
-) -> str:
-    from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-
-    return pipeline_tracker.start_trace(
-        user_id=principal.subject_id,
-        message=message,
-        pipeline="production",
-        source=principal.source,
-        username=username,
-        channel_name=principal.channel_id,
-        guild_name=principal.tenant_id,
-    )
+def _new_trace_id() -> str:
+    return uuid.uuid4().hex
 
 
 async def _run_chat_request(
@@ -134,8 +123,6 @@ async def _run_chat_request(
     is_ephemeral_reference: bool = False,
     is_guest: bool = True,
 ) -> tuple[str, dict[str, Any] | None, bool, list, list, list[str]]:
-    from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-
     try:
         execution = await chat_engine.chat_detailed(
             session=session,
@@ -151,13 +138,8 @@ async def _run_chat_request(
         images_processed = execution.images_processed
         attached_images = execution.attached_images
         citation_ids = execution.citation_ids
-        loop_thinking_activated = pipeline_tracker.get_loop_thinking_activated()
-
-        pipeline_tracker.end_trace(
-            response_text=reply_text,
-            emotions=emotions,
-            status="success",
-        )
+        # The live loop-thinking signal came from the removed visualizer tracker (MON-060).
+        loop_thinking_activated = False
         return (
             reply_text,
             emotions,
@@ -169,12 +151,6 @@ async def _run_chat_request(
     except LLMRateLimitError:
         fallback_text = "Chisa đang hơi bận một chút, Senpai chờ em thêm lát nữa nhé."
         fallback_emotions = None
-        pipeline_tracker.end_trace(
-            response_text=fallback_text,
-            emotions=fallback_emotions,
-            status="success",
-            error=None,
-        )
         return fallback_text, fallback_emotions, False, [], [], []
     except (LLMGatewayError, LLMTimeoutError, LLMInvalidResponseError) as llm_err:
         fallback_text = "Chisa hơi mệt một chút, Senpai nhắn lại sau nhé ~"
@@ -185,19 +161,7 @@ async def _run_chat_request(
             user_id=original_user_id,
             normalized_user_id=normalized_user_id,
         )
-        pipeline_tracker.end_trace(
-            response_text=fallback_text,
-            emotions=fallback_emotions,
-            status="success",
-            error=str(llm_err),
-        )
         return fallback_text, fallback_emotions, False, [], [], []
-    except Exception as error:
-        pipeline_tracker.end_trace(
-            status="failed",
-            error=str(error),
-        )
-        raise
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -223,7 +187,6 @@ async def chat_endpoint(
         has_images=bool(request.images),
     )
 
-    _start_chat_trace(principal, username, message)
 
     try:
         (
@@ -310,7 +273,6 @@ async def chat_stream_endpoint(
     """SSE stream for realtime loop-thinking updates — web clients only."""
     from app.config.settings import settings
     from app.infrastructure.database.engine import AsyncSessionFactory
-    from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
     from app.shared.utils.background_tasks import BackgroundTaskManager
 
     if principal.source != "web":
@@ -328,26 +290,8 @@ async def chat_stream_endpoint(
         normalized_user_id=normalized_user_id,
     )
 
-    trace_id = _start_chat_trace(principal, username, message)
+    trace_id = _new_trace_id()
     queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=settings.SSE_MAX_QUEUE_SIZE)
-    loop_event_sent = False
-
-    def listener(event: dict):
-        nonlocal loop_event_sent
-        if event.get("trace_id") != trace_id:
-            return
-
-        if event.get("type") != "step":
-            return
-
-        step = event.get("step") or {}
-        step_name = step.get("name", "")
-        if step_name.startswith("thinking_loop_cycle_") and not loop_event_sent:
-            loop_event_sent = True
-            with suppress(asyncio.QueueFull):
-                queue.put_nowait({"type": "loop_thinking_started", "trace_id": trace_id})
-
-    pipeline_tracker.register_listener(listener)
 
     async def runner():
         try:
@@ -502,7 +446,6 @@ async def chat_stream_endpoint(
                 if event["type"] in {"done", "error"}:
                     break
         finally:
-            pipeline_tracker.unregister_listener(listener)
             if not task.done():
                 task.cancel()
                 with suppress(asyncio.CancelledError):

@@ -1,7 +1,7 @@
 import { SlashCommandBuilder, EmbedBuilder, InteractionContextType } from 'discord.js';
 import { DEFAULT_COMMANDS } from '../config/constants.js';
 import { isGuildModeratorOrAdmin } from '../utils/permissions.js';
-import { eraseGuildMembers } from '../security/guildErasure.js';
+import { eraseGuildMembers, isCoreErasureCompleted } from '../security/guildErasure.js';
 
 export const data = new SlashCommandBuilder()
   .setName(DEFAULT_COMMANDS.clear)
@@ -222,7 +222,12 @@ export async function execute(client, interaction, discordUser) {
           logger.warn({ err, guildId }, 'Failed to persist clear cutoff to database');
         });
 
-        await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' });
+        const communityResult = await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' });
+        if (!isCoreErasureCompleted(communityResult)) {
+          await repositories.interactions.markFailure(interactionId, 'Community erasure incomplete');
+          await interaction.editReply({ embeds: [createGuildErasureIncompleteEmbed({ failedSteps: 1 })] });
+          return;
+        }
 
         await repositories.interactions.markSuccess(interactionId, {
           assistantMessage: 'Community memory cleared for all',
@@ -237,6 +242,7 @@ export async function execute(client, interaction, discordUser) {
           guildId,
           channelId: interaction.channelId,
           coreUserId: discordUser.core_user_id,
+          discordUserId: interaction.user.id,
           scope: 'self',
         });
 
@@ -429,7 +435,12 @@ export async function executePrefix(client, message, argsText, discordUser) {
           logger.warn({ err, guildId }, 'Failed to persist clear cutoff to database in prefix community clear');
         });
 
-        await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' });
+        const communityResult = await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' });
+        if (!isCoreErasureCompleted(communityResult)) {
+          await repositories.interactions.markFailure(interactionId, 'Community erasure incomplete');
+          await message.reply({ embeds: [createGuildErasureIncompleteEmbed({ failedSteps: 1 })] });
+          return;
+        }
 
         await repositories.interactions.markSuccess(interactionId, {
           assistantMessage: 'Prefix community cleared for all',
@@ -444,6 +455,7 @@ export async function executePrefix(client, message, argsText, discordUser) {
           guildId,
           channelId: message.channelId,
           coreUserId: discordUser.core_user_id,
+          discordUserId: message.author.id,
           scope: 'self',
         });
 
