@@ -12,7 +12,7 @@ Kênh guild ở chế độ `community` nay hỏi qua `POST /api/v2/chat/turns` 
 - **Quyền:** chỉ principal `workload`, nguồn `discord`, có scope `community:write` và có `tenant_id` + `channel_id`; còn lại 403. Người dùng web không thể tiêm ngữ cảnh.
 - **Ngữ cảnh:** `CommunityContextBuilder` (`domain/services/community/context_block.py`) khử tên (phẳng, bỏ ngoặc, tối đa 32 ký tự), che PII, bỏ dòng bị `InjectionGuard` chặn, nén bằng `ChannelTranscriptFormatter`, rồi bọc trong hàng rào `UNTRUSTED CHANNEL TRANSCRIPT`.
 - **Composer:** `compose` và `compose_companion` nhận `community` và chuyển các tham số có sẵn của `ContextBuilder.build` (`is_community`, `channel_transcript`, `topic_summary`, `ambient_context`...). Cả Advanced và Agentic dùng chung hai hàm này. Không sửa file persona nào, và không cần chỉ dẫn persona mới vì khối "COMMUNITY CHANNEL ENVIRONMENT" đã có sẵn.
-- **Trạng thái dùng chung:** cổng `ICommunityContext`, adapter `RedisCommunityContext` đọc topic summary và ambient mood (có phân rã), và sau khi lượt được lưu thì gọi `apply_turn` của `RedisCommunityStateStore` (idempotent theo `turn_id`), rồi tóm tắt topic mỗi `SUMMARIZE_INTERVAL` tin. Tâm trạng người hỏi được hoà với ambient như v1.
+- **Trạng thái dùng chung:** cổng `ICommunityContext`, adapter `RedisCommunityContext` đọc topic summary và ambient mood (có phân rã), và sau khi lượt được lưu thì gọi `apply_turn` của `RedisCommunityStateStore` (idempotent theo `turn_id`), rồi xếp một job bền `COMMUNITY_SUMMARY` (outbox Postgres, worker v1 sẵn có) mỗi `SUMMARIZE_INTERVAL` tin; khoá idempotency `community-summary:{guild}:{kênh}:{bucket}` nên lượt phát lại không tạo job thứ hai. Tâm trạng người hỏi được hoà với ambient như v1.
 - **Discord:** `askCommunity` gọi `askV2` (scope `chat:write` + `community:write`) khi `CORE_RAG_CHAT_V2` bật và không có ảnh/tham chiếu; ngược lại giữ đường v1.
 - **OpenAPI:** `docs/api/openapi.json` đã cập nhật.
 
@@ -20,7 +20,8 @@ Kênh guild ở chế độ `community` nay hỏi qua `POST /api/v2/chat/turns` 
 
 - Transcript chỉ nằm trong prompt. Bản ghi lượt (`question`) chỉ chứa câu của người hỏi, nên job trí nhớ v2 không trích dòng của người khác vào trí nhớ dài hạn của người hỏi.
 - Cập nhật trạng thái chạy tại chỗ sau commit, không qua outbox: job `COMMUNITY_STATE` của v1 đọc bảng `messages`, mà v2 không ghi bảng đó. Lỗi chỉ ghi log, không làm hỏng câu trả lời.
-- Tóm tắt topic chạy bằng `asyncio.create_task` (không bền qua restart), khác với job bền của v1.
+- Tóm tắt topic dùng lại job `COMMUNITY_SUMMARY` của v1, nên bền qua restart. Handler vẫn kiểm tra đồng ý trí nhớ của người kích hoạt: nếu người đó chưa đồng ý, job đó thất bại và bucket kế tiếp (người khác kích hoạt) sẽ tóm tắt.
+- Trí nhớ chỉ của người hỏi, khoá theo (Discord ID, guild) như v2; trí nhớ cấp guild của community v1 không còn được ghi nữa (chủ dự án đã chấp nhận).
 - Ambient delta tính lại bằng `EmotionEngine` từ cảm xúc trước lượt và sentiment của câu trả lời (cùng đầu vào với commit).
 
 ## Kiểm tra
@@ -38,4 +39,3 @@ Kênh guild ở chế độ `community` nay hỏi qua `POST /api/v2/chat/turns` 
 
 - R6-08: xoá `routes/community.py`, `chat_engine.community_chat*`, stage community của pipeline v1, job `COMMUNITY_STATE`/`COMMUNITY_SUMMARY` khi hết cần.
 - Ảnh trong kênh community vẫn đi v1 (P1).
-- Quyết định có cần job bền cho tóm tắt topic không.

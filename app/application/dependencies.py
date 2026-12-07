@@ -875,6 +875,8 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             redis_service,
             container.community_state_store,
             CommunityTopicSummarizer(llm=container.llm, cache=redis_service),
+            AsyncSessionFactory,
+            container.background_job_queue,
         ),
     )
     return ChatTurnRuntime(

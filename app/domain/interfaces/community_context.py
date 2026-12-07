@@ -20,6 +20,7 @@ class ICommunityContext(Protocol):
         guild_id: str,
         channel_id: str,
         turn_id: UUID,
+        owner: str,
         speaker_name: str,
         question: str,
         answer: str,

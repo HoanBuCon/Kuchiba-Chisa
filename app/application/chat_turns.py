@@ -770,6 +770,7 @@ class AdvancedTurnService:
             guild_id=channel.guild_id,
             channel_id=channel.channel_id,
             turn_id=record.turn_id,
+            owner=request.owner,
             speaker_name=channel.speaker_name,
             question=record.question,
             answer=record.answer,

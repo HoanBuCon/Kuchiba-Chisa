@@ -1,6 +1,5 @@
 """Community mode as a v2 context source: transcript, topic and mood reach the prompt (CONV-005)."""
 
-import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -13,6 +12,7 @@ from app.application.chat_turns import AdvancedTurnService, TurnRequest
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMResponse
 from app.domain.interfaces.personal_context import PersonalContext
+from app.domain.models.background_job import BackgroundJobType
 from app.domain.models.community_context import (
     ChannelState,
     CommunityLine,
@@ -402,11 +402,42 @@ class FakeStore:
 class FakeSummarizer:
     SUMMARIZE_INTERVAL = 30
 
-    def __init__(self) -> None:
-        self.calls = 0
 
-    async def summarize_channel_topic(self, **kwargs):
-        self.calls += 1
+class FakeSession:
+    def __init__(self, queue) -> None:
+        self.queue = queue
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def commit(self) -> None:
+        self.queue.commits += 1
+
+
+class FakeQueue:
+    def __init__(self, broken: bool = False) -> None:
+        self.jobs = []
+        self.commits = 0
+        self.broken = broken
+
+    async def enqueue(self, session, submission):
+        if self.broken:
+            raise ConnectionError("down")
+        self.jobs.append(submission)
+
+
+def _context(cache=None, store=None, queue=None) -> RedisCommunityContext:
+    queue = queue or FakeQueue()
+    return RedisCommunityContext(
+        cache or FakeCache(),
+        store or FakeStore(1),
+        FakeSummarizer(),
+        lambda: FakeSession(queue),
+        queue,
+    )
 
 
 async def _record(context) -> None:
@@ -414,42 +445,48 @@ async def _record(context) -> None:
         guild_id="g",
         channel_id="c",
         turn_id=uuid4(),
+        owner="u1",
         speaker_name="An",
         question="gọi 0912345678",
         answer="Dạ.",
         ambient_delta={"joy": 0.1},
     )
-    await asyncio.sleep(0)
-    await asyncio.sleep(0)
 
 
 async def test_load_returns_topic_and_decayed_mood() -> None:
-    context = RedisCommunityContext(FakeCache(topic=" chủ đề "), FakeStore(1), FakeSummarizer())
-
-    state = await context.load("g", "c")
+    state = await _context(FakeCache(topic=" chủ đề ")).load("g", "c")
 
     assert state.topic_summary == "chủ đề"
     assert set(state.ambient or {}) >= {"joy", "irritation", "comfort"}
 
 
 async def test_load_survives_a_broken_cache() -> None:
-    context = RedisCommunityContext(FakeCache(broken=True), FakeStore(1), FakeSummarizer())
-
-    assert await context.load("g", "c") == ChannelState()
+    assert await _context(FakeCache(broken=True)).load("g", "c") == ChannelState()
 
 
-async def test_record_masks_pii_and_summarizes_on_the_interval() -> None:
-    store, summarizer = FakeStore(30), FakeSummarizer()
+async def test_record_masks_pii_and_queues_one_durable_summary_on_the_interval() -> None:
+    store, queue = FakeStore(60), FakeQueue()
 
-    await _record(RedisCommunityContext(FakeCache(), store, summarizer))
+    await _record(_context(store=store, queue=queue))
 
     assert "0912345678" not in store.turns[0].user_message["content"]
-    assert summarizer.calls == 1
+    job = queue.jobs[0]
+    assert job.job_type is BackgroundJobType.COMMUNITY_SUMMARY
+    assert job.idempotency_key == "community-summary:g:c:2"
+    assert job.tenant_id == "g"
+    assert job.payload["channel_id"] == "c"
+    assert queue.commits == 1
 
 
-async def test_a_replayed_turn_does_not_summarize_again() -> None:
-    summarizer = FakeSummarizer()
+async def test_no_summary_is_queued_between_intervals_or_for_a_replayed_turn() -> None:
+    between, replay = FakeQueue(), FakeQueue()
 
-    await _record(RedisCommunityContext(FakeCache(), FakeStore(30, applied=False), summarizer))
+    await _record(_context(store=FakeStore(29), queue=between))
+    await _record(_context(store=FakeStore(30, applied=False), queue=replay))
 
-    assert summarizer.calls == 0
+    assert between.jobs == []
+    assert replay.jobs == []
+
+
+async def test_a_queue_failure_does_not_break_the_turn() -> None:
+    await _record(_context(store=FakeStore(30), queue=FakeQueue(broken=True)))

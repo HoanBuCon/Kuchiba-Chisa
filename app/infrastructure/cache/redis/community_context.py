@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from typing import Any
 from uuid import UUID
 
+from app.domain.interfaces.background_jobs import IDurableBackgroundJobQueue
 from app.domain.interfaces.cache_provider import ICacheProvider
 from app.domain.interfaces.community_state import ICommunityStateStore
+from app.domain.models.background_job import (
+    BackgroundJobSubmission,
+    BackgroundJobType,
+    CommunitySummaryPayload,
+)
 from app.domain.models.community_context import ChannelState
 from app.domain.models.community_state import CommunityTurn
 from app.domain.services.community.ambient_manager import AmbientMoodManager
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.infrastructure.logging.logger import get_logger
+from app.shared.utils.user_identity import normalize_user_id
 
 log = get_logger(__name__)
 BOT_NAME = "Chisa"
@@ -30,13 +37,16 @@ class RedisCommunityContext:
         cache: ICacheProvider,
         store: ICommunityStateStore,
         summarizer: CommunityTopicSummarizer,
+        session_factory: Callable[[], Any],
+        queue: IDurableBackgroundJobQueue,
         pii: PiiRedactor | None = None,
     ) -> None:
         self._cache = cache
         self._store = store
         self._summarizer = summarizer
         self._pii = pii or PiiRedactor()
-        self._summaries: set[asyncio.Task[None]] = set()
+        self._sessions = session_factory
+        self._queue = queue
 
     async def load(self, guild_id: str, channel_id: str) -> ChannelState:
         try:
@@ -58,6 +68,7 @@ class RedisCommunityContext:
         guild_id: str,
         channel_id: str,
         turn_id: UUID,
+        owner: str,
         speaker_name: str,
         question: str,
         answer: str,
@@ -79,7 +90,7 @@ class RedisCommunityContext:
             log.warning("Community turn not recorded", error_type=type(error).__name__)
             return
         if result.applied and result.message_count % self._summarizer.SUMMARIZE_INTERVAL == 0:
-            self._summarize_later(guild_id, channel_id)
+            await self._enqueue_summary(guild_id, channel_id, owner, result.message_count)
 
     def _line(self, speaker: str, content: str, is_bot: bool) -> dict[str, object]:
         return {
@@ -88,20 +99,22 @@ class RedisCommunityContext:
             "is_bot": is_bot,
         }
 
-    def _summarize_later(self, guild_id: str, channel_id: str) -> None:
-        task = asyncio.create_task(self._summarize(guild_id, channel_id))
-        self._summaries.add(task)
-        task.add_done_callback(self._summaries.discard)
-
-    async def _summarize(self, guild_id: str, channel_id: str) -> None:
+    async def _enqueue_summary(
+        self, guild_id: str, channel_id: str, owner: str, message_count: int
+    ) -> None:
+        """One durable job per channel and interval bucket, so a replay never queues a second."""
+        user_id = normalize_user_id(owner)
+        bucket = message_count // self._summarizer.SUMMARIZE_INTERVAL
+        submission = BackgroundJobSubmission(
+            job_type=BackgroundJobType.COMMUNITY_SUMMARY,
+            idempotency_key=f"community-summary:{guild_id}:{channel_id}:{bucket}",
+            payload=CommunitySummaryPayload(user_id, guild_id, channel_id, None).as_json(),
+            principal_id=user_id,
+            tenant_id=guild_id,
+        )
         try:
-            snapshot = await self._store.snapshot(guild_id=guild_id, channel_id=channel_id)
-            await self._summarizer.summarize_channel_topic(
-                channel_id=channel_id,
-                guild_id=guild_id,
-                messages=snapshot.messages,
-                previous_summary_snapshot=snapshot.topic_summary,
-                source_revision=snapshot.state_revision,
-            )
+            async with self._sessions() as session:
+                await self._queue.enqueue(session, submission)
+                await session.commit()
         except Exception as error:
-            log.warning("Topic summary failed", error_type=type(error).__name__)
+            log.warning("Topic summary not queued", error_type=type(error).__name__)
