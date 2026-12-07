@@ -78,7 +78,9 @@ async def test_each_subquery_is_searched_and_both_entities_are_covered() -> None
         "So sánh Chisa và Taoqi", english="Compare Chisa and Taoqi", subqueries=SUBQUERIES
     )
 
-    assert sorted(call[0] for call in index.calls) == sorted(SUBQUERIES)
+    # The standalone question always runs; the sub-queries add one search each.
+    searched = sorted(call[0] for call in index.calls)
+    assert searched == sorted(["Compare Chisa and Taoqi", *SUBQUERIES])
     assert {
         item.evidence_id for item in result.evidence if item.evidence_id.startswith("wiki:")
     } == {"wiki:1:1", "wiki:1:2", "wiki:2:1"}
@@ -135,3 +137,20 @@ async def test_the_parallel_path_is_traced_as_its_own_step() -> None:
 
     names = {span.attributes.get("chisa.step") for span in capture.spans_named("ai.step")}
     assert "subquery_search" in names
+
+
+async def test_a_comparison_missing_one_side_is_not_sufficient() -> None:
+    flow, _, _ = _flow({"Chisa abilities": [_hit(1, 1)]})
+
+    result = await flow.retrieve("q", english="Compare Chisa and Taoqi", subqueries=SUBQUERIES)
+
+    assert result.abstain
+
+
+async def test_a_paraphrase_of_the_standalone_question_keeps_the_single_search() -> None:
+    flow, index, _ = _flow({"Who is Chisa": [_hit(1, 1)]})
+
+    result = await flow.retrieve("q", english="Who is Chisa", subqueries=("Who is Chisa",))
+
+    assert [call[0] for call in index.calls] == ["Who is Chisa"]
+    assert result.subqueries == ()

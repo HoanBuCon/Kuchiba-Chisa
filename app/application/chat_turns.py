@@ -1181,6 +1181,9 @@ class AdvancedTurnService:
                 )
             )
             span.set_section_tokens({section.value: n for section, n in packed.tokens.items()})
+            if packed.degraded:
+                # Fell back to plain truncation; the turn still answers, but the trace shows it.
+                span.set_status("degraded")
         return _ComposeContext(
             evidence=packed.evidence,
             history=list(packed.history),

@@ -389,7 +389,8 @@ class ContextPacker:
             target = min(budget - used, cap)
             fitted = await self._fit_candidate(candidate, target, similarity)
             if fitted is None:
-                break
+                # A smaller passage further down may still fit what is left.
+                continue
             packed.append(fitted)
             used += fitted[1]
         return packed

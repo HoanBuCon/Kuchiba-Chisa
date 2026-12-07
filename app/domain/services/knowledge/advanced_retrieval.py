@@ -21,8 +21,10 @@ from app.domain.services.knowledge.question_router import QuestionRoute, Questio
 from app.domain.services.knowledge.structured_tools import StructuredTools
 
 DIALOGUE_LIMIT = 8
-# Three sub-queries at top_k six would be eighteen passages; the cap keeps the prompt small.
-MAX_MERGED_EVIDENCE = 10
+# The single-query path's evidence size, so planning more searches never grows the prompt.
+MAX_MERGED_EVIDENCE = 6
+# The standalone question plus at most two extra sub-queries (ADV-003 caps the plan at three).
+MAX_SEARCHES = 3
 LORE_SEARCH_STEP = register_step("lore_search", StepKind.RETRIEVE)
 STRUCTURED_LOOKUP_STEP = register_step("structured_lookup", StepKind.RETRIEVE)
 SUBQUERY_SEARCH_STEP = register_step("subquery_search", StepKind.RETRIEVE)
@@ -70,9 +72,10 @@ class AdvancedRetrieval:
         english: str | None = None,
         subqueries: Sequence[str] = (),
     ) -> AdvancedEvidence:
-        if self._subqueries_enabled and subqueries:
+        searches = self._searches(english, subqueries)
+        if len(searches) > 1:
             with self._telemetry.step(SUBQUERY_SEARCH_STEP):
-                found = await self._search_subqueries(question, budget, english, subqueries)
+                found = await self._search_subqueries(question, budget, searches)
         else:
             with self._telemetry.step(LORE_SEARCH_STEP):
                 found = await self._search.search(question, budget, english=english)
@@ -102,21 +105,27 @@ class AdvancedRetrieval:
             expanded=expanded,
             degraded=found.degraded,
             listed=listed,
-            subqueries=tuple(subqueries) if self._subqueries_enabled else (),
+            subqueries=searches if len(searches) > 1 else (),
         )
+
+    def _searches(self, english: str | None, subqueries: Sequence[str]) -> tuple[str, ...]:
+        """The standalone question always runs; sub-queries only add the searches it lacks."""
+        if not self._subqueries_enabled or not subqueries:
+            return ()
+        ordered = dict.fromkeys(q for q in (english, *subqueries) if q)
+        return tuple(ordered)[:MAX_SEARCHES]
 
     async def _search_subqueries(
         self,
         question: str,
         budget: LLMCallBudget | None,
-        english: str | None,
-        subqueries: Sequence[str],
+        searches: Sequence[str],
     ) -> LoreSearchResult:
-        """One search per sub-query, merged; the sub-queries are English so no translation runs."""
+        """One search per English query, merged, so no translation runs."""
         results = await asyncio.gather(
-            *(self._search.search(question, budget, english=text) for text in subqueries)
+            *(self._search.search(question, budget, english=text) for text in searches)
         )
-        return self._merged(results, english or subqueries[0])
+        return self._merged(results, searches[0])
 
     def _merged(self, results: Sequence[LoreSearchResult], query: str) -> LoreSearchResult:
         # Round-robin keeps each sub-query's best passage in, so no entity is crowded out.
@@ -127,7 +136,8 @@ class AdvancedRetrieval:
             query=query,
             entities=tuple(dict.fromkeys(e for r in results for e in r.entities)),
             degraded=tuple(dict.fromkeys(d for r in results for d in r.degraded)),
-            strong=any(r.strong for r in results),
+            # Each planned part needs its own evidence; the standalone search only adds recall.
+            strong=all(r.strong for r in results[1:]),
             vector=results[0].vector,
         )
 
