@@ -804,6 +804,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         StructuredTools(knowledge, version),
         QuestionRouter(knowledge),
         QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
+        telemetry=operational_telemetry,
     )
     composer = GroundedComposer(
         container.llm,

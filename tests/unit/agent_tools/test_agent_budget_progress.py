@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-from contextlib import nullcontext
 
 import pytest
 
@@ -19,6 +18,7 @@ from app.domain.interfaces.observability import (
     CounterSignal,
     GaugeSignal,
     HistogramSignal,
+    NoopOperationalTelemetry,
 )
 from app.domain.models.thread import ChatMode
 from app.domain.services.agent_runtime.limits import AgentLimits
@@ -45,14 +45,11 @@ CALL_TOKENS = 4_000
 AGENTIC = {"mode_override": ChatMode.AGENTIC, "can_use_agentic": True}
 
 
-class RecordingTelemetry:
+class RecordingTelemetry(NoopOperationalTelemetry):
     def __init__(self) -> None:
         self.counts: list = []
         self.observed: list = []
         self.gauges: list = []
-
-    def span(self, operation, dimensions):
-        return nullcontext()
 
     def count(self, signal, dimensions, amount=1):
         self.counts.append((signal, dimensions.outcome, amount))
