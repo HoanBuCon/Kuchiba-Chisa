@@ -18,6 +18,7 @@ from app.application.chat_turns import (
     EVENT_COMPLETED,
     EVENT_FAILED,
     EVENT_TOKEN,
+    ReplyReference,
     ThreadBusyError,
     ThreadNotFoundError,
     TurnRequest,
@@ -61,6 +62,8 @@ Chatter = Annotated[frozenset[Permission], Depends(require_permission(Permission
 CODE_NOT_ENTITLED = "mode_not_entitled"
 CODE_CAPPED_BY_CHANNEL = "mode_capped_by_channel"
 MAX_MESSAGE_CHARS = 4000
+MAX_REFERENCE_AUTHOR_CHARS = 64
+MAX_REFERENCE_CONTENT_CHARS = 500
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
 MAX_TITLE_CHARS = 255
 THREAD_LIST_LIMIT = 50
@@ -111,6 +114,15 @@ class CommunityBody(BaseModel):
     )
 
 
+class ReplyReferenceBody(BaseModel):
+    """The message replied to: another person's text, read for this turn only (SEC-DATA-002)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    author: str = Field(min_length=1, max_length=MAX_REFERENCE_AUTHOR_CHARS)
+    content: str = Field(default="", max_length=MAX_REFERENCE_CONTENT_CHARS)
+
+
 class TurnBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -131,7 +143,10 @@ class TurnBody(BaseModel):
         except InputLimitError as error:
             raise ValueError(str(error)) from error
         return images
+
     community: CommunityBody | None = None
+    # Never stored or remembered: it only reaches the prompt, fenced as untrusted context.
+    reference: ReplyReferenceBody | None = None
 
 
 class ThreadCreate(BaseModel):
@@ -320,6 +335,9 @@ async def create_turn(
         images=tuple(body.images or ()),
         is_ephemeral_reference=body.is_ephemeral_reference,
         community=community,
+        reference=ReplyReference(body.reference.author, body.reference.content)
+        if body.reference
+        else None,
     )
     if (
         body.thread_id is not None

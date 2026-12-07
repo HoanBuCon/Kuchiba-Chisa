@@ -153,6 +153,14 @@ class ThreadNotFoundError(LookupError):
 
 
 @dataclass(frozen=True)
+class ReplyReference:
+    """Another person's message the user replied to; transient, so never stored (SEC-DATA-002)."""
+
+    author: str
+    content: str = ""
+
+
+@dataclass(frozen=True)
 class TurnRequest:
     owner: str
     channel: str
@@ -172,6 +180,9 @@ class TurnRequest:
     is_ephemeral_reference: bool = False
     # Fenced description of the images; kept out of `message`, so it is never stored or remembered.
     attachment_notes: tuple[str, ...] = ()
+    # The replied-to message and its masked form for the Composer; neither is ever stored.
+    reference: ReplyReference | None = None
+    reference_note: str | None = None
     # Set only for a guild channel in community mode, from a verified workload (CONV-005).
     community: CommunityRequest | None = None
 
@@ -204,6 +215,7 @@ class IAnswerComposer(Protocol):
         budget: LLMCallBudget,
         web: Sequence[str] = (),
         attachments: Sequence[str] = (),
+        reference: str | None = None,
         community: CommunityPrompt | None = None,
     ) -> ComposedAnswer: ...
 
@@ -221,6 +233,7 @@ class IAnswerComposer(Protocol):
         budget: LLMCallBudget,
         web: Sequence[str] = (),
         attachments: Sequence[str] = (),
+        reference: str | None = None,
         community: CommunityPrompt | None = None,
     ) -> ComposedAnswer: ...
 
@@ -437,7 +450,7 @@ class AdvancedTurnService:
             async for event in self._refuse(request, thread, decision, budget, declined):
                 yield event
             return
-        request = await self._attached(request, budget)
+        request = self._referenced(await self._attached(request, budget))
         conversation = await self._conversation(thread.id)
         # Understanding and retrieval do not need the person's context, so it loads beside them.
         personal = asyncio.create_task(self._personal_context(request))
@@ -450,6 +463,19 @@ class AdvancedTurnService:
             personal.cancel()
             # Awaited so a failure in the losing branch is consumed, not left unretrieved.
             await asyncio.gather(personal, return_exceptions=True)
+
+    def _referenced(self, request: TurnRequest) -> TurnRequest:
+        """Masks the replied-to text like the message and drops it when it looks like an attack."""
+        reference = request.reference
+        if reference is None:
+            return request
+        author = " ".join(self._pii.redact(reference.author).value.split())
+        content = " ".join(self._pii.redact(reference.content).value.split())
+        verdict = self._injection_guard.assess(content, ContentSource.WEB)
+        if verdict.action is not GuardAction.ALLOW:
+            content = ""
+        note = f'{author}: "{content}"' if content else author
+        return replace(request, reference=None, reference_note=note)
 
     async def _attached(self, request: TurnRequest, budget: LLMCallBudget) -> TurnRequest:
         """Images become fenced per-turn notes; a failure degrades the turn, never fails it."""
@@ -913,6 +939,7 @@ class AdvancedTurnService:
             budget=budget,
             web=web,
             attachments=request.attachment_notes,
+            reference=request.reference_note,
             community=community,
         )
 
@@ -975,6 +1002,7 @@ class AdvancedTurnService:
             budget=budget,
             web=web,
             attachments=request.attachment_notes,
+            reference=request.reference_note,
             community=community,
         )
 

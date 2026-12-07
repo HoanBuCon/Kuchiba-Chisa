@@ -252,3 +252,64 @@ test('community clear routes to v2 when the flag is on and keeps v1 when it is o
   await off.client.clearCommunityMemory({ guildId: 'g1', scope: 'all' });
   assert.match(off.calls[0].url, /\/api\/v1\/community\/clear\/g1\?scope=all$/);
 });
+
+test('a reply reference goes beside a clean message on v2', async (t) => {
+  const { client, calls, restore } = clientWith(COMPLETED);
+  t.after(restore);
+  const reference = { author: 'Aemeath', content: 'Ảnh đẹp quá' };
+
+  await client.ask({ ...ASK, message: 'Ảnh này là gì?', images: ['https://cdn.discordapp.com/a.png'], reference });
+
+  assert.match(calls[0].url, /\/api\/v2\/chat\/turns$/);
+  assert.equal(calls[0].body.message, 'Ảnh này là gì?');
+  assert.deepEqual(calls[0].body.reference, reference);
+});
+
+test('a v2 reference is trimmed to the limits Core enforces', async (t) => {
+  const { client, calls, restore } = clientWith(COMPLETED);
+  t.after(restore);
+
+  await client.ask({ ...ASK, reference: { author: 'a'.repeat(100), content: 'x'.repeat(900) } });
+
+  assert.equal(calls[0].body.reference.author.length, 64);
+  assert.equal(calls[0].body.reference.content.length, 500);
+});
+
+test('a v2 body without a reference has no reference field', async (t) => {
+  const { client, calls, restore } = clientWith(COMPLETED);
+  t.after(restore);
+
+  await client.ask(ASK);
+
+  assert.equal('reference' in calls[0].body, false);
+});
+
+test('a community turn on v2 carries the reference too', async (t) => {
+  const { client, calls, restore } = clientWith(COMPLETED);
+  t.after(restore);
+
+  await client.askCommunity({
+    discordUserId: 'discord-user-1',
+    guildId: 'g1',
+    channelId: 'c1',
+    channelName: 'general',
+    message: 'Chào em',
+    username: 'n',
+    recentMessages: [],
+    reference: { author: 'Bob', content: 'hi' },
+  });
+
+  assert.deepEqual(calls[0].body.reference, { author: 'Bob', content: 'hi' });
+  assert.equal(calls[0].body.message, 'Chào em');
+});
+
+test('on v1 the reference keeps its inline prefix until v1 is removed', async (t) => {
+  const { client, calls, restore } = clientWith('{"response":"v1"}', { enabled: false });
+  t.after(restore);
+
+  await client.ask({ ...ASK, message: 'Ảnh này là gì?', reference: { author: 'Aemeath', content: 'Ảnh đẹp quá' } });
+
+  assert.match(calls[0].url, /\/api\/v1\/chat$/);
+  assert.equal(calls[0].body.message, '[Đang trả lời ảnh của @Aemeath: "Ảnh đẹp quá"] Ảnh này là gì?');
+  assert.equal('reference' in calls[0].body, false);
+});

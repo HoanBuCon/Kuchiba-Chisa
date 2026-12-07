@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-07 | R6 | [Tham chiếu reply là ngữ cảnh tạm, không lưu (CH-001, SEC-DATA-002)](2026-12-07_r6_tham-chieu-reply-tam-thoi.md) |
 | 2026-12-07 | Tổng hợp | [Trạng thái sau đợt R6 1 và 2, việc còn lại](2026-12-07_handover-tong-hop.md) |
 | 2026-12-07 | R6 | [Tách v2 khỏi v1 (R6-03)](2026-12-07_r6_03-tach-v2-khoi-v1.md) |
 | 2026-12-07 | SEC | [Xoá dữ liệu vãng lai quá 30 ngày (SEC-DATA-003)](2026-12-07_sec-data-003_xoa-du-lieu-khach.md) |
