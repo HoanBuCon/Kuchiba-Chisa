@@ -68,3 +68,17 @@ services:
       - "127.0.0.1:6334:6334"
     volumes:
       - qdrant_v1_20_data:/qdrant/storage
+
+  # Trace viewer for the dev stack (docs/design/tracing.md 3.5); in-memory, nothing persists.
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    container_name: chisa_jaeger
+    restart: unless-stopped
+    logging: *no-logs
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "20000"
+    ports:
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:16686:16686"
+    mem_limit: 256m

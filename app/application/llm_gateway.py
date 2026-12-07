@@ -686,6 +686,7 @@ class LLMGateway(BaseLLMAdapter):
                     raise
                 else:
                     span.set_status("ok")
+                    span.set_token_usage(response.input_tokens, response.output_tokens)
                     prompt.call_budget.record_usage(
                         response.input_tokens,
                         response.cached_input_tokens,

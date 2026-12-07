@@ -328,7 +328,7 @@ class Settings(BaseSettings):
     OTEL_SERVICE_NAME: str = Field(default="chisa-api", min_length=1, max_length=128)
     OTEL_EXPORTER_OTLP_ENDPOINT: HttpUrl | None = None
     OTEL_EXPORTER_OTLP_HEADERS: SecretStr | None = None
-    OTEL_TRACE_SAMPLE_RATIO: float = Field(default=0.05, ge=0.0, le=1.0)
+    OTEL_TRACE_SAMPLE_RATIO: float = Field(default=1.0, ge=0.0, le=1.0)
     OTEL_METRIC_EXPORT_INTERVAL_SECONDS: float = Field(default=30.0, ge=5.0, le=300.0)
     OTEL_EXPORT_TIMEOUT_SECONDS: float = Field(default=3.0, ge=0.1, le=30.0)
     OTEL_BSP_MAX_QUEUE_SIZE: int = Field(default=512, ge=64, le=4_096)
