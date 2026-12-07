@@ -224,7 +224,7 @@ Chạy eval cần stack dev với `CHAT_V2_ENABLED=true KNOWLEDGE_CORPUS_VERSION
 | Chuỗi giống khoá trong workflow hay test làm gitleaks đỏ cả PR | Sinh giá trị lúc chạy |
 | Golden dao động giữa các lần chạy | Hỏi lại nhiều lần trước khi kết luận |
 | Scope commit có dấu phẩy (`fix(agent,memory)`) làm đỏ convention-gates | Mỗi commit một scope |
-| Mẫu regex trong YAML viết `""` thành ký tự backspace | Viết `"\b"` |
+| Trong chuỗi YAML nháy kép, `\b` bị hiểu thành ký tự backspace | Viết `\\b` |
 | Code v2 import nhầm module v1 | `tests/unit/test_v2_isolated_from_v1.py` chặn; tra `impact` bằng GitNexus trước khi xoá v1 |
 
 ## 17. Việc mở chính
