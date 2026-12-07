@@ -65,8 +65,6 @@ services:
       APP_ENV: test
       DATABASE_URL: postgresql+asyncpg://chisa:chisa_test_secret@postgres:5432/chisa_test
       REDIS_URL: redis://redis:6379/15
-      CELERY_BROKER_URL: redis://redis:6379/14
-      CELERY_RESULT_BACKEND: redis://redis:6379/14
       QDRANT_URL: http://qdrant:6333
       GROQ_API_KEY: test_groq_key_placeholder
       JWT_SECRET: test_jwt_secret_that_is_long_enough_for_validation
