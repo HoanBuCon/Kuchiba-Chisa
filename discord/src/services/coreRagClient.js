@@ -155,13 +155,14 @@ export class CoreRagClient {
         if (isLastAttempt) {
           break;
         }
-        logger.warn({ err: error, attempt: attempt + 1 }, 'Core RAG request failed, retrying');
+        logger.warn({ err: error, attempt: attempt + 1, traceId: traceIdOf(traceparent) }, 'Core RAG request failed, retrying');
         await sleep(400 * (attempt + 1));
       } finally {
         clearTimeout(timeout);
       }
     }
 
+    lastError.traceId = traceIdOf(traceparent);
     throw lastError;
   }
 
