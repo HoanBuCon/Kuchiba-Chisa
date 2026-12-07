@@ -148,10 +148,9 @@ Production chỉ khởi động khi đủ 6 alias `*__active`.
    đã được duyệt**. Chọn một trong hai:
    - *Khuyến nghị:* restore Qdrant snapshot lấy từ môi trường đang giữ corpus đã duyệt
      (mục 6.3). Snapshot chứa cả alias.
-   - Hoặc chạy governed ingestion + publish theo `reports/ING02_*` và
-     `reports/ING03_*`
-     (`make ingest SOURCE_ID=<uuid> STAGING=<logical__version>`,
-     sau đó promote alias). Không dùng `scripts/init_qdrant.py` (legacy, không tạo alias).
+   - Hoặc chạy pipeline v2 (`python -m app.interface.cli.wiki_sync sync`, `clean`, `assemble`,
+     `embed`, `load`, `gate`; xem `docs/ingestion/`), sau đó publish và promote alias qua
+     control plane. Không dùng `scripts/init_qdrant.py` (legacy, không tạo alias).
 2. **Bộ nhớ riêng (`memories`, `guild_memories`, `image_memories`)**: trên VPS mới là
    collection rỗng:
    ```bash

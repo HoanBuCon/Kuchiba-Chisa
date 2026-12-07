@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install dev-start dev-restart dev-stop dev-status dev-logs dev-check dev-smoke \
 	dev-migrate dev-bootstrap dev-backfill-lore-acl test test-isolated lint openapi-check evals-validate \
-	migrate migrate-new worker ingest docker-up docker-down docker-logs clean
+	migrate migrate-new worker docker-up docker-down docker-logs clean
 
 # Interpreter, detected once: project venv first (Windows, then POSIX layout), else PATH.
 PY := $(firstword $(wildcard venv/Scripts/python.exe venv/bin/python .venv/Scripts/python.exe .venv/bin/python) python)
@@ -85,9 +85,6 @@ migrate-new:                   ## New Alembic revision (make migrate-new MSG="ad
 
 worker:                        ## Run the durable PostgreSQL background worker
 	$(PY) -m app.worker
-
-ingest:                        ## Canonical ingestion DAG (SOURCE_ID=<uuid> STAGING=<collection__version> [ARGS="--download-limit 5"])
-	$(PY) -m app.infrastructure.ingestion.cli run-dag --source-id "$(SOURCE_ID)" --staging-collection "$(STAGING)" $(ARGS)
 
 # ── Docker and housekeeping ──────────────────────────────────────────────────
 

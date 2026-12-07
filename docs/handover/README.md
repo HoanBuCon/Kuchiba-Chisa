@@ -29,6 +29,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 |---|---|---|
 | 2026-12-07 | R6 | [Lật mặc định v2 (R6-05a, CH-001, REL-001)](2026-12-07_r6_05a-lat-co-v2.md) |
 | 2026-12-07 | Nợ kỹ thuật | [Tóm tắt community không cần đồng ý trí nhớ, checkpoint giữ tham số công cụ](2026-12-07_no-ky-thuat_community-checkpoint.md) |
+| 2026-12-07 | R6 | [Gỡ ingestion legacy (R6-09, ING-010)](2026-12-07_r6_09-go-ingestion-legacy.md) |
 | 2026-12-07 | Tổng hợp | [Trạng thái sau đợt R6 1 và 2, việc còn lại](2026-12-07_handover-tong-hop.md) |
 | 2026-12-07 | R6 | [Tách v2 khỏi v1 (R6-03)](2026-12-07_r6_03-tach-v2-khoi-v1.md) |
 | 2026-12-07 | SEC | [Xoá dữ liệu vãng lai quá 30 ngày (SEC-DATA-003)](2026-12-07_sec-data-003_xoa-du-lieu-khach.md) |
