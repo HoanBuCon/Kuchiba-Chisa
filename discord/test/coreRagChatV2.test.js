@@ -207,3 +207,48 @@ test('self clear with v2 off keeps the v1 memory wipe', async (t) => {
 
   assert.match(calls[0].url, /\/api\/v1\/chat\/clear\/discord-user-1$/);
 });
+
+test('guild admin clear with v2 on sends the mode and exactly the v1 admin scopes, guild from the token', async (t) => {
+  const { client, calls, restore } = clientWith('{"status":"ok"}');
+  t.after(restore);
+
+  await client.clearGuildMemory({ guildId: 'g1', mode: 'community' });
+  await client.clearGuildMemory({ guildId: 'g1', mode: 'private' });
+  await client.clearGuildMemory({ guildId: 'g1', mode: 'all' });
+
+  assert.deepEqual(calls.map((c) => c.method), ['DELETE', 'DELETE', 'DELETE']);
+  assert.match(calls[0].url, /\/api\/v2\/guilds\/me\/memory\?mode=community$/);
+  assert.match(calls[1].url, /\?mode=private$/);
+  assert.match(calls[2].url, /\?mode=all$/);
+  assert.deepEqual(calls[0].claims.scopes, ['community:clear:any']);
+  assert.deepEqual(calls[1].claims.scopes, ['chat:clear:any']);
+  assert.deepEqual(calls[2].claims.scopes, ['community:clear:any', 'chat:clear:any']);
+  assert.ok(calls.every((c) => c.claims.tenant_id === 'g1' && c.body === null));
+  assert.ok(calls.every((c) => !c.url.includes('g1')));
+});
+
+test('an unknown guild clear mode never reaches Core', async (t) => {
+  const { client, calls, restore } = clientWith('{}');
+  t.after(restore);
+
+  await assert.rejects(client.clearGuildMemory({ guildId: 'g1', mode: 'everything' }));
+  assert.equal(calls.length, 0);
+});
+
+test('community clear routes to v2 when the flag is on and keeps v1 when it is off', async (t) => {
+  const on = clientWith('{"status":"ok"}');
+  t.after(on.restore);
+  await on.client.clearCommunityMemory({ guildId: 'g1', scope: 'all' });
+  await on.client.clearCommunityMemory({ guildId: 'g1', scope: 'self', channelId: 'c1', coreUserId: 'core-1', discordUserId: 'discord-user-1' });
+  assert.match(on.calls[0].url, /\/api\/v2\/guilds\/me\/memory\?mode=community$/);
+  assert.match(on.calls[1].url, /\/api\/v2\/guilds\/me\/community-memory$/);
+  assert.equal(on.calls[1].claims.sub, 'discord-user-1');
+  assert.equal(on.calls[1].claims.channel_id, 'c1');
+  assert.deepEqual(on.calls[1].claims.scopes, ['community:clear:self']);
+  on.restore();
+
+  const off = clientWith('{"status":"success"}', { enabled: false });
+  t.after(off.restore);
+  await off.client.clearCommunityMemory({ guildId: 'g1', scope: 'all' });
+  assert.match(off.calls[0].url, /\/api\/v1\/community\/clear\/g1\?scope=all$/);
+});

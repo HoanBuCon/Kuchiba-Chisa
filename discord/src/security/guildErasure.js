@@ -40,28 +40,38 @@ export async function eraseGuildMembers({
 }) {
   const failures = [];
 
-  if (includeCommunity) {
-    await runStep(
-      () => coreRagClient.clearCommunityMemory({ guildId, scope: 'all' }),
-      logger,
-      { guildId, step: 'community' },
-      failures,
-    );
-  }
-
-  // Core memory is keyed per (guild, Discord user), so this guild's copy is erased for every mapped member.
+  // Core reads the member list from the same mapping table, so it must still exist when the call is made.
   const res = await repositories.users.pool.query(
     'SELECT core_user_id, discord_user_id FROM discord_users WHERE discord_guild_id = $1',
     [guildId],
   );
   const coreUserIds = res.rows.map((row) => row.core_user_id);
-  for (const row of res.rows) {
+
+  if (coreRagClient.usesGuildErasureV2?.()) {
     await runStep(
-      () => coreRagClient.clearMemory(row.discord_user_id, { guildId, scopes: ['chat:clear:any'] }),
+      () => coreRagClient.clearGuildMemory({ guildId, mode: includeCommunity ? 'all' : 'private' }),
       logger,
-      { guildId, discordUserId: row.discord_user_id, step: 'user' },
+      { guildId, step: 'guild' },
       failures,
     );
+  } else {
+    if (includeCommunity) {
+      await runStep(
+        () => coreRagClient.clearCommunityMemory({ guildId, scope: 'all' }),
+        logger,
+        { guildId, step: 'community' },
+        failures,
+      );
+    }
+    // Core memory is keyed per (guild, Discord user), so this guild's copy is erased for every mapped member.
+    for (const row of res.rows) {
+      await runStep(
+        () => coreRagClient.clearMemory(row.discord_user_id, { guildId, scopes: ['chat:clear:any'] }),
+        logger,
+        { guildId, discordUserId: row.discord_user_id, step: 'user' },
+        failures,
+      );
+    }
   }
 
   const complete = failures.length === 0;
