@@ -32,6 +32,7 @@ from app.interface.api.routes import (
     chat_v2,
     community,
     discord_identity,
+    guild_memory_v2,
     health,
 )
 from app.interface.middlewares.observability import ObservabilityMiddleware
@@ -200,6 +201,7 @@ def create_app() -> FastAPI:
 
     app.include_router(admin_ingestion.router, prefix="/api/v1")
     app.include_router(chat_v2.router, prefix="/api/v2")
+    app.include_router(guild_memory_v2.router, prefix="/api/v2")
     app.include_router(discord_identity.router, prefix="/api/v2")
     app.include_router(admin_roles.router, prefix="/api/v2")
     app.include_router(admin_audit.router, prefix="/api/v2")

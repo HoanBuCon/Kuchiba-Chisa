@@ -121,3 +121,53 @@ test('clear command never deletes guild mappings outside the guarded helper', ()
   const permissions = readFileSync(new URL('../src/utils/permissions.js', import.meta.url), 'utf8');
   assert.equal(/role\.name/.test(permissions), false);
 });
+
+function fakeV2Core({ status = 'ok', throws = false } = {}) {
+  const calls = [];
+  return {
+    calls,
+    client: {
+      usesGuildErasureV2: () => true,
+      clearGuildMemory: async (args) => {
+        calls.push(args);
+        if (throws) throw new Error('core down');
+        return { status };
+      },
+      clearCommunityMemory: async () => { throw new Error('v1 path must not run'); },
+      clearMemory: async () => { throw new Error('v1 path must not run'); },
+    },
+  };
+}
+
+test('v2 nuke is one guild call and mappings go only after it completed', async () => {
+  const { repositories, deleted } = fakeRepositories(['u1', 'u2']);
+  const core = fakeV2Core();
+  const result = await eraseGuildMembers({
+    guildId: 'g1', includeCommunity: true, coreRagClient: core.client, repositories, logger: silentLogger,
+  });
+  assert.deepEqual(result, { complete: true, totalUsers: 2, failedSteps: 0 });
+  assert.deepEqual(core.calls, [{ guildId: 'g1', mode: 'all' }]);
+  assert.deepEqual(deleted.find((d) => d.sql.includes('discord_users')).params, ['g1', ['u1', 'u2']]);
+});
+
+test('v2 private-all asks Core for the private mode only', async () => {
+  const { repositories } = fakeRepositories(['u1']);
+  const core = fakeV2Core();
+  await eraseGuildMembers({
+    guildId: 'g1', includeCommunity: false, coreRagClient: core.client, repositories, logger: silentLogger,
+  });
+  assert.deepEqual(core.calls, [{ guildId: 'g1', mode: 'private' }]);
+});
+
+test('v2 pending_retry or an error keeps the mappings so the command can be re-run', async () => {
+  for (const options of [{ status: 'pending_retry' }, { throws: true }]) {
+    const { repositories, deleted } = fakeRepositories(['u1']);
+    const core = fakeV2Core(options);
+    const result = await eraseGuildMembers({
+      guildId: 'g1', includeCommunity: true, coreRagClient: core.client, repositories, logger: silentLogger,
+    });
+    assert.equal(result.complete, false);
+    assert.equal(result.failedSteps, 1);
+    assert.deepEqual(deleted, []);
+  }
+});

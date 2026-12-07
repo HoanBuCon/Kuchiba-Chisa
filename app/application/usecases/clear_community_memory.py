@@ -97,6 +97,7 @@ class ClearCommunityMemoryUseCase:
                 prefix = f"chisa:guild:{guild_id}:channel:{cached_channel_id}"
                 for suffix in (
                     "topic_summary",
+                    "topic_summary:revision",
                     "rolling_buffer",
                     "msg_count",
                     "processed_events",
@@ -130,6 +131,7 @@ class ClearCommunityMemoryUseCase:
         prefix = f"chisa:guild:{guild_id}:channel:{channel_id}"
         for suffix in (
             "topic_summary",
+            "topic_summary:revision",
             "rolling_buffer",
             "msg_count",
             "processed_events",

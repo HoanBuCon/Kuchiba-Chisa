@@ -58,6 +58,7 @@ async def test_clear_community_memory_all_scope_uses_only_tenant_keys() -> None:
     deleted_keys = {call.args[0] for call in cache_provider.delete.await_args_list}
     assert "chisa:guild:tenant-a:ambient_mood" in deleted_keys
     assert "chisa:guild:tenant-a:channel:channel-a:topic_summary" in deleted_keys
+    assert "chisa:guild:tenant-a:channel:channel-a:topic_summary:revision" in deleted_keys
     assert not any("tenant-b" in key for key in deleted_keys)
     cache_provider.delete_pattern.assert_not_awaited()
     assert dependencies.erasure_repo.finish.await_args.kwargs["status"] == "COMPLETED"
@@ -114,6 +115,7 @@ async def test_clear_community_memory_self_scope_uses_verified_tenant_channel_an
     deleted_keys = {call.args[0] for call in dependencies.cache.delete.await_args_list}
     assert deleted_keys == {
         "chisa:guild:tenant-a:channel:channel-a:topic_summary",
+        "chisa:guild:tenant-a:channel:channel-a:topic_summary:revision",
         "chisa:guild:tenant-a:channel:channel-a:rolling_buffer",
         "chisa:guild:tenant-a:channel:channel-a:msg_count",
         "chisa:guild:tenant-a:channel:channel-a:processed_events",

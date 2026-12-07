@@ -4335,6 +4335,78 @@
         ]
       }
     },
+    "/api/v2/guilds/me/community-memory": {
+      "delete": {
+        "description": "`/clear mode:community scope:self`: the caller's footprint in the token's guild.",
+        "operationId": "clear_own_community_memory_api_v2_guilds_me_community_memory_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "description": "Erasure is pending retry"
+          }
+        },
+        "summary": "Clear Own Community Memory",
+        "tags": [
+          "Guild memory"
+        ]
+      }
+    },
+    "/api/v2/guilds/me/memory": {
+      "delete": {
+        "description": "Admin `/clear scope:all`: erases the token's guild only, idempotently.",
+        "operationId": "clear_guild_memory_api_v2_guilds_me_memory_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mode",
+            "required": true,
+            "schema": {
+              "enum": [
+                "community",
+                "private",
+                "all"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "description": "Some erasure is pending retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Guild Memory",
+        "tags": [
+          "Guild memory"
+        ]
+      }
+    },
     "/api/v2/images/{sha256}": {
       "get": {
         "description": "Authorised by the signature alone, because an img tag cannot send a bearer token.",
