@@ -35,6 +35,7 @@ from app.domain.interfaces.observability import (
     IOperationalTelemetry,
     NoopOperationalTelemetry,
     TelemetryDimensions,
+    TraceOperation,
 )
 from app.domain.interfaces.personal_context import IPersonalContext, PersonalContext
 from app.domain.interfaces.threads import (
@@ -617,7 +618,7 @@ class AdvancedTurnService:
         scope = TurnScope(request.owner, request.is_guest, any(e != CHISA for e in lore_entities))
         with bind_turn_scope(scope):
             task = asyncio.create_task(
-                self._agent.run(
+                self._traced_agent_run(
                     request.message,
                     budget,
                     progress.put_nowait,
@@ -688,6 +689,26 @@ class AdvancedTurnService:
         image = self._entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, image):
             yield event
+
+    async def _traced_agent_run(
+        self,
+        message: str,
+        budget: LLMCallBudget,
+        progress: Callable[[AgentProgress], None],
+        *,
+        resume: AgentCheckpoint | None,
+        can_ask: bool,
+    ) -> AgentRun:
+        # Opened inside the task so child spans nest under it, and never held across a yield.
+        assert self._agent is not None
+        dimensions = TelemetryDimensions(mode="agentic", lane=Lane.AGENTIC.value)
+        with self._telemetry.span(TraceOperation.INVOKE_AGENT, dimensions) as span:
+            run = await self._agent.run(
+                message, budget, progress, resume=resume, can_ask=can_ask
+            )
+            span.set_dimensions(TelemetryDimensions(outcome=run.stop_reason.value))
+            span.set_status("ok")
+            return run
 
     async def _pending_interrupt(self, thread_id: UUID) -> AgentCheckpoint | None:
         if self._checkpoints is None:

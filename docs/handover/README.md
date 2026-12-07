@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-07 | Trace | [Trace vòng lặp Agentic: invoke_agent, node, công cụ (MON-010)](2026-12-07_tracing_agentic.md) |
 | 2026-12-07 | R6 | [Lật mặc định v2 (R6-05a, CH-001, REL-001)](2026-12-07_r6_05a-lat-co-v2.md) |
 | 2026-12-07 | Nợ kỹ thuật | [Tóm tắt community không cần đồng ý trí nhớ, checkpoint giữ tham số công cụ](2026-12-07_no-ky-thuat_community-checkpoint.md) |
 | 2026-12-07 | R6 | [Gỡ ingestion legacy (R6-09, ING-010)](2026-12-07_r6_09-go-ingestion-legacy.md) |
