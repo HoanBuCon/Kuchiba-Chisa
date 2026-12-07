@@ -670,7 +670,7 @@ def port_in_use(port: int) -> bool:
         return False
 
 
-def spawn(name: str, argv: list[str], cwd: Path) -> None:
+def spawn(name: str, argv: list[str], cwd: Path, extra_env: Env | None = None) -> None:
     import psutil
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -687,7 +687,7 @@ def spawn(name: str, argv: list[str], cwd: Path) -> None:
         stdin=subprocess.DEVNULL,
         stdout=log,
         stderr=subprocess.STDOUT,
-        env=child_env(),
+        env={**child_env(), **(extra_env or {})},
         **flags,
     )
     pids = _load_pids()
@@ -738,6 +738,20 @@ def require_node_deps(directory: str) -> None:
         raise DevError(f"{directory}/node_modules missing: run `cd {directory} && npm ci`")
 
 
+# The inference service reads no .env (it holds no secrets), so its model settings are passed in.
+INFERENCE_ENV_KEYS = (
+    "EMBEDDING_MODEL",
+    "RERANKER_MODEL",
+    "RERANKER_BATCH_SIZE",
+    "RERANKER_TIMEOUT_SECONDS",
+)
+
+
+def inference_env(env: Env) -> Env:
+    """Model settings from .env for the inference process; blank values keep its defaults."""
+    return {key: env[key] for key in INFERENCE_ENV_KEYS if env.get(key)}
+
+
 def start_inference(python: str, secrets: list[str]) -> None:
     """The backend and worker refuse to start until the shared model service is ready (KNW-007)."""
     if is_running("inference"):
@@ -759,6 +773,7 @@ def start_inference(python: str, secrets: list[str]) -> None:
                 str(INFERENCE_PORT),
             ],
             ROOT,
+            inference_env(load_env(ROOT / ".env")),
         )
     try:
         wait_for(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -14,6 +15,10 @@ import httpx
 from evals.dataset import GoldenCase
 
 # v1 evidence ids embed the wiki page id: raw_wiki:<pageid>:<revid>:<hash>:chunk:<n>.
+# Each case opens an anonymous session, which the server rate-limits per IP (SEC-AUTH); waiting
+# out a 429 keeps a fast run from turning into session errors instead of scores.
+SESSION_RATE_LIMIT_RETRIES = 8
+SESSION_RETRY_FALLBACK_SECONDS = 6.0
 _RAW_WIKI_PAGE = re.compile(r"^raw_wiki:(\d+):")
 # v2 ids: wiki:<pageid>:<hash> for chunks, kb:<version>:<table>:<pageid> for lookups.
 _V2_PAGE = re.compile(r"^wiki:(\d+):|^kb:[^:]+:[^:]+:(\d+)$")
@@ -175,7 +180,18 @@ class HttpChatV2Target:
     async def _anonymous_token(self) -> str:
         try:
             response = await self._client.post("/api/v1/auth/anonymous-session")
+            for _ in range(SESSION_RATE_LIMIT_RETRIES):
+                if response.status_code != httpx.codes.TOO_MANY_REQUESTS:
+                    break
+                await asyncio.sleep(_retry_after_seconds(response))
+                response = await self._client.post("/api/v1/auth/anonymous-session")
             response.raise_for_status()
         except httpx.HTTPError as error:
             raise TargetError(f"session: {type(error).__name__}") from error
         return str(response.json()["access_token"])
+
+
+def _retry_after_seconds(response: httpx.Response) -> float:
+    """The server's Retry-After in seconds, or a fixed wait when it is missing or not a number."""
+    value = response.headers.get("retry-after", "")
+    return float(value) if value.isdigit() else SESSION_RETRY_FALLBACK_SECONDS
