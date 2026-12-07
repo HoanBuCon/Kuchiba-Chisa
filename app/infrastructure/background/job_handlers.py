@@ -198,7 +198,6 @@ class CommunitySummaryJobHandler:
         user_id = _uuid(payload, "user_id")
         guild_id = _required_str(payload, "guild_id")
         _verify_scope(job, user_id, guild_id)
-        await self._source.ensure_consent(user_id)
         channel_id = _required_str(payload, "channel_id")
         if self._store is None:
             raise DurableJobPayloadError("legacy community summary requires versioned state store")

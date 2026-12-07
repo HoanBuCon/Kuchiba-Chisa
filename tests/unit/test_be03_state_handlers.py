@@ -23,6 +23,7 @@ from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.infrastructure.background.job_handlers import (
     CommunityStateJobHandler,
+    CommunitySummaryJobHandler,
     PrivateSummaryJobHandler,
 )
 from app.infrastructure.cache.redis.redis_service import RedisService
@@ -231,3 +232,35 @@ async def test_stale_chat_lock_owner_cannot_commit() -> None:
         "chisa:chat_lock:" + pipeline.execute.await_args.args[0].user_id,
         token="owner-token",
     )
+
+
+@pytest.mark.asyncio
+async def test_community_summary_ignores_the_trigger_users_memory_consent() -> None:
+    user_id = uuid.uuid4()
+    source = MagicMock()
+    source.ensure_consent = AsyncMock(side_effect=PermissionError("memory opt-out"))
+    store = MagicMock()
+    store.snapshot = AsyncMock(
+        return_value=CommunityStateSnapshot(
+            state_revision=30,
+            message_count=30,
+            messages=["masked message"],
+            topic_summary="previous",
+            topic_summary_revision=0,
+        )
+    )
+    summarizer = MagicMock()
+    summarizer.summarize_channel_topic = AsyncMock()
+
+    await CommunitySummaryJobHandler(source, summarizer, store).handle(
+        _job(
+            BackgroundJobType.COMMUNITY_SUMMARY,
+            {"user_id": str(user_id), "guild_id": "guild-1", "channel_id": "channel-1"},
+            principal_id=user_id,
+            tenant_id="guild-1",
+        )
+    )
+
+    source.ensure_consent.assert_not_awaited()
+    summarizer.summarize_channel_topic.assert_awaited_once()
+    assert summarizer.summarize_channel_topic.await_args.kwargs["source_revision"] == 30
