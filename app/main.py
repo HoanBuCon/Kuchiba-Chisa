@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.config.settings import settings
+from app.config.settings import Settings, settings
 from app.infrastructure.cache.redis.redis_service import redis_service
 from app.infrastructure.database.engine import connect_database, disconnect_database
 from app.infrastructure.inference.contracts import EmbeddingGenerationError
@@ -48,6 +48,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
 # False once v1 chat routes are removed; gates the routes and the entity warm-up together.
 V1_CHAT_ROUTES_MOUNTED = True
+
+
+def chat_v2_configuration_errors(config: Settings) -> list[str]:
+    """v2 is on by default, so a missing corpus release must stop a deploy, not fail each turn."""
+    if config.CHAT_V2_ENABLED and not config.KNOWLEDGE_CORPUS_VERSION.strip():
+        return ["CHAT_V2_ENABLED requires KNOWLEDGE_CORPUS_VERSION"]
+    return []
 
 
 # ─── Application Lifespan ────────────────────────────────────────────────────
@@ -120,6 +127,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if not llm_config_errors:
         log.info("LLM provider capability configuration verified")
 
+    startup_errors.extend(f"Chat v2: {issue}" for issue in chat_v2_configuration_errors(settings))
     if startup_errors and settings.is_prod:
         raise RuntimeError(f"Critical startup failures: {startup_errors}")
     elif startup_errors:
