@@ -6,11 +6,13 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation
+from app.domain.interfaces.observability import IOperationalTelemetry, NoopOperationalTelemetry
 from app.domain.models.background_job import (
     BackgroundJobSubmission,
     BackgroundJobType,
     ThreadMemoryPayload,
     ThreadSummaryPayload,
+    with_trace_link,
 )
 from app.domain.models.thread import TurnRecord
 from app.domain.services.emotion_engine import EmotionEngine
@@ -48,10 +50,12 @@ class PostgresTurnCommit:
         session_factory: Callable[[], Any],
         queue: Any = None,
         engine: EmotionEngine | None = None,
+        telemetry: IOperationalTelemetry | None = None,
     ) -> None:
         self._sessions = session_factory
         self._queue = queue
         self._engine = engine or EmotionEngine()
+        self._telemetry = telemetry or NoopOperationalTelemetry()
 
     async def commit(
         self,
@@ -80,10 +84,13 @@ class PostgresTurnCommit:
         remember: bool,
         summary_version: int | None,
     ) -> None:
+        traceparent = self._telemetry.current_traceparent()
         if remember:
-            await self._queue.enqueue(session, memory_job(record, owner))
+            job = memory_job(record, owner)
+            await self._queue.enqueue(session, with_trace_link(job, traceparent))
         if summary_version is not None:
-            await self._queue.enqueue(session, summary_job(record, owner, summary_version))
+            job = summary_job(record, owner, summary_version)
+            await self._queue.enqueue(session, with_trace_link(job, traceparent))
 
     async def _move_emotion(self, session: Any, owner: str, sentiment: Mapping[str, Any]) -> None:
         user_id = normalize_user_id(owner)

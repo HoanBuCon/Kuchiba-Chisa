@@ -144,6 +144,7 @@ async def test_worker_reports_durable_retry_and_dlq_outcomes(
     telemetry.span.assert_called_once_with(
         TraceOperation.WORKER_JOB,
         TelemetryDimensions(job_type=job.job_type.value),
+        link=None,
     )
     span.set_status.assert_called_once_with("error", "timeout")
     duration_call = telemetry.observe.call_args

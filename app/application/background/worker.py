@@ -25,6 +25,7 @@ from app.domain.models.background_job import (
     BackgroundJobStatus,
     BackgroundJobType,
     ClaimedBackgroundJob,
+    trace_link,
 )
 
 log = logging.getLogger(__name__)
@@ -129,7 +130,9 @@ class DurableBackgroundWorker:
         failure_class: str | None = None
         self._active_jobs += 1
         self._record_active_jobs()
-        with self._telemetry.span(TraceOperation.WORKER_JOB, dimensions) as span:
+        with self._telemetry.span(
+            TraceOperation.WORKER_JOB, dimensions, link=trace_link(job.payload)
+        ) as span:
             try:
                 handler = self._handlers.get(job.job_type)
                 if handler is None:
