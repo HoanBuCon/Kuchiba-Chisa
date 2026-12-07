@@ -50,3 +50,12 @@ test('short reply keeps text and renders emotions as blockquote', () => {
   assert.ok(!out.includes('```'));
   assert.deepEqual(splitWithFooter('Chào', '', MAX), ['Chào']);
 });
+
+test('splitting inside a code block keeps the indentation of the next line', () => {
+  const body = Array.from({ length: 40 }, (_, i) => `    indented_line_${i} = ${i}`).join('\n');
+  const chunks = splitDiscordMessage(`\`\`\`py\n${body}\n\`\`\``, 300);
+  for (const chunk of chunks.slice(1)) {
+    const firstCodeLine = chunk.split('\n')[1];
+    assert.ok(firstCodeLine.startsWith('    '), firstCodeLine);
+  }
+});
