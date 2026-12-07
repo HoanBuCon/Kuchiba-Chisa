@@ -248,6 +248,7 @@ class IEvidenceFlow(Protocol):
         budget: LLMCallBudget | None = None,
         *,
         english: str | None = None,
+        subqueries: Sequence[str] = (),
     ) -> AdvancedEvidence: ...
 
 
@@ -314,6 +315,7 @@ class _TurnPlan:
     lane: Lane
     english: str | None = None
     degraded: tuple[str, ...] = ()
+    subqueries: tuple[str, ...] = ()
 
 
 def _only_chisa(entities: Sequence[str]) -> bool:
@@ -653,7 +655,9 @@ class AdvancedTurnService:
                 yield event
             return
         with self._telemetry.step(RETRIEVE_STEP):
-            found = await self._flow.retrieve(request.message, budget, english=plan.english)
+            found = await self._flow.retrieve(
+                request.message, budget, english=plan.english, subqueries=plan.subqueries
+            )
         degraded = (*plan.degraded, *found.degraded)
         for item in found.evidence:
             yield _evidence_event(item)
@@ -1030,7 +1034,11 @@ class AdvancedTurnService:
         # A lore question sent to companion would be answered from nothing, so it stays grounded.
         if understood.lane is Lane.COMPANION:
             self._count_understanding("overridden")
-        return _TurnPlan(Lane.ADVANCED, understood.query or request.message)
+        return _TurnPlan(
+            Lane.ADVANCED,
+            understood.query or request.message,
+            subqueries=understood.subqueries,
+        )
 
     def _count_understanding(self, outcome: str) -> None:
         self._telemetry.count(

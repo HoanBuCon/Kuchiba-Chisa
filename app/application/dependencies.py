@@ -805,6 +805,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         QuestionRouter(knowledge),
         QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
         telemetry=operational_telemetry,
+        subqueries_enabled=settings.ADV_SUBQUERIES,
     )
     composer = GroundedComposer(
         container.llm,
@@ -858,7 +859,10 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         linker=linker,
         images=get_entity_image_service(),
         understander=LlmQuestionUnderstander(
-            container.llm, redis_service, telemetry=operational_telemetry
+            container.llm,
+            redis_service,
+            telemetry=operational_telemetry,
+            plan=settings.ADV_SUBQUERIES,
         ),
         commit=PostgresTurnCommit(
             AsyncSessionFactory,
