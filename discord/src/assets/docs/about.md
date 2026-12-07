@@ -35,5 +35,4 @@ Em là **Kuchiba Chisa**, học sinh tại **Startorch Academy**. Em luôn sẵn
 ### 🛠️ 3. Thông Tin Hệ Thống
 • **Core Backend:** Python 3.11, FastAPI, Clean Architecture, Qdrant Vector DB, PostgreSQL, Redis Pub/Sub & Distributed Lock, Gemini / FastEmbed Multilingual-E5.
 • **Discord Microservice:** Node.js 20+, Discord.js v14.
-• **Frontend & Visualizer:** Real-time Pipeline Visualizer Dashboard (`/visualizer`).
 • **Developer:** HoanBuCon (https://hoanbucon.id.vn).

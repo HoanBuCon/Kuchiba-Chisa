@@ -191,6 +191,19 @@ tạo tài khoản bằng **email thật**: nhận thư, mở link xác minh (UR
 Google" nếu đã bật. Trên Discord: DM bot, mention bot trong kênh đã `/setup`, thử `/clear
 scope:all` với tài khoản không phải moderator (phải bị từ chối).
 
+### 4.1 Dọn khoá Redis của visualizer cũ (một lần, MON-060)
+
+Code không còn ghi `chisa:pipeline_history` (list) và kênh `chisa:pipeline_events`; khoá cũ còn trong Redis đã
+triển khai cho đến khi bị xoá (khoá list hết hạn theo TTL cũ, mặc định 1 giờ, nên thường đã tự mất). Kênh
+pub/sub không lưu dữ liệu. Chạy một lần trên bản triển khai đã dùng v1:
+
+```bash
+docker compose exec redis redis-cli --user chisa --pass "$(cat secrets/redis_password)" EXISTS chisa:pipeline_history
+docker compose exec redis redis-cli --user chisa --pass "$(cat secrets/redis_password)" DEL chisa:pipeline_history   # chỉ khi EXISTS trả 1
+```
+
+Bản triển khai sạch (v2 khởi tạo) không cần bước này.
+
 ---
 
 ## 5. Deploy bản mới (cập nhật)

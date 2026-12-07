@@ -28,6 +28,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
 | 2026-12-07 | R6 | [Ảnh đính kèm và ephemeral reference trên chat v2 (CH-001)](2026-12-07_r6_p1-anh-v2.md) |
+| 2026-12-07 | R6 | [Gỡ visualizer và pipeline_tracker (MON-060)](2026-12-07_r6_04-go-visualizer.md) |
 | 2026-12-07 | R6 | [Kênh community qua chat v2 (CONV-005)](2026-12-07_r6_p2-community-v2.md) |
 | 2026-12-07 | R6 | [P3-P5 đồng bộ v2 để bỏ v1](2026-12-07_r6_p3-p5-dong-bo-v2.md) |
 | 2026-12-07 | R5 | [Alias Hán-Việt cho entity linking (KNW-009)](2026-12-07_r5_knw-009-alias-han-viet.md) |
