@@ -117,14 +117,14 @@ test('clear signs the token and addresses the memory with the Discord user id', 
   assert.deepEqual(calls[0].claims.scopes, ['chat:clear']);
 });
 
-test('self clear with v2 on deletes the channel thread with a chat:write token', async (t) => {
+test('self clear with v2 on erases the guild-scoped memory with a chat:write token', async (t) => {
   const { client, calls, restore } = clientWith('', { enabled: true });
   t.after(restore);
 
   await client.clearSelfMemory('discord-user-1', { guildId: 'g1', channelId: 'c1' });
 
   assert.equal(calls[0].method, 'DELETE');
-  assert.match(calls[0].url, /\/api\/v2\/me\/channel-thread$/);
+  assert.match(calls[0].url, /\/api\/v2\/me\/channel-memory$/);
   assert.equal(calls[0].claims.sub, 'discord-user-1');
   assert.equal(calls[0].claims.tenant_id, 'g1');
   assert.deepEqual(calls[0].claims.scopes, ['chat:write']);

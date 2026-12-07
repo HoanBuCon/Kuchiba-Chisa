@@ -4284,6 +4284,24 @@
         ]
       }
     },
+    "/api/v2/me/channel-memory": {
+      "delete": {
+        "description": "Discord `/clear`: erases everything filed under this (guild, user) or DM, no other scope.",
+        "operationId": "clear_channel_memory_api_v2_me_channel_memory_delete",
+        "responses": {
+          "202": {
+            "description": "Erasure is pending retry"
+          },
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Channel Memory",
+        "tags": [
+          "Chat v2"
+        ]
+      }
+    },
     "/api/v2/me/channel-mode": {
       "put": {
         "description": "Sets the mode of the caller's thread in this DM or channel (MODE-009).",
@@ -4321,21 +4339,6 @@
           }
         },
         "summary": "Set Channel Mode",
-        "tags": [
-          "Chat v2"
-        ]
-      }
-    },
-    "/api/v2/me/channel-thread": {
-      "delete": {
-        "description": "Discord `/clear`: drops the caller's thread in this channel; an empty one is fine.",
-        "operationId": "clear_channel_thread_api_v2_me_channel_thread_delete",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Clear Channel Thread",
         "tags": [
           "Chat v2"
         ]

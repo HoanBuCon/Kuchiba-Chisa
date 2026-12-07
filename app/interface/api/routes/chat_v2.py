@@ -23,7 +23,9 @@ from app.application.chat_turns import (
     TurnRequest,
 )
 from app.application.dependencies import (
+    get_chat_admission_control,
     get_chat_turn_runtime,
+    get_clear_user_memory_use_case,
     get_entity_image_service,
     get_manage_personal_memory_use_case,
     get_memory_policy_service,
@@ -40,7 +42,11 @@ from app.domain.services.core_memory import CoreMemory
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
-from app.interface.api.dependencies.chat_admission import Admission, admit_chat
+from app.interface.api.dependencies.chat_admission import (
+    Admission,
+    admit_chat,
+    deny_workload_account_target,
+)
 from app.interface.api.dependencies.security import require_permission, require_scope
 from app.interface.middlewares.observability import mark_stream_first_token
 
@@ -437,17 +443,25 @@ async def update_preferences(
 
 
 @router.delete(
-    "/me/channel-thread",
+    "/me/channel-memory",
     dependencies=[Depends(_enabled)],
     status_code=status.HTTP_204_NO_CONTENT,
+    responses={status.HTTP_202_ACCEPTED: {"description": "Erasure is pending retry"}},
 )
-async def clear_channel_thread(principal: Writer) -> None:
-    """Discord `/clear`: drops the caller's thread in this channel; an empty one is fine."""
-    thread_id = _bot_thread(principal)
-    if thread_id is None:
+async def clear_channel_memory(
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    clear_use_case: Annotated[Any, Depends(get_clear_user_memory_use_case)],
+    admission: Annotated[Any, Depends(get_chat_admission_control)],
+) -> Response:
+    """Discord `/clear`: erases everything filed under this (guild, user) or DM, no other scope."""
+    if principal.kind != WORKLOAD_KIND:
         raise _not_found()
-    runtime = await get_chat_turn_runtime()
-    await runtime.threads.delete(thread_id, _owner(principal))
+    await deny_workload_account_target(admission, session, principal, principal.subject_id)
+    result = await clear_use_case.execute(session, _owner(principal))
+    if result["status"] != "completed":
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me/memory/core", dependencies=[Depends(_enabled)])

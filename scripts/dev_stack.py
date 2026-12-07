@@ -1148,7 +1148,7 @@ def cmd_test(args: argparse.Namespace, python: str) -> int:
         )
         http_json(
             "DELETE",
-            f"{BACKEND_URL}/api/v2/me/channel-thread",
+            f"{BACKEND_URL}/api/v2/me/channel-memory",
             headers={"Authorization": f"Bearer {workload}"},
             timeout=60,
         )
