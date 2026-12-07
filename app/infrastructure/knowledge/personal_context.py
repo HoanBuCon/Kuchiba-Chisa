@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,6 +16,7 @@ from app.domain.interfaces.personal_context import (
 )
 from app.domain.services.core_memory import render_core_memory
 from app.domain.services.emotion_engine import EmotionEngine
+from app.domain.services.guardrails import ContentSource, GuardAction, InjectionGuard
 from app.domain.services.memory_policy_resolution import resolve_memory_policy
 from app.domain.services.rag.retriever_memory import MemoryRetriever
 from app.infrastructure.database.repositories.emotion_repository import (
@@ -25,12 +26,15 @@ from app.infrastructure.database.repositories.privacy_preference import (
     SqlAlchemyPrivacyPreferenceRepository,
 )
 from app.infrastructure.database.repositories.user_repository import SqlAlchemyUserRepository
+from app.infrastructure.logging.logger import get_logger
 from app.shared.utils.user_identity import normalize_user_id
 
 MEMORY_COLLECTION = "memories"
 RECALL_CANDIDATES = 10
 RECALL_TOP_K = 5
 QUERY_PREFIX = "query: "
+
+log = get_logger(__name__)
 
 
 class PostgresPersonalContext:
@@ -41,12 +45,14 @@ class PostgresPersonalContext:
         embedder: IEmbeddingProvider,
         core_memory: ICoreMemoryStore,
         engine: EmotionEngine | None = None,
+        injection_guard: InjectionGuard | None = None,
     ) -> None:
         self._sessions = session_factory
         self._retriever = retriever
         self._embedder = embedder
         self._core_memory = core_memory
         self._engine = engine or EmotionEngine()
+        self._guard = injection_guard or InjectionGuard()
 
     async def load(self, owner: str, *, is_guest: bool, question: str) -> PersonalContext:
         user_id = normalize_user_id(owner)
@@ -69,7 +75,7 @@ class PostgresPersonalContext:
         degraded: list[str] = []
         try:
             core = render_core_memory(await self._core_memory.get(owner))
-            if core:
+            if core and self._is_safe(core):
                 lines.append(core)
         except SQLAlchemyError:
             degraded.append("core_memory_failed")
@@ -82,7 +88,7 @@ class PostgresPersonalContext:
             limit=RECALL_CANDIDATES,
             top_k=RECALL_TOP_K,
         )
-        lines.extend(memory.text_content for memory in recalled)
+        lines.extend(memory.text_content for memory in self._safe(recalled))
         return tuple(lines), tuple(degraded)
 
     async def recall(self, owner: str, query: str) -> tuple[RecalledMemory, ...]:
@@ -100,8 +106,27 @@ class PostgresPersonalContext:
             top_k=RECALL_TOP_K,
         )
         return tuple(
-            RecalledMemory(item.id, item.text_content, item.final_score) for item in recalled
+            RecalledMemory(item.id, item.text_content, item.final_score)
+            for item in self._safe(recalled)
         )
+
+    def _is_safe(self, text: str) -> bool:
+        assessment = self._guard.assess(text, ContentSource.MEMORY)
+        if assessment.action is not GuardAction.QUARANTINE:
+            return True
+        # Rule and fingerprint only: memory content never reaches telemetry (MON-013).
+        log.warning(
+            "Recalled memory quarantined before prompt injection",
+            rule_id=assessment.rule_id,
+            fingerprint=assessment.fingerprint,
+        )
+        return False
+
+    def _safe(self, recalled: Sequence[Any]) -> list[Any]:
+        kept = [item for item in recalled if self._is_safe(item.text_content)]
+        if len(kept) < len(recalled):
+            log.warning("Recalled memories dropped", dropped=len(recalled) - len(kept))
+        return kept
 
     async def apply_sentiment(self, owner: str, sentiment: Mapping[str, Any]) -> None:
         user_id = normalize_user_id(owner)
