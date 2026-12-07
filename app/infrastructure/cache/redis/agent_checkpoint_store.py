@@ -9,7 +9,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from app.domain.interfaces.agent_runtime import AgentCheckpoint
+from app.domain.interfaces.agent_runtime import AgentCheckpoint, StepArguments
 from app.domain.models.evidence import Evidence
 from app.domain.services.agent_tools.ledger import LedgerEntry
 
@@ -32,6 +32,10 @@ def _dump(checkpoint: AgentCheckpoint) -> dict[str, Any]:
             {"tool": e.tool, "step": e.step, "evidence": e.evidence.model_dump(mode="json")}
             for e in checkpoint.entries
         ],
+        "arguments": [
+            {"step": a.step, "tool": a.tool, "arguments": a.arguments}
+            for a in checkpoint.arguments
+        ],
     }
 
 
@@ -40,6 +44,10 @@ def _load(data: dict[str, Any]) -> AgentCheckpoint:
         LedgerEntry(Evidence.model_validate(e["evidence"]), e["tool"], e["step"])
         for e in data["entries"]
     )
+    # Snapshots written before arguments were kept have no such key: they restore without them.
+    arguments = tuple(
+        StepArguments(a["step"], a["tool"], a["arguments"]) for a in data.get("arguments", ())
+    )
     return AgentCheckpoint(
         data["question"],
         data["ask"],
@@ -47,6 +55,7 @@ def _load(data: dict[str, Any]) -> AgentCheckpoint:
         data["step"],
         data["planner_calls"],
         data["tool_calls"],
+        arguments,
     )
 
 

@@ -358,3 +358,54 @@ async def test_two_replies_cannot_both_take_the_same_checkpoint() -> None:
     taken = await asyncio.gather(store.take(thread_id), store.take(thread_id))
 
     assert sorted(item is None for item in taken) == [False, True]
+
+
+async def test_a_restored_scratchpad_is_identical_to_the_live_one() -> None:
+    steps = [
+        [_call("advanced_rag", {"query": "Tacet Field"})],
+        [_call("search_lore", {"query": "dialogue"})],
+        [ASK_CALL],
+    ]
+    first, llm, limits = _runtime(steps, link=lambda q: ("Nobody",))
+    asked = await first.run(QUESTION, limits.new_budget(), can_ask=True)
+    live = llm.prompts[-1].user_message
+    second, resumed_llm, _ = _runtime([[_call("finish", {})]], link=lambda q: ("Nobody",))
+
+    await second.run("ok", limits.new_budget(), resume=asked.checkpoint, can_ask=True)
+
+    restored = resumed_llm.prompts[0].user_message
+    marker = "Steps so far:\n"
+    assert 'arguments: {"query":"Tacet Field"}' in restored
+    assert 'arguments: {"query":"dialogue"}' in restored
+    assert restored.split(marker)[1].startswith(live.split(marker)[1])
+
+
+async def test_redis_store_round_trips_the_tool_arguments() -> None:
+    runtime, _, limits = _runtime(
+        [[_call("advanced_rag", {"query": "Tacet Field"})], [ASK_CALL]],
+        link=lambda q: ("Nobody",),
+    )
+    run = await runtime.run(QUESTION, limits.new_budget(), can_ask=True)
+    store = RedisAgentCheckpointStore(FakeRedis())
+    thread_id = uuid4()
+
+    await store.put(thread_id, run.checkpoint, TTL)
+
+    restored = await store.take(thread_id)
+    assert restored.arguments == run.checkpoint.arguments != ()
+
+
+async def test_a_checkpoint_saved_before_arguments_were_kept_still_restores() -> None:
+    redis, thread_id = FakeRedis(), uuid4()
+    runtime, _, limits = _runtime([[_rag()], [ASK_CALL]], link=lambda q: ("Nobody",))
+    run = await runtime.run(QUESTION, limits.new_budget(), can_ask=True)
+    store = RedisAgentCheckpointStore(redis)
+    await store.put(thread_id, run.checkpoint, TTL)
+    del redis.data[f"chat:v2:agent-checkpoint:{thread_id}"]["arguments"]
+
+    restored = await store.take(thread_id)
+
+    assert restored is not None and restored.arguments == ()
+    second, llm, _ = _runtime([[_call("finish", {})]], link=lambda q: ("Nobody",))
+    await second.run("ok", limits.new_budget(), resume=restored, can_ask=True)
+    assert "arguments:" not in llm.prompts[0].user_message
