@@ -9,7 +9,9 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.application.chat_turns import AdvancedTurnService, TurnRequest
 from app.application.privacy import MemoryPolicyService
+from app.domain.entities.emotion import EmotionState
 from app.domain.entities.user import UserStats
 from app.domain.interfaces.llm_provider import LLMResponse, StructuredPrompt
 from app.domain.models.background_job import BackgroundJobType
@@ -20,6 +22,7 @@ from app.domain.models.evidence import (
     EvidenceScore,
 )
 from app.domain.models.privacy import MemoryPrivacyPolicy
+from app.domain.models.thread import Thread
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stages.background_task_stage import BackgroundTaskStage
 from app.domain.services.chat_pipeline.stages.initialization_stage import InitializationStage
@@ -27,9 +30,12 @@ from app.domain.services.chat_pipeline.stages.provider_pii_redaction_stage impor
     ProviderPiiRedactionStage,
 )
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
+from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
+from app.domain.services.knowledge.composer import ComposedAnswer
 from app.domain.services.memory_extractor import MemoryExtractor, _bounded_expiry
 from app.domain.services.visual_memory_ingestion import VisualMemoryIngestionWorker
 from app.domain.value_objects.principal import PrincipalContext
+from app.infrastructure.knowledge.personal_context import PostgresPersonalContext
 from app.interface.api.routes import chat
 from app.interface.api.schemas.chat import MemoryConsentRequest
 
@@ -69,6 +75,8 @@ def test_pii_redactor_masks_high_confidence_identifier_and_secret_categories() -
     }
 
 
+# TODO(SEC-RAG-001): v2 redacts only the user message (see the v2 tests below); history, memory and
+# evidence in the provider prompt have no v2 stage yet, so this v1 test stays until they do.
 @pytest.mark.asyncio
 async def test_provider_prompt_is_redacted_copy_and_preserves_evidence_identity() -> None:
     original = StructuredPrompt(
@@ -145,6 +153,8 @@ async def test_visual_memory_payload_is_redacted_before_vector_persistence() -> 
     assert payload["expires_at"] == 100
 
 
+# TODO(MEM-006): v2 default-deny is covered by the personal-context and turn tests below; this
+# v1 stage test also covers background job submission, which has no v2 counterpart yet.
 @pytest.mark.asyncio
 async def test_long_term_memory_is_default_deny_without_verified_consent(
 ) -> None:
@@ -172,6 +182,7 @@ async def test_long_term_memory_is_default_deny_without_verified_consent(
     assert [item.job_type for item in submissions] == [BackgroundJobType.USER_STATE_CACHE]
 
 
+# TODO(KNW-010): v2 chat has no image input yet (Tier B), so ephemeral-image handling stays on v1.
 @pytest.mark.asyncio
 async def test_image_is_ephemeral_when_no_memory_consent(
     monkeypatch: pytest.MonkeyPatch,
@@ -216,6 +227,8 @@ async def test_image_is_ephemeral_when_no_memory_consent(
     assert result.is_ephemeral_reference is True
 
 
+# TODO(MEM-006): v2 queues memory through the chat_v2 commit hook; port the job-bounds checks
+# there when the v1 BackgroundTaskStage is removed.
 @pytest.mark.asyncio
 async def test_consented_policy_spawns_bounded_memory_extraction(
 ) -> None:
@@ -291,6 +304,7 @@ async def test_withdrawal_deletes_only_the_verified_users_active_text_memory() -
     image_storage.delete_image.assert_awaited_once_with("image-1")
 
 
+# TODO(IAM-009): consent is only exposed by the v1 chat router; retarget when a v2 route exists.
 @pytest.mark.asyncio
 async def test_memory_consent_route_uses_verified_principal_not_client_identity() -> None:
     principal = PrincipalContext(
@@ -354,3 +368,83 @@ async def test_revoking_consent_removes_core_memory() -> None:
     personal_data.delete_core_memory.assert_awaited_once_with(str(user_id))
     personal_data.delete_facts.assert_awaited_once_with(str(user_id))
     personal_data.delete_memory_texts.assert_awaited_once_with(str(user_id))
+
+
+# ── v2 turn: PII masking and consent default-deny ───────────────────────
+
+
+async def test_v2_turn_masks_pii_before_it_reaches_retrieval_and_the_composer() -> None:
+    class _Threads:
+        def __init__(self) -> None:
+            self.turns: list = []
+
+        async def create(self, owner, channel, mode):
+            return Thread(uuid4(), owner, channel, mode, None, datetime.now(UTC))
+
+        async def get_or_create(self, thread_id, owner, channel, mode):
+            return Thread(thread_id, owner, channel, mode, None, datetime.now(UTC))
+
+        async def find_turn(self, *_):
+            return None
+
+        async def save_turn(self, record) -> None:
+            self.turns.append(record)
+
+        async def recent_turns(self, *_, **__):
+            return []
+
+    class _Flow:
+        def __init__(self) -> None:
+            self.questions: list[str] = []
+
+        async def retrieve(self, question, budget=None, *, english=None):
+            self.questions.append(question)
+            return AdvancedEvidence((), question, True, False, ())
+
+    composer = MagicMock()
+    composer.compose = AsyncMock(
+        return_value=ComposedAnswer("Em chưa rõ nữa Senpai.", abstained=True, status="no_evidence")
+    )
+    threads, flow = _Threads(), _Flow()
+    service = AdvancedTurnService(threads, flow, composer)
+    request = TurnRequest(
+        owner="verified-user",
+        channel="web",
+        message="Tacet Field là gì, gửi về jane@example.com",
+        turn_id=uuid4(),
+    )
+
+    _ = [event async for event in service.run(request)]
+
+    assert "jane@example.com" not in " ".join(flow.questions)
+    assert "jane@example.com" not in threads.turns[0].question
+
+
+async def test_v2_personal_context_recalls_nothing_without_verified_consent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = "app.infrastructure.knowledge.personal_context"
+    repository = MagicMock()
+    repository.get_or_create_user = AsyncMock()
+    repository.get_emotion_state = AsyncMock(return_value=EmotionState(user_id=uuid4()))
+    for name in ("SqlAlchemyUserRepository", "SqlAlchemyEmotionRepository"):
+        monkeypatch.setattr(f"{module}.{name}", lambda _session: repository)
+    monkeypatch.setattr(f"{module}.SqlAlchemyPrivacyPreferenceRepository", MagicMock())
+    monkeypatch.setattr(
+        f"{module}.resolve_memory_policy", AsyncMock(return_value=MemoryPrivacyPolicy())
+    )
+    session = MagicMock()
+    session.commit = AsyncMock()
+    retriever = MagicMock()
+    retriever.retrieve_memories = AsyncMock()
+    context = PostgresPersonalContext(
+        lambda: AsyncMock(__aenter__=AsyncMock(return_value=session)),
+        retriever,
+        MagicMock(),
+        MagicMock(),
+    )
+
+    loaded = await context.load("verified-user", is_guest=False, question="what do you know?")
+
+    assert loaded.memories == ()
+    retriever.retrieve_memories.assert_not_awaited()
