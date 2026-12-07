@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
 from contextlib import aclosing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -458,7 +458,7 @@ class AdvancedTurnService:
         elif event.type == EVENT_COMPLETED:
             span.set_status("degraded" if event.data["status"] in _REFUSAL_STATUSES else "ok")
 
-    async def _turn_events(self, request: TurnRequest) -> AsyncIterator[TurnEvent]:
+    async def _turn_events(self, request: TurnRequest) -> AsyncGenerator[TurnEvent, None]:
         thread = await self._thread(request)
         token = await self._lock.acquire(thread.id) if self._lock else None
         if self._lock and token is None:
