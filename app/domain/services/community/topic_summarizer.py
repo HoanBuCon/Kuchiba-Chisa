@@ -350,76 +350,17 @@ class CommunityTopicSummarizer:
                             ttl=self.SUMMARY_TTL_SECONDS,
                         )
 
-                sample_transcript = (formatted_live_transcript or formatted_history_transcript)[:300]
                 log.info("Community topic summary updated in Redis", channel_id=channel_id, summary_length=len(summary_text))
-                self._record_pipeline_step(
-                    status="success",
-                    topic_summary=summary_text,
-                    channel_id=channel_id,
-                    previous_summary=previous_summary,
-                    transcript_sample=sample_transcript,
-                    trace_id=trace_id
-                )
                 return summary_text
             else:
-                sample_transcript = (formatted_live_transcript or formatted_history_transcript)[:300]
                 log.warning("Topic summarizer produced empty summary", channel_id=channel_id)
-                self._record_pipeline_step(
-                    status="empty",
-                    topic_summary="",
-                    channel_id=channel_id,
-                    previous_summary=previous_summary,
-                    transcript_sample=sample_transcript,
-                    trace_id=trace_id
-                )
                 return None
         except Exception as e:
-            sample_transcript = (formatted_live_transcript or formatted_history_transcript)[:300] if 'formatted_live_transcript' in locals() else ""
             log.error(
                 "Failed to summarize community topic",
                 channel_id=channel_id,
                 error_type=type(e).__name__,
             )
-            self._record_pipeline_step(
-                status="failed",
-                topic_summary="",
-                channel_id=channel_id,
-                previous_summary=previous_summary,
-                transcript_sample=sample_transcript,
-                trace_id=trace_id
-            )
             if propagate_errors:
                 raise
             return None
-
-    def _record_pipeline_step(
-        self,
-        status: str,
-        topic_summary: str,
-        channel_id: str,
-        previous_summary: str | None = None,
-        transcript_sample: str = "",
-        trace_id: str | None = None
-    ) -> None:
-        try:
-            from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-            word_count = len(topic_summary.split()) if topic_summary else 0
-            pipeline_tracker.add_step(
-                name="summarize_channel_topic",
-                stage_id="stage_10_bg",
-                depth=1,
-                category="task",
-                title="10.2 [BG] Tóm tắt Mạch Kênh Cộng đồng",
-                subtitle=f"{word_count} từ tóm tắt ({status})",
-                trace_id=trace_id,
-                data={
-                    "status": status,
-                    "channel_id": channel_id,
-                    "topic_summary": topic_summary,
-                    "previous_summary": previous_summary,
-                    "transcript_sample": transcript_sample,
-                    "word_count": word_count,
-                }
-            )
-        except Exception:
-            pass

@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from typing import Any, List
 
+from opentelemetry import trace
+
 from app.config.settings import settings
 from app.domain.context import (
     enable_clean_log,
@@ -13,7 +15,6 @@ from app.domain.context import (
     request_turn_idx,
 )
 from app.domain.interfaces.llm_provider import LLMResponse, StructuredPrompt
-from app.infrastructure.logging.pipeline_tracker import current_trace_var
 from app.infrastructure.logging.telemetry_redaction import redact_telemetry_payload
 
 # ─── JSON Formatter ───────────────────────────────────────────────────────────
@@ -80,6 +81,12 @@ def purpose_label(purpose: str) -> str:
     return purpose
 
 
+def _current_request_id() -> str | None:
+    """Correlate the clean log with the active OpenTelemetry trace (MON-013: ids only)."""
+    context = trace.get_current_span().get_span_context()
+    return format(context.trace_id, "032x") if context.is_valid else None
+
+
 # ─── Routing Logger ───────────────────────────────────────────────────────────
 
 def _write_routing_log_sync(
@@ -91,11 +98,9 @@ def _write_routing_log_sync(
     tool_result: str,
     q_idx: int
 ) -> None:
-    trace = current_trace_var.get()
-    
     payload = {
         "event_type": "semantic_routing",
-        "request_id": trace.get("id") if trace else None,
+        "request_id": _current_request_id(),
         "question_idx": q_idx,
         "input_char_count": len(user_message),
         "is_small_talk": is_small_talk,
@@ -137,7 +142,6 @@ async def log_routing_transaction(
 # ─── LLM Transaction Logger ───────────────────────────────────────────────────
 
 def _write_log_sync(prompt: StructuredPrompt, response: LLMResponse, q_idx: int, t_idx: int) -> None:
-    trace = current_trace_var.get()
     purpose = prompt.purpose.value
     
     # Extract retrieval metadata
@@ -151,7 +155,7 @@ def _write_log_sync(prompt: StructuredPrompt, response: LLMResponse, q_idx: int,
     
     payload = {
         "event_type": "llm_generation",
-        "request_id": trace.get("id") if trace else None,
+        "request_id": _current_request_id(),
         "provider": settings.LLM_PROVIDER,
         "model": response.model,
         "purpose": purpose,
@@ -171,187 +175,11 @@ def _write_log_sync(prompt: StructuredPrompt, response: LLMResponse, q_idx: int,
     }
     llm_telemetry_logger.info(payload)
 
-def compute_token_breakdown(prompt: StructuredPrompt, response: LLMResponse) -> dict[str, Any]:
-    """
-    Computes a fine-grained token breakdown across all input and output components.
-    """
-    from app.shared.utils.token_estimator import TokenEstimator
-
-    system_text = prompt.system or ""
-    user_text = prompt.user_message or ""
-    history = prompt.history or []
-
-    # 1. Parse sub-sections from system_text if present
-    lore_text = ""
-    memories_text = ""
-    search_text = ""
-    summary_text = ""
-    format_text = ""
-
-    if "[LORE — REFERENCE DATA START]" in system_text and "[LORE — REFERENCE DATA END]" in system_text:
-        start = system_text.find("[LORE — REFERENCE DATA START]")
-        end = system_text.find("[LORE — REFERENCE DATA END]") + len("[LORE — REFERENCE DATA END]")
-        lore_text = system_text[start:end]
-
-    if "[MEMORIES — REFERENCE DATA START]" in system_text and "[MEMORIES — REFERENCE DATA END]" in system_text:
-        start = system_text.find("[MEMORIES — REFERENCE DATA START]")
-        end = system_text.find("[MEMORIES — REFERENCE DATA END]") + len("[MEMORIES — REFERENCE DATA END]")
-        memories_text = system_text[start:end]
-
-    if "[SEARCH DATA — REFERENCE DATA START]" in system_text and "[SEARCH DATA — REFERENCE DATA END]" in system_text:
-        start = system_text.find("[SEARCH DATA — REFERENCE DATA START]")
-        end = system_text.find("[SEARCH DATA — REFERENCE DATA END]") + len("[SEARCH DATA — REFERENCE DATA END]")
-        search_text = system_text[start:end]
-
-    if "[CONVERSATION SUMMARY]" in system_text:
-        start = system_text.find("[CONVERSATION SUMMARY]")
-        next_markers = ["[MEMORIES", "[LORE", "[SEARCH DATA", "[OUTPUT FORMAT", "\n\n["]
-        end = len(system_text)
-        for m in next_markers:
-            p = system_text.find(m, start + len("[CONVERSATION SUMMARY]"))
-            if p != -1 and p < end:
-                end = p
-        summary_text = system_text[start:end].strip()
-
-    if "[OUTPUT FORMAT]" in system_text:
-        start = system_text.find("[OUTPUT FORMAT]")
-        format_text = system_text[start:].strip()
-
-    # Calculate token counts for each section
-    lore_tokens = TokenEstimator.estimate(lore_text) if lore_text else sum(TokenEstimator.estimate(c) for c in (getattr(prompt, "retrieved_lore", []) or []))
-    memory_tokens = TokenEstimator.estimate(memories_text) if memories_text else sum(TokenEstimator.estimate(m.text_content if hasattr(m, 'text_content') else str(m)) for m in (getattr(prompt, "retrieved_memories", []) or []))
-    search_tokens = TokenEstimator.estimate(search_text) if search_text else 0
-    summary_tokens = TokenEstimator.estimate(summary_text) if summary_text else 0
-    format_tokens = TokenEstimator.estimate(format_text) if format_text else 0
-
-    total_system_tokens = TokenEstimator.estimate(system_text)
-    base_system_tokens = max(0, total_system_tokens - lore_tokens - memory_tokens - search_tokens - summary_tokens - format_tokens)
-    if base_system_tokens == 0 and total_system_tokens > 0:
-        base_system_tokens = total_system_tokens
-
-    history_tokens = TokenEstimator.estimate_messages(history, overhead_per_msg=4) if history else 0
-    user_tokens = TokenEstimator.estimate(user_text)
-
-    reasoning_tokens = getattr(response, "reasoning_tokens", 0) or 0
-    reasoning_content = getattr(response, "reasoning_content", None)
-    if not reasoning_tokens and isinstance(reasoning_content, str):
-        reasoning_tokens = TokenEstimator.estimate(reasoning_content)
-
-    output_tokens = response.output_tokens or TokenEstimator.estimate(response.raw_content or "")
-    total_input = response.input_tokens or (total_system_tokens + history_tokens + user_tokens)
-    total_tokens = total_input + output_tokens + reasoning_tokens
-
-    return {
-        "system_prompt": total_system_tokens,
-        "base_system": base_system_tokens,
-        "format_instructions": format_tokens,
-        "context_lore": lore_tokens,
-        "context_memories": memory_tokens,
-        "context_web_search": search_tokens,
-        "conversation_summary": summary_tokens,
-        "conversation_history": history_tokens,
-        "user_message": user_tokens,
-        "reasoning_cot": reasoning_tokens,
-        "completion_output": output_tokens,
-        "total_input": total_input,
-        "total_output": output_tokens,
-        "total_tokens": total_tokens,
-        "history_count": len(history),
-        "lore_count": len(getattr(prompt, "retrieved_lore", []) or []),
-        "memory_count": len(getattr(prompt, "retrieved_memories", []) or []),
-    }
-
-
 async def log_llm_transaction(prompt: StructuredPrompt, response: LLMResponse) -> None:
     try:
         q_idx = request_question_idx.get()
         t_idx = request_turn_idx.get()
         request_turn_idx.set(t_idx + 1)
-        
-        token_breakdown = compute_token_breakdown(prompt, response)
-
-        # Add LLM call step to the pipeline tracker
-        try:
-            from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-            purpose = prompt.purpose.value
-            is_deep_thinking = prompt.rag_decisions.get("use_deep_thinking", False) if hasattr(prompt, "rag_decisions") and prompt.rag_decisions else False
-            is_main_chat = (purpose == "chat_response" or not purpose or purpose == "unknown")
-
-            if is_main_chat:
-                pipeline_tracker.add_step(
-                    name="llm_generation",
-                    stage_id="stage_7_llm",
-                    depth=0,
-                    category="llm_inference",
-                    title="Stage 7: [LLM] Sinh Phản hồi Chisa (Main LLM)",
-                    subtitle=f"Model: {response.model} · {token_breakdown['total_tokens']} tokens",
-                    tokens=token_breakdown,
-                    data={
-                        "model": response.model,
-                        "input_tokens": response.input_tokens,
-                        "output_tokens": response.output_tokens,
-                        "reasoning_tokens": token_breakdown["reasoning_cot"],
-                        "total_tokens": token_breakdown["total_tokens"],
-                        "token_breakdown": token_breakdown,
-                        "finish_reason": response.finish_reason,
-                        "purpose": purpose or "chat_response",
-                        "purpose_label": purpose_label(purpose or "chat_response"),
-                        "call_index": t_idx,
-                        "token_source": "api",
-                        "use_deep_thinking": is_deep_thinking,
-                        "has_structured_response": bool(response.parsed),
-                        "has_reasoning": bool(response.reasoning_content),
-                        "temperature": getattr(prompt, "temperature", 0.5),
-                        "status": "success"
-                    }
-                )
-            else:
-                # Sub-calls (Micro Rewriter, Assessor, Thinking Loop cycles):
-                # Do not emit a standalone root node, but aggregate tokens in trace and attach telemetry to parent stage
-                trace = pipeline_tracker.get_current_trace()
-                if trace:
-                    in_tok = response.input_tokens or token_breakdown["total_input"]
-                    out_tok = response.output_tokens or token_breakdown["total_output"]
-                    reason_tok = token_breakdown.get("reasoning_cot", 0) or getattr(response, "reasoning_tokens", 0)
-                    tot_tok = token_breakdown.get("total_tokens") or (in_tok + out_tok + reason_tok)
-
-                    trace["total_input_tokens"] = trace.get("total_input_tokens", 0) + in_tok
-                    trace["total_output_tokens"] = trace.get("total_output_tokens", 0) + out_tok
-                    trace["total_reasoning_tokens"] = trace.get("total_reasoning_tokens", 0) + reason_tok
-                    trace["total_tokens"] = trace.get("total_tokens", 0) + tot_tok
-
-                    # Attach sub-call telemetry to parent stage payload
-                    if "steps" in trace and trace["steps"]:
-                        for s in reversed(trace["steps"]):
-                            if purpose in ("micro_llm_query_rewrite", "query_rewrite") and s.get("name") in ("intent_classification", "intent_stage"):
-                                s["data"]["llm_rewrite_telemetry"] = {
-                                    "model": response.model,
-                                    "tokens": token_breakdown,
-                                    "has_structured_response": bool(response.parsed),
-                                    "has_reasoning": bool(response.reasoning_content),
-                                }
-                                break
-                            elif purpose in ("alignment_assessor", "context_assessor") and s.get("name") in ("information_alignment_check", "alignment_assessment"):
-                                s["data"]["assessor_llm_telemetry"] = {
-                                    "model": response.model,
-                                    "tokens": token_breakdown,
-                                    "has_structured_response": bool(response.parsed),
-                                    "has_reasoning": bool(response.reasoning_content),
-                                }
-                                break
-                            elif purpose == "thinking_loop" and str(s.get("name", "")).startswith(
-                                "thinking_loop_cycle_"
-                            ):
-                                s["data"]["llm_telemetry"] = {
-                                    "model": response.model,
-                                    "tokens": token_breakdown,
-                                    "has_structured_response": bool(response.parsed),
-                                    "has_reasoning": bool(response.reasoning_content),
-                                }
-                                break
-        except Exception:
-            pass
-
 
         if not enable_clean_log.get():
             return
