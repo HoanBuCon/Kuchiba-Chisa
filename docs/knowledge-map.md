@@ -1,6 +1,6 @@
 # Bản đồ tri thức hệ thống Kuchiba Chisa
 
-Tài liệu này giúp người mới, hoặc một phiên AI khác, hiểu nhanh và đúng toàn bộ hệ thống trước khi sửa code. Mọi khẳng định ở đây đã được đối chiếu với code trên `HBC` và báo cáo bàn giao đến ngày 05/12/2026; chỗ nào là mục tiêu của SRS mà code chưa làm thì ghi rõ. Khi tài liệu này mâu thuẫn với SRS, SRS thắng (STD-GOV-002); khi mâu thuẫn với code, hãy tin code rồi sửa tài liệu.
+Tài liệu này giúp người mới, hoặc một phiên AI khác, hiểu nhanh và đúng toàn bộ hệ thống trước khi sửa code. Mọi khẳng định ở đây đã được đối chiếu với code trên `HBC` và báo cáo bàn giao đến ngày 07/12/2026; chỗ nào là mục tiêu của SRS mà code chưa làm thì ghi rõ. Khi tài liệu này mâu thuẫn với SRS, SRS thắng (STD-GOV-002); khi mâu thuẫn với code, hãy tin code rồi sửa tài liệu.
 
 ## 1. Đọc theo thứ tự này
 
@@ -30,10 +30,10 @@ Quyết định gốc của chủ dự án (SRS, "Quyết định đã chốt"):
 | Hạng mục | Trạng thái |
 |---|---|
 | Người dùng đang chạy trên | **v1**: `/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat` |
-| v2 | Code R2–R5 xong, **vẫn tắt sau cờ**: `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot) |
+| v2 | Code R2–R5 và các tiên quyết R6 (ảnh, community, preferences, clear) xong, **vẫn tắt sau cờ**: `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot) |
 | Lộ trình | R0, R1, R3 xong |
-| R2, R4, R5 | Code xong, **chưa đo cổng thoát** (R5 còn thiếu KNW-009) |
-| R6 | Chưa bắt đầu |
+| R2, R4, R5 | Code xong, **chưa đo cổng thoát** (KNW-009 đã có, tắt sau `ENTITY_LINK_HAN_VIET`) |
+| R6 | Đang làm: xong P1–P5, R6-01…R6-04 (#133, #134); tiếp theo R6-05a lật cờ và soak. Xem [`handover/2026-12-07_handover-tong-hop.md`](handover/2026-12-07_handover-tong-hop.md) |
 | Cổng thoát R2 | Xem [`r2-plan.md`](r2-plan.md): chưa có lượt đo hợp lệ; xem mục 17 |
 | Corpus đang dùng (dev) | `2026.12.04-1`: Tier A+B, 20.970 chunk, 2.947 trang, 8.670 thực thể; `item` và `location` chỉ vào kho cấu trúc. Chọn bằng `KNOWLEDGE_CORPUS_VERSION` |
 | Hoàn tác corpus | Đặt `KNOWLEDGE_CORPUS_VERSION=2026.11.04-1` trong `.env`, rồi `make dev-stop` và `make dev-start` |
@@ -223,10 +223,13 @@ Chạy eval cần stack dev với `CHAT_V2_ENABLED=true KNOWLEDGE_CORPUS_VERSION
 | File ghi bằng LF trên Windows làm Git báo sửa đổi | Giữ CRLF như bản gốc |
 | Chuỗi giống khoá trong workflow hay test làm gitleaks đỏ cả PR | Sinh giá trị lúc chạy |
 | Golden dao động giữa các lần chạy | Hỏi lại nhiều lần trước khi kết luận |
+| Scope commit có dấu phẩy (`fix(agent,memory)`) làm đỏ convention-gates | Mỗi commit một scope |
+| Mẫu regex trong YAML viết `""` thành ký tự backspace | Viết `"\b"` |
+| Code v2 import nhầm module v1 | `tests/unit/test_v2_isolated_from_v1.py` chặn; tra `impact` bằng GitNexus trước khi xoá v1 |
 
 ## 17. Việc mở chính
 
-Cập nhật 05/12/2026.
+Cập nhật 07/12/2026.
 
 - **Cổng R2 (nợ kỹ thuật, chủ dự án hoãn 01/12/2026):** chưa có lượt đo hợp lệ. Hai lượt 15/11 và 17/11 chạy khi key Jina hết số dư (403 `AUTHZ_INSUFFICIENT_BALANCE`), nên rerank rơi về thứ tự gộp. Đo dev, holdout và judge đúng một lần khi key Jina còn số dư; `python -m evals run` giờ dừng sớm nếu reranker hết tiền (#116). Holdout 0,97 (15/11) vẫn dùng được; `lore-226` là lỗi truy hồi đã biết.
 - **R3 còn thiếu:** thông báo cấp/thu hồi vai trò (ROLE-005, cần email), mã QR cho TOTP, allowlist Caddy cho Admin (cần VPS). MFA, phiên Admin, audit, Admin Console, đăng nhập và `/link` Discord đã xong (#112–#122). Ký ức cá nhân trên Discord tách theo (Discord ID, guild) (#125).
@@ -250,7 +253,7 @@ Cập nhật 05/12/2026.
 - **Reranker local (code đã có 03/12/2026, chưa đo):** dùng L12 (`Xenova/ms-marco-MiniLM-L-12-v2`) qua adapter FastEmbed có sẵn làm dự phòng khi Jina hết tiền hoặc quá hạn: Jina → L12 → RRF. Chưa đo trên Chisa. Chi tiết: `docs/research/elden-ring-agentic-lessons.md` mục 9.
 - **Backlog công cụ (sau R4):** `set_conditions` và khuôn bảng so sánh cho Composer, đi cùng BL-001/002; `run_python` chỉ khi có ADR sandbox. Mục 10 của báo cáo trên.
 - **R5 (đã merge #128):** nền tảng trí nhớ (văn bản ở Postgres, Qdrant dựng lại được), fact có thời hạn hiệu lực, API và cài đặt web, `/memory` Discord, mặc định bật cho thành viên, reflection hằng tuần, Tier B vào corpus `2026.12.04-1`. Chưa làm hoặc chưa đo: KNW-009, golden v2 cho quest, NPC, echo, weapon, retrieval trên corpus mới. Chủ dự án chưa quyết có bật `MEMORY_REFLECTION_ENABLED` ở môi trường thật.
-- **Sau R5:** R6 gỡ v1 và gộp `thread_turns` vào `messages`; chưa bắt đầu.
+- **R6 (đang làm):** xong P1–P5, R6-01…R6-04, che PII ở gateway, `/clear` guild v2, xoá thread khách quá 30 ngày (SEC-DATA-003). ADR-0006/CONV-006: `thread_turns` là kho tin nhắn duy nhất, `messages`/`conversations` v1 sẽ bị xoá ở R6-12 (chỉ lùi bằng restore). Còn R6-05a…R6-14 theo [`design/r6-v1-removal-plan.md`](design/r6-v1-removal-plan.md). Nợ: vision thật qua gateway chưa chạy, `/clear` guild lớn có thể quá 60 s, KNW-009 cần eval E9 trước khi bật.
 
 ## 18. Thuật ngữ
 
