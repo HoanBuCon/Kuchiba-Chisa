@@ -839,6 +839,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     ):
         agent_tools.register(tool)
     _register_web_search(agent_tools)
+    agent_tools.instrument(operational_telemetry)
     prices = TokenPrices(
         settings.LLM_PRICE_INPUT_PER_MTOK,
         settings.LLM_PRICE_CACHED_INPUT_PER_MTOK,
@@ -874,7 +875,9 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         summary_trigger_tokens=settings.CHAT_SUMMARY_TRIGGER_TOKENS,
         prices=prices,
         telemetry=operational_telemetry,
-        agent=LangGraphAgentRuntime(agent_tools, container.llm, agent_limits, linker.link),
+        agent=LangGraphAgentRuntime(
+            agent_tools, container.llm, agent_limits, linker.link, operational_telemetry
+        ),
         agent_limits=agent_limits,
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,

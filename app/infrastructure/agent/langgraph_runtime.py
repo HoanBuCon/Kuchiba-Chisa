@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import functools
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, TypedDict
 
 from langchain_core.runnables import RunnableConfig
@@ -10,6 +11,13 @@ from langgraph.graph import END, START, StateGraph
 
 from app.domain.interfaces.agent_runtime import AgentCheckpoint, AgentRun, ProgressSink
 from app.domain.interfaces.llm_provider import BaseLLMAdapter, LLMCallBudget
+from app.domain.interfaces.observability import (
+    IOperationalTelemetry,
+    NoopOperationalTelemetry,
+    TelemetryDimensions,
+    TraceOperation,
+)
+from app.domain.observability.steps import register_agent_node
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_runtime.planner import AgentPlanner
 from app.domain.services.agent_runtime.session import AgentSession, EntityCoverage
@@ -66,12 +74,32 @@ def _after_check(state: _State, config: RunnableConfig) -> str:
     return END if _session(config).stop else NODE_PLAN
 
 
-def _compile() -> Any:
+_NODES: dict[str, Callable[..., Awaitable[_State | None]]] = {
+    NODE_PLAN: _plan,
+    NODE_VALIDATE: _validate,
+    NODE_ACT: _act,
+    NODE_CHECK: _check,
+}
+
+
+def _traced(
+    name: str, node: Callable[..., Awaitable[_State | None]], telemetry: IOperationalTelemetry
+) -> Callable[..., Awaitable[_State | None]]:
+    """Wrap a node in an `agent.node` span, so a node added later is traced with no extra code."""
+    register_agent_node(name)
+
+    @functools.wraps(node)
+    async def run(*args: Any, **kwargs: Any) -> _State | None:
+        with telemetry.span(TraceOperation.AGENT_NODE, TelemetryDimensions(node=name)):
+            return await node(*args, **kwargs)
+
+    return run
+
+
+def _compile(telemetry: IOperationalTelemetry) -> Any:
     graph = StateGraph(_State)
-    graph.add_node(NODE_PLAN, _plan)
-    graph.add_node(NODE_VALIDATE, _validate)
-    graph.add_node(NODE_ACT, _act)
-    graph.add_node(NODE_CHECK, _check)
+    for name, node in _NODES.items():
+        graph.add_node(name, _traced(name, node, telemetry))
     graph.add_edge(START, NODE_PLAN)
     graph.add_conditional_edges(NODE_PLAN, _after_plan, [NODE_VALIDATE, END])
     graph.add_conditional_edges(NODE_VALIDATE, _after_validate, [NODE_ACT, NODE_PLAN, END])
@@ -88,12 +116,13 @@ class LangGraphAgentRuntime:
         llm: BaseLLMAdapter,
         limits: AgentLimits,
         link_entities: Callable[[str], Sequence[str]],
+        telemetry: IOperationalTelemetry | None = None,
     ) -> None:
         self._registry = registry
         self._planner = AgentPlanner(llm)
         self._limits = limits
         self._link_entities = link_entities
-        self._graph = _compile()
+        self._graph = _compile(telemetry or NoopOperationalTelemetry())
 
     async def run(
         self,

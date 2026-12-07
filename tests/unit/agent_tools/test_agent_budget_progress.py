@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-from contextlib import nullcontext
 
 import pytest
 
@@ -19,6 +18,7 @@ from app.domain.interfaces.observability import (
     CounterSignal,
     GaugeSignal,
     HistogramSignal,
+    NoopOperationalTelemetry,
 )
 from app.domain.models.thread import ChatMode
 from app.domain.services.agent_runtime.limits import AgentLimits
@@ -52,7 +52,7 @@ class RecordingTelemetry:
         self.gauges: list = []
 
     def span(self, operation, dimensions):
-        return nullcontext()
+        return NoopOperationalTelemetry().span(operation, dimensions)
 
     def count(self, signal, dimensions, amount=1):
         self.counts.append((signal, dimensions.outcome, amount))
