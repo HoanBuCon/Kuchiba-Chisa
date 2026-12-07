@@ -52,6 +52,7 @@ export async function execute(client, message) {
       let refImages = [];
       let refAuthorName = null;
       let refContent = null;
+      let reference = null;
 
       if (message.reference) {
         try {
@@ -100,9 +101,9 @@ export async function execute(client, message) {
       // Attach referenced images if current message has no direct attachments
       if (refImages.length > 0 && directImages.length === 0) {
         directImages.push(...refImages);
+        // Sent beside the question, never inside it, so another person's text is not stored as the asker's.
         if (refAuthorName) {
-          const refPrefix = `[Đang trả lời ảnh của @${refAuthorName}${refContent ? `: "${refContent}"` : ''}] `;
-          rawContent = rawContent ? `${refPrefix}${rawContent}` : `${refPrefix}Em hãy xem và phân tích bức ảnh này giúp Senpai nhé.`;
+          reference = { author: refAuthorName, content: refContent ?? '' };
         }
       }
 
@@ -151,6 +152,7 @@ export async function execute(client, message) {
 
         await askCommand.executePrefix(client, message, rawContent, discordUser, {
           images: directImages,
+          reference,
         });
       }
     }

@@ -7,6 +7,7 @@ import { MemorySettings } from './MemorySettings.jsx';
 import {
   citationLinks,
   entityImage,
+  isChatV2Enabled,
   newTurnBody,
   streamTurn,
   threadApi,
@@ -72,7 +73,7 @@ const saveConversations = (convs) => {
 };
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
-const CHAT_V2 = import.meta.env.VITE_CHAT_V2 === 'true';
+const CHAT_V2 = isChatV2Enabled(import.meta.env.VITE_CHAT_V2);
 const V2_BASE = import.meta.env.VITE_API_V2_BASE_URL ?? '/api/v2';
 const UNTITLED_THREAD = 'Cuộc trò chuyện mới';
 const GREETING = { role: 'chisa', content: 'Chào Senpai~ Em là Chisa đây ♡  Hôm nay Senpai có gì muốn tâm sự với em không?' };

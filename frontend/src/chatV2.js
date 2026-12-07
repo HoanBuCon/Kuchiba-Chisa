@@ -2,6 +2,9 @@
 
 const MAX_TITLE_CHARS = 22;
 
+// Rollback flag: unset means v2, only the literal `false` selects v1.
+export const isChatV2Enabled = (flag) => String(flag ?? '').trim().toLowerCase() !== 'false';
+
 export function parseSseChunk(chunk) {
   let event = 'message';
   const dataLines = [];

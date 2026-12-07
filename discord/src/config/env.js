@@ -20,6 +20,10 @@ const parseBoolean = (value, fallback = false) => {
   return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
 };
 
+// Rollback flag: unset or empty keeps the feature on, only an explicit false-like value turns it off.
+const parseFlagDefaultOn = (value) =>
+  !['0', 'false', 'no', 'off'].includes(String(value ?? '').trim().toLowerCase());
+
 const parseInteger = (value, fallback) => {
   const parsed = Number.parseInt(String(value ?? fallback), 10);
   return Number.isNaN(parsed) ? fallback : parsed;
@@ -64,7 +68,7 @@ export const env = {
   coreRag: {
     baseUrl: trimTrailingSlash(process.env.CORE_RAG_BASE_URL ?? 'http://localhost:8000'),
     chatPath: process.env.CORE_RAG_CHAT_PATH ?? '/api/v1/chat',
-    chatV2Enabled: parseBoolean(process.env.CORE_RAG_CHAT_V2, false),
+    chatV2Enabled: parseFlagDefaultOn(process.env.CORE_RAG_CHAT_V2),
     chatV2Path: process.env.CORE_RAG_CHAT_V2_PATH ?? '/api/v2/chat/turns',
     clearPathTemplate: process.env.CORE_RAG_CLEAR_PATH_TEMPLATE ?? '/api/v1/chat/clear/{user_id}',
     channelMemoryPath: process.env.CORE_RAG_CHANNEL_MEMORY_PATH ?? '/api/v2/me/channel-memory',
@@ -89,4 +93,4 @@ export const env = {
   isProd: process.env.NODE_ENV === 'production',
 };
 
-export { parseBoolean, parseInteger, parseCsv, parseHttpUrl, required, trimTrailingSlash };
+export { parseBoolean, parseFlagDefaultOn, parseInteger, parseCsv, parseHttpUrl, required, trimTrailingSlash };

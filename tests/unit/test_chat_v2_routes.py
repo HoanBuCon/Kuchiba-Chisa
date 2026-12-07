@@ -606,3 +606,49 @@ def test_web_callers_use_the_memory_routes_instead(client, monkeypatch) -> None:
 
     assert client.delete("/api/v2/me/channel-memory").status_code == 404
     assert store.executed == []
+
+
+def test_reply_reference_reaches_the_turn_request(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+    seen = []
+
+    class Recording(FailingTurns):
+        async def run(self, request):
+            seen.append(request)
+            yield TurnEvent(EVENT_COMPLETED, {"response": "ok"})
+
+    monkeypatch.setattr(Runtime, "turns", Recording())
+
+    response = client.post(
+        "/api/v2/chat/turns",
+        json=_turn(reference={"author": "Aemeath", "content": "Ảnh đẹp quá"}),
+    )
+
+    assert response.status_code == 200
+    assert (seen[0].reference.author, seen[0].reference.content) == ("Aemeath", "Ảnh đẹp quá")
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        {"author": "", "content": "x"},
+        {"author": "a" * (chat_v2.MAX_REFERENCE_AUTHOR_CHARS + 1), "content": "x"},
+        {"author": "a", "content": "x" * (chat_v2.MAX_REFERENCE_CONTENT_CHARS + 1)},
+        {"author": "a", "content": "x", "extra": 1},
+    ],
+)
+def test_malformed_reply_reference_is_rejected(client, monkeypatch, reference) -> None:
+    _enable(monkeypatch, True)
+
+    assert client.post("/api/v2/chat/turns", json=_turn(reference=reference)).status_code == 422
+
+
+def test_reply_reference_at_the_limits_is_accepted(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+    monkeypatch.setattr(Runtime, "turns", FailingTurns())
+    reference = {
+        "author": "a" * chat_v2.MAX_REFERENCE_AUTHOR_CHARS,
+        "content": "x" * chat_v2.MAX_REFERENCE_CONTENT_CHARS,
+    }
+
+    assert client.post("/api/v2/chat/turns", json=_turn(reference=reference)).status_code == 200

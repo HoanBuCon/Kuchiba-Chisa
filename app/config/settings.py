@@ -49,17 +49,11 @@ class Settings(BaseSettings):
     QDRANT_API_KEY: Optional[str] = None
     QDRANT_EMBEDDING_DIM: int = 384
 
-    # ── Ingestion source and raw-revision storage (ING-01) ─────
-    INGESTION_WIKI_API_URL: str = "https://wutheringwaves.fandom.com/api.php"
-    INGESTION_WIKI_CATEGORIES: str = "Resonators,Factions,Regions,Lore"
-    INGESTION_ALLOWED_SOURCE_HOSTS: str = "wutheringwaves.fandom.com"
-    INGESTION_RAW_STORAGE_DIR: str = "data/raw_wiki_revisions"
+    # ── Ingestion data plane (ING-007) ─────────────────────────
     # v2 ingestion artifacts (bronze/silver/gold); keys inside are relative to this root (ING-007).
     INGESTION_DATA_DIR: str = "data/ingestion"
     # Hugging Face cache holding the embedding tokenizer; None uses the library default.
     INGESTION_TOKENIZER_CACHE_DIR: str | None = None
-    INGESTION_SOURCE_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0, le=120.0)
-    INGESTION_SOURCE_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
 
     # ── LLM — Provider ─────────────────────────────────────────
     LLM_PROVIDER: Literal["groq", "gemini", "deepseek"] = Field(
@@ -226,8 +220,9 @@ class Settings(BaseSettings):
     # ── LLM cost / abuse quotas (per UTC day; Redis; fail-closed) ─
     # Applied once per chat request (POST /chat, /chat/stream, /community/chat).
     CHAT_QUOTA_ENABLED: bool = True
-    # v2 chat runs beside v1 until it passes QUAL-001..004; off by default (section 10).
-    CHAT_V2_ENABLED: bool = False
+    # v2 chat is the default path (R6-05a); CHAT_V2_ENABLED=false is the rollback to v1 and needs
+    # KNOWLEDGE_CORPUS_VERSION when on.
+    CHAT_V2_ENABLED: bool = True
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)
     # Turns not yet summarized beyond this many tokens queue a rolling summary (CONV-003).

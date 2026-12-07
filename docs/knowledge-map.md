@@ -29,8 +29,8 @@ Quyết định gốc của chủ dự án (SRS, "Quyết định đã chốt"):
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Người dùng đang chạy trên | **v1**: `/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat` |
-| v2 | Code R2–R5 và các tiên quyết R6 (ảnh, community, preferences, clear) xong, **vẫn tắt sau cờ**: `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot) |
+| Người dùng đang chạy trên | Mặc định **v2** sau R6-05a; v1 (`/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat`) còn lại làm đường lùi |
+| v2 | Code R2–R5 và các tiên quyết R6 (ảnh, community, preferences, clear) xong, **mặc định đã bật** (R6-05a): `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot); lùi về v1 bằng đặt biến đó là `false`. Chưa xoá code v1 (chờ soak ≥ 7 ngày) |
 | Lộ trình | R0, R1, R3 xong |
 | R2, R4, R5 | Code xong, **chưa đo cổng thoát** (KNW-009 đã có, tắt sau `ENTITY_LINK_HAN_VIET`) |
 | R6 | Đang làm: xong P1–P5, R6-01…R6-04 (#133, #134); tiếp theo R6-05a lật cờ và soak. Xem [`handover/2026-12-07_handover-tong-hop.md`](handover/2026-12-07_handover-tong-hop.md) |

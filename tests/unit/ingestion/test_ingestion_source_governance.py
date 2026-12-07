@@ -14,10 +14,6 @@ from app.domain.models.ingestion_source import (
     SourceStatus,
     SourceTrustTier,
 )
-from app.application.ingestion.source_resolver import (
-    ApprovedIngestionSourceResolver,
-    IngestionSourceUnavailableError,
-)
 
 
 def _source(**overrides: object) -> IngestionSource:
@@ -74,26 +70,3 @@ def test_source_access_policy_requires_tenant_identity_for_tenant_data() -> None
         access=EvidenceAccess(scope="tenant", tenant_id="tenant-a")
     )
     assert policy.access.tenant_id == "tenant-a"
-
-
-class _SourceRepository:
-    def __init__(self, source: IngestionSource | None) -> None:
-        self._source = source
-
-    async def get_source(self, _: object) -> IngestionSource | None:
-        return self._source
-
-
-@pytest.mark.asyncio
-async def test_resolver_fails_closed_for_missing_or_quarantined_sources() -> None:
-    with pytest.raises(IngestionSourceUnavailableError, match="not registered"):
-        await ApprovedIngestionSourceResolver(_SourceRepository(None)).resolve(_source().source_id)
-    with pytest.raises(IngestionSourceUnavailableError, match="not approved"):
-        await ApprovedIngestionSourceResolver(_SourceRepository(_source())).resolve(_source().source_id)
-
-
-@pytest.mark.asyncio
-async def test_resolver_allows_only_a_registered_approved_source() -> None:
-    approved = _source().approve("curator-a")
-
-    assert await ApprovedIngestionSourceResolver(_SourceRepository(approved)).resolve(approved.source_id) == approved

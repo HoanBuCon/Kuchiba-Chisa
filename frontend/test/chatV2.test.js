@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import {
   citationLinks,
+  isChatV2Enabled,
   newTurnBody,
   parseSseChunk,
   streamTurn,
@@ -134,4 +135,12 @@ test('citation links are unique, readable and only ever web pages', () => {
     },
   ]);
   assert.deepEqual(citationLinks(undefined), []);
+});
+
+test('an unset flag selects v2 and only the literal false rolls back to v1', () => {
+  assert.equal(isChatV2Enabled(undefined), true);
+  assert.equal(isChatV2Enabled(''), true);
+  assert.equal(isChatV2Enabled('true'), true);
+  assert.equal(isChatV2Enabled('false'), false);
+  assert.equal(isChatV2Enabled(' False '), false);
 });

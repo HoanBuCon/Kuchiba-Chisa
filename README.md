@@ -61,7 +61,7 @@ Repo gồm backend Python (FastAPI), worker nền, web SPA (React) và bot Disco
 | R5 | Trí nhớ đầy đủ, corpus Tier B, ảnh Tier B | Code xong (KNW-009 đang tắt); chưa đo cổng thoát |
 | R6 | Gỡ v1, diễn tập rollback | Đang làm: xong tiên quyết P1–P5 và R6-01…R6-04 |
 
-v2 vẫn nằm sau cờ: `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot). Corpus đang dùng trên dev là `2026.12.04-1`.
+Mặc định v2 đã bật (R6-05a): `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot). Lùi về v1 bằng cách đặt đúng biến của dịch vụ đó là `false`; v2 cần `KNOWLEDGE_CORPUS_VERSION`. Corpus đang dùng trên dev là `2026.12.04-1`.
 
 ## Chạy thử
 
