@@ -1,6 +1,29 @@
 import { AttachmentBuilder } from 'discord.js';
 import { approvedAttachmentUrl } from '../security/attachmentManifest.js';
 
+const FENCE_LINE = /^\s{0,3}(```.*)$/;
+const FENCE_CLOSE = '```';
+const MIN_SPLIT_RATIO = 0.6;
+
+/** Returns the opening fence line still open after `text`, or null when balanced. */
+function openFenceAfter(text, openFence) {
+  let open = openFence;
+  for (const line of text.split('\n')) {
+    const match = FENCE_LINE.exec(line);
+    if (!match) continue;
+    open = open ? null : match[1].trim();
+  }
+  return open;
+}
+
+function findSplitIndex(text, limit) {
+  const minIndex = Math.floor(limit * MIN_SPLIT_RATIO);
+  let splitIndex = text.lastIndexOf('\n', limit);
+  if (splitIndex < minIndex) splitIndex = text.lastIndexOf(' ', limit);
+  if (splitIndex < minIndex) splitIndex = limit;
+  return splitIndex;
+}
+
 export function splitDiscordMessage(text, maxLength = 1900) {
   if (!text || text.length <= maxLength) {
     return [text ?? ''];
@@ -8,24 +31,42 @@ export function splitDiscordMessage(text, maxLength = 1900) {
 
   const chunks = [];
   let remaining = text;
+  let openFence = null;
 
-  while (remaining.length > maxLength) {
-    let splitIndex = remaining.lastIndexOf('\n', maxLength);
-    if (splitIndex < Math.floor(maxLength * 0.6)) {
-      splitIndex = remaining.lastIndexOf(' ', maxLength);
-    }
-    if (splitIndex < Math.floor(maxLength * 0.6)) {
-      splitIndex = maxLength;
+  while (remaining) {
+    const prefix = openFence ? `${openFence}\n` : '';
+    if (prefix.length + remaining.length <= maxLength) {
+      chunks.push(prefix + remaining);
+      break;
     }
 
-    chunks.push(remaining.slice(0, splitIndex).trim());
-    remaining = remaining.slice(splitIndex).trim();
+    // Reserve room for the fence we may have to close at the end of this chunk.
+    const budget = maxLength - prefix.length - FENCE_CLOSE.length - 1;
+    const splitIndex = findSplitIndex(remaining, Math.max(budget, 1));
+    const body = remaining.slice(0, splitIndex).trimEnd();
+    const stillOpen = openFenceAfter(body, openFence);
+
+    chunks.push(prefix + body + (stillOpen ? `\n${FENCE_CLOSE}` : ''));
+    openFence = stillOpen;
+    // Drop only the separator, so indentation of the next code line survives.
+    remaining = remaining.slice(splitIndex).replace(/^[\n ]/, '');
   }
 
-  if (remaining) {
-    chunks.push(remaining);
-  }
+  return chunks.filter(Boolean);
+}
 
+/** Splits the answer only, keeping the footer in one piece on the last chunk or alone. */
+export function splitWithFooter(answer, footer, maxLength = 1900) {
+  const chunks = splitDiscordMessage(answer, maxLength);
+  if (!footer) return chunks;
+
+  const last = chunks.pop() ?? '';
+  const joined = last ? `${last}\n\n${footer}` : footer;
+  if (joined.length <= maxLength) {
+    chunks.push(joined);
+  } else {
+    chunks.push(last, footer);
+  }
   return chunks.filter(Boolean);
 }
 
@@ -191,8 +232,9 @@ export function getEmotionStatusSummary(emotions = {}) {
   return '🍃 Chisa ở trạng thái Kuudere điềm tĩnh, ấm áp và quan tâm Senpai một cách tinh tế.';
 }
 
-export function formatCoreResponse(responseText, emotions, client) {
-  const lines = [responseText?.trim() ?? ''];
+export function formatCoreResponseParts(responseText, emotions, client) {
+  const answer = responseText?.trim() ?? '';
+  let footer = '';
 
   if (emotions && typeof emotions === 'object') {
     const emotionLines = [];
@@ -225,16 +267,18 @@ export function formatCoreResponse(responseText, emotions, client) {
 
     if (emotionLines.length > 0) {
       const summaryText = getEmotionStatusSummary(emotions);
-      lines.push('');
-      lines.push('**[Trạng thái Cảm xúc]**');
-      lines.push('```');
-      lines.push(emotionLines.join('\n'));
-      lines.push('```');
-      lines.push(`*${summaryText}*`);
+      // Blockquote instead of a code fence so custom emojis render and nothing can split open.
+      const quoted = emotionLines.map((line) => `> ${line}`).join('\n');
+      footer = `**[Trạng thái Cảm xúc]**\n${quoted}\n*${summaryText}*`;
     }
   }
 
-  return lines.join('\n');
+  return { answer, footer };
+}
+
+export function formatCoreResponse(responseText, emotions, client) {
+  const { answer, footer } = formatCoreResponseParts(responseText, emotions, client);
+  return footer ? `${answer}\n\n${footer}` : answer;
 }
 
 export async function resolveMentionsInGuild(guild, text) {
@@ -293,8 +337,8 @@ export async function replyWithChunks(context, text, emotions, client, attachedI
   // Proactively resolve @mentions to real Discord <@UserID> tags when in a server guild
   const resolvedText = guild ? await resolveMentionsInGuild(guild, text) : text;
 
-  const formatted = formatCoreResponse(resolvedText, emotions, client);
-  const chunks = splitDiscordMessage(formatted, client.services?.config?.reply?.maxChars ?? 1900);
+  const { answer, footer } = formatCoreResponseParts(resolvedText, emotions, client);
+  const chunks = splitWithFooter(answer, footer, client.services?.config?.reply?.maxChars ?? 1900);
 
   // Build Discord attachments only from Core-issued evidence manifests.
   const files = [];
