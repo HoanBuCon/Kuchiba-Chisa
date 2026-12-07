@@ -225,6 +225,9 @@ class Settings(BaseSettings):
     CHAT_V2_ENABLED: bool = True
     # Advanced RAG v2.1 S1+S2: the understanding call also plans sub-queries, searched in parallel.
     ADV_SUBQUERIES: bool = False
+    # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.
+    ADV_CONTEXT_PACKER: bool = False
+    ADV_PARENT_EXPANSION: bool = False
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)
     # Turns not yet summarized beyond this many tokens queue a rolling summary (CONV-003).
