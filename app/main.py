@@ -46,9 +46,27 @@ log = get_logger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
+# False once v1 chat routes are removed; gates the routes and the entity warm-up together.
+V1_CHAT_ROUTES_MOUNTED = True
 
 
 # ─── Application Lifespan ────────────────────────────────────────────────────
+
+
+def _warm_up_v1_entity_graph() -> None:
+    """Only the v1 chat pipeline reads the entity graph, so skip it once v1 routes are gone."""
+    if not V1_CHAT_ROUTES_MOUNTED:
+        return
+    try:
+        from app.application.dependencies import container
+        from app.domain.services.rag.entity_sync import sync_entities_dictionary
+
+        sync_entities_dictionary()
+        if hasattr(container, "entity_resolver") and container.entity_resolver:
+            container.entity_resolver.load()
+            log.info("Entity Knowledge Graph pre-loaded into RAM")
+    except Exception as warmup_err:
+        log.warning("Warm-up routine warning", error=str(warmup_err))
 
 
 @asynccontextmanager
@@ -110,20 +128,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     elif startup_errors:
         log.warning("Non-fatal startup warnings (dev mode)", issues=startup_errors)
 
-    # ── Engine Pre-warmup (Entity Graph) ─────
-    try:
-        from app.application.dependencies import container
-        from app.domain.services.rag.entity_sync import sync_entities_dictionary
-
-        # 1. Sync & Load Entity Knowledge Graph
-        sync_entities_dictionary()
-        if hasattr(container, "entity_resolver") and container.entity_resolver:
-            container.entity_resolver.load()
-            log.info("Entity Knowledge Graph pre-loaded into RAM ✓")
-
-
-    except Exception as warmup_err:
-        log.warning("Warm-up routine warning", error=str(warmup_err))
+    _warm_up_v1_entity_graph()
 
     log.info("[Chisa] Chisa API ready", port=settings.APP_PORT)
     yield
@@ -184,8 +189,9 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix="/api/v1")
 
     # Public API routes.
-    app.include_router(chat.router, prefix="/api/v1", tags=["Chat"])
-    app.include_router(community.router, prefix="/api/v1", tags=["Community"])
+    if V1_CHAT_ROUTES_MOUNTED:
+        app.include_router(chat.router, prefix="/api/v1", tags=["Chat"])
+        app.include_router(community.router, prefix="/api/v1", tags=["Community"])
     # Security boundary (TD-002, SEC-API-007): pipeline traces may contain
     # prompts, conversation data, and model internals. The legacy visualizer
     # is intentionally not mounted until its authenticated, redacted admin

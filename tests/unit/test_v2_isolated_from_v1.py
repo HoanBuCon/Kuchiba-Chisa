@@ -81,3 +81,28 @@ def test_v2_entrypoint_never_reaches_v1(entry: str) -> None:
     reached = _closure(entry)
     offenders = {m: via for m, via in reached.items() if _is_v1(m)}
     assert not offenders, f"{entry} reaches v1 code: {offenders}"
+
+
+def test_worker_resolves_v1_chat_engine_only_when_a_summary_runs(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app import worker
+
+    class Container:
+        @property
+        def chat_engine(self):
+            raise AssertionError("chat engine built at worker start")
+
+    monkeypatch.setattr(worker, "container", Container())
+    assert worker._v1_private_summary_handler(SimpleNamespace()) is not None
+
+
+def test_entity_warm_up_is_skipped_when_v1_routes_are_not_mounted(monkeypatch) -> None:
+    from app import main
+
+    def fail() -> None:
+        raise AssertionError("entity sync ran without v1 routes")
+
+    monkeypatch.setattr(main, "V1_CHAT_ROUTES_MOUNTED", False)
+    monkeypatch.setattr("app.domain.services.rag.entity_sync.sync_entities_dictionary", fail)
+    main._warm_up_v1_entity_graph()
