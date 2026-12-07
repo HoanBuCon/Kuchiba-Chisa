@@ -65,7 +65,7 @@ def _warm_up_v1_entity_graph() -> None:
         if hasattr(container, "entity_resolver") and container.entity_resolver:
             container.entity_resolver.load()
             log.info("Entity Knowledge Graph pre-loaded into RAM")
-    except Exception as warmup_err:
+    except Exception as warmup_err:  # noqa: BLE001 - a failed v1 warm-up must not block startup
         log.warning("Warm-up routine warning", error=str(warmup_err))
 
 
