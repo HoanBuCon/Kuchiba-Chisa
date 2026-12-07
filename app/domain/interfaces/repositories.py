@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import Any, Protocol
 
 from app.domain.entities.conversation import ConversationSummary
@@ -193,13 +192,6 @@ class ILoreParentRepository(Protocol):
         ...
 
 
-class IChunkStateRepository(Protocol):
-    async def get_chunk_state(self, chunk_id: uuid.UUID) -> dict | None:
-        ...
-    async def check_hash_exists(self, chunk_hash: str) -> bool:
-        ...
-
-
 class IIngestionSourceRepository(Protocol):
     """Durable registry that controls which external sources may be crawled."""
 
@@ -245,17 +237,6 @@ class ICorpusReleaseRepository(Protocol):
         ...
 
 
-class IEntityRepository(Protocol):
-    async def get_all_entities(self) -> list[dict]:
-        ...
-    async def get_latest_update_timestamp(self) -> datetime | None:
-        ...
-
-class IAliasRepository(Protocol):
-    async def get_all_aliases(self) -> list[dict]:
-        ...
-
-
 class IErasureJobRepository(Protocol):
     async def create(self, subject_hash: str) -> Any:
         ...
@@ -268,16 +249,4 @@ class IErasureJobRepository(Protocol):
         store_results: dict[str, str],
         error_code: str | None = None,
     ) -> None:
-        ...
-
-class IPipelineJobRepository(Protocol):
-    async def create_job(self, stage: str, worker: str) -> uuid.UUID:
-        ...
-        
-    async def update_job_status(
-        self, job_id: uuid.UUID, status: str, error: str | None = None
-    ) -> None:
-        ...
-        
-    async def log_event(self, job_id: uuid.UUID, event_type: str, details: dict) -> None:
         ...

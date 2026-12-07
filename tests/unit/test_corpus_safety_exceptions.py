@@ -1,19 +1,12 @@
 from __future__ import annotations
 
 import hashlib
-import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
 
-from app.application.ingestion.stages.qdrant_upsert_stage import (
-    QdrantUpsertInput,
-    QdrantUpsertStage,
-)
-from app.domain.entities.chunk_models import ProcessingChunk
-from app.domain.entities.lore import LorePayload
 from app.domain.models.corpus_safety_exception import (
     ApprovedCorpusSafetyException,
     CorpusSafetyProvenance,
@@ -151,85 +144,6 @@ def test_unrelated_sensitive_disclosure_remains_quarantined() -> None:
 
     assert decision.quarantined is True
     assert decision.rule_id == "sensitive_disclosure"
-
-
-class _Store:
-    def __init__(self) -> None:
-        self.upserted: list[str] = []
-
-    async def delete_lore_by_page(self, collection: str, page_id: int) -> None:
-        del collection, page_id
-
-    async def upsert_lore(
-        self,
-        collection: str,
-        point_id: str,
-        vector: list[float],
-        payload: dict[str, object],
-    ) -> None:
-        del collection, vector, payload
-        self.upserted.append(point_id)
-
-
-class _Jobs:
-    def __init__(self) -> None:
-        self.events: list[tuple[str, dict[str, object]]] = []
-
-    async def log_event(
-        self, job_id: uuid.UUID, event_type: str, payload: dict[str, object]
-    ) -> None:
-        del job_id
-        self.events.append((event_type, payload))
-
-
-@pytest.mark.asyncio
-async def test_upsert_stage_emits_auditable_exception_event_without_raw_text() -> None:
-    checksum = hashlib.sha256(TEXT.encode()).hexdigest()
-    payload = LorePayload(
-        parent_id=str(uuid.uuid4()),
-        page_id=25657,
-        revision_id=91989,
-        source_file="troupe_of_fools.md",
-        text_content=TEXT,
-        source_id=SOURCE_ID,
-        corpus_version=CORPUS_VERSION,
-        chunk_hash=checksum,
-    )
-    chunk = ProcessingChunk(
-        chunk_id=CHUNK_ID,
-        parent_id=payload.parent_id,
-        page_id=25657,
-        revision_id=91989,
-        page_title="Troupe of Fools",
-        chunk_index=0,
-        text_content=TEXT,
-        chunk_hash=checksum,
-        source_id=SOURCE_ID,
-        corpus_version=CORPUS_VERSION,
-        vector=[0.1, 0.2],
-        payload=payload,
-    )
-    store = _Store()
-    jobs = _Jobs()
-    stage = QdrantUpsertStage(
-        store,
-        jobs,
-        corpus_safety_gate=CorpusSafetyGate(approved_exceptions=(_exception(),)),
-    )
-
-    await stage.execute(
-        uuid.uuid4(),
-        QdrantUpsertInput(
-            chunks=[chunk], staging_collection="character_lore__exception_test"
-        ),
-    )
-
-    assert store.upserted == [CHUNK_ID]
-    event_type, audit = jobs.events[0]
-    assert event_type == "CorpusSafetyExceptionApplied"
-    assert audit["exception_count"] == 1
-    assert TEXT not in str(audit)
-    assert "reviewed-false-positive-1" in str(audit)
 
 
 @pytest.mark.asyncio

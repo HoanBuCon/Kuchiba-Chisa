@@ -49,17 +49,11 @@ class Settings(BaseSettings):
     QDRANT_API_KEY: Optional[str] = None
     QDRANT_EMBEDDING_DIM: int = 384
 
-    # ── Ingestion source and raw-revision storage (ING-01) ─────
-    INGESTION_WIKI_API_URL: str = "https://wutheringwaves.fandom.com/api.php"
-    INGESTION_WIKI_CATEGORIES: str = "Resonators,Factions,Regions,Lore"
-    INGESTION_ALLOWED_SOURCE_HOSTS: str = "wutheringwaves.fandom.com"
-    INGESTION_RAW_STORAGE_DIR: str = "data/raw_wiki_revisions"
+    # ── Ingestion data plane (ING-007) ─────────────────────────
     # v2 ingestion artifacts (bronze/silver/gold); keys inside are relative to this root (ING-007).
     INGESTION_DATA_DIR: str = "data/ingestion"
     # Hugging Face cache holding the embedding tokenizer; None uses the library default.
     INGESTION_TOKENIZER_CACHE_DIR: str | None = None
-    INGESTION_SOURCE_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0, le=120.0)
-    INGESTION_SOURCE_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
 
     # ── LLM — Provider ─────────────────────────────────────────
     LLM_PROVIDER: Literal["groq", "gemini", "deepseek"] = Field(
