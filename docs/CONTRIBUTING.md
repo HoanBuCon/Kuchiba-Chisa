@@ -28,6 +28,7 @@ whole system, its real state against the SRS, and the traps already met.
 - **Clean comments** (STD-PY-012): explain *why*, never restate *what*; keep it to one concise line; no
   commented-out code, banners or emoji; one-sentence docstrings; `TODO` must cite a requirement ID or issue.
 - When touching legacy code, clean what you touch (STD-PY-013).
+- Local hooks: `make install` then `venv/Scripts/pre-commit install` runs gitleaks, changed-lines Ruff, the debt ratchet and import-linter on each commit. Never bypass them with `--no-verify`; fix the finding instead.
 - Every change needs tests. Run the mandatory checks for the change type (SRS §14.10).
 - Every finished feature gets a short handover report in the same PR (STD-DOC-007, [format](handover/README.md)).
 

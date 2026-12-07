@@ -21,6 +21,7 @@ types-PyYAML==6.0.12.20250915
 import-linter==2.1
 grimp==3.18
 pip-audit==2.7.3
+pre-commit==4.7.0
 
 # ── Code metrics (scripts/count_loc.py) ──────────────────────────────
 gitdb==4.0.12
