@@ -4,7 +4,6 @@ import logging
 import os
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
-from typing import Any, List
 
 from opentelemetry import trace
 
@@ -92,7 +91,7 @@ def _current_request_id() -> str | None:
 def _write_routing_log_sync(
     user_message: str,
     is_small_talk: bool,
-    intents: List[str],
+    intents: list[str],
     tool_name: str,
     tool_score: float,
     tool_result: str,
@@ -115,7 +114,7 @@ def _write_routing_log_sync(
 async def log_routing_transaction(
     user_message: str,
     is_small_talk: bool,
-    intents: List[str],
+    intents: list[str],
     tool_name: str,
     tool_score: float,
     tool_result: str
