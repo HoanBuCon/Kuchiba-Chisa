@@ -25,6 +25,7 @@ from app.domain.interfaces.agent_runtime import (
     IAgentCheckpointStore,
     IAgentRuntime,
 )
+from app.domain.interfaces.community_context import ICommunityContext
 from app.domain.interfaces.explicit_memory import IExplicitMemoryWriter, RememberOutcome
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.interfaces.observability import (
@@ -40,6 +41,11 @@ from app.domain.interfaces.threads import (
     IThreadSummaryStore,
     ITurnCommit,
     ITurnLock,
+)
+from app.domain.models.community_context import (
+    ChannelState,
+    CommunityPrompt,
+    CommunityRequest,
 )
 from app.domain.models.evidence import Evidence
 from app.domain.models.thread import (
@@ -65,6 +71,8 @@ from app.domain.services.chisa_voice import (
     INPUT_BLOCKED,
     MEMORY_CONSENT_REQUIRED,
 )
+from app.domain.services.community.ambient_manager import AmbientMoodManager
+from app.domain.services.community.context_block import CommunityContextBuilder
 from app.domain.services.conversation_window import (
     UNCOVERED_FETCH_LIMIT,
     TokenCounter,
@@ -73,6 +81,7 @@ from app.domain.services.conversation_window import (
     turn_tokens,
     window_turns,
 )
+from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.guardrails.injection_guard import (
     ContentSource,
     GuardAction,
@@ -93,6 +102,7 @@ from app.domain.services.state_manager import StateManager
 from app.domain.services.token_cost import TokenPrices, estimate_cost_usd
 from app.shared.utils.token_estimator import TokenEstimator
 
+AMBIENT_DIMENSIONS = ("joy", "sadness", "irritation", "shyness", "curiosity", "comfort")
 # The understanding step and the Composer; a turn never spends a third call (ADV-009).
 ADVANCED_MAX_LLM_CALLS = 2
 ADVANCED_DEADLINE_SECONDS = 30.0
@@ -152,6 +162,8 @@ class TurnRequest:
     is_guest: bool = True
     # Set for bots, which keep no thread id: the same channel always means the same thread.
     channel_thread_id: UUID | None = None
+    # Set only for a guild channel in community mode, from a verified workload (CONV-005).
+    community: CommunityRequest | None = None
 
 
 @dataclass(frozen=True)
@@ -181,6 +193,7 @@ class IAnswerComposer(Protocol):
         summary: str | None,
         budget: LLMCallBudget,
         web: Sequence[str] = (),
+        community: CommunityPrompt | None = None,
     ) -> ComposedAnswer: ...
 
     def compose_list(self, listed: Sequence[Evidence]) -> ComposedAnswer: ...
@@ -196,6 +209,7 @@ class IAnswerComposer(Protocol):
         summary: str | None,
         budget: LLMCallBudget,
         web: Sequence[str] = (),
+        community: CommunityPrompt | None = None,
     ) -> ComposedAnswer: ...
 
 
@@ -300,7 +314,11 @@ class AdvancedTurnService:
         agent_checkpoints: IAgentCheckpointStore | None = None,
         interrupt_ttl_seconds: int = DEFAULT_INTERRUPT_TTL_SECONDS,
         explicit_memory: IExplicitMemoryWriter | None = None,
+        community_context: ICommunityContext | None = None,
+        community_builder: CommunityContextBuilder | None = None,
     ) -> None:
+        self._community = community_context
+        self._community_builder = community_builder or CommunityContextBuilder()
         self._agent = agent
         self._explicit_memory = explicit_memory
         self._agent_limits = agent_limits or AgentLimits()
@@ -698,19 +716,65 @@ class AdvancedTurnService:
         answer: ComposedAnswer,
         conversation: _Conversation,
     ) -> None:
+        before = await self._emotion_before(request, answer)
+        stored = await self._save(request, record, answer, conversation)
+        if stored is not False:
+            await self._record_community(request, record, answer, before)
+
+    async def _save(
+        self,
+        request: TurnRequest,
+        record: TurnRecord,
+        answer: ComposedAnswer,
+        conversation: _Conversation,
+    ) -> bool:
         if self._commit is not None:
-            await self._commit.commit(
+            return await self._commit.commit(
                 record,
                 request.owner,
                 answer.sentiment,
                 remember=_worth_remembering(request, record),
                 summary_version=self._summary_version(request, record, conversation),
             )
-            return
         stored = await self._threads.save_turn(record)
         # Only the retry that stored the turn may move emotion, so it moves once (EMO-003).
         if stored is not False and answer.sentiment and self._personal is not None:
             await self._personal.apply_sentiment(request.owner, answer.sentiment)
+        return stored is not False
+
+    async def _emotion_before(
+        self, request: TurnRequest, answer: ComposedAnswer
+    ) -> EmotionState | None:
+        if request.community is None or not answer.sentiment or self._personal is None:
+            return None
+        return await self._personal.current_emotion(request.owner)
+
+    async def _record_community(
+        self,
+        request: TurnRequest,
+        record: TurnRecord,
+        answer: ComposedAnswer,
+        before: EmotionState | None,
+    ) -> None:
+        """Feeds the shared topic and mood once per stored turn, as v1 did (CONV-005)."""
+        channel = request.community
+        if channel is None or self._community is None:
+            return
+        ambient_delta: dict[str, float] = {}
+        if before is not None:
+            delta = EmotionEngine().update(
+                replace(before), sentiment_analysis=dict(answer.sentiment)
+            )
+            ambient_delta = {name: getattr(delta, name) for name in AMBIENT_DIMENSIONS}
+        await self._community.record_turn(
+            guild_id=channel.guild_id,
+            channel_id=channel.channel_id,
+            turn_id=record.turn_id,
+            speaker_name=channel.speaker_name,
+            question=record.question,
+            answer=record.answer,
+            ambient_delta=ambient_delta,
+        )
 
     def _summary_version(
         self, request: TurnRequest, record: TurnRecord, conversation: _Conversation
@@ -805,14 +869,16 @@ class AdvancedTurnService:
         web: tuple[str, ...] = (),
     ) -> ComposedAnswer:
         loaded = await personal
+        community, emotion = await self._community_prompt(request, loaded.emotion)
         return await self._composer.compose_companion(
             request.message,
-            emotion=loaded.emotion,
+            emotion=emotion,
             history=_history(conversation.history),
             memories=[*loaded.memories, *recalled],
             summary=conversation.summary.summary if conversation.summary else None,
             budget=budget,
             web=web,
+            community=community,
         )
 
     async def _thread(self, request: TurnRequest) -> Thread:
@@ -857,16 +923,42 @@ class AdvancedTurnService:
         if found.listed:
             return self._composer.compose_list(found.listed)
         loaded = await personal
+        community, emotion = await self._community_prompt(request, loaded.emotion)
         return await self._composer.compose(
             request.message,
             () if found.abstain else found.evidence,
-            emotion=loaded.emotion,
+            emotion=emotion,
             history=_history(conversation.history),
             memories=[*loaded.memories, *recalled],
             summary=conversation.summary.summary if conversation.summary else None,
             budget=budget,
             web=web,
+            community=community,
         )
+
+    async def _community_prompt(
+        self, request: TurnRequest, emotion: EmotionState
+    ) -> tuple[CommunityPrompt | None, EmotionState]:
+        """Fenced channel context, plus the speaker's mood blended with the room's (CONV-005)."""
+        channel = request.community
+        if channel is None:
+            return None, emotion
+        state = (
+            await self._community.load(channel.guild_id, channel.channel_id)
+            if self._community is not None
+            else ChannelState()
+        )
+        blended = replace(emotion)
+        AmbientMoodManager.synthesize_ambient_into_emotion(blended, state.ambient or {})
+        prompt = self._community_builder.prompt(
+            channel.lines,
+            speaker_name=channel.speaker_name,
+            channel_name=channel.channel_name,
+            guild_name=channel.guild_name,
+            topic_summary=state.topic_summary,
+            ambient=AmbientMoodManager.describe_ambient_mood(state.ambient),
+        )
+        return prompt, blended
 
     async def _personal_context(self, request: TurnRequest) -> PersonalContext:
         if self._personal is None:

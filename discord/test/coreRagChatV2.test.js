@@ -116,3 +116,46 @@ test('clear signs the token and addresses the memory with the Discord user id', 
   assert.equal(calls[0].claims.sub, 'discord-user-1');
   assert.deepEqual(calls[0].claims.scopes, ['chat:clear']);
 });
+
+const COMMUNITY = {
+  discordUserId: 'discord-user-1',
+  messageId: '77',
+  channelId: 'c1',
+  guildId: 'g1',
+  channelName: 'chat',
+  guildName: 'Guild',
+  coreUserId: 'core-1',
+  username: 'An',
+  message: 'Chisa ơi',
+  recentMessages: [{ message_id: 'm1', speaker_id: 'u2', speaker_name: 'Binh', content: 'hello', is_bot: false, created_at: '2026-12-07T01:00:00Z', reply_to_speaker: null }],
+};
+
+test('community mode with the flag on goes through v2 with the transcript and the community scope', async (t) => {
+  const { client, calls, restore } = clientWith(COMPLETED);
+  t.after(restore);
+
+  const result = await client.askCommunity(COMMUNITY);
+
+  assert.match(calls[0].url, /\/api\/v2\/chat\/turns$/);
+  assert.equal(calls[0].claims.sub, 'discord-user-1');
+  assert.equal(calls[0].claims.channel_id, 'c1');
+  assert.deepEqual(calls[0].claims.scopes, ['chat:write', 'community:write']);
+  assert.equal(calls[0].body.turn_id, discordTurnId('77'));
+  assert.equal(calls[0].body.community.recent_messages[0].speaker_name, 'Binh');
+  assert.equal(calls[0].body.community.channel_name, 'chat');
+  assert.equal('speaker_id' in calls[0].body.community.recent_messages[0], false);
+  assert.equal(result.response, 'Dạ Senpai.');
+});
+
+test('community mode with the flag off, or with images, stays on v1', async (t) => {
+  const off = clientWith('{"response":"v1"}', { enabled: false });
+  t.after(off.restore);
+  await off.client.askCommunity(COMMUNITY);
+  assert.match(off.calls[0].url, /\/api\/v1\/community\/chat$/);
+  off.restore();
+
+  const on = clientWith('{"response":"v1"}');
+  t.after(on.restore);
+  await on.client.askCommunity({ ...COMMUNITY, images: ['https://x/y.png'] });
+  assert.match(on.calls[0].url, /\/api\/v1\/community\/chat$/);
+});
