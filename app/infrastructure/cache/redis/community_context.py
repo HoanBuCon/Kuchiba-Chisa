@@ -54,7 +54,7 @@ class RedisCommunityContext:
             topic = await self._cache.get(
                 CommunityTopicSummarizer.summary_cache_key(channel_id, guild_id)
             )
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - channel context is optional; a cache failure must not fail the turn
             log.warning("Community state unreadable", error_type=type(error).__name__)
             return ChannelState()
         return ChannelState(
@@ -86,7 +86,7 @@ class RedisCommunityContext:
                     ambient_delta=dict(ambient_delta),
                 ),
             )
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - the answer is already stored; a state update failure must not undo it
             log.warning("Community turn not recorded", error_type=type(error).__name__)
             return
         if result.applied and result.message_count % self._summarizer.SUMMARIZE_INTERVAL == 0:
@@ -116,5 +116,5 @@ class RedisCommunityContext:
             async with self._sessions() as session:
                 await self._queue.enqueue(session, submission)
                 await session.commit()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - the answer is already stored; a lost summary job is retried at the next bucket
             log.warning("Topic summary not queued", error_type=type(error).__name__)

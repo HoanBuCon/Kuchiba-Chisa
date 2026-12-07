@@ -274,7 +274,7 @@ class Settings(BaseSettings):
     ANONYMOUS_SESSION_RATE_LIMIT_PER_MINUTE: int = Field(default=10, ge=1, le=1_000)
     TRUSTED_PROXY_CIDRS: str = ""
 
-    # ── Workers ─────────────────────────────────────────────────────────────────────────────────────
+    # Workers
     WORKER_CONCURRENCY: int = Field(default=1, ge=1, le=4)
     WORKER_LEASE_SECONDS: int = Field(default=300, ge=30, le=3_600)
     WORKER_POLL_SECONDS: float = Field(default=1.0, ge=0.1, le=30.0)
