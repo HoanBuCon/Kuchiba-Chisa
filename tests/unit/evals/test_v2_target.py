@@ -84,3 +84,33 @@ async def test_turn_without_completion_is_a_target_error() -> None:
 
     with pytest.raises(TargetError):
         await HttpChatV2Target(client).answer(CASE)
+
+
+async def test_session_rate_limit_is_waited_out_not_reported_as_an_error(monkeypatch) -> None:
+    sessions = []
+    waits = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("anonymous-session"):
+            sessions.append(1)
+            if len(sessions) < 3:
+                return httpx.Response(429, headers={"retry-after": "2"})
+            return httpx.Response(200, json={"access_token": "t"})
+        return httpx.Response(
+            200,
+            text=_sse(
+                ("turn.started", {"thread_id": "th"}),
+                ("turn.completed", {"status": "answered"}),
+            ),
+        )
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("evals.targets.asyncio.sleep", fake_sleep)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://test")
+    async with client:
+        observation = await HttpChatV2Target(client).answer(CASE)
+
+    assert len(sessions) == 3 and waits == [2.0, 2.0]
+    assert observation.raw["status"] == "answered"
