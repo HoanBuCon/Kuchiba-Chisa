@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from app.domain.interfaces.llm_provider import LLMCallBudget
@@ -47,6 +47,15 @@ ProgressSink = Callable[[AgentProgress], None]
 
 
 @dataclass(frozen=True)
+class StepArguments:
+    """The arguments a tool was called with in one step, so a restored scratchpad can show them."""
+
+    step: int
+    tool: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class AgentCheckpoint:
     """What a paused loop needs to continue: the question asked, the ledger and the counters."""
 
@@ -56,6 +65,7 @@ class AgentCheckpoint:
     step: int
     planner_calls: int
     tool_calls: int
+    arguments: tuple[StepArguments, ...] = ()
 
 
 @dataclass(frozen=True)

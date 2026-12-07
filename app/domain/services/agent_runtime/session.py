@@ -20,6 +20,7 @@ from app.domain.interfaces.agent_runtime import (
     AgentRun,
     AgentStopReason,
     ProgressSink,
+    StepArguments,
 )
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMError, ToolCall
 from app.domain.services.agent_runtime.limits import ASK_TOOL, FINISH_TOOL, AgentLimits
@@ -86,6 +87,7 @@ class AgentSession:
         self._coverage = coverage
         self._ledger = EvidenceLedger()
         self._observations: list[str] = []
+        self._arguments: dict[tuple[int, str], dict[str, Any]] = {}
         # One question per turn: after a resume the planner may not ask again, so it cannot loop.
         self._can_ask = can_ask and resume is None
         self._asked = ""
@@ -106,7 +108,10 @@ class AgentSession:
         self._question = checkpoint.question
         for entry in checkpoint.entries:
             self._ledger.record(entry.tool, entry.step, (entry.evidence,))
-        self._observations = restore_observations(checkpoint.entries, self._limits)
+        self._arguments = {(a.step, a.tool): a.arguments for a in checkpoint.arguments}
+        self._observations = restore_observations(
+            checkpoint.entries, self._limits, self._arguments
+        )
         self._observations.append(render_interrupt_exchange(checkpoint.ask, reply))
         self._step = checkpoint.step
         self.planner_calls = self._carried_planner_calls = checkpoint.planner_calls
@@ -127,6 +132,9 @@ class AgentSession:
         )
 
     def _checkpoint(self) -> AgentCheckpoint:
+        arguments = tuple(
+            StepArguments(step, tool, args) for (step, tool), args in self._arguments.items()
+        )
         return AgentCheckpoint(
             self._question,
             self._asked,
@@ -134,6 +142,7 @@ class AgentSession:
             self._step,
             self.planner_calls,
             self.tool_calls,
+            arguments,
         )
 
     def _emit(self, tool: str, status: str) -> None:
@@ -281,6 +290,8 @@ class AgentSession:
         if result.error is not None:
             block = render_error(self._step, result.tool, result.error.kind.value, result.error)
         else:
+            if arguments:
+                self._arguments[(self._step, result.tool)] = dict(arguments)
             block = render_results(
                 self._step, result.tool, result.entries, self._limits, arguments
             )

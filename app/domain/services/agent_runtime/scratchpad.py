@@ -88,9 +88,17 @@ def render_interrupt_exchange(ask: str, reply: str) -> str:
     )
 
 
-def restore_observations(entries: Sequence[LedgerEntry], limits: AgentLimits) -> list[str]:
+def restore_observations(
+    entries: Sequence[LedgerEntry],
+    limits: AgentLimits,
+    arguments: Mapping[tuple[int, str], Mapping[str, Any]] | None = None,
+) -> list[str]:
     """Rebuilds the step blocks from the ledger, so a checkpoint stores no rendered prompt text."""
     groups: dict[tuple[int, str], list[LedgerEntry]] = {}
     for entry in entries:
         groups.setdefault((entry.step, entry.tool), []).append(entry)
-    return [render_results(step, tool, group, limits) for (step, tool), group in groups.items()]
+    called_with = arguments or {}
+    return [
+        render_results(step, tool, group, limits, called_with.get((step, tool)))
+        for (step, tool), group in groups.items()
+    ]
