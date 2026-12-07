@@ -256,6 +256,8 @@ class Settings(BaseSettings):
     AGENT_MAX_RESULT_CHARS: int = Field(default=320, ge=80, le=2_000)
     # The corpus release v2 answers from, until automated publishing arrives in I5.
     KNOWLEDGE_CORPUS_VERSION: str = ""
+    # Unverified Han-Viet aliases (KNW-009): enable only after the entity-linking eval allows it.
+    ENTITY_LINK_HAN_VIET: bool = False
     CHAT_MESSAGE_RATE_LIMIT_PER_MINUTE: int = Field(default=10, ge=1, le=600)
     QUOTA_WEB_ANON_PER_SUBJECT_DAILY: int = Field(default=30, ge=1)
     QUOTA_WEB_ANON_PER_IP_DAILY: int = Field(default=100, ge=1)

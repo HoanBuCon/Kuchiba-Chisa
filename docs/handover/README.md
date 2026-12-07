@@ -30,6 +30,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-07 | R6 | [Ảnh đính kèm và ephemeral reference trên chat v2 (CH-001)](2026-12-07_r6_p1-anh-v2.md) |
 | 2026-12-07 | R6 | [Kênh community qua chat v2 (CONV-005)](2026-12-07_r6_p2-community-v2.md) |
 | 2026-12-07 | R6 | [P3-P5 đồng bộ v2 để bỏ v1](2026-12-07_r6_p3-p5-dong-bo-v2.md) |
+| 2026-12-07 | R5 | [Alias Hán-Việt cho entity linking (KNW-009)](2026-12-07_r5_knw-009-alias-han-viet.md) |
 | 2026-12-04 | R5 | [Reflection hằng tuần của trí nhớ (MEM-010)](2026-12-04_r5_reflection-tri-nho.md) |
 | 2026-12-03 | R5 | [Cài đặt trí nhớ dài hạn trên web (MEM-008)](2026-12-03_r5_cai-dat-tri-nho-web.md) |
 | 2026-12-03 | R5 | [API xem, sửa, xoá trí nhớ và dữ kiện (MEM-008, MEM-007)](2026-12-03_r5_api-quan-ly-tri-nho.md) |

@@ -792,7 +792,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         raise RuntimeError("CHAT_V2_ENABLED requires KNOWLEDGE_CORPUS_VERSION")
     knowledge = await PostgresKnowledgeStore(AsyncSessionFactory).load(version)
     client = get_qdrant_client()
-    linker = EntityLinker.from_knowledge(knowledge)
+    linker = EntityLinker.from_knowledge(knowledge, use_han_viet=settings.ENTITY_LINK_HAN_VIET)
     reranker = container.cross_encoder_reranker
     search = LoreSearchService(
         QdrantLoreIndex(client, staging_collection(Collection.CANON, version)),
