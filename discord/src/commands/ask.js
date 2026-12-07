@@ -164,6 +164,8 @@ export async function execute(client, interaction, discordUser) {
     if (isCommunityMode) {
       const recentMessages = await fetchRecentChannelMessages(interaction.channel, 15);
       result = await coreRagClient.askCommunity({
+        discordUserId: interaction.user.id,
+        messageId: interaction.id,
         channelId: interaction.channelId,
         guildId: interaction.guildId,
         channelName: interaction.channel?.name || 'general',
@@ -271,6 +273,8 @@ export async function executePrefix(client, message, question, discordUser, opti
     if (isCommunityMode) {
       const recentMessages = await fetchRecentChannelMessages(message.channel, 15);
       result = await coreRagClient.askCommunity({
+        discordUserId: message.author.id,
+        messageId: message.id,
         channelId: message.channelId,
         guildId: message.guildId,
         channelName: message.channel?.name || 'general',

@@ -26,6 +26,21 @@ export function parseTurnEvents(text) {
     });
 }
 
+// Core reads guild, channel and speaker from the token, so the body carries only names and lines.
+export function toCommunityBody({ channelName = null, guildName = null, recentMessages = [] }) {
+  return {
+    channel_name: channelName,
+    guild_name: guildName,
+    recent_messages: recentMessages.map((item) => ({
+      speaker_name: item.speaker_name,
+      content: item.content,
+      is_bot: Boolean(item.is_bot),
+      created_at: item.created_at ?? null,
+      reply_to_speaker: item.reply_to_speaker ?? null,
+    })),
+  };
+}
+
 export class CoreRagClient {
   constructor() {
     this.baseUrl = env.coreRag.baseUrl;
@@ -124,13 +139,14 @@ export class CoreRagClient {
   }
 
   // The workload subject is the Discord-verified user id, so Core resolves a linked account by it (IAM-009).
-  async askV2({ discordUserId, guildId = null, channelId = null, message, username, messageId = null, images = [], isEphemeralReference = false }) {
+  // `community` carries the channel transcript of a community-mode channel; Core takes ids from the token (CONV-005).
+  async askV2({ discordUserId, guildId = null, channelId = null, message, username, messageId = null, images = [], isEphemeralReference = false, community = null }) {
     const workloadToken = this.createWorkloadToken({
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
       displayName: username,
-      scopes: ['chat:write'],
+      scopes: community ? ['chat:write', 'community:write'] : ['chat:write'],
     });
     const payload = await this.requestJson(this.buildUrl(this.chatV2Path), {
       method: 'POST',
@@ -140,6 +156,7 @@ export class CoreRagClient {
         turn_id: discordTurnId(messageId),
         // Core rejects more than its image quota, so extra attachments are dropped here.
         ...(images.length > 0 ? { images: images.slice(0, MAX_V2_IMAGES), is_ephemeral_reference: isEphemeralReference } : {}),
+        ...(community ? { community: toCommunityBody(community) } : {}),
       }),
     });
     const events = parseTurnEvents(payload.raw ?? '');
@@ -194,6 +211,8 @@ export class CoreRagClient {
   }
 
   async askCommunity({
+    discordUserId = null,
+    messageId = null,
     channelId,
     guildId,
     channelName,
@@ -205,6 +224,19 @@ export class CoreRagClient {
     images = [],
     isEphemeralReference = false,
   } = {}) {
+    if (discordUserId && this.usesChatV2()) {
+      return this.askV2({
+        discordUserId,
+        guildId,
+        channelId,
+        message,
+        username,
+        messageId,
+        images,
+        isEphemeralReference,
+        community: { channelName, guildName, recentMessages },
+      });
+    }
     const url = this.buildUrl('/api/v1/community/chat');
     const workloadToken = this.createWorkloadToken({
       subjectId: coreUserId,

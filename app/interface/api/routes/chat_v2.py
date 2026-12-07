@@ -34,6 +34,7 @@ from app.application.security.memory_subject import memory_subject, memory_subje
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError
 from app.domain.interfaces.memory_text_store import StoredMemory
+from app.domain.models.community_context import CommunityLine, CommunityRequest
 from app.domain.models.rbac import Permission
 from app.domain.models.thread import ChatMode, Thread, TurnRecord, channel_thread_id
 from app.domain.services.chisa_voice import TURN_BUSY, TURN_FAILED
@@ -46,6 +47,7 @@ from app.interface.api.dependencies.security import require_permission, require_
 from app.interface.middlewares.observability import mark_stream_first_token
 
 CHANNEL_ADMIN_SCOPE = "channel:mode:admin"
+COMMUNITY_SCOPE = "community:write"
 router = APIRouter(tags=["Chat v2"])
 Writer = Annotated[PrincipalContext, Depends(require_scope("chat:write"))]
 ChannelAdmin = Annotated[PrincipalContext, Depends(require_scope(CHANNEL_ADMIN_SCOPE))]
@@ -73,6 +75,34 @@ PII_REDACTOR = PiiRedactor()
 STORED_EVENTS = frozenset({EVENT_TOKEN, EVENT_COMPLETED})
 
 
+class CommunityLineBody(BaseModel):
+    """One channel message the bot saw; content is untrusted and never carries identity."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    speaker_name: str = Field(max_length=settings.COMMUNITY_MAX_IDENTIFIER_CHARS)
+    content: str = Field(max_length=settings.COMMUNITY_MAX_MESSAGE_CHARS)
+    is_bot: bool = False
+    created_at: str | None = Field(default=None, max_length=settings.COMMUNITY_MAX_TIMESTAMP_CHARS)
+    reply_to_speaker: str | None = Field(
+        default=None, max_length=settings.COMMUNITY_MAX_IDENTIFIER_CHARS
+    )
+
+
+class CommunityBody(BaseModel):
+    """Guild channel context from the Discord bot; guild, channel and speaker come from the JWT."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel_name: str | None = Field(
+        default=None, max_length=settings.COMMUNITY_MAX_IDENTIFIER_CHARS
+    )
+    guild_name: str | None = Field(default=None, max_length=settings.COMMUNITY_MAX_IDENTIFIER_CHARS)
+    recent_messages: list[CommunityLineBody] = Field(
+        default_factory=list, max_length=settings.COMMUNITY_MAX_HISTORY_MESSAGES
+    )
+
+
 class TurnBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -93,6 +123,7 @@ class TurnBody(BaseModel):
         except InputLimitError as error:
             raise ValueError(str(error)) from error
         return images
+    community: CommunityBody | None = None
 
 
 class ThreadCreate(BaseModel):
@@ -198,6 +229,40 @@ async def _channel_ceiling(runtime: Any, principal: PrincipalContext) -> ChatMod
     return await runtime.channel_ceilings.get(principal.tenant_id, principal.channel_id)
 
 
+def _community_request(
+    principal: PrincipalContext, body: CommunityBody | None
+) -> CommunityRequest | None:
+    """Only a verified Discord guild workload may add channel context (CONV-005)."""
+    if body is None:
+        return None
+    allowed = (
+        principal.kind == WORKLOAD_KIND
+        and principal.source == "discord"
+        and principal.has_scope(COMMUNITY_SCOPE)
+        and bool(principal.tenant_id)
+        and bool(principal.channel_id)
+    )
+    if not allowed or principal.tenant_id is None or principal.channel_id is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Access denied")
+    return CommunityRequest(
+        guild_id=principal.tenant_id,
+        channel_id=principal.channel_id,
+        speaker_name=principal.display_name or "",
+        channel_name=body.channel_name,
+        guild_name=body.guild_name,
+        lines=tuple(
+            CommunityLine(
+                speaker_name=item.speaker_name,
+                content=item.content,
+                is_bot=item.is_bot,
+                created_at=item.created_at,
+                reply_to_speaker=item.reply_to_speaker,
+            )
+            for item in body.recent_messages
+        ),
+    )
+
+
 def _denied(code: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": code})
 
@@ -229,6 +294,7 @@ async def create_turn(
     admission: Admission,
     permissions: Chatter,
 ) -> StreamingResponse:
+    community = _community_request(principal, body.community)
     reservation = await admit_chat(admission, principal, http_request)
     runtime = await get_chat_turn_runtime()
     request = TurnRequest(
@@ -245,6 +311,7 @@ async def create_turn(
         channel_thread_id=_bot_thread(principal),
         images=tuple(body.images or ()),
         is_ephemeral_reference=body.is_ephemeral_reference,
+        community=community,
     )
     if (
         body.thread_id is not None

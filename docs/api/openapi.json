@@ -663,6 +663,46 @@
         "title": "CodeRequest",
         "type": "object"
       },
+      "CommunityBody": {
+        "additionalProperties": false,
+        "description": "Guild channel context from the Discord bot; guild, channel and speaker come from the JWT.",
+        "properties": {
+          "channel_name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Name"
+          },
+          "guild_name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guild Name"
+          },
+          "recent_messages": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityLineBody"
+            },
+            "maxItems": 20,
+            "title": "Recent Messages",
+            "type": "array"
+          }
+        },
+        "title": "CommunityBody",
+        "type": "object"
+      },
       "CommunityChatRequest": {
         "additionalProperties": false,
         "description": "Community content carried by a verified Discord workload envelope.\n\nActor, tenant, and channel claims are deliberately excluded: they are\ntaken only from the verified workload credential at the route boundary.",
@@ -808,6 +848,57 @@
           "response"
         ],
         "title": "CommunityChatResponse",
+        "type": "object"
+      },
+      "CommunityLineBody": {
+        "additionalProperties": false,
+        "description": "One channel message the bot saw; content is untrusted and never carries identity.",
+        "properties": {
+          "content": {
+            "maxLength": 4000,
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "is_bot": {
+            "default": false,
+            "title": "Is Bot",
+            "type": "boolean"
+          },
+          "reply_to_speaker": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply To Speaker"
+          },
+          "speaker_name": {
+            "maxLength": 128,
+            "title": "Speaker Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "speaker_name",
+          "content"
+        ],
+        "title": "CommunityLineBody",
         "type": "object"
       },
       "CommunityMessageIn": {
@@ -2047,6 +2138,16 @@
       "TurnBody": {
         "additionalProperties": false,
         "properties": {
+          "community": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "images": {
             "anyOf": [
               {

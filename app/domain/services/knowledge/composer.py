@@ -13,6 +13,7 @@ from app.domain.interfaces.llm_provider import (
     LLMPurpose,
     StructuredPrompt,
 )
+from app.domain.models.community_context import CommunityPrompt
 from app.domain.models.evidence import Evidence
 from app.domain.services.budget_mode import BudgetMode
 from app.domain.services.chisa_voice import (
@@ -107,6 +108,19 @@ def _context_block(web: Sequence[str], attachments: Sequence[str]) -> str:
     if attachments:
         parts.append("\n\n".join((ATTACHMENT_BLOCK_LEAD, *attachments)))
     return "\n\n".join(parts)
+def _community_args(community: CommunityPrompt | None) -> dict[str, Any]:
+    """The builder already knows the community directive; this only hands it the fenced parts."""
+    if community is None:
+        return {}
+    return {
+        "is_community": True,
+        "current_speaker_name": community.speaker_name,
+        "channel_name": community.channel_name,
+        "guild_name": community.guild_name,
+        "channel_transcript": community.transcript or None,
+        "topic_summary": community.topic_summary,
+        "ambient_context": community.ambient,
+    }
 
 
 def _abstained(status: str) -> ComposedAnswer:
@@ -150,12 +164,22 @@ class GroundedComposer:
         budget: LLMCallBudget,
         web: Sequence[str] = (),
         attachments: Sequence[str] = (),
+        community: CommunityPrompt | None = None,
     ) -> ComposedAnswer:
         """No evidence means no LLM call: a reply with nothing to bind to could only invent."""
         if not evidence:
             return _abstained("no_evidence")
         prompt = self._prompt(
-            question, evidence, emotion, history, memories, summary, budget, web, attachments
+            question,
+            evidence,
+            emotion,
+            history,
+            memories,
+            summary,
+            budget,
+            web,
+            attachments,
+            community,
         )
         response = await self._llm.generate(prompt)
         try:
@@ -201,6 +225,7 @@ class GroundedComposer:
         budget: LLMCallBudget,
         web: Sequence[str] = (),
         attachments: Sequence[str] = (),
+        community: CommunityPrompt | None = None,
     ) -> ComposedAnswer:
         """Conversation in Chisa's own voice; no retrieval and no claims to bind (MODE-008)."""
         built = self._companion_builder.build(
@@ -217,6 +242,7 @@ class GroundedComposer:
             tool_result=_context_block(web, attachments),
             is_small_talk=True,
             persona_trait_type=COMPANION_TRAITS,
+            **_community_args(community),
         ).prompt
         prompt = built.model_copy(
             update={
@@ -249,6 +275,7 @@ class GroundedComposer:
         budget: LLMCallBudget,
         web: Sequence[str] = (),
         attachments: Sequence[str] = (),
+        community: CommunityPrompt | None = None,
     ) -> StructuredPrompt:
         built = self._builder.build(
             emotion=emotion,
@@ -262,6 +289,7 @@ class GroundedComposer:
             budget_mode=BudgetMode.RAG,
             evidence=list(evidence),
             tool_result=_context_block(web, attachments),
+            **_community_args(community),
         ).prompt
         sentiment = built.response_schema.get("properties", {}).get("sentiment")
         if not isinstance(sentiment, dict):
