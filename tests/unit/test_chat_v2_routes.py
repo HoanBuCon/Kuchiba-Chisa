@@ -174,7 +174,7 @@ class OwnedThreads(Threads):
     async def recent_turns(self, thread_id, limit):
         return [self.turn]
 
-    async def create(self, owner, channel, mode):
+    async def create(self, owner, channel, mode, *, is_guest=False):
         return Thread(uuid4(), owner, channel, mode, None, datetime.now(UTC))
 
     async def update(self, thread_id, owner, *, title, mode):

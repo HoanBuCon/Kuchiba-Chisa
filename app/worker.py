@@ -27,6 +27,10 @@ from app.infrastructure.background.core_memory_consolidation_handler import (
     ConsolidationJobScheduler,
     CoreMemoryConsolidationJobHandler,
 )
+from app.infrastructure.background.guest_retention import (
+    GuestRetentionSweeper,
+    PostgresGuestThreadPurger,
+)
 from app.infrastructure.background.job_handlers import (
     BackgroundTurnSourceReader,
     CommunityStateJobHandler,
@@ -190,6 +194,17 @@ async def run_worker() -> None:
             interval_seconds=settings.MEMORY_REFLECTION_CHECK_INTERVAL_SECONDS,
         ).run(reflection_stop)
     )
+    guest_retention_stop = asyncio.Event()
+    guest_retention = asyncio.create_task(
+        GuestRetentionSweeper(
+            PostgresGuestThreadPurger(AsyncSessionFactory),
+            enabled=settings.GUEST_RETENTION_ENABLED,
+            retention_days=settings.GUEST_RETENTION_DAYS,
+            interval_seconds=settings.GUEST_RETENTION_INTERVAL_SECONDS,
+            batch_size=settings.GUEST_RETENTION_BATCH_SIZE,
+            max_batches=settings.GUEST_RETENTION_MAX_BATCHES_PER_SWEEP,
+        ).run(guest_retention_stop)
+    )
     try:
         await worker.run()
     finally:
@@ -197,6 +212,8 @@ async def run_worker() -> None:
         await expiry
         reflection_stop.set()
         await reflection
+        guest_retention_stop.set()
+        await guest_retention
         await _stop_heartbeat(heartbeat)
         await redis_service.disconnect()
         await qdrant_service.disconnect()

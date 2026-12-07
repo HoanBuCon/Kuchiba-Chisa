@@ -919,10 +919,16 @@ class AdvancedTurnService:
     async def _thread(self, request: TurnRequest) -> Thread:
         if request.thread_id is None and request.channel_thread_id is not None:
             return await self._threads.get_or_create(
-                request.channel_thread_id, request.owner, request.channel, ChatMode.ADVANCED
+                request.channel_thread_id,
+                request.owner,
+                request.channel,
+                ChatMode.ADVANCED,
+                is_guest=request.is_guest,
             )
         if request.thread_id is None:
-            return await self._threads.create(request.owner, request.channel, ChatMode.ADVANCED)
+            return await self._threads.create(
+                request.owner, request.channel, ChatMode.ADVANCED, is_guest=request.is_guest
+            )
         thread = await self._threads.get(request.thread_id, request.owner)
         if thread is None:
             raise ThreadNotFoundError(str(request.thread_id))
