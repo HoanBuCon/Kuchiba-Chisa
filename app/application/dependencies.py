@@ -750,6 +750,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.domain.services.agent_tools.memory_context_tools import memory_context_tools
     from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
     from app.domain.services.knowledge.composer import GroundedComposer
+    from app.domain.services.knowledge.context_packer import ContextPacker, PackerSettings
     from app.domain.services.knowledge.lore_search import LoreSearchService, LoreSearchSettings
     from app.domain.services.knowledge.question_router import QuestionRouter
     from app.domain.services.knowledge.structured_tools import StructuredTools
@@ -779,6 +780,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.infrastructure.knowledge.llm_image_describer import LlmImageDescriber
     from app.infrastructure.knowledge.llm_query_translator import LlmQueryTranslator
     from app.infrastructure.knowledge.llm_question_understander import LlmQuestionUnderstander
+    from app.infrastructure.knowledge.parent_text_source import PostgresParentTextSource
     from app.infrastructure.knowledge.personal_context import PostgresPersonalContext
     from app.infrastructure.knowledge.qdrant_lore_index import QdrantLoreIndex
     from app.infrastructure.observability import operational_telemetry
@@ -887,6 +889,19 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         agent_checkpoints=RedisAgentCheckpointStore(redis_service),
         interrupt_ttl_seconds=settings.AGENT_INTERRUPT_TTL_SECONDS,
         image_describer=LlmImageDescriber(container.llm, _ingest_transient_images),
+        context_packer=(
+            ContextPacker(
+                PackerSettings(parent_expansion=settings.ADV_PARENT_EXPANSION),
+                embedder=container.embedder,
+                parents=(
+                    PostgresParentTextSource(AsyncSessionFactory)
+                    if settings.ADV_PARENT_EXPANSION
+                    else None
+                ),
+            )
+            if settings.ADV_CONTEXT_PACKER
+            else None
+        ),
         community_context=RedisCommunityContext(
             redis_service,
             container.community_state_store,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from enum import StrEnum
@@ -132,6 +133,8 @@ class SpanHandle(Protocol):
 
     def set_token_usage(self, input_tokens: int, output_tokens: int) -> None: ...
 
+    def set_section_tokens(self, tokens: Mapping[str, int]) -> None: ...
+
 
 class IOperationalTelemetry(Protocol):
     def span(
@@ -178,6 +181,9 @@ class _NoopSpan:
         return None
 
     def set_token_usage(self, input_tokens: int, output_tokens: int) -> None:
+        return None
+
+    def set_section_tokens(self, tokens: Mapping[str, int]) -> None:
         return None
 
 

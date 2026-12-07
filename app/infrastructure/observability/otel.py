@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import fields
 from typing import Any
@@ -32,6 +32,7 @@ from app.domain.observability.steps import (
     registered_step_names,
     registered_tool_names,
 )
+from app.domain.services.knowledge.context_packer import PackSection
 from app.domain.services.knowledge.lane_router import Lane
 
 _MAX_VALUES_PER_DIMENSION = 128
@@ -196,6 +197,8 @@ class _DimensionLimiter:
 
 
 _MAX_TOKEN_COUNT = 10_000_000
+# Section names come from a closed enum, so the attribute keys stay bounded (MON-012).
+_PACK_SECTIONS = frozenset(section.value for section in PackSection)
 
 
 class _OtelSpanHandle:
@@ -219,6 +222,12 @@ class _OtelSpanHandle:
         ):
             if isinstance(value, int) and 0 <= value <= _MAX_TOKEN_COUNT:
                 self._span.set_attribute(key, value)
+
+    def set_section_tokens(self, tokens: Mapping[str, int]) -> None:
+        for section, count in tokens.items():
+            valid = isinstance(count, int) and 0 <= count <= _MAX_TOKEN_COUNT
+            if section in _PACK_SECTIONS and valid:
+                self._span.set_attribute(f"chisa.pack.tokens.{section}", count)
 
     def set_status(self, status: str, failure_class: str | None = None) -> None:
         self._status_set = True

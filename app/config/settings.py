@@ -223,6 +223,9 @@ class Settings(BaseSettings):
     # v2 chat is the default path (R6-05a); CHAT_V2_ENABLED=false is the rollback to v1 and needs
     # KNOWLEDGE_CORPUS_VERSION when on.
     CHAT_V2_ENABLED: bool = True
+    # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.
+    ADV_CONTEXT_PACKER: bool = False
+    ADV_PARENT_EXPANSION: bool = False
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)
     # Turns not yet summarized beyond this many tokens queue a rolling summary (CONV-003).

@@ -98,6 +98,7 @@ from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import ComposedAnswer
+from app.domain.services.knowledge.context_packer import ContextPacker, PackInput
 from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
 from app.domain.services.knowledge.understanding import (
     IQuestionUnderstander,
@@ -115,6 +116,7 @@ LOAD_PERSONAL_STEP = register_step("load_personal", StepKind.RETRIEVE)
 UNDERSTAND_STEP = register_step("understand", StepKind.ROUTE)
 RETRIEVE_STEP = register_step("retrieve", StepKind.RETRIEVE)
 COMPOSE_STEP = register_step("compose", StepKind.GENERATE)
+CONTEXT_PACK_STEP = register_step("context_pack", StepKind.PREPARE)
 PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
@@ -310,6 +312,19 @@ class _Conversation:
 
 
 @dataclass(frozen=True)
+class _ComposeContext:
+    """What the Composer is given besides the question; the Context Packer may shrink it."""
+
+    evidence: Sequence[Evidence]
+    history: list[dict[str, str]]
+    memories: list[str]
+    summary: str | None
+    web: Sequence[str]
+    attachments: Sequence[str]
+    reference: str | None
+
+
+@dataclass(frozen=True)
 class _TurnPlan:
     lane: Lane
     english: str | None = None
@@ -390,7 +405,9 @@ class AdvancedTurnService:
         image_describer: IImageDescriber | None = None,
         community_context: ICommunityContext | None = None,
         community_builder: CommunityContextBuilder | None = None,
+        context_packer: ContextPacker | None = None,
     ) -> None:
+        self._context_packer = context_packer
         self._image_describer = image_describer
         self._community = community_context
         self._community_builder = community_builder or CommunityContextBuilder()
@@ -1111,20 +1128,58 @@ class AdvancedTurnService:
             return self._composer.compose_list(found.listed)
         loaded = await personal
         community, emotion = await self._community_prompt(request, loaded.emotion)
+        context = _ComposeContext(
+            evidence=() if found.abstain else found.evidence,
+            history=_history(conversation.history),
+            memories=[*loaded.memories, *recalled],
+            summary=conversation.summary.summary if conversation.summary else None,
+            web=web,
+            attachments=request.attachment_notes,
+            reference=request.reference_note,
+        )
+        if self._context_packer is not None and context.evidence:
+            context = await self._packed(request.message, context)
         with self._telemetry.step(COMPOSE_STEP):
             return await self._composer.compose(
                 request.message,
-                () if found.abstain else found.evidence,
+                context.evidence,
                 emotion=emotion,
-                history=_history(conversation.history),
-                memories=[*loaded.memories, *recalled],
-                summary=conversation.summary.summary if conversation.summary else None,
+                history=context.history,
+                memories=context.memories,
+                summary=context.summary,
                 budget=budget,
-                web=web,
-                attachments=request.attachment_notes,
-                reference=request.reference_note,
+                web=context.web,
+                attachments=context.attachments,
+                reference=context.reference,
                 community=community,
             )
+
+    async def _packed(self, question: str, context: _ComposeContext) -> _ComposeContext:
+        """Fits every prompt section to its budget; only the token counts reach the trace."""
+        assert self._context_packer is not None
+        with self._telemetry.step(CONTEXT_PACK_STEP) as span:
+            packed = await self._context_packer.pack(
+                PackInput(
+                    question=question,
+                    evidence=context.evidence,
+                    history=context.history,
+                    memories=context.memories,
+                    summary=context.summary,
+                    web=context.web,
+                    attachments=context.attachments,
+                    reference=context.reference,
+                )
+            )
+            span.set_section_tokens({section.value: n for section, n in packed.tokens.items()})
+        return _ComposeContext(
+            evidence=packed.evidence,
+            history=list(packed.history),
+            memories=list(packed.memories),
+            summary=packed.summary,
+            web=packed.web,
+            attachments=packed.attachments,
+            reference=packed.reference,
+        )
 
     async def _community_prompt(
         self, request: TurnRequest, emotion: EmotionState
