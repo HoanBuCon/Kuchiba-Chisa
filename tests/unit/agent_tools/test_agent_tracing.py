@@ -70,6 +70,35 @@ async def test_a_run_nests_nodes_and_tools_under_invoke_agent() -> None:
     assert CANARY not in capture.attribute_text()
 
 
+async def test_invoke_agent_is_a_child_of_the_chat_turn_span() -> None:
+    capture = OtelCapture()
+    runtime, limits = _traced_runtime([[_rag()]], capture)
+    service = AdvancedTurnService(
+        Threads(),
+        Flow(),
+        Composer(),
+        agent=runtime,
+        agent_limits=limits,
+        telemetry=capture.telemetry,
+    )
+    request = TurnRequest(
+        owner="u",
+        channel="web",
+        message="Tacet Field là gì?",
+        turn_id=uuid4(),
+        mode_override=ChatMode.AGENTIC,
+        can_use_agentic=True,
+    )
+
+    _ = [event async for event in service.run(request)]
+
+    spans = capture.spans()
+    (invoke,) = capture.spans_named("invoke_agent")
+    (root,) = capture.spans_named("chat.turn")
+    assert _parent_name(invoke, spans) == "chat.turn"
+    assert invoke.parent.span_id == root.context.span_id
+
+
 async def test_a_failing_tool_marks_its_span_without_leaking_its_error() -> None:
     capture = OtelCapture()
 
