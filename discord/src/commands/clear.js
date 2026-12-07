@@ -277,7 +277,7 @@ export async function execute(client, interaction, discordUser) {
         await interaction.editReply({ embeds: [embed] });
       } else {
         logger.info({ userId: interaction.user.id, coreUserId: discordUser.core_user_id }, 'Clearing self private memory');
-        await coreRagClient.clearMemory(interaction.user.id, { guildId, channelId: interaction.channelId });
+        await coreRagClient.clearSelfMemory(interaction.user.id, { guildId, channelId: interaction.channelId });
         await repositories.interactions.clearUserInteractions(discordUser.core_user_id, interactionId);
         await repositories.users.markCleared(discordUser.core_user_id);
 
@@ -484,7 +484,7 @@ export async function executePrefix(client, message, argsText, discordUser) {
         await message.reply({ embeds: [embed] });
       } else {
         logger.info({ userId: message.author.id, coreUserId: discordUser.core_user_id }, 'Prefix clearing self private memory');
-        await coreRagClient.clearMemory(message.author.id, { guildId, channelId: message.channelId });
+        await coreRagClient.clearSelfMemory(message.author.id, { guildId, channelId: message.channelId });
         await repositories.interactions.clearUserInteractions(discordUser.core_user_id, interactionId);
         await repositories.users.markCleared(discordUser.core_user_id);
 

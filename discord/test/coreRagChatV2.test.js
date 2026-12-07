@@ -171,15 +171,39 @@ test('community mode with the flag on goes through v2 with the transcript and th
   assert.equal(result.response, 'Dạ Senpai.');
 });
 
-test('community mode with the flag off, or with images, stays on v1', async (t) => {
+test('community mode with the flag off stays on v1, images go to v2', async (t) => {
   const off = clientWith('{"response":"v1"}', { enabled: false });
   t.after(off.restore);
   await off.client.askCommunity(COMMUNITY);
   assert.match(off.calls[0].url, /\/api\/v1\/community\/chat$/);
   off.restore();
 
-  const on = clientWith('{"response":"v1"}');
+  const on = clientWith(COMPLETED);
   t.after(on.restore);
   await on.client.askCommunity({ ...COMMUNITY, images: ['https://x/y.png'] });
-  assert.match(on.calls[0].url, /\/api\/v1\/community\/chat$/);
+  assert.match(on.calls[0].url, /\/api\/v2\/chat\/turns$/);
+  assert.deepEqual(on.calls[0].body.images, ['https://x/y.png']);
+  assert.equal(on.calls[0].body.community.channel_name, 'chat');
+});
+
+test('self clear with v2 on erases the guild-scoped memory with a chat:write token', async (t) => {
+  const { client, calls, restore } = clientWith('', { enabled: true });
+  t.after(restore);
+
+  await client.clearSelfMemory('discord-user-1', { guildId: 'g1', channelId: 'c1' });
+
+  assert.equal(calls[0].method, 'DELETE');
+  assert.match(calls[0].url, /\/api\/v2\/me\/channel-memory$/);
+  assert.equal(calls[0].claims.sub, 'discord-user-1');
+  assert.equal(calls[0].claims.tenant_id, 'g1');
+  assert.deepEqual(calls[0].claims.scopes, ['chat:write']);
+});
+
+test('self clear with v2 off keeps the v1 memory wipe', async (t) => {
+  const { client, calls, restore } = clientWith('{"status":"ok"}', { enabled: false });
+  t.after(restore);
+
+  await client.clearSelfMemory('discord-user-1', { guildId: 'g1', channelId: 'c1' });
+
+  assert.match(calls[0].url, /\/api\/v1\/chat\/clear\/discord-user-1$/);
 });

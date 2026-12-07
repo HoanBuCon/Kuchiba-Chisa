@@ -23,7 +23,9 @@ from app.application.chat_turns import (
     TurnRequest,
 )
 from app.application.dependencies import (
+    get_chat_admission_control,
     get_chat_turn_runtime,
+    get_clear_user_memory_use_case,
     get_entity_image_service,
     get_manage_personal_memory_use_case,
     get_memory_policy_service,
@@ -42,7 +44,11 @@ from app.domain.services.core_memory import CoreMemory
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
-from app.interface.api.dependencies.chat_admission import Admission, admit_chat
+from app.interface.api.dependencies.chat_admission import (
+    Admission,
+    admit_chat,
+    deny_workload_account_target,
+)
 from app.interface.api.dependencies.security import require_permission, require_scope
 from app.interface.middlewares.observability import mark_stream_first_token
 
@@ -60,6 +66,8 @@ MAX_TITLE_CHARS = 255
 THREAD_LIST_LIMIT = 50
 THREAD_TURNS_LIMIT = 50
 MAX_MEMORY_CHARS = 2000
+DEFAULT_RETENTION_DAYS = 365
+MAX_RETENTION_DAYS = 365
 MEMORY_PAGE_DEFAULT = 20
 MEMORY_PAGE_MAX = 100
 STREAM_HEADERS = {
@@ -459,6 +467,84 @@ async def delete_thread(thread_id: UUID, principal: Writer) -> None:
     runtime = await get_chat_turn_runtime()
     if not await runtime.threads.delete(thread_id, _owner(principal)):
         raise _not_found()
+
+
+class PreferencesPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    memory_enabled: bool | None = None
+    retention_days: int | None = Field(default=None, ge=1, le=MAX_RETENTION_DAYS)
+
+
+class PreferencesView(BaseModel):
+    memory_enabled: bool
+    retention_days: int | None
+    consented_at: str | None
+
+
+def _preferences_view(policy: Any) -> PreferencesView:
+    return PreferencesView(
+        memory_enabled=policy.long_term_memory_enabled,
+        retention_days=policy.retention_days,
+        consented_at=policy.consented_at.isoformat() if policy.consented_at else None,
+    )
+
+
+@router.get("/me/preferences", dependencies=[Depends(_enabled)])
+async def get_preferences(
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
+) -> PreferencesView:
+    policy = await memory_policy.get(
+        session, memory_subject_uuid(principal), is_guest=principal.is_guest
+    )
+    return _preferences_view(policy)
+
+
+@router.put("/me/preferences", dependencies=[Depends(_enabled)])
+async def update_preferences(
+    body: PreferencesPatch,
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
+) -> PreferencesView:
+    """Turning memory off erases everything derived from it; guests can never turn it on."""
+    subject = memory_subject_uuid(principal)
+    current = await memory_policy.get(session, subject, is_guest=principal.is_guest)
+    enabled = body.memory_enabled
+    if enabled is None:
+        enabled = current.long_term_memory_enabled
+    if enabled and not _is_member(principal):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account required")
+    retention = body.retention_days or current.retention_days or DEFAULT_RETENTION_DAYS
+    policy = await memory_policy.update(
+        session, subject, enabled=enabled, retention_days=retention if enabled else None
+    )
+    await session.commit()
+    return _preferences_view(policy)
+
+
+@router.delete(
+    "/me/channel-memory",
+    dependencies=[Depends(_enabled)],
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={status.HTTP_202_ACCEPTED: {"description": "Erasure is pending retry"}},
+)
+async def clear_channel_memory(
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    clear_use_case: Annotated[Any, Depends(get_clear_user_memory_use_case)],
+    admission: Annotated[Any, Depends(get_chat_admission_control)],
+) -> Response:
+    """Discord `/clear`: erases everything filed under this (guild, user) or DM, no other scope."""
+    if principal.kind != WORKLOAD_KIND:
+        raise _not_found()
+    await deny_workload_account_target(admission, session, principal, principal.subject_id)
+    result = await clear_use_case.execute(session, _owner(principal))
+    if result["status"] != "completed":
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me/memory/core", dependencies=[Depends(_enabled)])

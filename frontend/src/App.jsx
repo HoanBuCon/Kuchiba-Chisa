@@ -902,6 +902,7 @@ export default function App() {
         onClose={() => setIsMemoryOpen(false)}
         v1Base={BASE}
         v2Base={V2_BASE}
+        chatV2={CHAT_V2}
         getToken={async () => (await ensureSession()).access_token}
       />
       <AuthModal

@@ -48,6 +48,7 @@ export class CoreRagClient {
     this.chatV2Enabled = env.coreRag.chatV2Enabled;
     this.chatV2Path = env.coreRag.chatV2Path;
     this.clearPathTemplate = env.coreRag.clearPathTemplate;
+    this.channelMemoryPath = env.coreRag.channelMemoryPath;
     this.timeoutMs = env.coreRag.timeoutMs;
     this.retryCount = env.coreRag.retryCount;
   }
@@ -356,6 +357,23 @@ export class CoreRagClient {
     });
 
     return payload;
+  }
+
+  // With chat v2 a self `/clear` erases this guild's (or DM's) memory for the user; v1 wipes all of it.
+  async clearSelfMemory(discordUserId, { guildId = null, channelId = null } = {}) {
+    if (!this.chatV2Enabled) {
+      return this.clearMemory(discordUserId, { guildId, channelId });
+    }
+    const workloadToken = this.createWorkloadToken({
+      subjectId: discordUserId,
+      tenantId: guildId,
+      channelId,
+      scopes: ['chat:write'],
+    });
+    return this.requestJson(this.buildUrl(this.channelMemoryPath), {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${workloadToken}` },
+    });
   }
 
   async clearCommunityMemory({ guildId, scope = 'all', channelId, coreUserId } = {}) {

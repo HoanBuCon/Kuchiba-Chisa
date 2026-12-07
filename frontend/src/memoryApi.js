@@ -1,4 +1,4 @@
-// Client for the long-term memory settings: consent on /api/v1, stored items on /api/v2 (MEM-008).
+// Client for the long-term memory settings: consent on /api/v1 or, with chatV2, /api/v2/me/preferences; stored items on /api/v2 (MEM-008).
 
 export const DEFAULT_RETENTION_DAYS = 365;
 
@@ -6,7 +6,7 @@ export const CONFIRM_DISABLE =
   'Tắt trí nhớ dài hạn sẽ xoá toàn bộ những gì Chisa đã nhớ về Senpai. Senpai có chắc không?';
 export const CONFIRM_ERASE = 'Xoá toàn bộ trí nhớ dài hạn của Chisa về Senpai? Không thể hoàn tác.';
 
-export function memoryApi({ v1Base, v2Base, getToken, fetchImpl = fetch }) {
+export function memoryApi({ v1Base, v2Base, getToken, chatV2 = false, fetchImpl = fetch }) {
   const request = async (base, path, options = {}) => {
     const response = await fetchImpl(`${base}${path}`, {
       ...options,
@@ -18,7 +18,22 @@ export function memoryApi({ v1Base, v2Base, getToken, fetchImpl = fetch }) {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.status === 204 ? null : response.json();
   };
-  return {
+  const v2Consent = {
+    getConsent: async () => {
+      const preferences = await request(v2Base, '/me/preferences');
+      return { ...preferences, enabled: preferences.memory_enabled };
+    },
+    setConsent: (enabled) =>
+      request(v2Base, '/me/preferences', {
+        method: 'PUT',
+        body: JSON.stringify(
+          enabled
+            ? { memory_enabled: true, retention_days: DEFAULT_RETENTION_DAYS }
+            : { memory_enabled: false },
+        ),
+      }),
+  };
+  const v1Consent = {
     getConsent: () => request(v1Base, '/chat/me/memory-consent'),
     setConsent: (enabled) =>
       request(v1Base, '/chat/me/memory-consent', {
@@ -27,6 +42,9 @@ export function memoryApi({ v1Base, v2Base, getToken, fetchImpl = fetch }) {
           enabled ? { enabled: true, retention_days: DEFAULT_RETENTION_DAYS } : { enabled: false },
         ),
       }),
+  };
+  return {
+    ...(chatV2 ? v2Consent : v1Consent),
     listItems: () => request(v2Base, '/me/memory/items'),
     deleteItem: (id) => request(v2Base, `/me/memory/items/${id}`, { method: 'DELETE' }),
     // Memories and their facts, then the core profile: the button promises all long-term memory.

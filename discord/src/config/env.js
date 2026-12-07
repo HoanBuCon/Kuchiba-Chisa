@@ -67,6 +67,7 @@ export const env = {
     chatV2Enabled: parseBoolean(process.env.CORE_RAG_CHAT_V2, false),
     chatV2Path: process.env.CORE_RAG_CHAT_V2_PATH ?? '/api/v2/chat/turns',
     clearPathTemplate: process.env.CORE_RAG_CLEAR_PATH_TEMPLATE ?? '/api/v1/chat/clear/{user_id}',
+    channelMemoryPath: process.env.CORE_RAG_CHANNEL_MEMORY_PATH ?? '/api/v2/me/channel-memory',
     timeoutMs: parseInteger(process.env.CORE_RAG_TIMEOUT_MS, 60_000),
     retryCount: parseInteger(process.env.CORE_RAG_RETRY_COUNT, 0),
     workloadJwtSecret: required('CORE_RAG_WORKLOAD_JWT_SECRET'),
