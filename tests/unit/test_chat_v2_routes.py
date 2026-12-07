@@ -491,3 +491,30 @@ def test_an_account_without_chat_permission_is_refused(client, monkeypatch) -> N
     client.app.dependency_overrides[get_effective_permissions] = lambda: frozenset()
 
     assert client.post("/api/v2/chat/turns", json=_turn()).status_code == 403
+
+
+class DeletingThreads(Threads):
+    def __init__(self) -> None:
+        self.deleted = []
+
+    async def delete(self, thread_id, owner):
+        self.deleted.append((thread_id, owner))
+        return True
+
+
+def test_discord_clear_deletes_only_the_callers_channel_thread(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+    threads = DeletingThreads()
+    monkeypatch.setattr(Runtime, "threads", threads)
+    client.app.dependency_overrides[get_current_principal] = lambda: _bot()
+
+    assert client.delete("/api/v2/me/channel-thread").status_code == 204
+
+    owner = memory_subject(_bot())
+    assert threads.deleted == [(channel_thread_id(owner, "guild-1", "channel-1"), owner)]
+
+
+def test_web_callers_have_no_channel_thread_to_clear(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+
+    assert client.delete("/api/v2/me/channel-thread").status_code == 404
