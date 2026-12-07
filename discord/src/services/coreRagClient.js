@@ -32,6 +32,7 @@ export class CoreRagClient {
     this.chatV2Enabled = env.coreRag.chatV2Enabled;
     this.chatV2Path = env.coreRag.chatV2Path;
     this.clearPathTemplate = env.coreRag.clearPathTemplate;
+    this.channelThreadPath = env.coreRag.channelThreadPath;
     this.timeoutMs = env.coreRag.timeoutMs;
     this.retryCount = env.coreRag.retryCount;
   }
@@ -318,6 +319,23 @@ export class CoreRagClient {
     });
 
     return payload;
+  }
+
+  // With chat v2 a self `/clear` resets this channel's thread; the v1 path wipes all memory for the user.
+  async clearSelfMemory(discordUserId, { guildId = null, channelId = null } = {}) {
+    if (!this.chatV2Enabled) {
+      return this.clearMemory(discordUserId, { guildId, channelId });
+    }
+    const workloadToken = this.createWorkloadToken({
+      subjectId: discordUserId,
+      tenantId: guildId,
+      channelId,
+      scopes: ['chat:write'],
+    });
+    return this.requestJson(this.buildUrl(this.channelThreadPath), {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${workloadToken}` },
+    });
   }
 
   async clearCommunityMemory({ guildId, scope = 'all', channelId, coreUserId } = {}) {
