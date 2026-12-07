@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
+from uuid import UUID
+
+from app.domain.observability.steps import PipelineStep
 
 
 class TraceOperation(StrEnum):
@@ -19,6 +22,11 @@ class TraceOperation(StrEnum):
     LLM_PROVIDER = "llm.provider"
     WORKER_JOB = "worker.job"
     DEPENDENCY_CHECK = "dependency.check"
+    CHAT_TURN = "chat.turn"
+    AI_STEP = "ai.step"
+    INVOKE_AGENT = "invoke_agent"
+    AGENT_NODE = "agent.node"
+    EXECUTE_TOOL = "execute_tool"
 
 
 class CounterSignal(StrEnum):
@@ -107,6 +115,12 @@ class TelemetryDimensions:
     status: str | None = None
     token_type: str | None = None
     outcome: str | None = None
+    mode: str | None = None
+    lane: str | None = None
+    step: str | None = None
+    step_kind: str | None = None
+    tool: str | None = None
+    node: str | None = None
 
 
 class SpanHandle(Protocol):
@@ -114,11 +128,22 @@ class SpanHandle(Protocol):
 
     def set_status(self, status: str, failure_class: str | None = None) -> None: ...
 
+    def set_turn(self, turn_id: UUID) -> None: ...
+
+    def set_token_usage(self, input_tokens: int, output_tokens: int) -> None: ...
+
 
 class IOperationalTelemetry(Protocol):
     def span(
-        self, operation: TraceOperation, dimensions: TelemetryDimensions
+        self,
+        operation: TraceOperation,
+        dimensions: TelemetryDimensions,
+        link: str | None = None,
     ) -> AbstractContextManager[SpanHandle]: ...
+
+    def step(self, step: PipelineStep) -> AbstractContextManager[SpanHandle]: ...
+
+    def current_traceparent(self) -> str | None: ...
 
     def count(
         self,
@@ -149,16 +174,29 @@ class _NoopSpan:
     def set_status(self, status: str, failure_class: str | None = None) -> None:
         return None
 
+    def set_turn(self, turn_id: UUID) -> None:
+        return None
+
+    def set_token_usage(self, input_tokens: int, output_tokens: int) -> None:
+        return None
+
 
 class NoopOperationalTelemetry:
     """Zero-cost-enough default used when OTLP export is disabled."""
 
     def span(
-        self, operation: TraceOperation, dimensions: TelemetryDimensions
+        self,
+        operation: TraceOperation,
+        dimensions: TelemetryDimensions,
+        link: str | None = None,
     ) -> AbstractContextManager[SpanHandle]:
-        from contextlib import nullcontext
-
         return nullcontext(_NoopSpan())
+
+    def step(self, step: PipelineStep) -> AbstractContextManager[SpanHandle]:
+        return nullcontext(_NoopSpan())
+
+    def current_traceparent(self) -> str | None:
+        return None
 
     def count(
         self,

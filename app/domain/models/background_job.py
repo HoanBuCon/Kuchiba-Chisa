@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
@@ -197,6 +198,27 @@ class BackgroundJobSubmission:
         if not 1 <= self.max_attempts <= 10:
             raise ValueError("max_attempts must be between 1 and 10")
         validate_persisted_payload(self.payload)
+
+
+TRACE_PAYLOAD_KEY = "trace_id"
+_TRACEPARENT = re.compile(r"00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-[0-9a-f]{2}")
+
+
+def with_trace_link(
+    submission: BackgroundJobSubmission, traceparent: str | None
+) -> BackgroundJobSubmission:
+    """Stores the queuing turn's W3C traceparent in the payload's ``trace_id`` field."""
+    if not traceparent:
+        return submission
+    return replace(submission, payload={**submission.payload, TRACE_PAYLOAD_KEY: traceparent})
+
+
+def trace_link(payload: dict[str, Any]) -> str | None:
+    """The stored traceparent, or None for a missing, legacy or malformed value."""
+    value = payload.get(TRACE_PAYLOAD_KEY)
+    if isinstance(value, str) and _TRACEPARENT.fullmatch(value):
+        return value
+    return None
 
 
 @dataclass(frozen=True)

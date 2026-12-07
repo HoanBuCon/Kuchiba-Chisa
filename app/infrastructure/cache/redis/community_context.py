@@ -9,10 +9,12 @@ from uuid import UUID
 from app.domain.interfaces.background_jobs import IDurableBackgroundJobQueue
 from app.domain.interfaces.cache_provider import ICacheProvider
 from app.domain.interfaces.community_state import ICommunityStateStore
+from app.domain.interfaces.observability import IOperationalTelemetry, NoopOperationalTelemetry
 from app.domain.models.background_job import (
     BackgroundJobSubmission,
     BackgroundJobType,
     CommunitySummaryPayload,
+    with_trace_link,
 )
 from app.domain.models.community_context import ChannelState
 from app.domain.models.community_state import CommunityTurn
@@ -40,6 +42,7 @@ class RedisCommunityContext:
         session_factory: Callable[[], Any],
         queue: IDurableBackgroundJobQueue,
         pii: PiiRedactor | None = None,
+        telemetry: IOperationalTelemetry | None = None,
     ) -> None:
         self._cache = cache
         self._store = store
@@ -47,6 +50,7 @@ class RedisCommunityContext:
         self._pii = pii or PiiRedactor()
         self._sessions = session_factory
         self._queue = queue
+        self._telemetry = telemetry or NoopOperationalTelemetry()
 
     async def load(self, guild_id: str, channel_id: str) -> ChannelState:
         try:
@@ -105,13 +109,14 @@ class RedisCommunityContext:
         """One durable job per channel and interval bucket, so a replay never queues a second."""
         user_id = normalize_user_id(owner)
         bucket = message_count // self._summarizer.SUMMARIZE_INTERVAL
-        submission = BackgroundJobSubmission(
+        job = BackgroundJobSubmission(
             job_type=BackgroundJobType.COMMUNITY_SUMMARY,
             idempotency_key=f"community-summary:{guild_id}:{channel_id}:{bucket}",
             payload=CommunitySummaryPayload(user_id, guild_id, channel_id, None).as_json(),
             principal_id=user_id,
             tenant_id=guild_id,
         )
+        submission = with_trace_link(job, self._telemetry.current_traceparent())
         try:
             async with self._sessions() as session:
                 await self._queue.enqueue(session, submission)

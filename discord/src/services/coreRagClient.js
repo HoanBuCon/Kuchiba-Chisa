@@ -17,6 +17,15 @@ export function discordTurnId(messageId) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+// W3C trace context, so the bot request and the Core turn share one trace (MON-016).
+export function createTraceparent() {
+  return `00-${crypto.randomBytes(16).toString('hex')}-${crypto.randomBytes(8).toString('hex')}-01`;
+}
+
+export function traceIdOf(traceparent) {
+  return traceparent.split('-')[1];
+}
+
 export function parseTurnEvents(text) {
   return text
     .split(/\r?\n\r?\n/)
@@ -102,6 +111,7 @@ export class CoreRagClient {
 
   async requestJson(url, options, { retries = this.retryCount } = {}) {
     let lastError = null;
+    const traceparent = createTraceparent();
 
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       const controller = new AbortController();
@@ -113,6 +123,7 @@ export class CoreRagClient {
           signal: controller.signal,
           headers: {
             'content-type': 'application/json',
+            traceparent,
             ...(options.headers ?? {}),
           },
         });
@@ -144,13 +155,14 @@ export class CoreRagClient {
         if (isLastAttempt) {
           break;
         }
-        logger.warn({ err: error, attempt: attempt + 1 }, 'Core RAG request failed, retrying');
+        logger.warn({ err: error, attempt: attempt + 1, traceId: traceIdOf(traceparent) }, 'Core RAG request failed, retrying');
         await sleep(400 * (attempt + 1));
       } finally {
         clearTimeout(timeout);
       }
     }
 
+    lastError.traceId = traceIdOf(traceparent);
     throw lastError;
   }
 

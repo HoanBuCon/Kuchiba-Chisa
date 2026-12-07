@@ -7,9 +7,12 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import fields
 from typing import Any
+from uuid import UUID
 
 from opentelemetry import metrics, trace
-from opentelemetry.trace import Status, StatusCode
+from opentelemetry.propagate import extract, inject
+from opentelemetry.semconv._incubating.attributes import gen_ai_attributes as gen_ai
+from opentelemetry.trace import Link, Status, StatusCode
 
 from app.domain.interfaces.agent_runtime import AgentStopReason
 from app.domain.interfaces.observability import (
@@ -22,6 +25,14 @@ from app.domain.interfaces.observability import (
     TelemetryDimensions,
     TraceOperation,
 )
+from app.domain.observability.steps import (
+    PipelineStep,
+    StepKind,
+    registered_agent_nodes,
+    registered_step_names,
+    registered_tool_names,
+)
+from app.domain.services.knowledge.lane_router import Lane
 
 _MAX_VALUES_PER_DIMENSION = 128
 _ROUTES = frozenset(
@@ -66,6 +77,9 @@ _JOB_TYPES = frozenset(
     }
 )
 _ALLOWED_VALUES: dict[str, frozenset[str]] = {
+    "mode": frozenset({"advanced", "agentic", "community", "companion"}),
+    "lane": frozenset(lane.value for lane in Lane),
+    "step_kind": frozenset(kind.value for kind in StepKind),
     "method": frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"}),
     "status_class": frozenset({"1xx", "2xx", "3xx", "4xx", "5xx", "cancelled"}),
     "provider": frozenset(
@@ -121,6 +135,40 @@ _ALLOWED_VALUES: dict[str, frozenset[str]] = {
         }
     ),
 }
+_STATIC_ALLOWLISTS: dict[str, frozenset[str]] = {
+    "route": _ROUTES,
+    "stage": _STAGES,
+    "model_profile": _MODEL_PROFILES,
+    "purpose": _PURPOSES,
+    "capability_profile": _CAPABILITY_PROFILES,
+    "job_type": _JOB_TYPES,
+}
+# Registries grow at import time, so these allowlists are read on every call.
+_REGISTRY_ALLOWLISTS = {
+    "step": registered_step_names,
+    "node": registered_agent_nodes,
+    "tool": registered_tool_names,
+}
+_SPAN_NAME_OVERRIDES = {TraceOperation.LLM_PROVIDER: "chat"}
+
+
+def _allowed_values(name: str) -> frozenset[str]:
+    if name in _REGISTRY_ALLOWLISTS:
+        return _REGISTRY_ALLOWLISTS[name]()
+    return _STATIC_ALLOWLISTS.get(name) or _ALLOWED_VALUES.get(name, frozenset())
+
+
+_TRACEPARENT = "traceparent"
+
+
+def _links_from(traceparent: str | None) -> list[Link]:
+    """A malformed traceparent yields no link rather than an error."""
+    if not traceparent:
+        return []
+    span_context = trace.get_current_span(
+        extract({_TRACEPARENT: traceparent})
+    ).get_span_context()
+    return [Link(span_context)] if span_context.is_valid else []
 
 
 class _DimensionLimiter:
@@ -136,21 +184,7 @@ class _DimensionLimiter:
             value = getattr(dimensions, item.name)
             if value is None:
                 continue
-            if item.name == "route":
-                normalized = value if value in _ROUTES else "other"
-            elif item.name == "stage":
-                normalized = value if value in _STAGES else "other"
-            elif item.name == "model_profile":
-                normalized = value if value in _MODEL_PROFILES else "other"
-            elif item.name == "purpose":
-                normalized = value if value in _PURPOSES else "other"
-            elif item.name == "capability_profile":
-                normalized = value if value in _CAPABILITY_PROFILES else "other"
-            elif item.name == "job_type":
-                normalized = value if value in _JOB_TYPES else "other"
-            else:
-                allowed = _ALLOWED_VALUES.get(item.name, frozenset())
-                normalized = value if value in allowed else "other"
+            normalized = value if value in _allowed_values(item.name) else "other"
             with self._lock:
                 known = self._values.setdefault(item.name, set())
                 if normalized not in known and len(known) >= _MAX_VALUES_PER_DIMENSION:
@@ -159,6 +193,9 @@ class _DimensionLimiter:
             result[f"chisa.{item.name}"] = normalized
         return result
 
+
+
+_MAX_TOKEN_COUNT = 10_000_000
 
 
 class _OtelSpanHandle:
@@ -170,6 +207,18 @@ class _OtelSpanHandle:
     def set_dimensions(self, dimensions: TelemetryDimensions) -> None:
         for key, value in self._limiter.attributes(dimensions).items():
             self._span.set_attribute(key, value)
+
+    def set_turn(self, turn_id: UUID) -> None:
+        if isinstance(turn_id, UUID):
+            self._span.set_attribute("chisa.turn_id", str(turn_id))
+
+    def set_token_usage(self, input_tokens: int, output_tokens: int) -> None:
+        for key, value in (
+            (gen_ai.GEN_AI_USAGE_INPUT_TOKENS, input_tokens),
+            (gen_ai.GEN_AI_USAGE_OUTPUT_TOKENS, output_tokens),
+        ):
+            if isinstance(value, int) and 0 <= value <= _MAX_TOKEN_COUNT:
+                self._span.set_attribute(key, value)
 
     def set_status(self, status: str, failure_class: str | None = None) -> None:
         self._status_set = True
@@ -215,12 +264,17 @@ class OpenTelemetryOperationalTelemetry(IOperationalTelemetry):
 
     @contextmanager
     def span(
-        self, operation: TraceOperation, dimensions: TelemetryDimensions
+        self,
+        operation: TraceOperation,
+        dimensions: TelemetryDimensions,
+        link: str | None = None,
     ) -> Iterator[SpanHandle]:
         attributes = self._limiter.attributes(dimensions)
+        attributes.update(self._genai_attributes(operation, attributes))
         with self._tracer.start_as_current_span(
-            operation.value,
+            _SPAN_NAME_OVERRIDES.get(operation, operation.value),
             attributes=attributes,
+            links=_links_from(link),
             record_exception=False,
             set_status_on_exception=False,
         ) as current_span:
@@ -231,6 +285,35 @@ class OpenTelemetryOperationalTelemetry(IOperationalTelemetry):
                 if not handle._status_set:
                     handle.set_status("error", "unhandled")
                 raise
+
+    @contextmanager
+    def step(self, step: PipelineStep) -> Iterator[SpanHandle]:
+        dimensions = TelemetryDimensions(step=step.name, step_kind=step.kind.value)
+        with self.span(TraceOperation.AI_STEP, dimensions) as handle:
+            yield handle
+
+    def current_traceparent(self) -> str | None:
+        span_context = trace.get_current_span().get_span_context()
+        if not span_context.is_valid:
+            return None
+        carrier: dict[str, str] = {}
+        inject(carrier)
+        return carrier.get(_TRACEPARENT)
+
+    @staticmethod
+    def _genai_attributes(
+        operation: TraceOperation, attributes: dict[str, str]
+    ) -> dict[str, str]:
+        if operation is TraceOperation.LLM_PROVIDER:
+            result = {gen_ai.GEN_AI_OPERATION_NAME: "chat"}
+            if "chisa.provider" in attributes:
+                result[gen_ai.GEN_AI_SYSTEM] = attributes["chisa.provider"]
+            if "chisa.model_profile" in attributes:
+                result[gen_ai.GEN_AI_REQUEST_MODEL] = attributes["chisa.model_profile"]
+            return result
+        if operation is TraceOperation.EXECUTE_TOOL and "chisa.tool" in attributes:
+            return {gen_ai.GEN_AI_TOOL_NAME: attributes["chisa.tool"]}
+        return {}
 
     def count(
         self,
@@ -280,13 +363,38 @@ class DelegatingOperationalTelemetry(IOperationalTelemetry):
 
     @contextmanager
     def span(
-        self, operation: TraceOperation, dimensions: TelemetryDimensions
+        self,
+        operation: TraceOperation,
+        dimensions: TelemetryDimensions,
+        link: str | None = None,
     ) -> Iterator[SpanHandle]:
+        with self._guarded(
+            lambda: self._target.span(operation, dimensions, link),
+            lambda: NoopOperationalTelemetry().span(operation, dimensions),
+        ) as handle:
+            yield handle
+
+    @contextmanager
+    def step(self, step: PipelineStep) -> Iterator[SpanHandle]:
+        with self._guarded(
+            lambda: self._target.step(step),
+            lambda: NoopOperationalTelemetry().step(step),
+        ) as handle:
+            yield handle
+
+    def current_traceparent(self) -> str | None:
         try:
-            span_context = self._target.span(operation, dimensions)
+            return self._target.current_traceparent()
+        except Exception:  # noqa: BLE001 - telemetry must never break a request
+            return None
+
+    @contextmanager
+    def _guarded(self, open_target: Any, open_noop: Any) -> Iterator[SpanHandle]:
+        try:
+            span_context = open_target()
             handle = span_context.__enter__()
         except Exception:
-            with NoopOperationalTelemetry().span(operation, dimensions) as noop:
+            with open_noop() as noop:
                 yield noop
             return
         try:

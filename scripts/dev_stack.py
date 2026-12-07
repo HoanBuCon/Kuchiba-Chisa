@@ -1,6 +1,6 @@
 """Chisa DEVELOPMENT stack orchestrator (``make dev-<command>``).
 
-Starts infrastructure (Docker: Postgres, Redis, Qdrant), applies migrations,
+Starts infrastructure (Docker: Postgres, Redis, Qdrant, Jaeger), applies migrations,
 bootstraps the Qdrant alias contract, then runs the backend, worker, frontend and
 (optionally) the Discord bot on the host, waiting for real readiness at each step.
 
@@ -52,7 +52,9 @@ FRONTEND_PORT = 5173
 BACKEND_URL = f"http://127.0.0.1:{BACKEND_PORT}"
 FRONTEND_URL = f"http://127.0.0.1:{FRONTEND_PORT}"
 INFERENCE_URL = f"http://127.0.0.1:{INFERENCE_PORT}"
-INFRA_SERVICES = ("postgres", "redis", "qdrant")
+INFRA_SERVICES = ("postgres", "redis", "qdrant", "jaeger")
+JAEGER_UI_URL = "http://127.0.0.1:16686"
+OTLP_ENDPOINT = "http://127.0.0.1:4318"
 APP_SERVICES = ("inference", "backend", "worker", "frontend", "discord")
 
 LLM_KEYS = {"deepseek": "DEEPSEEK_API_KEY", "groq": "GROQ_API_KEY", "gemini": "GEMINI_API_KEY"}
@@ -390,11 +392,16 @@ def compose_env(env: Env) -> dict[str, str]:
     return merged
 
 
+def probe_jaeger(env: Env) -> bool:
+    return http_status(JAEGER_UI_URL + "/") == 200
+
+
 def infra_status(env: Env) -> dict[str, bool]:
     return {
         "postgres": probe_postgres(env),
         "redis": probe_redis(env),
         "qdrant": probe_qdrant(env),
+        "jaeger": probe_jaeger(env),
     }
 
 
@@ -402,7 +409,7 @@ def ensure_infra(env: Env, secrets: list[str]) -> None:
     status = infra_status(env)
     missing = [name for name, ok in status.items() if not ok]
     if not missing:
-        step("infra", "postgres, redis and qdrant already running (left untouched)")
+        step("infra", "postgres, redis, qdrant and jaeger already running (left untouched)")
         return
     if shutil.which("docker") is None:
         raise DevError(
@@ -424,10 +431,15 @@ def ensure_infra(env: Env, secrets: list[str]) -> None:
         raise DevError(
             f"docker compose failed (is Docker Desktop running? port already used?):\n{detail}"
         )
-    probes = {"postgres": probe_postgres, "redis": probe_redis, "qdrant": probe_qdrant}
+    probes = {
+        "postgres": probe_postgres,
+        "redis": probe_redis,
+        "qdrant": probe_qdrant,
+        "jaeger": probe_jaeger,
+    }
     for name in missing:
         wait_for(name, lambda probe=probes[name]: probe(env), 90)
-    step("infra", "postgres, redis and qdrant are ready")
+    step("infra", "postgres, redis, qdrant and jaeger are ready")
 
 
 def child_env() -> dict[str, str]:
@@ -443,6 +455,11 @@ def child_env() -> dict[str, str]:
         CHAT_V2_ENABLED=os.environ.get("CHAT_V2_ENABLED", "true"),
         VITE_CHAT_V2=os.environ.get("VITE_CHAT_V2", "true"),
         CORE_RAG_CHAT_V2=os.environ.get("CORE_RAG_CHAT_V2", "true"),
+        # Dev always traces to the local Jaeger and keeps every trace (SRS 13.5); these
+        # override .env, so a stray OTEL_ENABLED=false there does not hide the traces.
+        OTEL_ENABLED="true",
+        OTEL_EXPORTER_OTLP_ENDPOINT=OTLP_ENDPOINT,
+        OTEL_TRACE_SAMPLE_RATIO="1.0",
     )
 
 
@@ -897,6 +914,7 @@ def cmd_start(args: argparse.Namespace, python: str) -> int:
     if not args.no_frontend:
         say(f"  web       {FRONTEND_URL}")
     say(f"  api       {BACKEND_URL}   (health: /health, readiness: /ready)")
+    say(f"  traces    {JAEGER_UI_URL}   (Jaeger; dev stack forces OTEL_ENABLED=true, ratio 1.0)")
     say("  logs      make dev-logs SERVICE=[inference|backend|worker|frontend|discord]")
     say("  smoke     make dev-smoke")
     say("  stop      make dev-stop")
@@ -1184,7 +1202,7 @@ def build_parser() -> argparse.ArgumentParser:
     start_flags(sub.add_parser("restart", help="stop the apps, then start again"))
     stop = sub.add_parser("stop", help="stop the apps (infrastructure keeps running)")
     stop.add_argument(
-        "--infra", action="store_true", help="also stop Postgres/Redis/Qdrant (data kept)"
+        "--infra", action="store_true", help="also stop Postgres/Redis/Qdrant/Jaeger (data kept)"
     )
     sub.add_parser("status", help="show infrastructure, migrations and app state")
     logs = sub.add_parser("logs", help="show scrubbed service logs")

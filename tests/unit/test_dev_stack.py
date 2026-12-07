@@ -156,7 +156,7 @@ def test_the_cli_can_never_delete_data() -> None:
 
 def test_dev_compose_is_loopback_only_and_secretless() -> None:
     compose = yaml.safe_load((ROOT / "docker-compose.dev.yml").read_text(encoding="utf-8"))
-    assert set(compose["services"]) == {"postgres", "redis", "qdrant"}
+    assert set(compose["services"]) == {"postgres", "redis", "qdrant", "jaeger"}
     for name, service in compose["services"].items():
         assert all(port.startswith("127.0.0.1:") for port in service["ports"]), name
         assert "secrets" not in service, name
@@ -236,3 +236,11 @@ def test_every_command_is_wired() -> None:
     parser = dev_stack.build_parser()
     commands = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
     assert set(commands.choices) == set(dev_stack.COMMANDS)
+
+
+def test_child_processes_trace_to_the_local_jaeger_even_if_env_disables_it(monkeypatch) -> None:
+    monkeypatch.setenv("OTEL_ENABLED", "false")
+    env = dev_stack.child_env()
+    assert env["OTEL_ENABLED"] == "true"
+    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://127.0.0.1:4318"
+    assert env["OTEL_TRACE_SAMPLE_RATIO"] == "1.0"

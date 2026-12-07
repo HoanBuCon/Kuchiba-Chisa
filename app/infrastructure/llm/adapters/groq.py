@@ -136,12 +136,6 @@ class GroqAdapter(BaseLLMAdapter):
             reasoning_content=reasoning_content,
         )
 
-        try:
-            from app.infrastructure.logging.llm_logger import log_llm_transaction
-            await log_llm_transaction(prompt, llm_response)
-        except Exception as e:
-            log.warning("Failed to log transaction", error=str(e))
-
         if error_to_raise:
             raise error_to_raise
 

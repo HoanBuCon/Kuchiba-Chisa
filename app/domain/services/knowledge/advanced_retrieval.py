@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.domain.interfaces.llm_provider import LLMCallBudget
+from app.domain.interfaces.observability import IOperationalTelemetry, NoopOperationalTelemetry
 from app.domain.models.evidence import Evidence
+from app.domain.observability.steps import StepKind, register_step
 from app.domain.services.knowledge.lore_search import (
     ILoreIndex,
     LoreSearchService,
@@ -15,6 +17,9 @@ from app.domain.services.knowledge.question_router import QuestionRoute, Questio
 from app.domain.services.knowledge.structured_tools import StructuredTools
 
 DIALOGUE_LIMIT = 8
+LORE_SEARCH_STEP = register_step("lore_search", StepKind.RETRIEVE)
+STRUCTURED_LOOKUP_STEP = register_step("structured_lookup", StepKind.RETRIEVE)
+DIALOGUE_FALLBACK_STEP = register_step("dialogue_fallback", StepKind.RETRIEVE)
 
 
 @dataclass(frozen=True)
@@ -37,11 +42,13 @@ class AdvancedRetrieval:
         tools: StructuredTools,
         router: QuestionRouter,
         dialogue: ILoreIndex,
+        telemetry: IOperationalTelemetry | None = None,
     ) -> None:
         self._search = search
         self._tools = tools
         self._router = router
         self._dialogue = dialogue
+        self._telemetry = telemetry or NoopOperationalTelemetry()
 
     async def retrieve(
         self,
@@ -50,22 +57,25 @@ class AdvancedRetrieval:
         *,
         english: str | None = None,
     ) -> AdvancedEvidence:
-        found = await self._search.search(question, budget, english=english)
+        with self._telemetry.step(LORE_SEARCH_STEP):
+            found = await self._search.search(question, budget, english=english)
         route = self._router.route((question, found.query), found.entities)
         if route.unknown_chapter:
             # Search would find a similar name, like "Act VII" for an unreleased "Chapter VII".
             return AdvancedEvidence((), found.query, True, False, found.degraded)
-        listed = self._listed(route)
-        profiles = tuple(
-            item for item in map(self._tools.get_entity, route.profiles) if item is not None
-        )
+        with self._telemetry.step(STRUCTURED_LOOKUP_STEP):
+            listed = self._listed(route)
+            profiles = tuple(
+                item for item in map(self._tools.get_entity, route.profiles) if item is not None
+            )
         # A profile card is context, not an answer: a question about a fact the card lacks
         # must still abstain, so only listings and strong search results count as sufficient.
         sufficient = bool(listed) or found.strong
         extra: tuple[Evidence, ...] = ()
         expanded = False
         if not sufficient and found.entities:
-            extra = await self._dialogue_evidence(found.query, found.vector, found.entities)
+            with self._telemetry.step(DIALOGUE_FALLBACK_STEP):
+                extra = await self._dialogue_evidence(found.query, found.vector, found.entities)
             expanded = True
         evidence = self._unique((*listed, *profiles, *found.evidence, *extra))
         return AdvancedEvidence(

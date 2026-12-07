@@ -26,7 +26,7 @@ def test_observability_is_opt_in_and_uses_bounded_defaults() -> None:
     configured = _settings()
 
     assert configured.OTEL_ENABLED is False
-    assert pytest.approx(0.05) == configured.OTEL_TRACE_SAMPLE_RATIO
+    assert pytest.approx(1.0) == configured.OTEL_TRACE_SAMPLE_RATIO
     assert configured.OTEL_BSP_MAX_QUEUE_SIZE >= configured.OTEL_BSP_MAX_EXPORT_BATCH_SIZE
     assert configured.OTEL_EXPORT_TIMEOUT_SECONDS <= 30.0
 

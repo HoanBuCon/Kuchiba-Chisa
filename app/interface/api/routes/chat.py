@@ -54,11 +54,6 @@ def _sse_event(event_type: str, data: dict) -> str:
 
 def _prepare_chat_context(principal: PrincipalContext, http_request: Request) -> tuple[str, str]:
     """Uses verified identity for all user-scoped chat state."""
-    from app.infrastructure.logging.llm_logger import enable_clean_log
-
-    is_test = http_request.headers.get("X-Enable-Clean-Log") == "true"
-    enable_clean_log.set(is_test)
-
     username = principal.display_name or ("Web Guest" if principal.source == "web" else "Unknown")
     normalized_user_id = memory_subject(principal)
     return username, normalized_user_id

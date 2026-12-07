@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-07 | Trace | [Trace vòng lặp Agentic: invoke_agent, node, công cụ (MON-010)](2026-12-07_tracing_agentic.md) |
 | 2026-12-07 | R6 | [Lật mặc định v2 (R6-05a, CH-001, REL-001)](2026-12-07_r6_05a-lat-co-v2.md) |
 | 2026-12-07 | Nợ kỹ thuật | [Tóm tắt community không cần đồng ý trí nhớ, checkpoint giữ tham số công cụ](2026-12-07_no-ky-thuat_community-checkpoint.md) |
 | 2026-12-07 | R6 | [Gỡ ingestion legacy (R6-09, ING-010)](2026-12-07_r6_09-go-ingestion-legacy.md) |
@@ -35,6 +36,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-07 | R6 | [Tách v2 khỏi v1 (R6-03)](2026-12-07_r6_03-tach-v2-khoi-v1.md) |
 | 2026-12-07 | SEC | [Xoá dữ liệu vãng lai quá 30 ngày (SEC-DATA-003)](2026-12-07_sec-data-003_xoa-du-lieu-khach.md) |
 | 2026-12-07 | R6 | [Ảnh đính kèm và ephemeral reference trên chat v2 (CH-001)](2026-12-07_r6_p1-anh-v2.md) |
+| 2026-12-07 | Tracing | [Lan truyền trace giữa bot, Core và job nền (MON-015, MON-016)](2026-12-07_tracing_lan-truyen.md) |
 | 2026-12-07 | R6 | [Gỡ visualizer và pipeline_tracker (MON-060)](2026-12-07_r6_04-go-visualizer.md) |
 | 2026-12-07 | R6 | [Kênh community qua chat v2 (CONV-005)](2026-12-07_r6_p2-community-v2.md) |
 | 2026-12-07 | R6 | [P3-P5 đồng bộ v2 để bỏ v1](2026-12-07_r6_p3-p5-dong-bo-v2.md) |
@@ -99,3 +101,4 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-03 | R5 | [Lệnh /memory của bot Discord (MEM-008, MEM-009)](2026-12-03_r5_lenh-memory-discord.md) |
 | 2026-11-17 | R2 S7 | [Ảnh thực thể qua URL ký của server (KNW-010)](2026-11-17_r2-s7_anh-thuc-the.md) |
 | 2026-11-16 | R2 S7 | [Độ tin cậy của phép đo: 429 reranker và ca out_of_scope](2026-11-16_r2-s7_do-tin-cay-cua-phep-do.md) |
+| 2026-12-08 | Tracing 2B | [Span cho lượt Advanced (chat.turn, ai.step)](2026-12-08_tracing_advanced.md) |

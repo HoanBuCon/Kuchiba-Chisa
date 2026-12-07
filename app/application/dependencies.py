@@ -228,10 +228,6 @@ class AppContainer:
         )
         from app.infrastructure.database.uow import UnitOfWork
         from app.infrastructure.llm.gateway_factory import generation_policy_fingerprint
-        from app.infrastructure.logging.llm_logger import (
-            log_llm_transaction,
-            log_routing_transaction,
-        )
         from app.infrastructure.observability import operational_telemetry
 
         def user_repo_factory(session: IDbSession):
@@ -368,7 +364,6 @@ class AppContainer:
                 cache=redis_service,
                 conv_repo_factory=conversation_repo_factory,
                 emotion_repo_factory=emotion_repo_factory,
-                routing_logger_callback=log_routing_transaction
             ),
             RAGStage(
                 llm=self.llm,
@@ -382,7 +377,6 @@ class AppContainer:
             ProviderPiiRedactionStage(),
             LLMGenerationStage(
                 llm=self.llm,
-                llm_logger_callback=log_llm_transaction,
                 output_leakage_guard=PromptLeakageGuard(),
                 telemetry=operational_telemetry,
             ),
@@ -810,6 +804,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         StructuredTools(knowledge, version),
         QuestionRouter(knowledge),
         QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
+        telemetry=operational_telemetry,
     )
     composer = GroundedComposer(
         container.llm,
@@ -839,6 +834,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     ):
         agent_tools.register(tool)
     _register_web_search(agent_tools)
+    agent_tools.instrument(operational_telemetry)
     prices = TokenPrices(
         settings.LLM_PRICE_INPUT_PER_MTOK,
         settings.LLM_PRICE_CACHED_INPUT_PER_MTOK,
@@ -864,7 +860,11 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         understander=LlmQuestionUnderstander(
             container.llm, redis_service, telemetry=operational_telemetry
         ),
-        commit=PostgresTurnCommit(AsyncSessionFactory, queue=container.background_job_queue),
+        commit=PostgresTurnCommit(
+            AsyncSessionFactory,
+            queue=container.background_job_queue,
+            telemetry=operational_telemetry,
+        ),
         explicit_memory=PostgresExplicitMemoryWriter(
             AsyncSessionFactory, container.memory_extractor
         ),
@@ -874,7 +874,9 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         summary_trigger_tokens=settings.CHAT_SUMMARY_TRIGGER_TOKENS,
         prices=prices,
         telemetry=operational_telemetry,
-        agent=LangGraphAgentRuntime(agent_tools, container.llm, agent_limits, linker.link),
+        agent=LangGraphAgentRuntime(
+            agent_tools, container.llm, agent_limits, linker.link, operational_telemetry
+        ),
         agent_limits=agent_limits,
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,
@@ -891,6 +893,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             CommunityTopicSummarizer(llm=container.llm, cache=redis_service),
             AsyncSessionFactory,
             container.background_job_queue,
+            telemetry=operational_telemetry,
         ),
     )
     return ChatTurnRuntime(

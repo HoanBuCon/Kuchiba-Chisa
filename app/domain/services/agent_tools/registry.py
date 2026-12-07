@@ -11,7 +11,14 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from app.domain.interfaces.observability import (
+    IOperationalTelemetry,
+    NoopOperationalTelemetry,
+    TelemetryDimensions,
+    TraceOperation,
+)
 from app.domain.models.evidence import Evidence
+from app.domain.observability.steps import register_tool_names
 from app.domain.services.agent_tools.ledger import EvidenceLedger, LedgerEntry
 from app.domain.services.agent_tools.tool_context import bind_tool_context
 
@@ -83,8 +90,11 @@ class AgentTool:
 
 
 class ToolRegistry:
-    def __init__(self, tools: tuple[AgentTool, ...] = ()) -> None:
+    def __init__(
+        self, tools: tuple[AgentTool, ...] = (), telemetry: IOperationalTelemetry | None = None
+    ) -> None:
         self._tools: dict[str, AgentTool] = {}
+        self._telemetry: IOperationalTelemetry = telemetry or NoopOperationalTelemetry()
         for tool in tools:
             self.register(tool)
 
@@ -94,6 +104,11 @@ class ToolRegistry:
         if len(self._tools) >= MAX_TOOLS:
             raise ValueError(f"the agent allows at most {MAX_TOOLS} tools")
         self._tools[tool.name] = tool
+
+    def instrument(self, telemetry: IOperationalTelemetry) -> None:
+        """Trace every tool run and allow its name as a span label, so a new tool needs no code."""
+        self._telemetry = telemetry
+        register_tool_names(spec.name for spec in self.specs())
 
     def specs(self) -> tuple[ToolSpec, ...]:
         return tuple(tool.spec() for tool in self._tools.values())
@@ -116,6 +131,21 @@ class ToolRegistry:
             return ToolError(ToolErrorKind.INVALID_ARGUMENTS, fields)
 
     async def execute(
+        self, name: str, raw_arguments: dict[str, Any], *, step: int, ledger: EvidenceLedger
+    ) -> ToolResult:
+        # Only the name is a label: arguments and results never reach telemetry (MON-013).
+        with self._telemetry.span(
+            TraceOperation.EXECUTE_TOOL, TelemetryDimensions(tool=name)
+        ) as span:
+            result = await self._execute(name, raw_arguments, step=step, ledger=ledger)
+            if result.error is None:
+                span.set_status("ok")
+            else:
+                failure = "timeout" if result.error.kind is ToolErrorKind.TIMEOUT else "unknown"
+                span.set_status("error", failure)
+            return result
+
+    async def _execute(
         self, name: str, raw_arguments: dict[str, Any], *, step: int, ledger: EvidenceLedger
     ) -> ToolResult:
         parsed = self._parse(name, raw_arguments)
