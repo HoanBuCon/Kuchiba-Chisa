@@ -80,21 +80,31 @@ class PostgresThreadStore:
     def __init__(self, session_factory: Callable[[], Any]) -> None:
         self._sessions = session_factory
 
-    async def create(self, owner: str, channel: str, mode: ChatMode) -> Thread:
+    async def create(
+        self, owner: str, channel: str, mode: ChatMode, *, is_guest: bool = False
+    ) -> Thread:
         async with self._sessions() as session:
-            row = ThreadModel(owner_principal=owner, channel=channel, mode=mode.value)
+            row = ThreadModel(
+                owner_principal=owner, channel=channel, mode=mode.value, is_guest=is_guest
+            )
             session.add(row)
             await session.commit()
             await session.refresh(row)
             return _thread(row)
 
     async def get_or_create(
-        self, thread_id: UUID, owner: str, channel: str, mode: ChatMode
+        self, thread_id: UUID, owner: str, channel: str, mode: ChatMode, *, is_guest: bool = False
     ) -> Thread:
         async with self._sessions() as session:
             await session.execute(
                 insert(ThreadModel)
-                .values(id=thread_id, owner_principal=owner, channel=channel, mode=mode.value)
+                .values(
+                    id=thread_id,
+                    owner_principal=owner,
+                    channel=channel,
+                    mode=mode.value,
+                    is_guest=is_guest,
+                )
                 .on_conflict_do_nothing(index_elements=[ThreadModel.id])
             )
             await session.commit()

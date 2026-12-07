@@ -57,7 +57,7 @@ class Threads:
     def __init__(self) -> None:
         self.turns = []
 
-    async def get_or_create(self, thread_id, owner, channel, mode):
+    async def get_or_create(self, thread_id, owner, channel, mode, *, is_guest=False):
         return Thread(thread_id, owner, channel, mode, None, datetime.now(UTC))
 
     async def find_turn(self, thread_id, turn_id):
