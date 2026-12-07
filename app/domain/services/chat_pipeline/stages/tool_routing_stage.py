@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 
 from app.domain.interfaces.cache_provider import ICacheProvider
 from app.domain.interfaces.repositories import IConversationRepository, IEmotionRepository
@@ -21,13 +21,11 @@ class ToolRoutingStage(PipelineStage):
         cache: ICacheProvider,
         conv_repo_factory: Callable[[IDbSession], IConversationRepository],
         emotion_repo_factory: Callable[[IDbSession], IEmotionRepository],
-        routing_logger_callback: Callable[..., Awaitable[None]] | None = None,
     ):
         self.tool_router = tool_router
         self.cache = cache
         self.conv_repo_factory = conv_repo_factory
         self.emotion_repo_factory = emotion_repo_factory
-        self.routing_logger_callback = routing_logger_callback
 
     async def process(self, context: ChatContext) -> ChatContext:
         if context.is_cached_answer:
@@ -72,20 +70,6 @@ class ToolRoutingStage(PipelineStage):
                     has_tool_result=bool(tool_res),
                     query_chars=len(target_query or ""),
                 )
-
-        intent_values = [i.value for i in context.intents]
-
-        # Log Semantic Routing & Tool Decisions
-        if self.routing_logger_callback:
-            await self.routing_logger_callback(
-                user_message=context.user_message,
-                is_small_talk=context.is_small_talk,
-                intents=intent_values,
-                tool_name=tool_name,
-                tool_score=tool_score,
-                tool_result=tool_output_msg or ""
-            )
-
 
         context.tool_output_msg = tool_output_msg
         context.tool_name = tool_name

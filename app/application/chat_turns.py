@@ -6,11 +6,14 @@ import asyncio
 import logging
 import re
 from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import aclosing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 from typing import Any, Protocol
 from uuid import UUID, uuid4
+
+import structlog
 
 from app.application.agent_bulkhead import AgentBulkhead, BulkheadLease
 from app.application.entity_images import EntityImageService
@@ -34,6 +37,7 @@ from app.domain.interfaces.observability import (
     HistogramSignal,
     IOperationalTelemetry,
     NoopOperationalTelemetry,
+    SpanHandle,
     TelemetryDimensions,
     TraceOperation,
 )
@@ -59,6 +63,7 @@ from app.domain.models.thread import (
     TurnRecord,
     resolve_mode,
 )
+from app.domain.observability.steps import StepKind, register_step
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_tools.tool_context import TurnScope, bind_turn_scope
 from app.domain.services.chisa_voice import (
@@ -104,6 +109,14 @@ from app.domain.services.state_manager import StateManager
 from app.domain.services.token_cost import TokenPrices, estimate_cost_usd
 from app.shared.utils.token_estimator import TokenEstimator
 
+PREPARE_STEP = register_step("prepare", StepKind.PREPARE)
+LOAD_CONVERSATION_STEP = register_step("load_conversation", StepKind.PREPARE)
+LOAD_PERSONAL_STEP = register_step("load_personal", StepKind.RETRIEVE)
+UNDERSTAND_STEP = register_step("understand", StepKind.ROUTE)
+RETRIEVE_STEP = register_step("retrieve", StepKind.RETRIEVE)
+COMPOSE_STEP = register_step("compose", StepKind.GENERATE)
+PERSIST_STEP = register_step("persist", StepKind.PERSIST)
+DELIVER_STEP = register_step("deliver", StepKind.DELIVER)
 AMBIENT_DIMENSIONS = ("joy", "sadness", "irritation", "shyness", "curiosity", "comfort")
 # The understanding step and the Composer; a turn never spends a third call (ADV-009).
 ADVANCED_MAX_LLM_CALLS = 2
@@ -141,8 +154,34 @@ STATUS_INPUT_BLOCKED = "input_blocked"
 STATUS_BOUNDARY_REFUSED = "boundary_refused"
 STATUS_INTERRUPTED = "interrupted"
 STATUS_MEMORY_CONSENT_REQUIRED = "memory_consent_required"
+# A refusal completes the turn without an error, so its span is degraded, not a bare "ok".
+_REFUSAL_STATUSES = frozenset(
+    {STATUS_INPUT_BLOCKED, STATUS_MEMORY_CONSENT_REQUIRED, STATUS_BOUNDARY_REFUSED}
+)
 # Keeps the whitespace, so the deltas of a turn join back into its exact text.
 _SENTENCE = re.compile(r"(?<=[.!?]\s)")
+
+
+class _TurnStream:
+    """Hands events from the turn task to the generator one at a time, like a plain yield."""
+
+    def __init__(self) -> None:
+        self._events: asyncio.Queue[TurnEvent | None] = asyncio.Queue()
+
+    async def emit(self, event: TurnEvent) -> None:
+        self._events.put_nowait(event)
+        # Resumes only once the client took the event, so a slow client still paces the turn.
+        await self._events.join()
+
+    def close(self) -> None:
+        self._events.put_nowait(None)
+
+    async def drain(self) -> AsyncIterator[TurnEvent]:
+        while (event := await self._events.get()) is not None:
+            try:
+                yield event
+            finally:
+                self._events.task_done()
 
 
 class ThreadBusyError(RuntimeError):
@@ -374,6 +413,47 @@ class AdvancedTurnService:
         self._telemetry = telemetry or NoopOperationalTelemetry()
 
     async def run(self, request: TurnRequest) -> AsyncIterator[TurnEvent]:
+        """Runs the turn in its own task, which holds the `chat.turn` span as current.
+
+        A span attached across a `yield` is detached from whichever context resumes the
+        generator, so the task owns it and the generator only drains its events.
+        """
+        stream = _TurnStream()
+        task = asyncio.create_task(self._traced_turn(request, stream))
+        task.add_done_callback(lambda _: stream.close())
+        try:
+            async for event in stream.drain():
+                yield event
+            task.result()
+        finally:
+            task.cancel()
+            # Awaited so the span ends and the lock is released before the client is gone.
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _traced_turn(self, request: TurnRequest, stream: _TurnStream) -> None:
+        structlog.contextvars.bind_contextvars(turn_id=str(request.turn_id))
+        with self._telemetry.span(TraceOperation.CHAT_TURN, TelemetryDimensions()) as span:
+            span.set_turn(request.turn_id)
+            try:
+                async with aclosing(self._turn_events(request)) as events:
+                    async for event in events:
+                        self._annotate_turn(span, event)
+                        await stream.emit(event)
+            except asyncio.CancelledError:
+                span.set_status("cancelled", "client_cancelled")
+                raise
+
+    @staticmethod
+    def _annotate_turn(span: SpanHandle, event: TurnEvent) -> None:
+        """Mode and lane are known once the turn starts; the outcome once it completes."""
+        if event.type == EVENT_STARTED:
+            span.set_dimensions(
+                TelemetryDimensions(mode=event.data["mode_effective"], lane=event.data["lane"])
+            )
+        elif event.type == EVENT_COMPLETED:
+            span.set_status("degraded" if event.data["status"] in _REFUSAL_STATUSES else "ok")
+
+    async def _turn_events(self, request: TurnRequest) -> AsyncIterator[TurnEvent]:
         thread = await self._thread(request)
         token = await self._lock.acquire(thread.id) if self._lock else None
         if self._lock and token is None:
@@ -434,25 +514,15 @@ class AdvancedTurnService:
     async def _run_decided(
         self, request: TurnRequest, thread: Thread, decision: ModeDecision
     ) -> AsyncIterator[TurnEvent]:
-        # Everything below reaches providers or storage, so it sees only the masked text.
-        request = replace(request, message=self._pii.redact(request.message).value)
-        assessment = self._injection_guard.assess(request.message, ContentSource.USER)
-        blocked = assessment.action is GuardAction.BLOCK
         budget = self._new_budget(decision)
-        if blocked:
-            refused = ComposedAnswer(INPUT_BLOCKED, abstained=True, status=STATUS_INPUT_BLOCKED)
-            async for event in self._refuse(request, thread, decision, budget, refused):
+        with self._telemetry.step(PREPARE_STEP):
+            request, refusal = await self._prepare(request, thread, budget)
+        if refusal is not None:
+            async for event in self._refuse(request, thread, decision, budget, refusal):
                 yield event
             return
-        if await self._unable_to_remember(request, thread):
-            declined = ComposedAnswer(
-                MEMORY_CONSENT_REQUIRED, abstained=True, status=STATUS_MEMORY_CONSENT_REQUIRED
-            )
-            async for event in self._refuse(request, thread, decision, budget, declined):
-                yield event
-            return
-        request = self._referenced(await self._attached(request, budget))
-        conversation = await self._conversation(thread.id)
+        with self._telemetry.step(LOAD_CONVERSATION_STEP):
+            conversation = await self._conversation(thread.id)
         # Understanding and retrieval do not need the person's context, so it loads beside them.
         personal = asyncio.create_task(self._personal_context(request))
         try:
@@ -464,6 +534,23 @@ class AdvancedTurnService:
             personal.cancel()
             # Awaited so a failure in the losing branch is consumed, not left unretrieved.
             await asyncio.gather(personal, return_exceptions=True)
+
+    async def _prepare(
+        self, request: TurnRequest, thread: Thread, budget: LLMCallBudget
+    ) -> tuple[TurnRequest, ComposedAnswer | None]:
+        """The masked, guarded request, or the refusal that replaces the turn."""
+        # Everything below reaches providers or storage, so it sees only the masked text.
+        request = replace(request, message=self._pii.redact(request.message).value)
+        assessment = self._injection_guard.assess(request.message, ContentSource.USER)
+        if assessment.action is GuardAction.BLOCK:
+            blocked = ComposedAnswer(INPUT_BLOCKED, abstained=True, status=STATUS_INPUT_BLOCKED)
+            return request, blocked
+        if await self._unable_to_remember(request, thread):
+            declined = ComposedAnswer(
+                MEMORY_CONSENT_REQUIRED, abstained=True, status=STATUS_MEMORY_CONSENT_REQUIRED
+            )
+            return request, declined
+        return self._referenced(await self._attached(request, budget)), None
 
     def _referenced(self, request: TurnRequest) -> TurnRequest:
         """Masks the replied-to text like the message and drops it when it looks like an attack."""
@@ -506,7 +593,8 @@ class AdvancedTurnService:
     ) -> AsyncIterator[TurnEvent]:
         yield self._started(request, thread, decision, Lane.ADVANCED)
         record = self._record(request, thread, decision, answer, (), budget, Lane.ADVANCED)
-        await self._threads.save_turn(record)
+        with self._telemetry.step(PERSIST_STEP):
+            await self._threads.save_turn(record)
         yield await self._completed(request.owner, record, replayed=False)
 
     async def _unable_to_remember(self, request: TurnRequest, thread: Thread) -> bool:
@@ -550,7 +638,8 @@ class AdvancedTurnService:
             ):
                 yield event
             return
-        plan = await self._plan(request, conversation.history, budget)
+        with self._telemetry.step(UNDERSTAND_STEP):
+            plan = await self._plan(request, conversation.history, budget)
         yield self._started(request, thread, decision, plan.lane)
         if plan.lane is Lane.COMPANION:
             async for event in self._companion_turn(
@@ -558,7 +647,8 @@ class AdvancedTurnService:
             ):
                 yield event
             return
-        found = await self._flow.retrieve(request.message, budget, english=plan.english)
+        with self._telemetry.step(RETRIEVE_STEP):
+            found = await self._flow.retrieve(request.message, budget, english=plan.english)
         degraded = (*plan.degraded, *found.degraded)
         for item in found.evidence:
             yield _evidence_event(item)
@@ -784,7 +874,8 @@ class AdvancedTurnService:
         conversation: _Conversation,
         image: dict[str, Any] | None = None,
     ) -> AsyncIterator[TurnEvent]:
-        await self._store(request, record, answer, conversation)
+        with self._telemetry.step(PERSIST_STEP):
+            await self._store(request, record, answer, conversation)
         for piece in _SENTENCE.split(answer.text):
             yield TurnEvent(EVENT_TOKEN, {"delta": piece})
         yield await self._completed(request.owner, record, replayed=False, image=image)
@@ -893,7 +984,8 @@ class AdvancedTurnService:
         replayed: bool,
         image: dict[str, Any] | None = None,
     ) -> TurnEvent:
-        emotion = await self._personal.current_emotion(owner) if self._personal else None
+        with self._telemetry.step(DELIVER_STEP):
+            emotion = await self._personal.current_emotion(owner) if self._personal else None
         return TurnEvent(
             EVENT_COMPLETED,
             {
@@ -949,20 +1041,21 @@ class AdvancedTurnService:
         recalled: tuple[str, ...] = (),
         web: tuple[str, ...] = (),
     ) -> ComposedAnswer:
-        loaded = await personal
-        community, emotion = await self._community_prompt(request, loaded.emotion)
-        return await self._composer.compose_companion(
-            request.message,
-            emotion=emotion,
-            history=_history(conversation.history),
-            memories=[*loaded.memories, *recalled],
-            summary=conversation.summary.summary if conversation.summary else None,
-            budget=budget,
-            web=web,
-            attachments=request.attachment_notes,
-            reference=request.reference_note,
-            community=community,
-        )
+        with self._telemetry.step(COMPOSE_STEP):
+            loaded = await personal
+            community, emotion = await self._community_prompt(request, loaded.emotion)
+            return await self._composer.compose_companion(
+                request.message,
+                emotion=emotion,
+                history=_history(conversation.history),
+                memories=[*loaded.memories, *recalled],
+                summary=conversation.summary.summary if conversation.summary else None,
+                budget=budget,
+                web=web,
+                attachments=request.attachment_notes,
+                reference=request.reference_note,
+                community=community,
+            )
 
     async def _thread(self, request: TurnRequest) -> Thread:
         if request.thread_id is None and request.channel_thread_id is not None:
@@ -1009,23 +1102,24 @@ class AdvancedTurnService:
         recalled: tuple[str, ...] = (),
         web: tuple[str, ...] = (),
     ) -> ComposedAnswer:
-        if found.listed:
-            return self._composer.compose_list(found.listed)
-        loaded = await personal
-        community, emotion = await self._community_prompt(request, loaded.emotion)
-        return await self._composer.compose(
-            request.message,
-            () if found.abstain else found.evidence,
-            emotion=emotion,
-            history=_history(conversation.history),
-            memories=[*loaded.memories, *recalled],
-            summary=conversation.summary.summary if conversation.summary else None,
-            budget=budget,
-            web=web,
-            attachments=request.attachment_notes,
-            reference=request.reference_note,
-            community=community,
-        )
+        with self._telemetry.step(COMPOSE_STEP):
+            if found.listed:
+                return self._composer.compose_list(found.listed)
+            loaded = await personal
+            community, emotion = await self._community_prompt(request, loaded.emotion)
+            return await self._composer.compose(
+                request.message,
+                () if found.abstain else found.evidence,
+                emotion=emotion,
+                history=_history(conversation.history),
+                memories=[*loaded.memories, *recalled],
+                summary=conversation.summary.summary if conversation.summary else None,
+                budget=budget,
+                web=web,
+                attachments=request.attachment_notes,
+                reference=request.reference_note,
+                community=community,
+            )
 
     async def _community_prompt(
         self, request: TurnRequest, emotion: EmotionState
@@ -1054,9 +1148,10 @@ class AdvancedTurnService:
     async def _personal_context(self, request: TurnRequest) -> PersonalContext:
         if self._personal is None:
             return PersonalContext(EmotionState(user_id=uuid4()))
-        return await self._personal.load(
-            request.owner, is_guest=request.is_guest, question=request.message
-        )
+        with self._telemetry.step(LOAD_PERSONAL_STEP):
+            return await self._personal.load(
+                request.owner, is_guest=request.is_guest, question=request.message
+            )
 
     def _record(
         self,

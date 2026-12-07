@@ -45,14 +45,11 @@ CALL_TOKENS = 4_000
 AGENTIC = {"mode_override": ChatMode.AGENTIC, "can_use_agentic": True}
 
 
-class RecordingTelemetry:
+class RecordingTelemetry(NoopOperationalTelemetry):
     def __init__(self) -> None:
         self.counts: list = []
         self.observed: list = []
         self.gauges: list = []
-
-    def span(self, operation, dimensions):
-        return NoopOperationalTelemetry().span(operation, dimensions)
 
     def count(self, signal, dimensions, amount=1):
         self.counts.append((signal, dimensions.outcome, amount))

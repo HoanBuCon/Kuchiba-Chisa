@@ -4,10 +4,12 @@ import pytest
 
 from app.domain.ingestion.entity_linking import EntityLinker
 from app.domain.ingestion.knowledge import Alias, Entity, KnowledgeBase, LocationEdge, Quest
+from app.domain.observability.steps import StepKind, register_step
 from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
 from app.domain.services.knowledge.lore_search import LoreHit, LoreSearchService, LoreSearchSettings
 from app.domain.services.knowledge.question_router import QuestionRouter
 from app.domain.services.knowledge.structured_tools import StructuredTools
+from tests.support.otel_capture import OtelCapture
 from tests.unit.knowledge.test_lore_search import Embedder, Index, Reranker, Translator
 
 VERSION = "v1"
@@ -47,7 +49,7 @@ def _hit(number: int, source_kind="canon") -> LoreHit:
     )
 
 
-def _flow(reply: str, *, score: float, hits=None, dialogue=()):
+def _flow(reply: str, *, score: float, hits=None, dialogue=(), telemetry=None):
     reranker = Reranker("jina", scores=[score] * len(hits if hits is not None else [1]))
     search = LoreSearchService(
         Index(hits if hits is not None else [_hit(1)]),
@@ -58,7 +60,10 @@ def _flow(reply: str, *, score: float, hits=None, dialogue=()):
         LoreSearchSettings(min_scores={"jina": 0.2}),
     )
     index = Index(list(dialogue))
-    return AdvancedRetrieval(search, StructuredTools(KNOWLEDGE, VERSION), ROUTER, index), index
+    flow = AdvancedRetrieval(
+        search, StructuredTools(KNOWLEDGE, VERSION), ROUTER, index, telemetry=telemetry
+    )
+    return flow, index
 
 
 @pytest.mark.parametrize(
@@ -219,3 +224,31 @@ def test_a_question_about_one_thing_is_not_a_list(text) -> None:
 
     assert not route.lists_quests
     assert route.entity_fields == {}
+
+
+async def test_retrieval_traces_search_lookup_and_the_dialogue_fallback() -> None:
+    capture = OtelCapture()
+    flow, _ = _flow(
+        "What is Chisa's blood type?",
+        score=0.05,
+        dialogue=[_hit(9, "dialogue")],
+        telemetry=capture.telemetry,
+    )
+
+    with capture.telemetry.step(register_step("retrieval_test_root", StepKind.RETRIEVE)):
+        await flow.retrieve("Nhóm máu của Chisa?")
+
+    root = capture.spans_named("ai.step")[-1]
+    children = sorted(
+        (
+            span
+            for span in capture.spans()
+            if span.parent and span.parent.span_id == root.context.span_id
+        ),
+        key=lambda span: span.start_time,
+    )
+    assert [span.attributes["chisa.step"] for span in children] == [
+        "lore_search",
+        "structured_lookup",
+        "dialogue_fallback",
+    ]

@@ -101,3 +101,4 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-03 | R5 | [Lệnh /memory của bot Discord (MEM-008, MEM-009)](2026-12-03_r5_lenh-memory-discord.md) |
 | 2026-11-17 | R2 S7 | [Ảnh thực thể qua URL ký của server (KNW-010)](2026-11-17_r2-s7_anh-thuc-the.md) |
 | 2026-11-16 | R2 S7 | [Độ tin cậy của phép đo: 429 reranker và ca out_of_scope](2026-11-16_r2-s7_do-tin-cay-cua-phep-do.md) |
+| 2026-12-08 | Tracing 2B | [Span cho lượt Advanced (chat.turn, ai.step)](2026-12-08_tracing_advanced.md) |

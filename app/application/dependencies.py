@@ -228,10 +228,6 @@ class AppContainer:
         )
         from app.infrastructure.database.uow import UnitOfWork
         from app.infrastructure.llm.gateway_factory import generation_policy_fingerprint
-        from app.infrastructure.logging.llm_logger import (
-            log_llm_transaction,
-            log_routing_transaction,
-        )
         from app.infrastructure.observability import operational_telemetry
 
         def user_repo_factory(session: IDbSession):
@@ -368,7 +364,6 @@ class AppContainer:
                 cache=redis_service,
                 conv_repo_factory=conversation_repo_factory,
                 emotion_repo_factory=emotion_repo_factory,
-                routing_logger_callback=log_routing_transaction
             ),
             RAGStage(
                 llm=self.llm,
@@ -382,7 +377,6 @@ class AppContainer:
             ProviderPiiRedactionStage(),
             LLMGenerationStage(
                 llm=self.llm,
-                llm_logger_callback=log_llm_transaction,
                 output_leakage_guard=PromptLeakageGuard(),
                 telemetry=operational_telemetry,
             ),
@@ -810,6 +804,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         StructuredTools(knowledge, version),
         QuestionRouter(knowledge),
         QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
+        telemetry=operational_telemetry,
     )
     composer = GroundedComposer(
         container.llm,
