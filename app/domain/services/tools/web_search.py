@@ -20,27 +20,6 @@ def _url_host(url: str) -> str | None:
         return None
 
 
-def web_search_trace_payload(
-    res: dict[str, Any],
-    *,
-    source: str,
-    original_message: str = "",
-) -> dict[str, Any]:
-    """Chuẩn hóa payload cho pipeline visualizer."""
-    return {
-        "source": source,
-        "original_message": original_message,
-        "optimized_query": res.get("optimized_query") or res.get("search_query") or "",
-        "status": res.get("status", "unknown"),
-        "provider": res.get("provider", "unknown"),
-        "snippets": res.get("snippets") or [],
-        "source_urls": res.get("source_urls") or [],
-        "deep_page_url": res.get("deep_page_url"),
-        "deep_page_preview": res.get("deep_page_preview"),
-        "full_result": res.get("message", ""),
-    }
-
-
 class WebSearchAgentTool(BaseAgentTool):
     """
     Agent tool for performing DuckDuckGo searches and query optimization.

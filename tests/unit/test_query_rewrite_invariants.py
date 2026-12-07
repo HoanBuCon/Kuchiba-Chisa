@@ -198,13 +198,11 @@ async def test_rag_pipeline_rejects_vector_route_without_embedding() -> None:
     lore_retriever = MagicMock()
     assessor = MagicMock()
     thinking_loop = MagicMock()
-    tracker = MagicMock()
     pipeline = RAGPipeline(
         memory_retriever=memory_retriever,
         lore_retriever=lore_retriever,
         assessor=assessor,
         thinking_loop_agent=thinking_loop,
-        pipeline_tracker=tracker,
     )
 
     with pytest.raises(VectorQueryInvariantError, match="without a query embedding"):

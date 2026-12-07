@@ -95,11 +95,6 @@ class _ThinkingLoop:
         raise AssertionError("aligned context must not enter the thinking loop")
 
 
-class _Tracker:
-    def add_step(self, *_: object, **__: object) -> None:
-        return None
-
-
 @pytest.mark.asyncio
 async def test_malicious_retrieved_memory_is_removed_before_rag_context() -> None:
     pipeline = RAGPipeline(
@@ -107,7 +102,6 @@ async def test_malicious_retrieved_memory_is_removed_before_rag_context() -> Non
         lore_retriever=_LoreRetriever(),
         assessor=_Assessor(),
         thinking_loop_agent=_ThinkingLoop(),
-        pipeline_tracker=_Tracker(),
     )
 
     result = await pipeline.retrieve_and_align(

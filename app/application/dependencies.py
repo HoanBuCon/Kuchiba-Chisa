@@ -232,7 +232,6 @@ class AppContainer:
             log_llm_transaction,
             log_routing_transaction,
         )
-        from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
         from app.infrastructure.observability import operational_telemetry
 
         def user_repo_factory(session: IDbSession):
@@ -335,8 +334,7 @@ class AppContainer:
                 telemetry=operational_telemetry,
             ),
             assessor=ContextAssessor(),
-            thinking_loop_agent=ThinkingLoopAgent(pipeline_tracker=pipeline_tracker),
-            pipeline_tracker=pipeline_tracker,
+            thinking_loop_agent=ThinkingLoopAgent(),
             entity_resolver=entity_resolver
         )
         
@@ -350,7 +348,6 @@ class AppContainer:
                 emotion_repo_factory=emotion_repo_factory,
                 conv_repo_factory=conversation_repo_factory,
                 cache_provider=redis_service,
-                pipeline_tracker=pipeline_tracker,
                 privacy_repo_factory=privacy_repo_factory,
             ),
             IntentStage(
@@ -358,14 +355,12 @@ class AppContainer:
                 embedder=self.embedder,
                 query_rewriter=query_rewriter,
                 conv_repo_factory=conversation_repo_factory,
-                pipeline_tracker=pipeline_tracker,
                 telemetry=operational_telemetry,
             ),
             CacheStage(
                 cache=redis_service,
                 corpus_identity_provider=qdrant_service,
                 contract=lore_answer_cache,
-                pipeline_tracker=pipeline_tracker,
                 telemetry=operational_telemetry,
             ),
             ToolRoutingStage(
@@ -373,7 +368,6 @@ class AppContainer:
                 cache=redis_service,
                 conv_repo_factory=conversation_repo_factory,
                 emotion_repo_factory=emotion_repo_factory,
-                pipeline_tracker=pipeline_tracker,
                 routing_logger_callback=log_routing_transaction
             ),
             RAGStage(
@@ -384,13 +378,11 @@ class AppContainer:
             ),
             ContextBuildingStage(
                 context_builder=self.context_builder,
-                pipeline_tracker=pipeline_tracker
             ),
             ProviderPiiRedactionStage(),
             LLMGenerationStage(
                 llm=self.llm,
                 llm_logger_callback=log_llm_transaction,
-                pipeline_tracker=pipeline_tracker,
                 output_leakage_guard=PromptLeakageGuard(),
                 telemetry=operational_telemetry,
             ),
@@ -398,13 +390,11 @@ class AppContainer:
                 emotion_engine=emotion_engine,
                 emotion_repo_factory=emotion_repo_factory,
                 cache_provider=redis_service,
-                pipeline_tracker=pipeline_tracker
             ),
             PersistenceStage(
                 user_repo_factory=user_repo_factory,
                 conv_repo_factory=conversation_repo_factory,
                 cache_provider=redis_service,
-                pipeline_tracker=pipeline_tracker
             ),
             CacheUpdateStage(
                 cache=redis_service,
@@ -415,7 +405,6 @@ class AppContainer:
             BackgroundTaskStage(
                 job_queue=self.background_job_queue,
                 topic_summarizer=CommunityTopicSummarizer(llm=self.llm, cache=redis_service),
-                pipeline_tracker=pipeline_tracker
             )
         ]
 

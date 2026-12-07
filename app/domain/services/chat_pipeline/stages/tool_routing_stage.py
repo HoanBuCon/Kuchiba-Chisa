@@ -3,7 +3,6 @@ from collections.abc import Awaitable, Callable
 from app.domain.interfaces.cache_provider import ICacheProvider
 from app.domain.interfaces.repositories import IConversationRepository, IEmotionRepository
 from app.domain.interfaces.session import IDbSession
-from app.domain.interfaces.tracker import IPipelineTracker
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stage import PipelineStage
 from app.domain.services.intent_classifier import ChatIntent
@@ -22,14 +21,12 @@ class ToolRoutingStage(PipelineStage):
         cache: ICacheProvider,
         conv_repo_factory: Callable[[IDbSession], IConversationRepository],
         emotion_repo_factory: Callable[[IDbSession], IEmotionRepository],
-        pipeline_tracker: IPipelineTracker,
         routing_logger_callback: Callable[..., Awaitable[None]] | None = None,
     ):
         self.tool_router = tool_router
         self.cache = cache
         self.conv_repo_factory = conv_repo_factory
         self.emotion_repo_factory = emotion_repo_factory
-        self.pipeline_tracker = pipeline_tracker
         self.routing_logger_callback = routing_logger_callback
 
     async def process(self, context: ChatContext) -> ChatContext:
@@ -89,33 +86,6 @@ class ToolRoutingStage(PipelineStage):
                 tool_result=tool_output_msg or ""
             )
 
-        reason_text = (
-            f"Đã kích hoạt công cụ '{tool_name}' với độ tin cậy {round(tool_score * 100)}%."
-            if tool_name != "none"
-            else "Không kích hoạt công cụ ngoài (Chuyển tiếp RAG Pipeline & Tri thức)."
-        )
-
-        self.pipeline_tracker.add_step("tool_routing", {
-            "tool_name": tool_name,
-            "selected_tool": tool_name,
-            "tool_score": tool_score,
-            "confidence": tool_score,
-            "tool_result": tool_output_msg or "",
-            "tool_output": tool_output_msg or "",
-            "reason": reason_text,
-            "status": "success" if tool_name != "none" else "skipped"
-        })
-
-        if tool_name == "web_search" and tool_res:
-            from app.domain.services.tools.web_search import web_search_trace_payload
-            self.pipeline_tracker.add_step(
-                "web_search",
-                web_search_trace_payload(
-                    tool_res,
-                    source="tool_routing",
-                    original_message=context.user_message,
-                ),
-            )
 
         context.tool_output_msg = tool_output_msg
         context.tool_name = tool_name

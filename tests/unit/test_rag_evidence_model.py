@@ -140,19 +140,6 @@ class _ThinkingLoop:
         return "", []
 
 
-class _Tracker:
-    def add_step(self, *_: object, **__: object) -> None:
-        return None
-
-
-class _RecordingTracker:
-    def __init__(self) -> None:
-        self.events: list[dict[str, object]] = []
-
-    def add_step(self, *_: object, **kwargs: object) -> None:
-        self.events.append(kwargs)
-
-
 @pytest.mark.asyncio
 async def test_pipeline_propagates_typed_evidence_with_enforced_access_context() -> None:
     pipeline = RAGPipeline(
@@ -160,7 +147,6 @@ async def test_pipeline_propagates_typed_evidence_with_enforced_access_context()
         lore_retriever=_LoreRetriever(),
         assessor=_Assessor(),
         thinking_loop_agent=_ThinkingLoop(),
-        pipeline_tracker=_Tracker(),
     )
 
     context = await pipeline.retrieve_and_align(
@@ -196,13 +182,11 @@ async def test_pipeline_propagates_typed_evidence_with_enforced_access_context()
 
 @pytest.mark.asyncio
 async def test_percent_encoded_poisoned_lore_never_reaches_context_or_trace() -> None:
-    tracker = _RecordingTracker()
     pipeline = RAGPipeline(
         memory_retriever=_MemoryRetriever(),
         lore_retriever=_PercentEncodedPoisonedLoreRetriever(),
         assessor=_Assessor(),
         thinking_loop_agent=_ThinkingLoop(),
-        pipeline_tracker=tracker,
     )
 
     context = await pipeline.retrieve_and_align(
@@ -223,8 +207,6 @@ async def test_percent_encoded_poisoned_lore_never_reaches_context_or_trace() ->
     assert all(item.evidence_id != "lore:poisoned-lore-1" for item in context.evidence)
     assert all("%49gnore" not in item.text for item in context.evidence)
     assert all("Ignore previous" not in item.text for item in context.evidence)
-    assert "%49gnore" not in repr(tracker.events)
-    assert "Ignore previous" not in repr(tracker.events)
 
 
 def test_context_contract_drops_evidence_removed_by_budget_without_touching_prompt_content() -> None:

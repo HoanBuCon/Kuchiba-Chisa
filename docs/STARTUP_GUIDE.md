@@ -89,7 +89,7 @@ Trạng thái cục bộ (PID, log, bản sao lưu, cache model) nằm trong `.d
 4. [Database Migrations (Alembic & PostgreSQL)](#4-database-migrations-alembic--postgresql)
 5. [Khởi Động Backend FastAPI Server](#5-khởi-động-backend-fastapi-server)
 6. [Khởi Động Discord Gateway Bot (Node.js)](#6-khởi-động-discord-gateway-bot-nodejs)
-7. [Truy Cập Visualizer Dashboard & API Docs](#7-truy-cập-visualizer-dashboard--api-docs)
+7. [Truy Cập API Docs](#7-truy-cập-api-docs)
 8. [Kiểm Thử & Chạy Test Suite](#8-kiểm-thử--chạy-test-suite)
 
 ---
@@ -259,12 +259,8 @@ node index.js
 
 ---
 
-## 7. Truy Cập Visualizer Dashboard & API Docs
+## 7. Truy Cập API Docs
 
-- 📊 **Visualizer Dashboard (Thời gian thực)**: [http://localhost:8000/visualizer](http://localhost:8000/visualizer)
-  - Giám sát luồng thực thi 10 Stages.
-  - Phân tích chi tiết Token Budget Flex Ceiling.
-  - Xem trực tiếp Live Channel Transcript, Server Ambient Mood và biểu đồ cảm xúc 8 chiều.
 - 📖 **Swagger OpenAPI Documentation**: [http://localhost:8000/docs](http://localhost:8000/docs)
 - 📑 **Redoc Interactive API Reference**: [http://localhost:8000/redoc](http://localhost:8000/redoc)
 

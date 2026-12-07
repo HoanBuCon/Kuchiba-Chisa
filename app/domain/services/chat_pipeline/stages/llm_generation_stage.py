@@ -18,7 +18,6 @@ from app.domain.interfaces.observability import (
     TelemetryDimensions,
     TraceOperation,
 )
-from app.domain.interfaces.tracker import IPipelineTracker
 from app.domain.models.intent_result import ChatIntent
 from app.domain.services.attachment_manifest import resolve_attachment_manifests
 from app.domain.services.chat_pipeline.context import ChatContext
@@ -57,7 +56,6 @@ class LLMGenerationStage(PipelineStage):
         llm_logger_callback: (
             Callable[[StructuredPrompt, LLMResponse], Awaitable[None]] | None
         ) = None,
-        pipeline_tracker: IPipelineTracker | None = None,
         output_leakage_guard: PromptLeakageGuard | None = None,
         citation_guard: EvidenceCitationGuard | None = None,
         claim_evidence_guard: ClaimEvidenceGuard | None = None,
@@ -66,7 +64,6 @@ class LLMGenerationStage(PipelineStage):
     ):
         self.llm = llm
         self.llm_logger_callback = llm_logger_callback
-        self.pipeline_tracker = pipeline_tracker
         self.output_leakage_guard = output_leakage_guard or PromptLeakageGuard()
         self.citation_guard = citation_guard or EvidenceCitationGuard()
         self.claim_evidence_guard = claim_evidence_guard or ClaimEvidenceGuard()
