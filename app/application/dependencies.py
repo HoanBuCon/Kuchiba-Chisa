@@ -865,7 +865,11 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         understander=LlmQuestionUnderstander(
             container.llm, redis_service, telemetry=operational_telemetry
         ),
-        commit=PostgresTurnCommit(AsyncSessionFactory, queue=container.background_job_queue),
+        commit=PostgresTurnCommit(
+            AsyncSessionFactory,
+            queue=container.background_job_queue,
+            telemetry=operational_telemetry,
+        ),
         explicit_memory=PostgresExplicitMemoryWriter(
             AsyncSessionFactory, container.memory_extractor
         ),
@@ -894,6 +898,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             CommunityTopicSummarizer(llm=container.llm, cache=redis_service),
             AsyncSessionFactory,
             container.background_job_queue,
+            telemetry=operational_telemetry,
         ),
     )
     return ChatTurnRuntime(
