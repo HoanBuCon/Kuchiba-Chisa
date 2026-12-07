@@ -3,6 +3,9 @@ import { logger } from '../config/logger.js';
 import crypto from 'node:crypto';
 
 const MAX_V2_IMAGES = 4;
+// Core rejects longer references, so the bot trims them before sending.
+const MAX_REFERENCE_AUTHOR_CHARS = 64;
+const MAX_REFERENCE_CONTENT_CHARS = 500;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const encodeJwtPart = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -39,6 +42,21 @@ export function toCommunityBody({ channelName = null, guildName = null, recentMe
       reply_to_speaker: item.reply_to_speaker ?? null,
     })),
   };
+}
+
+// The replied-to message travels beside the user's text, so it never becomes part of what is stored (SEC-DATA-002).
+export function toReferenceBody({ author, content = '' }) {
+  return {
+    author: String(author).slice(0, MAX_REFERENCE_AUTHOR_CHARS),
+    content: String(content ?? '').slice(0, MAX_REFERENCE_CONTENT_CHARS),
+  };
+}
+
+// v1 has no field for it, so the reference stays inline there until v1 is removed.
+export function withReferencePrefix(message, reference) {
+  if (!reference?.author) return message;
+  const quoted = reference.content ? `: "${reference.content}"` : '';
+  return `[Đang trả lời ảnh của @${reference.author}${quoted}] ${message}`;
 }
 
 export class CoreRagClient {
@@ -143,7 +161,7 @@ export class CoreRagClient {
 
   // The workload subject is the Discord-verified user id, so Core resolves a linked account by it (IAM-009).
   // `community` carries the channel transcript of a community-mode channel; Core takes ids from the token (CONV-005).
-  async askV2({ discordUserId, guildId = null, channelId = null, message, username, messageId = null, images = [], isEphemeralReference = false, community = null }) {
+  async askV2({ discordUserId, guildId = null, channelId = null, message, username, messageId = null, images = [], isEphemeralReference = false, community = null, reference = null }) {
     const workloadToken = this.createWorkloadToken({
       subjectId: discordUserId,
       tenantId: guildId,
@@ -160,6 +178,7 @@ export class CoreRagClient {
         // Core rejects more than its image quota, so extra attachments are dropped here.
         ...(images.length > 0 ? { images: images.slice(0, MAX_V2_IMAGES), is_ephemeral_reference: isEphemeralReference } : {}),
         ...(community ? { community: toCommunityBody(community) } : {}),
+        ...(reference?.author ? { reference: toReferenceBody(reference) } : {}),
       }),
     });
     const events = parseTurnEvents(payload.raw ?? '');
@@ -181,9 +200,9 @@ export class CoreRagClient {
     };
   }
 
-  async ask({ discordUserId, guildId = null, channelId = null, message, username, channelName, guildName, images = [], isEphemeralReference = false, messageId = null } = {}) {
+  async ask({ discordUserId, guildId = null, channelId = null, message, username, channelName, guildName, images = [], isEphemeralReference = false, messageId = null, reference = null } = {}) {
     if (this.usesChatV2()) {
-      return this.askV2({ discordUserId, guildId, channelId, message, username, messageId, images, isEphemeralReference });
+      return this.askV2({ discordUserId, guildId, channelId, message, username, messageId, images, isEphemeralReference, reference });
     }
     const url = this.buildUrl(this.chatPath);
     const workloadToken = this.createWorkloadToken({
@@ -197,7 +216,7 @@ export class CoreRagClient {
       method: 'POST',
       headers: { authorization: `Bearer ${workloadToken}` },
       body: JSON.stringify({
-        message,
+        message: withReferencePrefix(message, reference),
         images,
         is_ephemeral_reference: isEphemeralReference,
       }),
@@ -226,6 +245,7 @@ export class CoreRagClient {
     recentMessages = [],
     images = [],
     isEphemeralReference = false,
+    reference = null,
   } = {}) {
     if (discordUserId && this.usesChatV2()) {
       return this.askV2({
@@ -237,6 +257,7 @@ export class CoreRagClient {
         messageId,
         images,
         isEphemeralReference,
+        reference,
         community: { channelName, guildName, recentMessages },
       });
     }
@@ -252,7 +273,7 @@ export class CoreRagClient {
       method: 'POST',
       headers: { authorization: `Bearer ${workloadToken}` },
       body: JSON.stringify({
-        message,
+        message: withReferencePrefix(message, reference),
         recent_messages: recentMessages,
         images,
         is_ephemeral_reference: isEphemeralReference,

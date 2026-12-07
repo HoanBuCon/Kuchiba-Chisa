@@ -223,7 +223,7 @@ export async function execute(client, interaction, discordUser) {
 
 export async function executePrefix(client, message, question, discordUser, options = {}) {
   const { logger, rateLimiter, repositories, coreRagClient } = client.services;
-  const { images = [], isEphemeralReference = false } = options;
+  const { images = [], isEphemeralReference = false, reference = null } = options;
   const rateKey = `${message.author.id}:ask`;
   const rate = rateLimiter.allow(rateKey);
 
@@ -285,6 +285,7 @@ export async function executePrefix(client, message, question, discordUser, opti
         recentMessages,
         images,
         isEphemeralReference,
+        reference,
       });
     } else {
       result = await coreRagClient.ask({
@@ -297,6 +298,7 @@ export async function executePrefix(client, message, question, discordUser, opti
         guildName: message.guild ? message.guild.name : null,
         images,
         isEphemeralReference,
+        reference,
         messageId: message.id,
       });
     }

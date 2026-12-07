@@ -1842,6 +1842,29 @@
         "title": "RecoveryCodesView",
         "type": "object"
       },
+      "ReplyReferenceBody": {
+        "additionalProperties": false,
+        "description": "The message replied to: another person's text, read for this turn only (SEC-DATA-002).",
+        "properties": {
+          "author": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Author",
+            "type": "string"
+          },
+          "content": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "author"
+        ],
+        "title": "ReplyReferenceBody",
+        "type": "object"
+      },
       "ResetPasswordRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2246,6 +2269,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ChatMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplyReferenceBody"
               },
               {
                 "type": "null"
