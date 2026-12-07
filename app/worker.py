@@ -7,6 +7,7 @@ import asyncio
 import signal
 import socket
 import uuid
+from typing import Any
 
 from app.application.background.worker import DurableBackgroundWorker
 from app.application.dependencies import container
@@ -72,6 +73,15 @@ from app.infrastructure.vector.qdrant.qdrant_service import qdrant_service
 log = get_logger(__name__)
 
 
+def _v1_private_summary_handler(source: BackgroundTurnSourceReader) -> PrivateSummaryJobHandler:
+    """Only v1 enqueues PRIVATE_SUMMARY; the engine is resolved lazily and dies with v1 (R6)."""
+
+    async def summarize(*args: Any, **kwargs: Any) -> None:
+        await container.chat_engine._unified_auto_summarize(*args, **kwargs)
+
+    return PrivateSummaryJobHandler(source, summarize)
+
+
 async def run_worker() -> None:
     """Validate dependencies, run bounded work, and drain safely on termination."""
     configure_logging()
@@ -132,9 +142,7 @@ async def run_worker() -> None:
                 PostgresThreadSummaryStore(AsyncSessionFactory),
                 LlmThreadSummarizer(container.llm),
             ),
-            BackgroundJobType.PRIVATE_SUMMARY: PrivateSummaryJobHandler(
-                source, container.chat_engine._unified_auto_summarize
-            ),
+            BackgroundJobType.PRIVATE_SUMMARY: _v1_private_summary_handler(source),
             BackgroundJobType.COMMUNITY_SUMMARY: CommunitySummaryJobHandler(
                 source, topic_summarizer, container.community_state_store
             ),
