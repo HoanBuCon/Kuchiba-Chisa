@@ -66,13 +66,36 @@ test('with the flag off, messages stay on v1', async (t) => {
   assert.equal(result.response, 'v1');
 });
 
-test('messages with images or a reply reference stay on v1', () => {
-  const client = new CoreRagClient();
-  client.chatV2Enabled = true;
+test('messages with images or a reply reference go to v2 with the images in the body', async (t) => {
+  const { client, calls, restore } = clientWith(COMPLETED);
+  t.after(restore);
+  const urls = ['a', 'b', 'c', 'd', 'e'].map((name) => `https://cdn.discordapp.com/${name}.png`);
 
-  assert.equal(client.usesChatV2({ images: ['a.png'] }), false);
-  assert.equal(client.usesChatV2({ isEphemeralReference: true }), false);
-  assert.equal(client.usesChatV2({}), true);
+  await client.ask({ ...ASK, images: urls, isEphemeralReference: true });
+
+  assert.match(calls[0].url, /\/api\/v2\/chat\/turns$/);
+  assert.deepEqual(calls[0].body.images, urls.slice(0, 4));
+  assert.equal(calls[0].body.is_ephemeral_reference, true);
+});
+
+test('a text-only v2 body carries no image fields', async (t) => {
+  const { client, calls, restore } = clientWith(COMPLETED);
+  t.after(restore);
+
+  await client.ask(ASK);
+
+  assert.equal('images' in calls[0].body, false);
+  assert.equal('is_ephemeral_reference' in calls[0].body, false);
+});
+
+test('with the flag off, images stay on v1', async (t) => {
+  const { client, calls, restore } = clientWith('{"response":"v1"}', { enabled: false });
+  t.after(restore);
+
+  await client.ask({ ...ASK, images: ['https://cdn.discordapp.com/a.png'] });
+
+  assert.match(calls[0].url, /\/api\/v1\/chat$/);
+  assert.deepEqual(calls[0].body.images, ['https://cdn.discordapp.com/a.png']);
 });
 
 test('a failed turn returns its voice constant', async (t) => {
@@ -94,7 +117,8 @@ test('v2 and v1 chat sign the token with the Discord user id, not a per-guild id
   t.after(restore);
 
   await client.ask(ASK);
-  await client.ask({ ...ASK, isEphemeralReference: true });
+  client.chatV2Enabled = false;
+  await client.ask(ASK);
 
   assert.match(calls[0].url, /\/api\/v2\/chat\/turns$/);
   assert.match(calls[1].url, /\/api\/v1\/chat$/);

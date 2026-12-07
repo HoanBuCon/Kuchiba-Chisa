@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.chat_turns import (
@@ -29,6 +29,7 @@ from app.application.dependencies import (
     get_memory_policy_service,
 )
 from app.application.entity_images import EntityImageService, InvalidImageLinkError
+from app.application.security.input_limits import InputLimitError, InputLimitPolicy
 from app.application.security.memory_subject import memory_subject, memory_subject_uuid
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError
@@ -79,6 +80,19 @@ class TurnBody(BaseModel):
     turn_id: UUID
     thread_id: UUID | None = None
     mode_override: ChatMode | None = None
+    # HTTP(S) URLs or base64 images; read for this turn only and never stored (CH-001).
+    images: list[str] | None = Field(default=None, max_length=settings.VISION_MAX_IMAGES)
+    # True when the images come from a message the user replied to; kept for v1 parity.
+    is_ephemeral_reference: bool = False
+
+    @field_validator("images")
+    @classmethod
+    def _images_within_limits(cls, images: list[str] | None) -> list[str] | None:
+        try:
+            InputLimitPolicy.validate_images(images)
+        except InputLimitError as error:
+            raise ValueError(str(error)) from error
+        return images
 
 
 class ThreadCreate(BaseModel):
@@ -229,6 +243,8 @@ async def create_turn(
         # Bot users keep the long-term memory they have on v1; consent still decides per person.
         is_guest=principal.authentication == ANONYMOUS_AUTHENTICATION,
         channel_thread_id=_bot_thread(principal),
+        images=tuple(body.images or ()),
+        is_ephemeral_reference=body.is_ephemeral_reference,
     )
     if (
         body.thread_id is not None

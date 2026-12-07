@@ -2047,6 +2047,26 @@
       "TurnBody": {
         "additionalProperties": false,
         "properties": {
+          "images": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Images"
+          },
+          "is_ephemeral_reference": {
+            "default": false,
+            "title": "Is Ephemeral Reference",
+            "type": "boolean"
+          },
           "message": {
             "maxLength": 4000,
             "minLength": 1,

@@ -491,3 +491,40 @@ def test_an_account_without_chat_permission_is_refused(client, monkeypatch) -> N
     client.app.dependency_overrides[get_effective_permissions] = lambda: frozenset()
 
     assert client.post("/api/v2/chat/turns", json=_turn()).status_code == 403
+
+
+def test_images_over_the_quota_are_rejected(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+    count = chat_v2.settings.VISION_MAX_IMAGES + 1
+    urls = [f"https://cdn.discordapp.com/a/{n}.png" for n in range(count)]
+
+    assert client.post("/api/v2/chat/turns", json=_turn(images=urls)).status_code == 422
+
+
+def test_malformed_image_payload_is_rejected(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+
+    assert client.post("/api/v2/chat/turns", json=_turn(images=["not base64!"])).status_code == 422
+    too_long = "https://cdn.discordapp.com/" + "a" * chat_v2.settings.VISION_MAX_IMAGE_URL_CHARS
+    assert client.post("/api/v2/chat/turns", json=_turn(images=[too_long])).status_code == 422
+
+
+def test_images_and_reference_flag_reach_the_turn_request(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+    seen = []
+
+    class Recording(FailingTurns):
+        async def run(self, request):
+            seen.append(request)
+            yield TurnEvent(EVENT_COMPLETED, {"response": "ok"})
+
+    monkeypatch.setattr(Runtime, "turns", Recording())
+    url = "https://cdn.discordapp.com/a/1.png"
+
+    response = client.post(
+        "/api/v2/chat/turns", json=_turn(images=[url], is_ephemeral_reference=True)
+    )
+
+    assert response.status_code == 200
+    assert seen[0].images == (url,)
+    assert seen[0].is_ephemeral_reference is True

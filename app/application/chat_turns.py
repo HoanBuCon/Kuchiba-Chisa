@@ -26,7 +26,8 @@ from app.domain.interfaces.agent_runtime import (
     IAgentRuntime,
 )
 from app.domain.interfaces.explicit_memory import IExplicitMemoryWriter, RememberOutcome
-from app.domain.interfaces.llm_provider import LLMCallBudget
+from app.domain.interfaces.image_describer import IImageDescriber, ImageDescriptionError
+from app.domain.interfaces.llm_provider import LLMCallBudget, LLMError
 from app.domain.interfaces.observability import (
     CounterSignal,
     HistogramSignal,
@@ -100,6 +101,9 @@ HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
 DEGRADED_UNDERSTANDING = "understanding_failed"
+# One vision call is added to the shared budget, so its cost is counted with the turn.
+IMAGE_DESCRIPTION_CALLS = 1
+IMAGE_UNREADABLE_NOTE = "The user attached an image, but it could not be read; say so honestly."
 log = logging.getLogger(__name__)
 # Asking the user back is a planned end of the loop, not a degradation.
 _CLEAN_STOPS = frozenset(
@@ -152,6 +156,12 @@ class TurnRequest:
     is_guest: bool = True
     # Set for bots, which keep no thread id: the same channel always means the same thread.
     channel_thread_id: UUID | None = None
+    # Untrusted attachments live for this turn only; nothing below stores them (MON-013).
+    images: tuple[str, ...] = ()
+    # Accepted for v1 parity: v2 never persists an image, so a reference is always transient.
+    is_ephemeral_reference: bool = False
+    # Fenced description of the images; kept out of `message`, so it is never stored or remembered.
+    attachment_notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -181,6 +191,7 @@ class IAnswerComposer(Protocol):
         summary: str | None,
         budget: LLMCallBudget,
         web: Sequence[str] = (),
+        attachments: Sequence[str] = (),
     ) -> ComposedAnswer: ...
 
     def compose_list(self, listed: Sequence[Evidence]) -> ComposedAnswer: ...
@@ -196,6 +207,7 @@ class IAnswerComposer(Protocol):
         summary: str | None,
         budget: LLMCallBudget,
         web: Sequence[str] = (),
+        attachments: Sequence[str] = (),
     ) -> ComposedAnswer: ...
 
 
@@ -300,7 +312,9 @@ class AdvancedTurnService:
         agent_checkpoints: IAgentCheckpointStore | None = None,
         interrupt_ttl_seconds: int = DEFAULT_INTERRUPT_TTL_SECONDS,
         explicit_memory: IExplicitMemoryWriter | None = None,
+        image_describer: IImageDescriber | None = None,
     ) -> None:
+        self._image_describer = image_describer
         self._agent = agent
         self._explicit_memory = explicit_memory
         self._agent_limits = agent_limits or AgentLimits()
@@ -405,6 +419,7 @@ class AdvancedTurnService:
             async for event in self._refuse(request, thread, decision, budget, declined):
                 yield event
             return
+        request = await self._attached(request, budget)
         conversation = await self._conversation(thread.id)
         # Understanding and retrieval do not need the person's context, so it loads beside them.
         personal = asyncio.create_task(self._personal_context(request))
@@ -417,6 +432,24 @@ class AdvancedTurnService:
             personal.cancel()
             # Awaited so a failure in the losing branch is consumed, not left unretrieved.
             await asyncio.gather(personal, return_exceptions=True)
+
+    async def _attached(self, request: TurnRequest, budget: LLMCallBudget) -> TurnRequest:
+        """Images become fenced per-turn notes; a failure degrades the turn, never fails it."""
+        if not request.images:
+            return request
+        note = IMAGE_UNREADABLE_NOTE
+        if self._image_describer is not None:
+            budget.max_calls += IMAGE_DESCRIPTION_CALLS
+            try:
+                described = await self._image_describer.describe(request.images, budget)
+            except (ImageDescriptionError, LLMError):
+                log.warning("Image description failed", exc_info=True)
+            else:
+                safe = self._pii.redact(described).value
+                verdict = self._injection_guard.assess(safe, ContentSource.IMAGE_DERIVED)
+                if verdict.action is GuardAction.ALLOW:
+                    note = safe
+        return replace(request, images=(), attachment_notes=(note,))
 
     async def _refuse(
         self,
@@ -813,6 +846,7 @@ class AdvancedTurnService:
             summary=conversation.summary.summary if conversation.summary else None,
             budget=budget,
             web=web,
+            attachments=request.attachment_notes,
         )
 
     async def _thread(self, request: TurnRequest) -> Thread:
@@ -866,6 +900,7 @@ class AdvancedTurnService:
             summary=conversation.summary.summary if conversation.summary else None,
             budget=budget,
             web=web,
+            attachments=request.attachment_notes,
         )
 
     async def _personal_context(self, request: TurnRequest) -> PersonalContext:
