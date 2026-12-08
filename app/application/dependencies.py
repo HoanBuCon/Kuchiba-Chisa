@@ -728,24 +728,43 @@ def _register_web_search(agent_tools: ToolRegistry) -> None:
     agent_tools.register(web_search_tool(ProviderWebSearch(provider)))
 
 
+_DEFAULT_WEB_ALLOWED_DOMAINS = type(settings).model_fields["ADV_WEB_ALLOWED_DOMAINS"].default
+
+
 def _advanced_web_context() -> Any:
     """Advanced-turn web search; off without the flag, paid search and a key (ADV-013)."""
     if not (settings.ADV_WEB and settings.ENABLE_PAID_SEARCH and settings.TAVILY_API_KEY):
         return None
-    from app.domain.services.knowledge.web_context import WebContext, WebSettings, parse_domains
+    from app.domain.services.knowledge.web_context import WebContext
     from app.infrastructure.cache.redis.redis_service import redis_service
     from app.infrastructure.search.providers import TavilySearchProvider
     from app.infrastructure.search.web_search_adapter import ProviderWebSearch
 
     return WebContext(
         ProviderWebSearch(TavilySearchProvider(http_client=container.http_client)),
-        WebSettings(
-            parse_domains(settings.ADV_WEB_ALLOWED_DOMAINS),
-            settings.ADV_WEB_TIMEOUT_SECONDS,
-            settings.ADV_WEB_MAX_RESULTS,
-            settings.ADV_WEB_CACHE_TTL_SECONDS,
-        ),
+        _web_settings(),
         cache=redis_service,
+    )
+
+
+def _web_settings() -> Any:
+    """Tier lists, unless the legacy allowlist was changed: then it is the wiki tier (ADV-013)."""
+    from app.domain.services.knowledge.web_context import (
+        WebSettings,
+        parse_community_sources,
+        parse_domains,
+    )
+
+    legacy = settings.ADV_WEB_ALLOWED_DOMAINS != _DEFAULT_WEB_ALLOWED_DOMAINS
+    return WebSettings(
+        parse_domains(settings.ADV_WEB_ALLOWED_DOMAINS) if legacy else (),
+        settings.ADV_WEB_TIMEOUT_SECONDS,
+        settings.ADV_WEB_MAX_RESULTS,
+        settings.ADV_WEB_CACHE_TTL_SECONDS,
+        theory_max_results=settings.ADV_WEB_THEORY_MAX_RESULTS,
+        official_domains=parse_domains(settings.ADV_WEB_OFFICIAL_DOMAINS),
+        wiki_domains=() if legacy else parse_domains(settings.ADV_WEB_WIKI_DOMAINS),
+        community_sources=parse_community_sources(settings.ADV_WEB_COMMUNITY_SOURCES),
     )
 
 
@@ -839,6 +858,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         container.llm,
         GroundedContextBuilder(),
         companion_builder=CompanionContextBuilder(),
+        citations_v2=settings.CHAT_CITATIONS_V2,
     )
     threads = PostgresThreadStore(AsyncSessionFactory)
     core_memory = PostgresCoreMemoryStore(AsyncSessionFactory)
@@ -934,6 +954,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             else None
         ),
         web=advanced_web,
+        citations_v2=settings.CHAT_CITATIONS_V2,
         community_context=RedisCommunityContext(
             redis_service,
             container.community_state_store,

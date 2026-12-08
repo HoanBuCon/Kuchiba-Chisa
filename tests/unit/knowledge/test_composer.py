@@ -12,8 +12,6 @@ from app.domain.models.evidence import (
 )
 from app.domain.services.chisa_voice import (
     GROUNDED_ABSTENTION,
-    GROUNDED_ANSWER_LEAD,
-    GROUNDED_LIST_LEAD,
 )
 from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.knowledge.composer import GroundedComposer
@@ -143,10 +141,10 @@ async def test_citation_outside_the_evidence_abstains() -> None:
     assert result.citations == ()
 
 
-async def test_faithful_vietnamese_claim_is_delivered_after_the_fixed_lead() -> None:
+async def test_faithful_vietnamese_claim_is_delivered_without_a_server_opener() -> None:
     result = await _compose(FakeLLM(_answer(_claim())))
 
-    assert result.text == f"{GROUNDED_ANSWER_LEAD}{VI}"
+    assert result.text == VI
 
 
 async def test_lead_and_closing_written_in_voice_frame_the_claims() -> None:
@@ -164,8 +162,7 @@ async def test_vietnamese_claim_with_a_foreign_name_falls_back_to_the_quote() ->
     result = await _compose(FakeLLM(_answer(claim)))
 
     assert "Ragunna" not in result.text
-    assert TEXT in result.text
-    assert result.text.count("tư liệu gốc") == 1
+    assert result.text.startswith(f"“{TEXT}”")
 
 
 async def test_a_dropped_claim_is_not_shown_next_to_a_kept_one() -> None:
@@ -178,13 +175,12 @@ async def test_a_dropped_claim_is_not_shown_next_to_a_kept_one() -> None:
     assert "tư liệu gốc" not in result.text
 
 
-async def test_every_delivered_answer_addresses_senpai() -> None:
+async def test_the_server_writes_no_opener_for_answers_or_quotes() -> None:
     plain = await _compose(FakeLLM(_answer(_claim())))
     quoted = await _compose(FakeLLM(_answer(_claim(vi="Cô ấy học ở Ragunna."))))
 
-    assert "Senpai" in plain.text
-    assert "Senpai" in quoted.text
-    assert quoted.text.count("Senpai") == 1
+    assert plain.text == VI
+    assert quoted.text == f"“{TEXT}”"
 
 
 def test_list_is_rendered_without_the_llm_and_cites_every_item() -> None:
@@ -196,11 +192,9 @@ def test_list_is_rendered_without_the_llm_and_cites_every_item() -> None:
 
     assert llm.prompts == []
     assert result.text.splitlines() == [
-        GROUNDED_LIST_LEAD,
-        "- First Light (Chapter III)",
+            "- First Light (Chapter III)",
         "- Far Shore (Chapter II)",
     ]
-    assert "Senpai" in result.text
     assert [c.evidence_id for c in result.citations] == ["kb:v:quests:1", "kb:v:quests:2"]
 
 

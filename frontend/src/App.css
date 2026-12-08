@@ -41,12 +41,6 @@
   color: #888;
 }
 
-.chisa-msg-sources {
-  margin-top: 8px;
-  font-size: 0.75rem;
-  opacity: 0.75;
-}
-
 .msg-system {
   text-align: center;
   font-size: 0.75rem;
@@ -85,8 +79,8 @@
   text-decoration: underline;
 }
 
-.chisa-msg-sources a {
-  margin-right: 8px;
-  color: inherit;
-  text-decoration: underline;
+/* Aligns the live steps with the bubble text, past the avatar column. */
+.live-timeline-row {
+  padding-left: 54px;
+  margin-bottom: 6px;
 }

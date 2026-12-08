@@ -7,7 +7,7 @@ import hashlib
 import logging
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
 from app.domain.interfaces.cache_provider import ICacheProvider
@@ -30,19 +30,40 @@ KEY_DIGEST_CHARS = 32
 CACHED_HIT_FIELDS = 3
 _WHITESPACE = re.compile(r"\s+")
 
+TIER_WEB_OFFICIAL = "web_official"
+TIER_WEB_WIKI = "web_wiki"
+TIER_COMMUNITY = "community"
+# The model reads this tag, so it can tell players' speculation apart from canon in its own words.
+COMMUNITY_TEXT_LABEL = "[community post: player speculation, not canon]"
+
+
+@dataclass(frozen=True)
+class CommunitySource:
+    """A forum area named by host and path prefix, because a whole host is too broad."""
+
+    host: str
+    path: tuple[str, ...]
+
 
 @dataclass(frozen=True)
 class WebSettings:
+    # Legacy allowlist (ADV_WEB_ALLOWED_DOMAINS): its hosts are wiki tier unless official.
     allowed_domains: tuple[str, ...]
     timeout_seconds: float = 2.5
     max_results: int = 3
     cache_ttl_seconds: int = 3_600
+    # Theory questions read community posts and wiki pages together, so they keep more hits.
+    theory_max_results: int = 5
+    official_domains: tuple[str, ...] = ()
+    wiki_domains: tuple[str, ...] = ()
+    community_sources: tuple[CommunitySource, ...] = ()
 
 
 @dataclass(frozen=True)
 class WebSource:
     title: str
     url: str
+    tier: str = TIER_WEB_WIKI
 
 
 @dataclass(frozen=True)
@@ -59,22 +80,72 @@ def parse_domains(raw: str) -> tuple[str, ...]:
     return tuple(part.strip().lower() for part in raw.split(",") if part.strip())
 
 
-def _host_allowed(url: str, domains: Iterable[str]) -> bool:
+def parse_community_sources(raw: str) -> tuple[CommunitySource, ...]:
+    """Entries look like `reddit.com/r/WutheringWaves`; one without a path is ignored."""
+    sources = []
+    for entry in raw.split(","):
+        host, _, path = entry.strip().partition("/")
+        segments = tuple(part.lower() for part in path.split("/") if part)
+        if host and segments:
+            sources.append(CommunitySource(host.lower(), segments))
+    return tuple(sources)
+
+
+def _host_of(url: str) -> str | None:
     try:
-        host = (urlsplit(url).hostname or "").lower()
+        return (urlsplit(url).hostname or "").lower() or None
     except ValueError:
+        return None
+
+
+def _host_matches(host: str, domain: str) -> bool:
+    return host == domain or host.endswith(f".{domain}")
+
+
+def _in_community(url: str, host: str, source: CommunitySource) -> bool:
+    """Whole path segments only, so /r/WutheringWavesX is not /r/WutheringWaves."""
+    if not _host_matches(host, source.host):
         return False
-    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+    segments = tuple(part.lower() for part in urlsplit(url).path.split("/") if part)
+    return segments[: len(source.path)] == source.path
 
 
-def _cache_key(query: str) -> str:
+def tier_of_url(url: str, settings: WebSettings) -> str | None:
+    """The trust tier of an allowed URL, or None when no tier admits it."""
+    host = _host_of(url)
+    if host is None:
+        return None
+    if any(_host_matches(host, domain) for domain in settings.official_domains):
+        return TIER_WEB_OFFICIAL
+    wiki = (*settings.wiki_domains, *settings.allowed_domains)
+    if any(_host_matches(host, domain) for domain in wiki):
+        return TIER_WEB_WIKI
+    if any(_in_community(url, host, source) for source in settings.community_sources):
+        return TIER_COMMUNITY
+    return None
+
+
+def search_domains(settings: WebSettings) -> tuple[str, ...]:
+    """Every host a tier admits, so the provider only returns pages that can survive the filter."""
+    hosts = (
+        *settings.official_domains,
+        *settings.wiki_domains,
+        *settings.allowed_domains,
+        *(source.host for source in settings.community_sources),
+    )
+    return tuple(dict.fromkeys(hosts))
+
+
+def _cache_key(query: str, domains: tuple[str, ...]) -> str:
     normalized = _WHITESPACE.sub(" ", query.strip().lower())
-    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:KEY_DIGEST_CHARS]
+    scoped = f"{normalized}|{','.join(sorted(domains))}"
+    digest = hashlib.sha256(scoped.encode("utf-8")).hexdigest()[:KEY_DIGEST_CHARS]
     return CACHE_KEY_PREFIX + digest
 
 
-def _text(hit: WebSearchHit) -> str:
-    return f"{hit.title} ({hit.url}): {hit.snippet.strip()[:SNIPPET_MAX_CHARS]}"
+def _text(hit: WebSearchHit, tier: str) -> str:
+    label = f"{COMMUNITY_TEXT_LABEL} " if tier == TIER_COMMUNITY else ""
+    return f"{label}{hit.title} ({hit.url}): {hit.snippet.strip()[:SNIPPET_MAX_CHARS]}"
 
 
 class WebContext:
@@ -93,25 +164,37 @@ class WebContext:
         self._cache = cache
         self._guard = guard or InjectionGuard()
 
-    async def find(self, query: str) -> WebFindings:
+    async def find(self, query: str, *, wide: bool = False) -> WebFindings:
         """Never raises: a slow or failing search leaves the turn without web, with a reason."""
         if not query.strip():
             return WebFindings()
+        limit = self._settings.theory_max_results if wide else self._settings.max_results
+        scope = self._scope(wide)
         try:
-            hits = await asyncio.wait_for(self._hits(query), self._settings.timeout_seconds)
+            hits = await asyncio.wait_for(
+                self._hits(query, limit, scope), self._settings.timeout_seconds
+            )
         except TimeoutError:
             return WebFindings(degraded=(DEGRADED_WEB_TIMEOUT,), timed_out=True)
         except Exception:  # noqa: BLE001 - a failing search must not fail the turn
             log.warning("web search failed", exc_info=True)
             return WebFindings(degraded=(DEGRADED_WEB_ERROR,))
-        return self._findings(hits)
+        return self._findings(hits, limit, scope)
 
-    async def _hits(self, query: str) -> tuple[WebSearchHit, ...]:
-        key = _cache_key(query)
+    def _scope(self, wide: bool) -> WebSettings:
+        """Community posts are speculation, so only a theory search may read them (ADR-0009)."""
+        return self._settings if wide else replace(self._settings, community_sources=())
+
+    async def _hits(
+        self, query: str, limit: int, scope: WebSettings
+    ) -> tuple[WebSearchHit, ...]:
+        domains = search_domains(scope)
+        # The limit is in the key, or a narrow search would serve a wider one too few hits.
+        key = _cache_key(f"{query}|{limit}", domains)
         cached = await self._cached(key)
         if cached is not None:
             return cached
-        hits = await self._search.search(query, self._settings.max_results * OVERFETCH_FACTOR)
+        hits = await self._search.search(query, limit * OVERFETCH_FACTOR, domains)
         await self._remember(key, hits)
         return hits
 
@@ -136,17 +219,19 @@ class WebContext:
         except Exception:  # noqa: BLE001 - a lost cache write only costs a repeat search
             log.warning("web cache write failed", exc_info=True)
 
-    def _findings(self, hits: Iterable[WebSearchHit]) -> WebFindings:
+    def _findings(
+        self, hits: Iterable[WebSearchHit], limit: int, scope: WebSettings
+    ) -> WebFindings:
         usable = [
-            hit
+            (hit, tier)
             for hit in hits
             if hit.snippet.strip()
-            and _host_allowed(hit.url, self._settings.allowed_domains)
+            and (tier := tier_of_url(hit.url, scope))
             and self._safe(hit)
-        ][: self._settings.max_results]
+        ][:limit]
         return WebFindings(
-            texts=tuple(_text(hit) for hit in usable),
-            sources=tuple(WebSource(hit.title, hit.url) for hit in usable),
+            texts=tuple(_text(hit, tier) for hit, tier in usable),
+            sources=tuple(WebSource(hit.title, hit.url, tier) for hit, tier in usable),
         )
 
     def _safe(self, hit: WebSearchHit) -> bool:

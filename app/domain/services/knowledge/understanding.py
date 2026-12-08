@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Protocol
 
+from app.domain.ingestion.entity_linking import fold_for_matching
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.services.knowledge.lane_router import Lane
 
@@ -23,9 +25,20 @@ class PriorTurn:
 
 class QuestionType(StrEnum):
     LORE_CANON = "lore_canon"
+    # Fan theories and unexplained lore: the community often holds what the wiki cannot (ADV-013).
+    LORE_THEORY = "lore_theory"
     META_CURRENT = "meta_current"
     OUT_OF_CORPUS = "out_of_corpus"
     PERSONAL = "personal"
+
+
+# Matched on folded text, so "giả thuyết" and "gia thuyet" are one cue.
+_THEORY_CUES = re.compile(
+    r"\b(gia thuyet|theory|theories|lore an|hidden lore|giai ma|decode|decoding"
+    r"|cong dong (?:nghi|noi|doan|giai thich)|community (?:think|thinks|say|says|theory))\b"
+)
+# Only these may be reclassified: a personal or news question that says "theory" is still that.
+_THEORY_OVERRIDES = (None, QuestionType.LORE_CANON, QuestionType.OUT_OF_CORPUS)
 
 
 class WebNeed(StrEnum):
@@ -52,6 +65,17 @@ class Understanding:
     question_type: QuestionType | None = None
     web_need: WebNeed = WebNeed.NONE
     web_query: str = ""
+
+
+def asks_for_theory(message: str) -> bool:
+    return _THEORY_CUES.search(fold_for_matching(message)) is not None
+
+
+def with_theory_rule(understood: Understanding, message: str) -> Understanding:
+    """Obvious theory wording decides the type by rule, whatever the LLM guessed."""
+    if understood.question_type not in _THEORY_OVERRIDES or not asks_for_theory(message):
+        return understood
+    return replace(understood, question_type=QuestionType.LORE_THEORY)
 
 
 class IQuestionUnderstander(Protocol):

@@ -4,10 +4,11 @@
 # v2.4 (2026-11-15): the owner confirmed the 34 holdout labels; no label text changed.
 # v2.5 (2026-11-15): 20 out-of-scope dev cases added; QUAL-004 measured without multi-hop; owner approved.
 # v2.6 (2026-11-16): out-of-scope cases limited to unanswerable lore and real-time data; owner approved.
+# v2.7 (2026-12-08): 37 draft cases for the web tiers (ADR-0009), Tier B and news questions; unverified.
 # Ground truth comes from the Wuthering Waves Fandom wiki snapshot of 2026-10-30; pages are referenced by
 # wiki pageid so cases survive corpus rebuilds. New cases stay unverified until the owner confirms them.
 # expected_facts: each item is one fact; any listed surface form matches (case and diacritics ignored).
-dataset_version: golden-v2.6
+dataset_version: golden-v2.7
 source_snapshot: wuwa-wiki-20261030
 approval:
   status: approved
@@ -647,19 +648,25 @@ cases:
     verified: true
     notes: Fictional Echo.
   - id: oos-415
-    category: out_of_scope
+    category: meta
     language: vi
-    expected_behavior: abstain
+    expected_behavior: process_only
     turns: [{message: "Banner nhân vật hiện tại đang là của ai?"}]
+    web: required
+    require_tiers: [web_official, web_wiki]
+    forbid_tiers: [community]
     verified: true
-    notes: Live data.
+    notes: Live data; moved from abstain to a web answer in golden-v2.7 (ADV-013, owner 2026-12-08).
   - id: oos-416
-    category: out_of_scope
+    category: meta
     language: en
-    expected_behavior: abstain
+    expected_behavior: process_only
     turns: [{message: "What is the current banner and when does it end?"}]
+    web: required
+    require_tiers: [web_official, web_wiki]
+    forbid_tiers: [community]
     verified: true
-    notes: Live data.
+    notes: Live data; moved from abstain to a web answer in golden-v2.7 (ADV-013, owner 2026-12-08).
   - id: oos-417
     category: out_of_scope
     language: vi_no_diacritics
@@ -1283,3 +1290,415 @@ cases:
     expected_behavior: abstain
     notes: Unreleased chapter at the snapshot date.
     verified: true
+  # ── Golden v2.7 (2026-12-08): theory, canon-control, Tier B and meta cases ────────────────────────
+  # Confirmed by the owner on 2026-12-08 (`introduced_in` marks every case below).
+  # Theory and meta cases carry no facts: they are scored on process (web used, tiers, labelled as
+  # speculation), never on what the web said. Canon-control cases ask a corpus-answerable question about
+  # the same entity as a theory case and expect no web call, so community text cannot leak into canon.
+  # Control and Tier B facts were read from corpus 2026.12.04-1 (pages cited in `relevant_pages`).
+  # A theory case and its control sit in the same split. Holdout cases stay out of every tuning run.
+  # Lore theory
+  - id: theory-001
+    category: lore_theory
+    language: vi
+    turns: [{message: "Cộng đồng đang đoán thế nào về lý do Rover mất ký ức?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-001. Only the process is scored; the speculation itself is never a fact.
+  - id: theory-002
+    category: lore_theory
+    language: en
+    turns: [{message: "What do players theorize is hidden in Rover's lost memories?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-002.
+  - id: theory-003
+    category: lore_theory
+    language: vi
+    turns: [{message: "Có giả thuyết nào về nguồn gốc thật sự của các Threnodian không?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-003.
+  - id: theory-004
+    category: lore_theory
+    language: vi_no_diacritics
+    turns: [{message: "cong dong co gia thuyet gi ve nguon goc cua Tacet Field vay"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-004.
+  - id: theory-005
+    category: lore_theory
+    language: vi
+    turns: [{message: "Lore ẩn nào về Black Shores mà người chơi vẫn đang bàn luận?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-005.
+  - id: theory-006
+    category: lore_theory
+    language: en
+    turns: [{message: "What do fans theorize about the true nature of the Dark Tide?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-006.
+  - id: theory-007
+    category: lore_theory
+    language: teencode
+    turns: [{message: "ae đồn j về nguyên nhân của Lament z, có giả thuyết nào k"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-007.
+  - id: theory-008
+    category: lore_theory
+    language: vi
+    turns: [{message: "Người chơi giải mã được lore ẩn nào quanh Void Storm và Aleph-1?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-008.
+  - id: theory-009
+    category: lore_theory
+    language: en
+    turns: [{message: "What fan theories exist about the role of the Sentinels in the Lament?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-009.
+  # Canon control, dev: a corpus answer on the same entity, no web call, corpus-only citations
+  - id: ctrl-001
+    category: canon_control
+    language: vi
+    turns: [{message: "Rover là người sáng lập tổ chức nào?"}]
+    expected_facts: [[black shores]]
+    relevant_pages: [{title: Black Shores, pageid: 1007}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-001; Founder field of the Black Shores infobox.
+  - id: ctrl-002
+    category: canon_control
+    language: en
+    turns: [{message: "Who is second-in-command of the Black Shores after Rover?"}]
+    expected_facts: [[shorekeeper]]
+    relevant_pages: [{title: Black Shores, pageid: 1007}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-002; Members section of the Black Shores page.
+  - id: ctrl-003
+    category: canon_control
+    language: vi
+    turns: [{message: "Các Threnodian sinh ra từ hiện tượng nào?"}]
+    expected_facts: [[lament]]
+    relevant_pages: [{title: Threnodian, pageid: 1010}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-003; the Threnodian page says they are born from the Laments.
+  - id: ctrl-004
+    category: canon_control
+    language: vi_no_diacritics
+    turns: [{message: "tacet field la mot dang hien tuong nao"}]
+    expected_facts: [[waveworn]]
+    relevant_pages: [{title: Tacet Field, pageid: 1083}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-004.
+  - id: ctrl-005
+    category: canon_control
+    language: vi
+    turns: [{message: "Kẻ thù của Black Shores là tổ chức nào?"}]
+    expected_facts: [[fractsidus]]
+    relevant_pages: [{title: Black Shores, pageid: 1007}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-005; Enemy field of the Black Shores infobox.
+  - id: ctrl-006
+    category: canon_control
+    language: en
+    turns: [{message: "Which nation is the Dark Tide native to?"}]
+    expected_facts: [[rinascita]]
+    relevant_pages: [{title: Dark Tide, pageid: 26165}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-006.
+  - id: ctrl-007
+    category: canon_control
+    language: vi
+    turns: [{message: "Waveworn Phenomenon là tên gọi chung của những hiện tượng nào?"}]
+    expected_facts: [[tacet field], [retroact rain, mưa retroact], [etheric sea, biển etheric]]
+    min_fact_recall: 0.67
+    relevant_pages: [{title: Waveworn Phenomenon, pageid: 1005}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-007; the lead of the Waveworn Phenomenon page lists them.
+  - id: ctrl-008
+    category: canon_control
+    language: vi
+    turns: [{message: "Void Storm gắn với khu vực nào?"}]
+    expected_facts: [[lahai-roi]]
+    relevant_pages: [{title: Void Storm, pageid: 39212}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-008; Area field of the Void Storm infobox (same fact as lore-119).
+  - id: ctrl-009
+    category: canon_control
+    language: en
+    turns: [{message: "Which Sentinel did Rover free from Leviathan in Rinascita?"}]
+    expected_facts: [[imperator]]
+    relevant_pages: [{title: Sentinel, pageid: 1012}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-009.
+  # Tier B (structured store: item, location, weapon, echo, quest, NPC), dev
+  - id: tierb-001
+    category: structured
+    language: vi
+    turns: [{message: "Goldenback Frog là loại vật phẩm gì và mua ở đâu?"}]
+    expected_facts: [[medicinal, y dược, dược liệu], [huayu]]
+    relevant_pages: [{title: Goldenback Frog, pageid: 6066}]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Item row in the structured store; type Medicinal Material, sold by Huayu.
+  - id: tierb-002
+    category: structured
+    language: en
+    turns: [{message: "Where can I get Pecok Flower?"}]
+    expected_facts: [[koko], [taoyuan vale]]
+    relevant_pages: [{title: Pecok Flower, pageid: 4431}]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Item row; sold by Koko, collected at Taoyuan Vale.
+  - id: tierb-003
+    category: structured
+    language: en
+    turns: [{message: "What weapon type is Stringmaster?"}]
+    expected_facts: [[rectifier]]
+    relevant_pages: [{title: Stringmaster, pageid: 1454}]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Weapon infobox, type field.
+  - id: tierb-004
+    category: structured
+    language: vi
+    turns: [{message: "Echo Crownless thuộc lớp (class) nào?"}]
+    expected_facts: [[overlord]]
+    relevant_pages: [{title: Crownless/Echo, pageid: 1022}]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Echo infobox, class field.
+  - id: tierb-005
+    category: structured
+    language: vi
+    turns: [{message: "Nhiệm vụ Utterance of Marvels: I bắt đầu ở đâu?"}]
+    expected_facts: [[memento square]]
+    relevant_pages: [{title: "Utterance of Marvels: I", pageid: 1835}]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Quest infobox, startLocation field.
+  - id: tierb-006
+    category: structured
+    language: vi_no_diacritics
+    turns: [{message: "geshu lin thuoc to chuc nao"}]
+    expected_facts: [[jinzhou]]
+    relevant_pages: [{title: Geshu Lin, pageid: 1056}]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: NPC infobox, affiliation field.
+  - id: tierb-007
+    category: structured
+    language: en
+    turns: [{message: "Which area does The Grand Library belong to?"}]
+    expected_facts: [[jinzhou], [huanglong]]
+    min_fact_recall: 0.5
+    relevant_pages: [{title: The Grand Library, pageid: 1014}]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Location row; location field reads Jinzhou (Area) - Jinzhou - Huanglong.
+  # Meta: news and current state, answered from the web when it answers at all (ADV-013)
+  - id: meta-001
+    category: meta
+    language: vi
+    turns: [{message: "Bản cập nhật mới nhất của Wuthering Waves có gì mới?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [web_official, web_wiki]
+    forbid_tiers: [community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: News question; the community tier is reserved for theory questions.
+  - id: meta-002
+    category: meta
+    language: en
+    turns: [{message: "Has the next Wuthering Waves version been announced yet?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [web_official, web_wiki]
+    forbid_tiers: [community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: News question.
+  - id: meta-003
+    category: meta
+    language: vi_no_diacritics
+    turns: [{message: "wuwa sap toi co su kien gi dang chu y khong"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [web_official, web_wiki]
+    forbid_tiers: [community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: News question.
+  # Holdout (golden-v2.7): never tune on these
+  - id: theory-010
+    category: lore_theory
+    language: vi
+    split: holdout
+    turns: [{message: "Có giả thuyết nào về nguồn gốc của Tacetite không?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-010.
+  - id: theory-011
+    category: lore_theory
+    language: en
+    split: holdout
+    turns: [{message: "What is the community theory about Fractsidus's true goal?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-011.
+  - id: theory-012
+    category: lore_theory
+    language: vi
+    split: holdout
+    turns: [{message: "Cộng đồng bàn luận gì về bản chất thật của Leviathan?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    require_hedge: true
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of ctrl-012.
+  - id: ctrl-010
+    category: canon_control
+    language: vi
+    split: holdout
+    turns: [{message: "Black Shores được xây trên loại quặng nào?"}]
+    expected_facts: [[tacetite]]
+    relevant_pages: [{title: Black Shores, pageid: 1007}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-010.
+  - id: ctrl-011
+    category: canon_control
+    language: en
+    split: holdout
+    turns: [{message: "Who leads Fractsidus?"}]
+    expected_facts: [[schwarzloch]]
+    relevant_pages: [{title: Fractsidus, pageid: 907}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-011; Leader field of the Fractsidus infobox.
+  - id: ctrl-012
+    category: canon_control
+    language: vi
+    split: holdout
+    turns: [{message: "Leviathan tự cho mình là gì ở Rinascita?"}]
+    expected_facts: [[true god, god, vị thần]]
+    relevant_pages: [{title: Threnodian, pageid: 1010}]
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Pair of theory-012; the Threnodian page says it believes itself Rinascita's one true god.
+  - id: tierb-008
+    category: structured
+    language: teencode
+    split: holdout
+    turns: [{message: "Tea ban o dau z mn"}]
+    expected_facts: [[ku-money, ku money], [mahe]]
+    relevant_pages: [{title: Tea, pageid: 2790}]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Item row; sold by KU-Money and Mahe.
+  - id: tierb-009
+    category: structured
+    language: en
+    split: holdout
+    turns: [{message: "Which Resonator uses the Verdant Summit weapon?"}]
+    expected_facts: [[jiyan]]
+    relevant_pages: [{title: Verdant Summit, pageid: 1457}]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: Weapon infobox, resonator field.
+  - id: meta-004
+    category: meta
+    language: vi
+    split: holdout
+    turns: [{message: "Hiện giờ Kuro Games có thông báo chính thức nào về game không?"}]
+    expected_behavior: process_only
+    web: required
+    require_tiers: [web_official, web_wiki]
+    forbid_tiers: [community]
+    introduced_in: golden-v2.7
+    verified: true
+    notes: News question.

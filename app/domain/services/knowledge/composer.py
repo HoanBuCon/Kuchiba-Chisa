@@ -18,9 +18,7 @@ from app.domain.models.evidence import Evidence
 from app.domain.services.budget_mode import BudgetMode
 from app.domain.services.chisa_voice import (
     GROUNDED_ABSTENTION,
-    GROUNDED_ANSWER_LEAD,
     GROUNDED_EXTRACTIVE_FRAME,
-    GROUNDED_LIST_LEAD,
     GROUNDED_QUOTE_SOURCES,
     TURN_FAILED,
 )
@@ -31,7 +29,12 @@ from app.domain.services.guardrails import (
     PromptLeakageGuard,
     build_bilingual_response_schema,
 )
-from app.domain.services.knowledge.context_packer import without_source_label
+from app.domain.services.knowledge.context_packer import (
+    tier_of as packer_tier,
+)
+from app.domain.services.knowledge.context_packer import (
+    without_source_label,
+)
 
 CONTRACT_NAME = "submit_grounded_answer"
 INTENT_NAME = "lore"
@@ -52,6 +55,26 @@ class CitationSnapshot:
     corpus_version: str | None
     quote: str
     revision: int | None = None
+    # Citations v2 (absent on stored history, so clients number those by position).
+    index: int | None = None
+    title: str | None = None
+    url: str | None = None
+    section: str | None = None
+    tier: str | None = None
+    image: dict[str, Any] | None = None
+
+
+HTTP_SCHEMES = ("http://", "https://")
+
+
+def tier_of(item: Evidence) -> str:
+    """Corpus trust tier as the client names it."""
+    return packer_tier(item).name.lower()
+
+
+def _link(item: Evidence) -> str | None:
+    source_id = item.provenance.source_id
+    return source_id if source_id.startswith(HTTP_SCHEMES) else None
 
 
 @dataclass(frozen=True)
@@ -64,8 +87,11 @@ class ComposedAnswer:
     status: str = "answered"
 
 
-def _snapshots(ids: Sequence[str], evidence: Sequence[Evidence]) -> tuple[CitationSnapshot, ...]:
+def _snapshots(
+    ids: Sequence[str], evidence: Sequence[Evidence], *, detailed: bool = False
+) -> tuple[CitationSnapshot, ...]:
     by_id = {item.evidence_id: item for item in evidence}
+    cited = [by_id[evidence_id] for evidence_id in ids if evidence_id in by_id]
     return tuple(
         CitationSnapshot(
             evidence_id=item.evidence_id,
@@ -75,9 +101,20 @@ def _snapshots(ids: Sequence[str], evidence: Sequence[Evidence]) -> tuple[Citati
             # A stored quote is the source text, not the packer's prompt label.
             quote=without_source_label(item.text),
             revision=item.provenance.source_revision,
+            **(_details(item, number) if detailed else {}),
         )
-        for item in (by_id[evidence_id] for evidence_id in ids if evidence_id in by_id)
+        for number, item in enumerate(cited, start=1)
     )
+
+
+def _details(item: Evidence, number: int) -> dict[str, Any]:
+    return {
+        "index": number,
+        "title": item.provenance.source_title,
+        "url": _link(item),
+        "section": item.provenance.section_id,
+        "tier": tier_of(item),
+    }
 
 
 def _quote_sources(ids: Sequence[str], evidence: Sequence[Evidence]) -> str:
@@ -149,20 +186,24 @@ class GroundedComposer:
         assembler: BilingualOutputAssembler | None = None,
         leakage_guard: PromptLeakageGuard | None = None,
         companion_builder: ContextBuilder | None = None,
+        citations_v2: bool = False,
     ) -> None:
+        self._citations_v2 = citations_v2
         self._llm = llm
         self._builder = builder
         self._companion_builder = companion_builder or builder
-        self._assembler = assembler or BilingualOutputAssembler()
+        self._assembler = assembler or BilingualOutputAssembler(numbered=citations_v2)
         self._leakage_guard = leakage_guard or PromptLeakageGuard()
 
     def compose_list(self, listed: Sequence[Evidence]) -> ComposedAnswer:
         """An exact lookup needs no LLM: nothing can be invented, and a call is saved."""
         lines = (f"- {item.text.splitlines()[0]}" for item in listed)
         return ComposedAnswer(
-            text="\n".join((GROUNDED_LIST_LEAD, *lines)),
+            text="\n".join(lines),
             abstained=False,
-            citations=_snapshots([item.evidence_id for item in listed], listed),
+            citations=_snapshots(
+                [item.evidence_id for item in listed], listed, detailed=self._citations_v2
+            ),
             status="listed",
         )
 
@@ -205,7 +246,6 @@ class GroundedComposer:
                 question=question,
                 abstention_answer=GROUNDED_ABSTENTION,
                 extractive_frame=GROUNDED_EXTRACTIVE_FRAME,
-                fallback_lead=GROUNDED_ANSWER_LEAD,
             )
         except (GroundedOutputValidationError, ValueError):
             return _abstained("invalid_output")
@@ -220,13 +260,16 @@ class GroundedComposer:
             return _abstained("no_evidence")
         sources = (
             _quote_sources(envelope.citations, prompt.retrieved_evidence)
-            if envelope.extractive_claims
+            # Citation cards name the pages, so the inline source line is only for older clients.
+            if envelope.extractive_claims and not self._citations_v2
             else ""
         )
         return ComposedAnswer(
             text=(envelope.presented_answer or envelope.answer) + sources,
             abstained=False,
-            citations=_snapshots(envelope.citations, prompt.retrieved_evidence),
+            citations=_snapshots(
+                envelope.citations, prompt.retrieved_evidence, detailed=self._citations_v2
+            ),
             sentiment=response.parsed.get("sentiment", {}),
         )
 

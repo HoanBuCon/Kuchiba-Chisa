@@ -1,9 +1,11 @@
-from typing import Protocol, List, Optional
+from typing import Protocol
+
 from pydantic import BaseModel
 
+
 class SearchResult(BaseModel):
-    snippets: List[str]
-    urls: List[str]
+    snippets: list[str]
+    urls: list[str]
     provider: str
 
 class ISearchProvider(Protocol):
@@ -15,9 +17,9 @@ class ISearchProvider(Protocol):
         """Name of the search provider."""
         ...
 
-    async def search(self, query: str) -> Optional[SearchResult]:
+    async def search(self, query: str, domains: tuple[str, ...] = ()) -> SearchResult | None:
         """
-        Executes a web search for the given query.
+        Executes a web search for the given query, restricted to `domains` when given.
         Returns a SearchResult if successful and snippets were found, None otherwise.
         """
         ...

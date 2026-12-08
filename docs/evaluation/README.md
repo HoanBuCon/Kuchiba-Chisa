@@ -46,6 +46,23 @@ retrieval gate is defined on `dev`. New cases stay `verified: false` until the o
   this is a *citation* hit rate, not true retrieval recall; R1 adds a retrieval-level target.
 - **Persona**: requires "Senpai" and none of the case's forbidden patterns.
 
+## Golden v2.7: web tiers, citations v2, Tier B
+
+Design and the comparison with IndexBeast: [golden-v2.7-design.md](golden-v2.7-design.md). The 37 added cases
+(`introduced_in: golden-v2.7`, all unverified) add four categories: `lore_theory`, `canon_control`,
+`structured` (Tier B) and `meta`.
+
+- **`process_only` cases** (theory, news) have no facts. They are correct when the turn searched the web
+  (`agent.step` with tool `web`), cited an allowed tier, labelled the answer as speculation and kept `[n]`
+  valid. Whatever the web said is never scored.
+- **Citation check** (`evals/citations.py`, only when the turn has v2 fields): every `[n]` exists in
+  `citations`, numbers run 1..k in order of first appearance, web and community sources never carry `[n]`,
+  every source has a known tier.
+- **Canon control** cases pair with a theory case on the same entity and expect no web step and no web tier.
+- **Gates by category** (`evals/gates.py`) appear in the report; groups under 50 cases are report-only.
+- `--baseline-only` runs the 165 cases that predate golden v2.7, for comparison with v2.6 runs; `--verified-only` skips cases the owner has not confirmed.
+- The retrieval gate (`in_gate`) takes verified dev cases only, so unconfirmed cases never move it.
+
 Groundedness and citation precision (QUAL-001/002) come from `python -m evals.judge REPORT.json`, an LLM judge
 over the answers and their cited quotes in a v2 report. It spends tokens, the judge is not independent of the
 model family that answered, and its failed and serious verdicts must be read by a person.

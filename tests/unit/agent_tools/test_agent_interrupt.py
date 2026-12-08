@@ -176,8 +176,7 @@ async def test_interrupt_turn_asks_in_chisa_voice_and_skips_the_composer() -> No
     kinds = [event.type for event in events]
     assert kinds.index(EVENT_INTERRUPT) < kinds.index(EVENT_COMPLETED)
     interrupt = next(event for event in events if event.type == EVENT_INTERRUPT)
-    assert interrupt.data["prompt"].endswith(ASK)
-    assert interrupt.data["prompt"].startswith("Em cần hỏi lại Senpai")
+    assert interrupt.data["prompt"] == ASK
     assert interrupt.data["options"] == [] and interrupt.data["expires_at"]
     assert composer.calls == []
     record = threads.turns[0]

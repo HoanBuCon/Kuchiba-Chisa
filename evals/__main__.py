@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 
-from evals.dataset import Category, GoldenSet, Split, load_golden_set
+from evals.dataset import Category, GoldenCase, GoldenSet, Split, load_golden_set
 from evals.report import write_report
 from evals.runner import run_golden_set
 from evals.targets import HttpChatTarget, HttpChatV2Target
@@ -33,14 +33,26 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--category", choices=[category.value for category in Category])
     run.add_argument("--split", choices=[split.value for split in Split])
     run.add_argument("--limit", type=int)
+    run.add_argument(
+        "--verified-only",
+        action="store_true",
+        help="skip cases the owner has not confirmed",
+    )
+    run.add_argument(
+        "--baseline-only",
+        action="store_true",
+        help="only cases that predate golden v2.7, to stay comparable with golden v2.6 runs",
+    )
     run.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     return parser
 
 
 def _validate(golden: GoldenSet) -> int:
     for category in Category:
-        count = sum(case.category is category for case in golden.cases)
-        print(f"{category.value:16} {count}")
+        cases = [case for case in golden.cases if case.category is category]
+        holdout = sum(case.split is Split.HOLDOUT for case in cases)
+        dev = len(cases) - holdout
+        print(f"{category.value:16} {len(cases):4}  (dev {dev}, holdout {holdout})")
     unverified = sum(not case.verified for case in golden.cases)
     print(
         f"Golden set {golden.dataset_version}: {len(golden.cases)} cases, {unverified} unverified"
@@ -48,14 +60,20 @@ def _validate(golden: GoldenSet) -> int:
     return 0
 
 
-async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
+def select_cases(golden: GoldenSet, args: argparse.Namespace) -> list[GoldenCase]:
     cases = [
         case
         for case in golden.cases
         if args.category in (None, case.category.value)
         and args.split in (None, case.split.value)
+        and (case.verified or not args.verified_only)
+        and not (args.baseline_only and case.introduced_in)
     ]
-    cases = cases[: args.limit] if args.limit else cases
+    return cases[: args.limit] if args.limit else cases
+
+
+async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
+    cases = select_cases(golden, args)
     # Imported here: app settings need the runtime env, which `validate` must not require.
     from app.config.settings import settings
     from evals.reranker_preflight import RerankerBillingError, preflight_reranker

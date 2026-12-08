@@ -35,7 +35,7 @@ export function newTurnBody(message, threadId) {
 }
 
 // A failed turn resolves with its voice constant, so it reads as Chisa and not as a crash.
-export async function streamTurn({ base, accessToken, body, onStarted, onToken, fetchImpl = fetch }) {
+export async function streamTurn({ base, accessToken, body, onStarted, onToken, onStep, onEvidence, fetchImpl = fetch }) {
   const response = await fetchImpl(`${base}/chat/turns`, {
     method: 'POST',
     headers: {
@@ -51,6 +51,8 @@ export async function streamTurn({ base, accessToken, body, onStarted, onToken, 
     const { event, data } = parseSseChunk(chunk);
     if (event === 'turn.started') onStarted?.(data);
     if (event === 'token') onToken?.(data.delta ?? '');
+    if (event === 'agent.step') onStep?.(data);
+    if (event === 'evidence.added') onEvidence?.(data);
     if (event === 'turn.completed') return data;
     if (event === 'turn.failed') return { response: data.message, status: 'failed', citations: [] };
   }
@@ -123,7 +125,7 @@ export function turnsToMessages(turns, greeting) {
   ]);
 }
 
-function pageName(url) {
+export function pageName(url) {
   const lastSegment = url.pathname.split('/').filter(Boolean).pop();
   return lastSegment ? decodeURIComponent(lastSegment).replace(/_/g, ' ') : url.hostname;
 }

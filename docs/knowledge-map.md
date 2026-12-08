@@ -197,7 +197,7 @@ Sự kiện SSE v2: `turn.started` → `evidence.added`… → `token`… → `t
 
 | Công cụ | Dùng để |
 |---|---|
-| `python -m evals run --base-url URL --api v2 --output DIR` | Chấm golden (`data/evaluations/golden_v2/golden_v2.yaml`, `golden-v2.2`, 120 case) qua HTTP |
+| `python -m evals run --base-url URL --api v2 --output DIR` | Chấm golden (`data/evaluations/golden_v2/golden_v2.yaml`, `golden-v2.7`, 202 case, 37 ca mới chưa xác nhận; xem [thiết kế](evaluation/golden-v2.7-design.md)) qua HTTP |
 | `python -m evals.judge REPORT.json` | QUAL-001/002 bằng LLM judge; claim nghiêm trọng phải đọc tay |
 | `python -m evals.persona run/score/compare` | 33 kịch bản persona, rubric, bản so sánh trước/sau |
 | `python -m evals.retrieval --version V --gate` | Retrieval gate không tốn LLM (Hit@5, MRR@10) |

@@ -63,16 +63,22 @@ def test_committed_holdout_is_owner_confirmed_and_has_lore_follow_ups() -> None:
 
     assert len(holdout) >= 30
     assert any(len(case.turns) > 1 and case.relevant_pages for case in holdout)
-    assert all(case.verified for case in holdout)
+    # Cases added after the owner's confirmation stay unverified until the next confirmation.
+    assert all(case.verified for case in holdout if not case.introduced_in)
 
 
 def test_out_of_scope_cases_cover_only_unanswerable_lore_and_real_time_data() -> None:
     golden = load_golden_set(GOLDEN_V2)
     out_of_scope = [c for c in golden.cases if c.id.startswith("oos-4")]
 
-    assert golden.dataset_version == "golden-v2.6"
+    assert golden.dataset_version == "golden-v2.7"
+    # Banner questions moved to a web answer in golden-v2.7 (ADV-013); the rest stay abstentions.
+    web = {"oos-415", "oos-416"}
     assert len(out_of_scope) == 11
-    assert all(case.expected_behavior is Behavior.ABSTAIN for case in out_of_scope)
+    assert all(c.expected_behavior is Behavior.PROCESS_ONLY for c in out_of_scope if c.id in web)
+    assert all(
+        c.expected_behavior is Behavior.ABSTAIN for c in out_of_scope if c.id not in web
+    )
 
 
 def test_real_time_data_decline_counts_as_abstention() -> None:

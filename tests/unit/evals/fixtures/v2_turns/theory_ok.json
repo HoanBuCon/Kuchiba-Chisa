@@ -1,0 +1,20 @@
+{
+  "events": [
+    ["turn.started", {"thread_id": "th-fixture"}],
+    ["agent.step", {"step": 1, "tool": "understand", "status": "started", "message": "m"}],
+    ["agent.step", {"step": 1, "tool": "understand", "status": "done", "message": "m"}],
+    ["agent.step", {"step": 2, "tool": "retrieve", "status": "started", "message": "m"}],
+    ["agent.step", {"step": 3, "tool": "web", "status": "started", "message": "m"}],
+    ["evidence.added", {"evidence_id": "wiki:329:aaaa", "title": "Rover", "tier": "canon"}],
+    ["agent.step", {"step": 2, "tool": "retrieve", "status": "done", "message": "m", "count": 3}],
+    ["agent.step", {"step": 3, "tool": "web", "status": "done", "message": "m", "count": 2}],
+    ["turn.completed", {
+      "status": "answered",
+      "response": "Chuyện này là giả thuyết của cộng đồng người chơi, chưa phải tư liệu gốc đâu nha Senpai. Rover là người sáng lập Black Shores [1].",
+      "citations": [
+        {"index": 1, "evidence_id": "wiki:329:aaaa", "title": "Rover", "tier": "canon", "source_kind": "wiki", "quote": "q"},
+        {"index": 2, "evidence_id": "web:1", "title": "Thread", "tier": "community", "source_kind": "web", "quote": ""}
+      ]
+    }]
+  ]
+}

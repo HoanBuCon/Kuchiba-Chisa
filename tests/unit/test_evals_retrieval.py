@@ -102,13 +102,22 @@ def test_missing_translation_stops_the_run() -> None:
 
 
 def test_translation_is_needed_only_for_retrieval_cases_not_yet_stored() -> None:
-    page = {"relevant_pages": (PageRef(title="P", pageid=1),)}
+    page = {"relevant_pages": (PageRef(title="P", pageid=1),), "verified": True}
     case = _case(Language.VI).model_copy(update=page)
 
     assert needs_translation(case, {})
     assert not needs_translation(case, {"lore-001": "Where?"})
     assert not needs_translation(_case(Language.VI), {})
     assert not needs_translation(_case(Language.EN).model_copy(update=page), {})
+
+
+def test_unverified_cases_stay_outside_the_retrieval_gate() -> None:
+    page = {"relevant_pages": (PageRef(title="P", pageid=1),)}
+    case = _case(Language.VI).model_copy(update=page)
+
+    assert not in_gate(case)
+    assert in_gate(case.model_copy(update={"verified": True}))
+    assert not needs_translation(case, {})
 
 
 def test_every_golden_retrieval_case_has_a_frozen_translation() -> None:

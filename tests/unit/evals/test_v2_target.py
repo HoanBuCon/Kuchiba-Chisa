@@ -114,3 +114,23 @@ async def test_session_rate_limit_is_waited_out_not_reported_as_an_error(monkeyp
 
     assert len(sessions) == 3 and waits == [2.0, 2.0]
     assert observation.raw["status"] == "answered"
+
+
+async def test_step_events_are_kept_as_tool_and_status_pairs() -> None:
+    steps = [
+        ("agent.step", {"step": 1, "tool": "retrieve", "status": "done", "message": "m"}),
+        ("agent.step", {"step": 2, "tool": "web", "status": "skipped", "message": "m"}),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("anonymous-session"):
+            return httpx.Response(200, json={"access_token": "t"})
+        events = [("turn.started", {"thread_id": "th"}), *steps]
+        events.append(("turn.completed", {"response": "Đáp.", "status": "answered"}))
+        return httpx.Response(200, text=_sse(*events))
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://test")
+    async with client:
+        observation = await HttpChatV2Target(client).answer(CASE)
+
+    assert observation.steps == (("retrieve", "done"), ("web", "skipped"))

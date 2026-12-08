@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from evals.dataset import Behavior, GoldenCase, GoldenSet, Split
+from evals.gates import GateResult, evaluate_gates
 from evals.scoring import CaseResult, Status, Summary, score_case, summarize
 from evals.targets import EvalTarget, TargetError, UnsupportedCaseError
 
-EVALUATOR_VERSION = "evals-1.0.0"
+EVALUATOR_VERSION = "evals-1.1.0"
 MANUAL_REVIEW_FRACTION = 0.2
 
 
@@ -29,6 +30,7 @@ class Report:
     unverified_cases: list[str]
     manual_review: list[str]
     cases: list[CaseResult]
+    gates: list[GateResult] = field(default_factory=list)
 
 
 async def run_case(
@@ -60,6 +62,11 @@ async def run_golden_set(
     expected_abstain = {case.id for case in cases if case.expected_behavior is Behavior.ABSTAIN}
     categories = sorted({result.category for result in results})
     split_of = {case.id: case.split for case in cases}
+    overall = summarize(results, expected_abstain)
+    by_category = {
+        category: summarize([r for r in results if r.category == category], expected_abstain)
+        for category in categories
+    }
     return Report(
         evaluator_version=EVALUATOR_VERSION,
         dataset_version=golden.dataset_version,
@@ -67,11 +74,8 @@ async def run_golden_set(
         source_snapshot=golden.source_snapshot,
         target=target.name,
         generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
-        overall=summarize(results, expected_abstain),
-        by_category={
-            category: summarize([r for r in results if r.category == category], expected_abstain)
-            for category in categories
-        },
+        overall=overall,
+        by_category=by_category,
         by_split={
             split.value: summarize(
                 [r for r in results if split_of[r.case_id] is split], expected_abstain
@@ -84,4 +88,5 @@ async def run_golden_set(
             [r.case_id for r in results if r.status is Status.SCORED]
         ),
         cases=results,
+        gates=evaluate_gates(overall, by_category),
     )

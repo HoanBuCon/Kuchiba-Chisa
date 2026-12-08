@@ -1,4 +1,4 @@
-"""IWebSearch over a v1 search provider, keeping only URLs safe to cite (KNW-008, FR-RAG-010)."""
+"""IWebSearch over a v1 search provider, keeping only URLs safe to cite (ADV-013, FR-RAG-010)."""
 
 from __future__ import annotations
 
@@ -38,8 +38,10 @@ class ProviderWebSearch:
     def __init__(self, provider: ISearchProvider) -> None:
         self._provider = provider
 
-    async def search(self, query: str, limit: int) -> tuple[WebSearchHit, ...]:
-        result = await self._provider.search(query)
+    async def search(
+        self, query: str, limit: int, domains: tuple[str, ...] = ()
+    ) -> tuple[WebSearchHit, ...]:
+        result = await self._provider.search(query, domains)
         if result is None:
             return ()
         # Unpaired lists cannot be matched, and a wrong URL would mis-attribute a snippet.
