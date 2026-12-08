@@ -4,6 +4,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install env dev-start dev-restart dev-stop dev-status dev-logs dev-check dev-smoke \
 	dev-migrate dev-bootstrap dev-backfill-lore-acl test test-isolated lint openapi-check evals-validate \
+	cloudflare-ips cloudflare-ips-check \
 	migrate migrate-new worker docker-up docker-down docker-logs clean
 
 # Interpreter, detected once: project venv first (Windows, then POSIX layout), else PATH.
@@ -77,6 +78,12 @@ openapi-check:                 ## Fail if docs/api/openapi.json drifted from the
 
 evals-validate:                ## Validate the golden eval sets
 	$(PY) -m evals validate
+
+cloudflare-ips:                ## Refresh deploy/caddy/cloudflare_ips.caddy from Cloudflare (ARGS="--dry-run")
+	$(PY) -m scripts.refresh_cloudflare_ips $(ARGS)
+
+cloudflare-ips-check:          ## Fail if cloudflare_ips.caddy is outdated; writes nothing
+	$(PY) -m scripts.refresh_cloudflare_ips --check
 
 # ── Database, worker, ingestion ──────────────────────────────────────────────
 
