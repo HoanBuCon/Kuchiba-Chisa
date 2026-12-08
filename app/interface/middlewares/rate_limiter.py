@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import ipaddress
 import time
 from dataclasses import dataclass
 
@@ -18,6 +17,7 @@ from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.cache.redis.redis_service import redis_service
 from app.infrastructure.logging.logger import get_logger
 from app.infrastructure.security.jwt_authenticator import AuthenticationError, jwt_authenticator
+from app.interface.middlewares.client_ip import parse_trusted_proxy_networks, trusted_client_ip
 
 log = get_logger(__name__)
 
@@ -73,7 +73,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self._local_buckets: dict[str, _LocalBucket] = {}
         self._local_lock = asyncio.Lock()
-        self._trusted_proxy_networks = self._parse_trusted_proxy_networks()
+        self._trusted_proxy_networks = parse_trusted_proxy_networks()
 
     async def dispatch(
         self, request: Request, call_next: RequestResponseEndpoint
@@ -180,27 +180,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         digest = hashlib.sha256(f"auth|{client_ip}|{path}".encode()).hexdigest()
         return f"chisa:ratelimit:auth:v1:{digest}"
 
-    @staticmethod
-    def _parse_trusted_proxy_networks() -> tuple[
-        ipaddress.IPv4Network | ipaddress.IPv6Network, ...
-    ]:
-        values = (value.strip() for value in settings.TRUSTED_PROXY_CIDRS.split(","))
-        return tuple(ipaddress.ip_network(value, strict=False) for value in values if value)
-
     def _trusted_client_ip(self, request: Request) -> str:
-        peer_ip = request.client.host if request.client else "unknown"
-        try:
-            peer_address = ipaddress.ip_address(peer_ip)
-        except ValueError:
-            return peer_ip
-        if not any(peer_address in network for network in self._trusted_proxy_networks):
-            return peer_ip
-        forwarded = request.headers.get("X-Forwarded-For", "")
-        candidate = forwarded.split(",", maxsplit=1)[0].strip()
-        try:
-            return str(ipaddress.ip_address(candidate))
-        except ValueError:
-            return peer_ip
+        return trusted_client_ip(request, self._trusted_proxy_networks)
 
     @staticmethod
     def _route_bucket(method: str, path: str) -> str:

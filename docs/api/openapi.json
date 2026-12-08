@@ -401,6 +401,17 @@
             "default": false,
             "title": "Password Registration",
             "type": "boolean"
+          },
+          "turnstile_site_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnstile Site Key"
           }
         },
         "required": [
