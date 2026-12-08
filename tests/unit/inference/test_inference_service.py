@@ -129,3 +129,14 @@ async def test_query_is_served_while_a_passage_batch_is_running() -> None:
         embedder.release.set()
         assert query.status_code == 200
         assert (await batch).status_code == 200
+
+
+async def test_rerank_accepts_more_documents_than_the_embedding_batch() -> None:
+    documents = [f"doc {index}" for index in range(15)]
+    async with _client(reranker=FakeReranker()) as client:
+        accepted = await client.post("/v1/rerank", json={"query": "q", "documents": documents})
+    async with _client(reranker=FakeReranker(), INFERENCE_MAX_RERANK_DOCUMENTS=4) as client:
+        refused = await client.post("/v1/rerank", json={"query": "q", "documents": documents})
+
+    assert accepted.status_code == 200 and len(accepted.json()["scores"]) == 15
+    assert refused.status_code == 413
