@@ -75,7 +75,8 @@ chmod 600 .env
 - `CORE_RAG_WORKLOAD_JWT_SECRET`: **bằng đúng** `DISCORD_WORKLOAD_JWT_SECRET` (bot ký
   workload token, Core xác minh). `DATABASE_URL` của bot và app được tính từ Docker
   secret trong lệnh khởi động service, không đặt trong `.env`.
-- `CHISA_DOMAIN`, `CHISA_ACME_EMAIL`, `PUBLIC_APP_URL=https://<CHISA_DOMAIN>`.
+- `CHISA_DOMAIN`, `CHISA_ACME_EMAIL` (bắt buộc khi HTTPS trực tiếp; tuỳ chọn ở chế độ Cloudflare Tunnel),
+  `PUBLIC_APP_URL=https://<CHISA_DOMAIN>`.
 - LLM key (`DEEPSEEK_API_KEY`…), reranker (`RERANKER_PROVIDER=jina`,
   `RERANKER_API_MODEL=jina-reranker-v3.5`, `JINA_API_KEY`).
 - Discord: `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_MODERATOR_ROLE_IDS`

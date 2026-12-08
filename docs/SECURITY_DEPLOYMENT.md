@@ -37,7 +37,7 @@ Caddy trusts `CF-Connecting-IP` and `X-Forwarded-For` only from the Cloudflare r
 The origin makes an outbound connection only, so ports 80 and 443 can stay closed.
 
 1. In Zero Trust, create a tunnel and a public hostname pointing to `http://web:80`. Put the tunnel token in `.env` as `CLOUDFLARE_TUNNEL_TOKEN` (never commit it).
-2. Set `CHISA_SITE_ADDRESS=:80` in `.env` (Cloudflare terminates TLS; `CHISA_DOMAIN` and `CHISA_ACME_EMAIL` must still be set but are unused for certificates).
+2. Set `CHISA_SITE_ADDRESS=:80` in `.env` (Cloudflare terminates TLS; `CHISA_DOMAIN` must still be set; `CHISA_ACME_EMAIL` is optional because Caddy serves plain HTTP and requests no certificates; in direct HTTPS mode it stays required and an empty value stops Caddy at startup).
 3. Start with the profile and the override that removes the published ports (needs Docker Compose v2.24 or newer for `!reset`; on older versions delete the `ports` of `web` by hand):
 
 ```bash

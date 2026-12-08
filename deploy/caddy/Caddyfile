@@ -4,7 +4,8 @@
 #   CHISA_DOMAIN       public hostname, e.g. chisa.example.com (A/AAAA record → VPS)
 #   CHISA_SITE_ADDRESS site address Caddy listens on: the hostname (direct HTTPS, default) or
 #                      :80 in Cloudflare Tunnel mode, where Cloudflare terminates TLS
-#   CHISA_ACME_EMAIL   contact for Let's Encrypt
+#   CHISA_ACME_EMAIL   contact for Let's Encrypt; required for direct HTTPS (empty fails startup),
+#                      optional in tunnel mode (deploy/compose.tunnel.override.yml supplies a placeholder)
 {
 	email {$CHISA_ACME_EMAIL}
 	# No admin API on the network; no access logs (request URIs can carry OAuth
