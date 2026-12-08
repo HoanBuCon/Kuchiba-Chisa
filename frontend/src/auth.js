@@ -157,7 +157,7 @@ export async function fetchCapabilities() {
   return { password: true, password_registration: false, google: false, discord: false };
 }
 
-const PROVIDERS = [
+export const PROVIDERS = [
   { id: 'google', label: 'Google' },
   { id: 'discord', label: 'Discord' },
 ];
@@ -168,7 +168,53 @@ export const loginProviders = (capabilities) => PROVIDERS.filter((p) => capabili
 export const linkableProviders = (capabilities, linked = []) =>
   loginProviders(capabilities).filter((p) => !linked.includes(p.id));
 
-const providerLabel = (id) => PROVIDERS.find((p) => p.id === id)?.label ?? id;
+export const providerLabel = (id) => PROVIDERS.find((p) => p.id === id)?.label ?? id;
+
+// Accounts made through Discord may have no e-mail, so the name falls back to the provider.
+export function accountDisplayName(account) {
+  if (account?.email) return account.email;
+  const provider = account?.providers?.[0];
+  return provider ? `Tài khoản ${providerLabel(provider)}` : 'Tài khoản Chisa';
+}
+
+// Mirrors the server rule: a password only signs in once its e-mail is verified.
+export function loginMethodCount(account) {
+  const password = account?.has_password && account?.email_verified ? 1 : 0;
+  return password + (account?.providers?.length ?? 0);
+}
+
+export const canUnlinkProvider = (account) => loginMethodCount(account) > 1;
+
+export const LAST_METHOD_HINT = 'Đây là cách đăng nhập duy nhất của Senpai. Hãy thêm một cách khác trước khi huỷ liên kết.';
+
+// One row per sign-in method for the "Phương thức đăng nhập" panel.
+export function loginMethods(account, capabilities) {
+  const linked = account?.providers ?? [];
+  const unlinkable = canUnlinkProvider(account);
+  const providers = PROVIDERS.map((p) => {
+    const isLinked = linked.includes(p.id);
+    return {
+      id: p.id,
+      label: p.label,
+      linked: isLinked,
+      canLink: !isLinked && Boolean(capabilities?.[p.id]),
+      canUnlink: isLinked && unlinkable,
+    };
+  });
+  return { providers, password: { linked: Boolean(account?.has_password) } };
+}
+
+export const UNVERIFIED_EMAIL_NOTICE =
+  'Email của tài khoản chưa được xác minh. Khôi phục mật khẩu và thông báo qua email sẽ tắt cho tới khi xác minh.';
+
+export const needsEmailVerification = (account) => Boolean(account) && account.email_verified === false;
+
+// The server only re-sends verification for password accounts that still wait for it.
+export const canResendVerification = (account, capabilities) =>
+  needsEmailVerification(account) &&
+  Boolean(account.email) &&
+  Boolean(account.has_password) &&
+  Boolean(capabilities?.password_registration);
 
 export function unlinkErrorMessage(status, provider) {
   if (status === 409) {
@@ -241,4 +287,51 @@ export function consumeOAuthRedirect() {
   url.searchParams.delete('auth_error');
   window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
   return oauthRedirectNotice(params);
+}
+
+// ── Guest → account hand-over (IAM-008) ──────────────────────────────────
+// The guest session token already lives in sessionStorage, which survives the OAuth
+// redirect in the same tab, so it is the proof of the guest session. Only a flag is kept
+// across the redirect; it never moves data by itself.
+const GUEST_OFFER_FLAG = 'chisa_guest_handover_pending';
+
+export const readGuestToken = () => sessionStorage.getItem(ANON_STORAGE_KEY);
+export const forgetGuestToken = () => sessionStorage.removeItem(ANON_STORAGE_KEY);
+export const markGuestOffer = () => sessionStorage.setItem(GUEST_OFFER_FLAG, '1');
+
+// True once, only when this tab marked an offer and the guest token is still there.
+export function takeGuestOffer() {
+  const marked = sessionStorage.getItem(GUEST_OFFER_FLAG) === '1';
+  sessionStorage.removeItem(GUEST_OFFER_FLAG);
+  return marked && Boolean(readGuestToken());
+}
+
+export const guestTransferMessage = (moved) =>
+  moved > 0
+    ? 'Đã chuyển cuộc trò chuyện vãng lai vào tài khoản của Senpai.'
+    : 'Không còn cuộc trò chuyện vãng lai nào để chuyển.';
+
+// Resolves with the number of moved threads. `accessToken` is the account session.
+export async function transferGuestThreads(accessToken, guestToken, fetchImpl = fetch) {
+  const response = await fetchImpl(`${BASE}/auth/guest-transfer`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      ...CLIENT_HEADERS,
+      authorization: `Bearer ${accessToken}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ guest_token: guestToken }),
+  });
+  if (!response.ok) {
+    const error = new Error(
+      response.status === 400
+        ? 'Phiên vãng lai đã hết hạn nên không thể chuyển, Senpai thông cảm nhé.'
+        : 'Không thể chuyển cuộc trò chuyện lúc này, Senpai thử lại sau nhé.',
+    );
+    error.status = response.status;
+    throw error;
+  }
+  const { moved } = await response.json();
+  return moved;
 }

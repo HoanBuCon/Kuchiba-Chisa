@@ -1,11 +1,16 @@
 import { useState } from 'react';
-import { KeyRound, LogIn, LogOut, User, X, Link2, Unlink, Brain } from 'lucide-react';
-import { linkableProviders, loginProviders } from './auth.js';
-
-const providerName = (id) => id.charAt(0).toUpperCase() + id.slice(1);
+import { KeyRound, LogIn, LogOut, User, X, ShieldCheck, Brain, TriangleAlert } from 'lucide-react';
+import {
+  accountDisplayName,
+  canResendVerification,
+  loginProviders,
+  needsEmailVerification,
+  UNVERIFIED_EMAIL_NOTICE,
+} from './auth.js';
+import { ProviderMark } from './ProviderIcons.jsx';
 
 // Minimal account UI: sidebar status + one modal for every account flow.
-export function AccountStatus({ session, capabilities, onOpen, onLogout, onLink, onUnlink, onChangePassword, onMemory }) {
+export function AccountStatus({ session, capabilities, onOpen, onLogout, onMethods, onChangePassword, onMemory, onResendVerification }) {
   const account = session?.kind === 'account' ? session.account : null;
   if (!account) {
     return (
@@ -18,36 +23,27 @@ export function AccountStatus({ session, capabilities, onOpen, onLogout, onLink,
       </>
     );
   }
-  const linked = account.providers ?? [];
-  const linkable = linkableProviders(capabilities, linked);
   return (
     <div className="account-status">
       <div className="account-identity" title={account.email || ''}>
         <User size={14} />
-        <span className="account-email">{account.email || 'Tài khoản Google'}</span>
+        <span className="account-email">{accountDisplayName(account)}</span>
       </div>
-      {linkable.map((provider) => (
-        <button
-          key={`link-${provider.id}`}
-          className="sidebar-item"
-          onClick={() => onLink(provider.id)}
-          title={`Liên kết tài khoản ${provider.label}`}
-        >
-          <Link2 size={14} />
-          Liên kết {provider.label}
-        </button>
-      ))}
-      {linked.map((id) => (
-        <button
-          key={`unlink-${id}`}
-          className="sidebar-item"
-          onClick={() => onUnlink(id)}
-          title={`Huỷ liên kết ${providerName(id)}`}
-        >
-          <Unlink size={14} />
-          Huỷ liên kết {providerName(id)}
-        </button>
-      ))}
+      {needsEmailVerification(account) && (
+        <div className="auth-warning" role="status">
+          <TriangleAlert size={13} />
+          <span>{UNVERIFIED_EMAIL_NOTICE}</span>
+          {canResendVerification(account, capabilities) && (
+            <button type="button" className="auth-switch" onClick={() => onResendVerification(account.email)}>
+              Gửi lại email xác minh
+            </button>
+          )}
+        </div>
+      )}
+      <button className="sidebar-item" onClick={onMethods}>
+        <ShieldCheck size={14} />
+        Phương thức đăng nhập
+      </button>
       <button className="sidebar-item" onClick={onMemory}>
         <Brain size={14} />
         Trí nhớ dài hạn
@@ -64,6 +60,25 @@ export function AccountStatus({ session, capabilities, onOpen, onLogout, onLink,
       </button>
     </div>
   );
+}
+
+// Brand-compliant buttons: Google's neutral light style, Discord's blurple.
+function ProviderButtons({ providers, onOAuth, disabled }) {
+  return providers.map((provider) => {
+    return (
+      <button
+        key={provider.id}
+        type="button"
+        className={`auth-provider auth-provider-${provider.id}`}
+        onClick={() => onOAuth(provider.id)}
+        disabled={disabled}
+        aria-label={`Tiếp tục với ${provider.label}`}
+      >
+        <ProviderMark id={provider.id} size={18} />
+        <span>Tiếp tục với {provider.label}</span>
+      </button>
+    );
+  });
 }
 
 const TITLES = {
@@ -99,6 +114,7 @@ export function AuthModal({ open, mode, onModeChange, capabilities, onClose, han
   const needsEmail = ['login', 'register', 'forgot', 'resend'].includes(mode);
   const needsPassword = ['login', 'register', 'change'].includes(mode);
   const needsNewPassword = ['reset', 'change'].includes(mode);
+  const providers = ['login', 'register'].includes(mode) ? loginProviders(capabilities) : [];
 
   const switchMode = (next) => {
     setError('');
@@ -143,6 +159,12 @@ export function AuthModal({ open, mode, onModeChange, capabilities, onClose, han
             <X size={16} />
           </button>
         </div>
+        {providers.length > 0 && (
+          <>
+            <ProviderButtons providers={providers} onOAuth={onOAuth} disabled={busy} />
+            <div className="auth-divider" role="separator"><span>hoặc</span></div>
+          </>
+        )}
         {needsEmail && (
           <label className="auth-label">
             Email
@@ -198,17 +220,6 @@ export function AuthModal({ open, mode, onModeChange, capabilities, onClose, han
         <button className="new-chat-btn auth-submit" type="submit" disabled={busy}>
           {busy ? 'Đang xử lý…' : SUBMIT_LABELS[mode]}
         </button>
-        {mode === 'login' && loginProviders(capabilities).map((provider) => (
-          <button
-            key={provider.id}
-            type="button"
-            className="sidebar-item auth-google"
-            onClick={() => onOAuth(provider.id)}
-            disabled={busy}
-          >
-            Tiếp tục với {provider.label}
-          </button>
-        ))}
         {mode === 'login' && canRegister && (
           <>
             <button type="button" className="auth-switch" onClick={() => switchMode('register')}>
@@ -226,8 +237,8 @@ export function AuthModal({ open, mode, onModeChange, capabilities, onClose, han
         )}
         {mode === 'login' && (
           <div className="auth-hint">
-            Khi đăng nhập, Chisa dùng ký ức của tài khoản. Ký ức của phiên ẩn danh hiện tại không được
-            chuyển sang tài khoản.{' '}
+            Khi đăng nhập, Chisa dùng ký ức của tài khoản. Nếu Senpai đang có cuộc trò chuyện ở phiên
+            vãng lai, Chisa sẽ hỏi trước khi chuyển nó sang tài khoản (mặc định là không chuyển).{' '}
             <a href="/privacy.html" target="_blank" rel="noopener noreferrer">
               Thông báo quyền riêng tư
             </a>

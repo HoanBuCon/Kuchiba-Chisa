@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Send, MessageSquare, Trash2, Zap, Heart, Smile, Frown, Shield, Plus, X, Sparkles, Search, Coffee } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { AccountStatus, AuthModal } from './AuthPanel.jsx';
+import { GuestTransferPrompt, LoginMethodsModal } from './AccountPanels.jsx';
 import { MemorySettings } from './MemorySettings.jsx';
 import { AnswerBody } from './chat/AnswerBody.jsx';
 import { StepTimeline } from './chat/StepTimeline.jsx';
@@ -26,12 +27,18 @@ import {
   ensureFreshSession,
   fetchCapabilities,
   forgotPassword,
+  forgetGuestToken,
+  guestTransferMessage,
   login,
   logout,
+  markGuestOffer,
+  readGuestToken,
   register,
   resendVerification,
   resetPassword,
   startOAuth,
+  takeGuestOffer,
+  transferGuestThreads,
   unlinkIdentity,
   verifyEmail,
 } from './auth.js';
@@ -480,6 +487,9 @@ export default function App() {
   const [authMode, setAuthMode]             = useState('login');
   const [resetToken, setResetToken]         = useState(null);
   const [authNotice, setAuthNotice]         = useState(null);
+  const [isMethodsOpen, setIsMethodsOpen]   = useState(false);
+  const [isGuestOfferOpen, setIsGuestOfferOpen] = useState(false);
+  const [isGuestTransferring, setIsGuestTransferring] = useState(false);
   const sessionRef = useRef(null);
 
   const messagesEndRef = useRef(null);
@@ -511,6 +521,8 @@ export default function App() {
     let active = true;
     const notice = consumeOAuthRedirect();
     if (notice) setAuthNotice(notice);
+    // The flag is always cleared; the question is asked only after a successful sign-in.
+    if (takeGuestOffer() && notice?.type === 'success') setIsGuestOfferOpen(true);
     const fragment = consumeAuthFragment();
     if (fragment?.action === 'verify-email') {
       verifyEmail(fragment.token)
@@ -543,7 +555,9 @@ export default function App() {
   // Each handler resolves to an inline message for the modal, or closes it.
   const authHandlers = {
     login: async (email, password) => {
+      const offerGuestThread = hasGuestThread();
       applySession(await login(email, password));
+      if (offerGuestThread) setIsGuestOfferOpen(true);
       setIsAuthOpen(false);
       setAuthNotice({ type: 'success', text: 'Đăng nhập thành công.' });
       return null;
@@ -576,6 +590,35 @@ export default function App() {
     },
   };
 
+  // IAM-008: only an anonymous session with a v2 thread has something to hand over.
+  const hasGuestThread = () =>
+    CHAT_V2 && sessionRef.current?.kind === 'anonymous' && conversations.length > 0 && Boolean(readGuestToken());
+
+  const handleGuestTransfer = async () => {
+    setIsGuestTransferring(true);
+    try {
+      const session = await ensureSession();
+      const moved = await transferGuestThreads(session.access_token, readGuestToken());
+      forgetGuestToken();
+      setAuthNotice({ type: 'success', text: guestTransferMessage(moved) });
+      if (moved > 0) await loadThreads(session.access_token);
+    } catch (err) {
+      setAuthNotice({ type: 'error', text: err?.message || 'Không thể chuyển cuộc trò chuyện.' });
+    } finally {
+      setIsGuestTransferring(false);
+      setIsGuestOfferOpen(false);
+    }
+  };
+
+  const handleResendVerification = async (email) => {
+    try {
+      await resendVerification(email);
+      setAuthNotice({ type: 'success', text: 'Nếu tài khoản đang chờ xác minh, email mới đã được gửi.' });
+    } catch (err) {
+      setAuthNotice({ type: 'error', text: err?.message || 'Không thể gửi lại email xác minh.' });
+    }
+  };
+
   const handleLogout = async () => {
     applySession(await logout());
     setAuthNotice({ type: 'success', text: 'Đã đăng xuất.' });
@@ -584,21 +627,19 @@ export default function App() {
   const handleOAuth = async (provider, intent = 'login') => {
     try {
       const session = intent === 'link' ? await ensureSession() : null;
+      if (intent === 'login' && hasGuestThread()) markGuestOffer();
       await startOAuth(provider, intent, session?.access_token);
     } catch (err) {
       setAuthNotice({ type: 'error', text: err?.message || 'Không thể bắt đầu đăng nhập.' });
     }
   };
 
+  // Rejects with a Vietnamese message; the methods dialog shows it next to the row.
   const handleUnlink = async (provider) => {
-    try {
-      const session = await ensureSession();
-      const account = await unlinkIdentity(session.access_token, provider);
-      applySession({ ...sessionRef.current, account });
-      setAuthNotice({ type: 'success', text: 'Đã huỷ liên kết.' });
-    } catch (err) {
-      setAuthNotice({ type: 'error', text: err?.message || 'Không thể huỷ liên kết.' });
-    }
+    const session = await ensureSession();
+    const account = await unlinkIdentity(session.access_token, provider);
+    applySession({ ...sessionRef.current, account });
+    setAuthNotice({ type: 'success', text: 'Đã huỷ liên kết.' });
   };
 
   // Backend memory belongs to the verified principal, never a local UI thread ID.
@@ -897,8 +938,8 @@ export default function App() {
             onOpen={() => openAuth('login')}
             onChangePassword={() => openAuth('change')}
             onLogout={handleLogout}
-            onLink={(provider) => handleOAuth(provider, 'link')}
-            onUnlink={handleUnlink}
+            onMethods={() => setIsMethodsOpen(true)}
+            onResendVerification={handleResendVerification}
             onMemory={() => setIsMemoryOpen(true)}
           />
         }
@@ -910,6 +951,21 @@ export default function App() {
         v2Base={V2_BASE}
         chatV2={CHAT_V2}
         getToken={async () => (await ensureSession()).access_token}
+      />
+      <LoginMethodsModal
+        open={isMethodsOpen}
+        account={webSession?.kind === 'account' ? webSession.account : null}
+        capabilities={authCapabilities}
+        onClose={() => setIsMethodsOpen(false)}
+        onLink={(provider) => handleOAuth(provider, 'link')}
+        onUnlink={handleUnlink}
+        onChangePassword={() => { setIsMethodsOpen(false); openAuth('change'); }}
+      />
+      <GuestTransferPrompt
+        open={isGuestOfferOpen}
+        busy={isGuestTransferring}
+        onAccept={handleGuestTransfer}
+        onDecline={() => setIsGuestOfferOpen(false)}
       />
       <AuthModal
         open={isAuthOpen}
