@@ -110,7 +110,13 @@ from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import CitationSnapshot, ComposedAnswer
 from app.domain.services.knowledge.context_packer import ContextPacker, PackInput, tier_of
-from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
+from app.domain.services.knowledge.cues import (
+    asks_current,
+    asks_for_theory,
+    search_ready,
+    theory_web_query,
+)
+from app.domain.services.knowledge.lane_router import CHISA, Lane, asks_acquisition, choose_lane
 from app.domain.services.knowledge.turn_budget import (
     Extension,
     narrow_to_companion,
@@ -124,7 +130,7 @@ from app.domain.services.knowledge.understanding import (
     Understanding,
     UnderstandingError,
     WebNeed,
-    asks_for_theory,
+    with_current_rule,
     with_theory_rule,
 )
 from app.domain.services.knowledge.web_context import WebContext, WebFindings, WebSource
@@ -373,7 +379,10 @@ def _web_query(understood: Understanding) -> str:
         return ""
     if kind is not QuestionType.LORE_THEORY and understood.web_need is WebNeed.NONE:
         return ""
-    return understood.web_query or understood.query
+    query = understood.web_query or understood.query
+    if kind is QuestionType.LORE_THEORY:
+        return theory_web_query(query)
+    return search_ready(query)
 
 
 def _corpus_is_strong(found: AdvancedEvidence) -> bool:
@@ -417,6 +426,14 @@ def _canon_context(found: AdvancedEvidence) -> tuple[str, ...]:
         f"{CANON_TEXT_LABEL} {item.provenance.source_title or ''}: "
         f"{item.text[:CANON_CONTEXT_CHARS]}"
         for item in found.evidence[:CANON_CONTEXT_PASSAGES]
+    )
+
+
+def _asks_world(understood: Understanding, message: str) -> bool:
+    """A theory, news or acquisition wording is never small talk, whatever the LLM guessed."""
+    return (
+        understood.question_type in (QuestionType.LORE_THEORY, QuestionType.META_CURRENT)
+        or asks_acquisition(message)
     )
 
 
@@ -1313,8 +1330,14 @@ class AdvancedTurnService:
         except UnderstandingError:
             # The message itself is the query, so retrieval does not spend a second call.
             return self._rule_plan(lane, request.message, (DEGRADED_UNDERSTANDING,))
-        understood = with_theory_rule(understood, request.message)
-        if understood.lane is Lane.COMPANION and _only_chisa(entities):
+        understood = with_current_rule(
+            with_theory_rule(understood, request.message), request.message
+        )
+        if (
+            understood.lane is Lane.COMPANION
+            and _only_chisa(entities)
+            and not _asks_world(understood, request.message)
+        ):
             return _TurnPlan(Lane.COMPANION)
         # A lore question sent to companion would be answered from nothing, so it stays grounded.
         if understood.lane is Lane.COMPANION:
@@ -1335,12 +1358,14 @@ class AdvancedTurnService:
     def _rule_plan(lane: Lane, message: str, degraded: tuple[str, ...] = ()) -> _TurnPlan:
         """Without an understanding, theory wording alone still sends the message to the web."""
         theory = lane is Lane.ADVANCED and asks_for_theory(message)
+        current = lane is Lane.ADVANCED and not theory and asks_current(message)
+        web_query = search_ready(message)
         return _TurnPlan(
             lane,
             message if degraded else None,
             degraded,
-            web_query=message if theory else "",
-            web_required=theory,
+            web_query=web_query if theory or current else "",
+            web_required=theory or current,
             web_theory=theory,
         )
 
