@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from enum import StrEnum
@@ -27,6 +28,15 @@ class TraceOperation(StrEnum):
     INVOKE_AGENT = "invoke_agent"
     AGENT_NODE = "agent.node"
     EXECUTE_TOOL = "execute_tool"
+
+
+class BudgetKind(StrEnum):
+    """Which limit of a turn blocked a call (ADV-009, AGT-006)."""
+
+    CALLS = "calls"
+    TOKENS = "tokens"
+    TIME = "time"
+    COST = "cost"
 
 
 class CounterSignal(StrEnum):
@@ -66,11 +76,13 @@ class CounterSignal(StrEnum):
     AGENT_FORCED_FINISH = "chisa.agent.forced_finish"
     AGENT_BULKHEAD_REJECTIONS = "chisa.agent.bulkhead.rejections"
     AGENT_INTERRUPTS = "chisa.agent.interrupts"
+    ADVANCED_CORRECTIVE_RUNS = "chisa.advanced.corrective_runs"
 
 
 class HistogramSignal(StrEnum):
     HTTP_DURATION = "chisa.http.server.duration"
     HTTP_TTFT = "chisa.http.ttft"
+    CHAT_TURN_TTFT = "chisa.chat.turn.ttft"
     CHAT_PIPELINE_DURATION = "chisa.chat.pipeline.duration"
     PIPELINE_STAGE_DURATION = "chisa.chat.pipeline.stage.duration"
     RAG_RETRIEVAL_DURATION = "chisa.rag.retrieval.duration"
@@ -121,6 +133,8 @@ class TelemetryDimensions:
     step_kind: str | None = None
     tool: str | None = None
     node: str | None = None
+    kind: str | None = None
+    extended: str | None = None
 
 
 class SpanHandle(Protocol):
@@ -131,6 +145,10 @@ class SpanHandle(Protocol):
     def set_turn(self, turn_id: UUID) -> None: ...
 
     def set_token_usage(self, input_tokens: int, output_tokens: int) -> None: ...
+
+    def set_section_tokens(self, tokens: Mapping[str, int]) -> None: ...
+
+    def set_web_search(self, results: int, timed_out: bool) -> None: ...
 
 
 class IOperationalTelemetry(Protocol):
@@ -178,6 +196,12 @@ class _NoopSpan:
         return None
 
     def set_token_usage(self, input_tokens: int, output_tokens: int) -> None:
+        return None
+
+    def set_section_tokens(self, tokens: Mapping[str, int]) -> None:
+        return None
+
+    def set_web_search(self, results: int, timed_out: bool) -> None:
         return None
 
 

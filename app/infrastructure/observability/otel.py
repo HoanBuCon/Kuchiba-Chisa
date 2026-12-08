@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import fields
 from typing import Any
@@ -16,6 +16,7 @@ from opentelemetry.trace import Link, Status, StatusCode
 
 from app.domain.interfaces.agent_runtime import AgentStopReason
 from app.domain.interfaces.observability import (
+    BudgetKind,
     CounterSignal,
     GaugeSignal,
     HistogramSignal,
@@ -32,6 +33,7 @@ from app.domain.observability.steps import (
     registered_step_names,
     registered_tool_names,
 )
+from app.domain.services.knowledge.context_packer import PackSection
 from app.domain.services.knowledge.lane_router import Lane
 
 _MAX_VALUES_PER_DIMENSION = 128
@@ -79,6 +81,8 @@ _JOB_TYPES = frozenset(
 _ALLOWED_VALUES: dict[str, frozenset[str]] = {
     "mode": frozenset({"advanced", "agentic", "community", "companion"}),
     "lane": frozenset(lane.value for lane in Lane),
+    "kind": frozenset(kind.value for kind in BudgetKind),
+    "extended": frozenset({"true", "false"}),
     "step_kind": frozenset(kind.value for kind in StepKind),
     "method": frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"}),
     "status_class": frozenset({"1xx", "2xx", "3xx", "4xx", "5xx", "cancelled"}),
@@ -196,6 +200,9 @@ class _DimensionLimiter:
 
 
 _MAX_TOKEN_COUNT = 10_000_000
+_MAX_WEB_RESULTS = 100
+# Section names come from a closed enum, so the attribute keys stay bounded (MON-012).
+_PACK_SECTIONS = frozenset(section.value for section in PackSection)
 
 
 class _OtelSpanHandle:
@@ -219,6 +226,17 @@ class _OtelSpanHandle:
         ):
             if isinstance(value, int) and 0 <= value <= _MAX_TOKEN_COUNT:
                 self._span.set_attribute(key, value)
+
+    def set_section_tokens(self, tokens: Mapping[str, int]) -> None:
+        for section, count in tokens.items():
+            valid = isinstance(count, int) and 0 <= count <= _MAX_TOKEN_COUNT
+            if section in _PACK_SECTIONS and valid:
+                self._span.set_attribute(f"chisa.pack.tokens.{section}", count)
+
+    def set_web_search(self, results: int, timed_out: bool) -> None:
+        if isinstance(results, int) and 0 <= results <= _MAX_WEB_RESULTS:
+            self._span.set_attribute("chisa.web.results", results)
+        self._span.set_attribute("chisa.web.timed_out", bool(timed_out))
 
     def set_status(self, status: str, failure_class: str | None = None) -> None:
         self._status_set = True

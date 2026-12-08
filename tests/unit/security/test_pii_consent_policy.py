@@ -396,7 +396,7 @@ async def test_v2_turn_masks_pii_before_it_reaches_retrieval_and_the_composer() 
         def __init__(self) -> None:
             self.questions: list[str] = []
 
-        async def retrieve(self, question, budget=None, *, english=None):
+        async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
             self.questions.append(question)
             return AdvancedEvidence((), question, True, False, ())
 

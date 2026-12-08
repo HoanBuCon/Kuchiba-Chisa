@@ -19,7 +19,11 @@ from app.application.chat_turns import (
     TurnRequest,
 )
 from app.domain.entities.emotion import EmotionState
-from app.domain.interfaces.observability import CounterSignal, NoopOperationalTelemetry
+from app.domain.interfaces.observability import (
+    CounterSignal,
+    HistogramSignal,
+    NoopOperationalTelemetry,
+)
 from app.domain.interfaces.personal_context import PersonalContext
 from app.domain.models.evidence import (
     Evidence,
@@ -100,9 +104,11 @@ class Flow:
         self.abstain = abstain
         self.questions = []
         self.english = []
+        self.subqueries = []
 
-    async def retrieve(self, question, budget=None, *, english=None):
+    async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
         self.questions.append(question)
+        self.subqueries.append(tuple(subqueries))
         self.english.append(english)
         evidence = () if self.abstain else (EVIDENCE,)
         return AdvancedEvidence(evidence, question, self.abstain, False, ("translation_failed",))
@@ -293,8 +299,8 @@ async def test_pii_is_masked_before_retrieval_and_storage() -> None:
 
 async def test_exact_list_skips_the_llm_composer() -> None:
     class ListingFlow(Flow):
-        async def retrieve(self, question, budget=None, *, english=None):
-            found = await super().retrieve(question, budget, english=english)
+        async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
+            found = await super().retrieve(question, budget, english=english, subqueries=subqueries)
             return replace(found, listed=(EVIDENCE,))
 
     service, threads, _, composer = _service(flow=ListingFlow())
@@ -817,11 +823,11 @@ class RetrievalSeesLoad(Flow):
         self.personal = personal
         self.load_started_during_retrieval = False
 
-    async def retrieve(self, question, budget=None, *, english=None):
+    async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
         await asyncio.wait_for(self.personal.started.wait(), timeout=1)
         self.load_started_during_retrieval = not self.personal.finished.is_set()
         self.personal.release.set()
-        return await super().retrieve(question, budget, english=english)
+        return await super().retrieve(question, budget, english=english, subqueries=subqueries)
 
 
 async def test_personal_context_loads_while_retrieval_runs() -> None:
@@ -838,7 +844,7 @@ async def test_personal_context_loads_while_retrieval_runs() -> None:
 
 async def test_failed_retrieval_cancels_the_pending_load() -> None:
     class BrokenFlow(Flow):
-        async def retrieve(self, question, budget=None, *, english=None):
+        async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
             await personal.started.wait()
             raise RuntimeError("retrieval down")
 
@@ -917,6 +923,22 @@ async def _understanding_outcomes(understander, linker, message="Tacet Field là
     )
     await _events(service, _request(message=message))
     return telemetry
+
+
+async def test_understood_subqueries_reach_the_retrieval_flow() -> None:
+    flow = Flow()
+    understood = Understanding(Lane.ADVANCED, "Compare A and B", subqueries=("A", "B"))
+    service = AdvancedTurnService(
+        Threads(),
+        flow,
+        Composer(),
+        understander=Understander(understood),
+        linker=Linker("Chisa", "Rover"),
+    )
+
+    await _events(service, _request(message="So sánh A và B"))
+
+    assert flow.subqueries == [("A", "B")]
 
 
 async def test_a_sure_companion_message_counts_one_skipped_rules() -> None:
@@ -1148,3 +1170,58 @@ async def test_closing_the_stream_early_ends_the_turn_span() -> None:
 
     (root,) = capture.spans_named("chat.turn")
     assert root.end_time is not None
+
+
+class TtftTelemetry(NoopOperationalTelemetry):
+    def __init__(self) -> None:
+        self.observed = []
+
+    def observe(self, signal, value_seconds, dimensions):
+        self.observed.append((signal, value_seconds, dimensions))
+
+
+def _ttft_dimensions(telemetry):
+    return [d for s, _, d in telemetry.observed if s is HistogramSignal.CHAT_TURN_TTFT]
+
+
+async def test_normal_turn_ttft_is_labelled_not_extended() -> None:
+    telemetry = TtftTelemetry()
+    service = AdvancedTurnService(Threads(), Flow(), Composer(), telemetry=telemetry)
+
+    await _events(service, _request())
+
+    [dimensions] = _ttft_dimensions(telemetry)
+    assert (dimensions.lane, dimensions.extended) == ("advanced", "false")
+
+
+async def test_image_turn_ttft_is_labelled_extended() -> None:
+    telemetry = TtftTelemetry()
+    service = AdvancedTurnService(
+        Threads(), Flow(), ChattyComposer(), image_describer=Describer(), telemetry=telemetry
+    )
+
+    await _events(service, _request(message="Chào em", images=("https://x/a.png",)))
+
+    [dimensions] = _ttft_dimensions(telemetry)
+    assert dimensions.extended == "true"
+
+
+async def test_image_turn_budget_adds_one_vision_call_and_companion_keeps_one() -> None:
+    composer = ChattyComposer()
+    service = AdvancedTurnService(Threads(), Flow(), composer, image_describer=Describer())
+
+    await _events(service, _request(message="Chào em", images=("https://x/a.png",)))
+
+    budget = composer.calls[0][2]["budget"]
+    assert budget.extensions == {"vision"}
+    assert budget.remaining_calls == 1
+
+
+async def test_normal_turn_budget_is_two_calls() -> None:
+    composer = Composer()
+    service = AdvancedTurnService(Threads(), Flow(), composer)
+
+    await _events(service, _request())
+
+    budget = composer.calls[0][2]["budget"]
+    assert (budget.max_calls, budget.lane, budget.extended) == (2, "advanced", False)

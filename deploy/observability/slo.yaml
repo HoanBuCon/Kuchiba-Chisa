@@ -239,3 +239,69 @@ spec:
   objectives:
     - displayName: Remote reranker provider HTTP p95 at or below 750 milliseconds
       target: 0.95
+---
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: advanced-ttft-p95
+  annotations:
+    srs_requirement: SLO-ADV
+spec:
+  service: chisa-api
+  description: At least 95 percent of plain Advanced turns emit their first token in 3.5 seconds.
+  budgetingMethod: Occurrences
+  indicator:
+    metadata:
+      name: advanced-ttft-under-3-5-seconds
+    spec:
+      ratioMetric:
+        counter: true
+        good:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: sum(rate(chisa_chat_turn_ttft_seconds_bucket{chisa_mode="advanced",chisa_extended="false",le="3.5"}[30d]))
+        total:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: sum(rate(chisa_chat_turn_ttft_seconds_count{chisa_mode="advanced",chisa_extended="false"}[30d]))
+  timeWindow:
+    - duration: 30d
+      isRolling: true
+  objectives:
+    - displayName: advanced-ttft-under-3-5-seconds
+      target: 0.95
+---
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: advanced-ext-ttft-p95
+  annotations:
+    srs_requirement: SLO-ADV-EXT
+spec:
+  service: chisa-api
+  description: At least 95 percent of Advanced turns with refine, web or vision emit their first token in 7 seconds.
+  budgetingMethod: Occurrences
+  indicator:
+    metadata:
+      name: advanced-ext-ttft-under-7-seconds
+    spec:
+      ratioMetric:
+        counter: true
+        good:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: sum(rate(chisa_chat_turn_ttft_seconds_bucket{chisa_mode="advanced",chisa_extended="true",le="7.0"}[30d]))
+        total:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: sum(rate(chisa_chat_turn_ttft_seconds_count{chisa_mode="advanced",chisa_extended="true"}[30d]))
+  timeWindow:
+    - duration: 30d
+      isRolling: true
+  objectives:
+    - displayName: advanced-ext-ttft-under-7-seconds
+      target: 0.95

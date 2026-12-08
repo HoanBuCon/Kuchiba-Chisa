@@ -68,6 +68,11 @@ class QuestionRouter:
             entity.title for entity in knowledge.entities if entity.entity_type in PERSON_TYPES
         )
         self._values = self._field_values(knowledge)
+        self._quests = {
+            fold_for_matching(quest.title): quest.title
+            for quest in knowledge.quests
+            if len(quest.title) >= MIN_VALUE_LENGTH
+        }
         self._chapters = frozenset(
             numeral
             for quest in knowledge.quests
@@ -116,6 +121,16 @@ class QuestionRouter:
             route_fields,
             self._names_unknown_chapter(folded),
         )
+
+    def quest_titles(self, texts: Iterable[str]) -> tuple[str, ...]:
+        """Titles of the quests a question names, longest first, for quest-scoped dialogue."""
+        folded = [fold_for_matching(text) for text in texts]
+        found = [
+            title
+            for name, title in self._quests.items()
+            if any(_word_in(name, text) for text in folded)
+        ]
+        return tuple(sorted(found, key=len, reverse=True))
 
     def _names_unknown_chapter(self, folded: list[str]) -> bool:
         if not self._chapters:

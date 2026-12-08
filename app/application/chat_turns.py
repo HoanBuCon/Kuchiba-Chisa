@@ -33,6 +33,7 @@ from app.domain.interfaces.explicit_memory import IExplicitMemoryWriter, Remembe
 from app.domain.interfaces.image_describer import IImageDescriber, ImageDescriptionError
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMError
 from app.domain.interfaces.observability import (
+    BudgetKind,
     CounterSignal,
     HistogramSignal,
     IOperationalTelemetry,
@@ -77,6 +78,7 @@ from app.domain.services.chisa_voice import (
     AGENTIC_ROLE_REVOKED_NOTICE,
     INPUT_BLOCKED,
     MEMORY_CONSENT_REQUIRED,
+    WEB_SOURCES_LEAD,
 )
 from app.domain.services.community.ambient_manager import AmbientMoodManager
 from app.domain.services.community.context_block import CommunityContextBuilder
@@ -98,12 +100,23 @@ from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import ComposedAnswer
+from app.domain.services.knowledge.context_packer import ContextPacker, PackInput
 from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
+from app.domain.services.knowledge.turn_budget import (
+    Extension,
+    narrow_to_companion,
+    new_advanced_budget,
+    request_extension,
+)
 from app.domain.services.knowledge.understanding import (
     IQuestionUnderstander,
     PriorTurn,
+    QuestionType,
+    Understanding,
     UnderstandingError,
+    WebNeed,
 )
+from app.domain.services.knowledge.web_context import WebContext, WebFindings, WebSource
 from app.domain.services.remember_intent import remember_request
 from app.domain.services.state_manager import StateManager
 from app.domain.services.token_cost import TokenPrices, estimate_cost_usd
@@ -115,20 +128,25 @@ LOAD_PERSONAL_STEP = register_step("load_personal", StepKind.RETRIEVE)
 UNDERSTAND_STEP = register_step("understand", StepKind.ROUTE)
 RETRIEVE_STEP = register_step("retrieve", StepKind.RETRIEVE)
 COMPOSE_STEP = register_step("compose", StepKind.GENERATE)
+CONTEXT_PACK_STEP = register_step("context_pack", StepKind.PREPARE)
+WEB_SEARCH_STEP = register_step("web_search", StepKind.RETRIEVE)
 PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 AMBIENT_DIMENSIONS = ("joy", "sadness", "irritation", "shyness", "curiosity", "comfort")
-# The understanding step and the Composer; a turn never spends a third call (ADV-009).
-ADVANCED_MAX_LLM_CALLS = 2
 ADVANCED_DEADLINE_SECONDS = 30.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
 DEGRADED_UNDERSTANDING = "understanding_failed"
-# One vision call is added to the shared budget, so its cost is counted with the turn.
-IMAGE_DESCRIPTION_CALLS = 1
 IMAGE_UNREADABLE_NOTE = "The user attached an image, but it could not be read; say so honestly."
+_STOP_BUDGET_KIND = {
+    AgentStopReason.BUDGET_LLM_CALLS: BudgetKind.CALLS,
+    AgentStopReason.BUDGET_TOOL_CALLS: BudgetKind.CALLS,
+    AgentStopReason.BUDGET_TIME: BudgetKind.TIME,
+    AgentStopReason.BUDGET_TOKENS: BudgetKind.TOKENS,
+    AgentStopReason.BUDGET_COST: BudgetKind.COST,
+}
 log = logging.getLogger(__name__)
 # Asking the user back is a planned end of the loop, not a degradation.
 _CLEAN_STOPS = frozenset(
@@ -248,6 +266,7 @@ class IEvidenceFlow(Protocol):
         budget: LLMCallBudget | None = None,
         *,
         english: str | None = None,
+        subqueries: Sequence[str] = (),
     ) -> AdvancedEvidence: ...
 
 
@@ -310,10 +329,49 @@ class _Conversation:
 
 
 @dataclass(frozen=True)
+class _ComposeContext:
+    """What the Composer is given besides the question; the Context Packer may shrink it."""
+
+    evidence: Sequence[Evidence]
+    history: list[dict[str, str]]
+    memories: list[str]
+    summary: str | None
+    web: Sequence[str]
+    attachments: Sequence[str]
+    reference: str | None
+
+
+@dataclass(frozen=True)
 class _TurnPlan:
     lane: Lane
     english: str | None = None
     degraded: tuple[str, ...] = ()
+    subqueries: tuple[str, ...] = ()
+    understanding: Understanding | None = None
+    # Empty unless the plan allows web; a maybe-need gives way once the corpus answers alone.
+    web_query: str = ""
+    web_required: bool = False
+
+
+def _web_query(understood: Understanding) -> str:
+    """Lore canon and an unclassified question never reach the web (KNW-008)."""
+    if understood.question_type in (None, QuestionType.LORE_CANON):
+        return ""
+    if understood.web_need is WebNeed.NONE:
+        return ""
+    return understood.web_query or understood.query
+
+
+def _corpus_is_strong(found: AdvancedEvidence) -> bool:
+    return bool(found.listed) or (bool(found.evidence) and not found.abstain)
+
+
+def _with_web_sources(answer: ComposedAnswer, sources: Sequence[WebSource]) -> ComposedAnswer:
+    """Marks web links as not canon in the application layer, outside every protected prompt."""
+    if not sources or answer.abstained or answer.status == STATUS_BOUNDARY_REFUSED:
+        return answer
+    lines = (f"- {' '.join(source.title.split())}: {source.url}" for source in sources)
+    return replace(answer, text="\n\n".join((answer.text, "\n".join((WEB_SOURCES_LEAD, *lines)))))
 
 
 def _only_chisa(entities: Sequence[str]) -> bool:
@@ -390,7 +448,13 @@ class AdvancedTurnService:
         image_describer: IImageDescriber | None = None,
         community_context: ICommunityContext | None = None,
         community_builder: CommunityContextBuilder | None = None,
+        context_packer: ContextPacker | None = None,
+        corrective: bool = False,
+        web: WebContext | None = None,
     ) -> None:
+        self._web = web
+        self._context_packer = context_packer
+        self._corrective = corrective
         self._image_describer = image_describer
         self._community = community_context
         self._community_builder = community_builder or CommunityContextBuilder()
@@ -575,8 +639,8 @@ class AdvancedTurnService:
         if not request.images:
             return request
         note = IMAGE_UNREADABLE_NOTE
-        if self._image_describer is not None:
-            budget.max_calls += IMAGE_DESCRIPTION_CALLS
+        # Without its own call the vision step would spend the Composer's (ADV-009).
+        if self._image_describer is not None and request_extension(budget, Extension.VISION):
             try:
                 described = await self._image_describer.describe(request.images, budget)
             except (ImageDescriptionError, LLMError):
@@ -624,9 +688,7 @@ class AdvancedTurnService:
     def _new_budget(self, decision: ModeDecision) -> LLMCallBudget:
         if self._runs_agent(decision):
             return self._agent_limits.new_budget()
-        return LLMCallBudget.with_deadline(
-            max_calls=ADVANCED_MAX_LLM_CALLS, timeout_seconds=ADVANCED_DEADLINE_SECONDS
-        )
+        return new_advanced_budget(ADVANCED_DEADLINE_SECONDS)
 
     async def _answer(
         self,
@@ -652,17 +714,73 @@ class AdvancedTurnService:
             ):
                 yield event
             return
-        with self._telemetry.step(RETRIEVE_STEP):
-            found = await self._flow.retrieve(request.message, budget, english=plan.english)
-        degraded = (*plan.degraded, *found.degraded)
+        web_task = self._start_web(plan)
+        try:
+            with self._telemetry.step(RETRIEVE_STEP):
+                # The plan goes along only under the flag, so a flag-off call is unchanged.
+                extra = {"plan": plan.understanding} if self._corrective else {}
+                found = await self._flow.retrieve(
+                    request.message,
+                    budget,
+                    english=plan.english,
+                    subqueries=plan.subqueries,
+                    **extra,
+                )
+            web = await self._join_web(web_task, plan, found, budget)
+        finally:
+            if web_task is not None and not web_task.done():
+                web_task.cancel()
+        degraded = (*plan.degraded, *found.degraded, *web.degraded)
         for item in found.evidence:
             yield _evidence_event(item)
-        composed = await self._compose(request, conversation, found, personal, budget)
-        answer = _bounded(request.message, composed)
+        if web.texts and not _corpus_is_strong(found):
+            # No lore to ground on: web text may answer a general question, never as canon.
+            composed = await self._companion(
+                request, conversation, personal, budget, web=web.texts
+            )
+        else:
+            composed = await self._compose(
+                request, conversation, found, personal, budget, web=web.texts
+            )
+        answer = _with_web_sources(_bounded(request.message, composed), web.sources)
         record = self._record(request, thread, decision, answer, degraded, budget, Lane.ADVANCED)
         image = self._entity_image(found, answer)
-        async for event in self._deliver(request, record, answer, conversation, image):
+        async for event in self._deliver(request, record, answer, conversation, budget, image):
             yield event
+
+    def _start_web(self, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
+        if self._web is None or not plan.web_query:
+            return None
+        return asyncio.create_task(self._search_web(self._web, plan.web_query))
+
+    async def _search_web(self, web: WebContext, query: str) -> WebFindings:
+        with self._telemetry.step(WEB_SEARCH_STEP) as span:
+            findings = await web.find(query)
+            span.set_web_search(len(findings.sources), findings.timed_out)
+            if findings.degraded:
+                span.set_status("degraded")
+            return findings
+
+    async def _join_web(
+        self,
+        task: asyncio.Task[WebFindings] | None,
+        plan: _TurnPlan,
+        found: AdvancedEvidence,
+        budget: LLMCallBudget,
+    ) -> WebFindings:
+        if task is None:
+            # Refine may send a non-canon question to the web once the corpus fell short.
+            if self._web is None or not found.web_query:
+                return WebFindings()
+            findings = await self._search_web(self._web, found.web_query)
+        elif not plan.web_required and _corpus_is_strong(found):
+            task.cancel()
+            return WebFindings()
+        else:
+            findings = await task
+        if findings.texts:
+            request_extension(budget, Extension.WEB)
+        return findings
 
     async def _companion_turn(
         self,
@@ -676,7 +794,7 @@ class AdvancedTurnService:
         companion = await self._companion(request, conversation, personal, budget)
         answer = _bounded(request.message, companion)
         record = self._record(request, thread, decision, answer, (), budget, Lane.COMPANION)
-        async for event in self._deliver(request, record, answer, conversation):
+        async for event in self._deliver(request, record, answer, conversation, budget):
             yield event
 
     async def _answer_agentic(
@@ -747,7 +865,7 @@ class AdvancedTurnService:
                 Lane.AGENTIC,
                 tool_calls=run.tool_calls,
             )
-            async for event in self._deliver(request, record, answer, conversation):
+            async for event in self._deliver(request, record, answer, conversation, budget):
                 yield event
             return
         lore = tuple(item for item in run.evidence if item.kind not in CONTEXT_KINDS)
@@ -782,7 +900,7 @@ class AdvancedTurnService:
             tool_calls=run.tool_calls,
         )
         image = self._entity_image(found, answer)
-        async for event in self._deliver(request, record, answer, conversation, image):
+        async for event in self._deliver(request, record, answer, conversation, budget, image):
             yield event
 
     async def _traced_agent_run(
@@ -798,9 +916,7 @@ class AdvancedTurnService:
         assert self._agent is not None
         dimensions = TelemetryDimensions(mode="agentic", lane=Lane.AGENTIC.value)
         with self._telemetry.span(TraceOperation.INVOKE_AGENT, dimensions) as span:
-            run = await self._agent.run(
-                message, budget, progress, resume=resume, can_ask=can_ask
-            )
+            run = await self._agent.run(message, budget, progress, resume=resume, can_ask=can_ask)
             span.set_dimensions(TelemetryDimensions(outcome=run.stop_reason.value))
             span.set_status(_agent_span_status(run.stop_reason))
             return run
@@ -853,7 +969,12 @@ class AdvancedTurnService:
         if run.stop_reason.budget_exhausted:
             self._telemetry.count(
                 CounterSignal.LLM_BUDGET_EXHAUSTED,
-                TelemetryDimensions(purpose="agent_planner", outcome=run.stop_reason.value),
+                TelemetryDimensions(
+                    purpose="agent_planner",
+                    outcome=run.stop_reason.value,
+                    lane=Lane.AGENTIC.value,
+                    kind=_STOP_BUDGET_KIND[run.stop_reason].value,
+                ),
             )
         if run.stop_reason in _CLEAN_STOPS:
             return ()
@@ -877,13 +998,27 @@ class AdvancedTurnService:
         record: TurnRecord,
         answer: ComposedAnswer,
         conversation: _Conversation,
+        budget: LLMCallBudget,
         image: dict[str, Any] | None = None,
     ) -> AsyncIterator[TurnEvent]:
         with self._telemetry.step(PERSIST_STEP):
             await self._store(request, record, answer, conversation)
+        self._observe_ttft(record, budget)
         for piece in _SENTENCE.split(answer.text):
             yield TurnEvent(EVENT_TOKEN, {"delta": piece})
         yield await self._completed(request.owner, record, replayed=False, image=image)
+
+    def _observe_ttft(self, record: TurnRecord, budget: LLMCallBudget) -> None:
+        """Splits first-token time by whether the turn used refine, web or vision (SLO-ADV-EXT)."""
+        self._telemetry.observe(
+            HistogramSignal.CHAT_TURN_TTFT,
+            budget.seconds_since_start(),
+            TelemetryDimensions(
+                mode=record.mode_effective.value,
+                lane=record.lane,
+                extended="true" if budget.extended else "false",
+            ),
+        )
 
     async def _store(
         self,
@@ -1017,6 +1152,7 @@ class AdvancedTurnService:
         if lane is Lane.COMPANION or self._understander is None:
             if lane is Lane.COMPANION:
                 self._count_understanding("skipped_rules")
+                narrow_to_companion(budget)
             return _TurnPlan(lane)
         recent = history[-UNDERSTANDING_TURNS:]
         previous = [PriorTurn(turn.question, turn.answer) for turn in recent]
@@ -1030,7 +1166,14 @@ class AdvancedTurnService:
         # A lore question sent to companion would be answered from nothing, so it stays grounded.
         if understood.lane is Lane.COMPANION:
             self._count_understanding("overridden")
-        return _TurnPlan(Lane.ADVANCED, understood.query or request.message)
+        return _TurnPlan(
+            Lane.ADVANCED,
+            understood.query or request.message,
+            subqueries=understood.subqueries,
+            understanding=understood,
+            web_query=_web_query(understood),
+            web_required=understood.web_need is WebNeed.REQUIRED,
+        )
 
     def _count_understanding(self, outcome: str) -> None:
         self._telemetry.count(
@@ -1111,20 +1254,63 @@ class AdvancedTurnService:
             return self._composer.compose_list(found.listed)
         loaded = await personal
         community, emotion = await self._community_prompt(request, loaded.emotion)
+        context = _ComposeContext(
+            evidence=() if found.abstain else found.evidence,
+            history=_history(conversation.history),
+            memories=[*loaded.memories, *recalled],
+            summary=conversation.summary.summary if conversation.summary else None,
+            web=web,
+            attachments=request.attachment_notes,
+            reference=request.reference_note,
+        )
+        if self._context_packer is not None and context.evidence:
+            context = await self._packed(found, context)
         with self._telemetry.step(COMPOSE_STEP):
             return await self._composer.compose(
                 request.message,
-                () if found.abstain else found.evidence,
+                context.evidence,
                 emotion=emotion,
-                history=_history(conversation.history),
-                memories=[*loaded.memories, *recalled],
-                summary=conversation.summary.summary if conversation.summary else None,
+                history=context.history,
+                memories=context.memories,
+                summary=context.summary,
                 budget=budget,
-                web=web,
-                attachments=request.attachment_notes,
-                reference=request.reference_note,
+                web=context.web,
+                attachments=context.attachments,
+                reference=context.reference,
                 community=community,
             )
+
+    async def _packed(self, found: AdvancedEvidence, context: _ComposeContext) -> _ComposeContext:
+        """Fits every prompt section to its budget; only the token counts reach the trace."""
+        assert self._context_packer is not None
+        with self._telemetry.step(CONTEXT_PACK_STEP) as span:
+            packed = await self._context_packer.pack(
+                PackInput(
+                    # English, like the evidence it ranks sentences against.
+                    question=found.query,
+                    sub_queries=found.subqueries,
+                    evidence=context.evidence,
+                    history=context.history,
+                    memories=context.memories,
+                    summary=context.summary,
+                    web=context.web,
+                    attachments=context.attachments,
+                    reference=context.reference,
+                )
+            )
+            span.set_section_tokens({section.value: n for section, n in packed.tokens.items()})
+            if packed.degraded:
+                # Fell back to plain truncation; the turn still answers, but the trace shows it.
+                span.set_status("degraded")
+        return _ComposeContext(
+            evidence=packed.evidence,
+            history=list(packed.history),
+            memories=list(packed.memories),
+            summary=packed.summary,
+            web=packed.web,
+            attachments=packed.attachments,
+            reference=packed.reference,
+        )
 
     async def _community_prompt(
         self, request: TurnRequest, emotion: EmotionState

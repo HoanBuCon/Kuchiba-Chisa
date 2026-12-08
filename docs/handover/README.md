@@ -102,3 +102,9 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-11-17 | R2 S7 | [Ảnh thực thể qua URL ký của server (KNW-010)](2026-11-17_r2-s7_anh-thuc-the.md) |
 | 2026-11-16 | R2 S7 | [Độ tin cậy của phép đo: 429 reranker và ca out_of_scope](2026-11-16_r2-s7_do-tin-cay-cua-phep-do.md) |
 | 2026-12-08 | Tracing 2B | [Span cho lượt Advanced (chat.turn, ai.step)](2026-12-08_tracing_advanced.md) |
+| 2026-12-08 | Adv v2.1 S1+S2 | [Truy vấn con và truy hồi song song (ADV-001, ADV-003, ADV-005)](2026-12-08_adv-v2.1_s1-s2-truy-van-con.md) |
+| 2026-12-08 | Adv v2.1 S3 | [Context Packer (ADV-006, ADV-011)](2026-12-08_adv-v2.1_s3-context-packer.md) |
+| 2026-12-08 | Adv v2.1 S6 | [Ngân sách lời gọi và SLO (ADV-009, SLO-ADV, SLO-ADV-EXT)](2026-12-08_adv-v2.1_s6-ngan-sach-slo.md) |
+| 2026-12-08 | Adv v2.1 S4 | [Sửa sai hai tầng và Tinh chỉnh (ADV-007, ADV-012)](2026-12-08_adv-v2.1_s4-sua-sai-hai-tang.md) |
+| 2026-12-08 | Adv v2.1 S5 | [Web trong Advanced (ADV-013, KNW-008)](2026-12-08_adv-v2.1_s5-web.md) |
+| 2026-12-08 | Adv v2.1 đo | [Đo reranker local và ablation S1–S4](2026-12-08_adv-v2.1_do-ablation.md) |

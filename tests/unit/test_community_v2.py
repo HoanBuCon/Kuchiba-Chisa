@@ -99,7 +99,7 @@ class Community:
 
 
 class NoFlow:
-    async def retrieve(self, question, budget=None, *, english=None):
+    async def retrieve(self, question, budget=None, *, english=None, subqueries=()):
         raise AssertionError("conversation needs no retrieval")
 
 

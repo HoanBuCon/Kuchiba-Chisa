@@ -728,6 +728,27 @@ def _register_web_search(agent_tools: ToolRegistry) -> None:
     agent_tools.register(web_search_tool(ProviderWebSearch(provider)))
 
 
+def _advanced_web_context() -> Any:
+    """Advanced-turn web search; off without the flag, paid search and a key (ADV-013)."""
+    if not (settings.ADV_WEB and settings.ENABLE_PAID_SEARCH and settings.TAVILY_API_KEY):
+        return None
+    from app.domain.services.knowledge.web_context import WebContext, WebSettings, parse_domains
+    from app.infrastructure.cache.redis.redis_service import redis_service
+    from app.infrastructure.search.providers import TavilySearchProvider
+    from app.infrastructure.search.web_search_adapter import ProviderWebSearch
+
+    return WebContext(
+        ProviderWebSearch(TavilySearchProvider(http_client=container.http_client)),
+        WebSettings(
+            parse_domains(settings.ADV_WEB_ALLOWED_DOMAINS),
+            settings.ADV_WEB_TIMEOUT_SECONDS,
+            settings.ADV_WEB_MAX_RESULTS,
+            settings.ADV_WEB_CACHE_TTL_SECONDS,
+        ),
+        cache=redis_service,
+    )
+
+
 async def _ingest_transient_images(inputs: list[str]) -> list[dict[str, Any]]:
     """Fetches (SSRF-safe) and sanitizes images in memory only; nothing reaches disk (CH-001)."""
     from app.domain.services.image_ingestion import ImageIngestionService
@@ -750,6 +771,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.domain.services.agent_tools.memory_context_tools import memory_context_tools
     from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
     from app.domain.services.knowledge.composer import GroundedComposer
+    from app.domain.services.knowledge.context_packer import ContextPacker, PackerSettings
     from app.domain.services.knowledge.lore_search import LoreSearchService, LoreSearchSettings
     from app.domain.services.knowledge.question_router import QuestionRouter
     from app.domain.services.knowledge.structured_tools import StructuredTools
@@ -779,6 +801,8 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.infrastructure.knowledge.llm_image_describer import LlmImageDescriber
     from app.infrastructure.knowledge.llm_query_translator import LlmQueryTranslator
     from app.infrastructure.knowledge.llm_question_understander import LlmQuestionUnderstander
+    from app.infrastructure.knowledge.llm_refiner import LlmRefiner
+    from app.infrastructure.knowledge.parent_text_source import PostgresParentTextSource
     from app.infrastructure.knowledge.personal_context import PostgresPersonalContext
     from app.infrastructure.knowledge.qdrant_lore_index import QdrantLoreIndex
     from app.infrastructure.observability import operational_telemetry
@@ -799,12 +823,17 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         [reranker] if reranker is not None else [],
         LoreSearchSettings(min_scores=RERANK_MIN_SCORES),
     )
+    advanced_web = _advanced_web_context()
     flow = AdvancedRetrieval(
         search,
         StructuredTools(knowledge, version),
         QuestionRouter(knowledge),
         QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
         telemetry=operational_telemetry,
+        subqueries_enabled=settings.ADV_SUBQUERIES,
+        corrective_enabled=settings.ADV_CORRECTIVE,
+        refiner=LlmRefiner(container.llm) if settings.ADV_CORRECTIVE else None,
+        web_available=advanced_web is not None,
     )
     composer = GroundedComposer(
         container.llm,
@@ -858,7 +887,10 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         linker=linker,
         images=get_entity_image_service(),
         understander=LlmQuestionUnderstander(
-            container.llm, redis_service, telemetry=operational_telemetry
+            container.llm,
+            redis_service,
+            telemetry=operational_telemetry,
+            plan=settings.ADV_SUBQUERIES,
         ),
         commit=PostgresTurnCommit(
             AsyncSessionFactory,
@@ -878,6 +910,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             agent_tools, container.llm, agent_limits, linker.link, operational_telemetry
         ),
         agent_limits=agent_limits,
+        corrective=settings.ADV_CORRECTIVE,
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,
             operational_telemetry,
@@ -887,6 +920,20 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         agent_checkpoints=RedisAgentCheckpointStore(redis_service),
         interrupt_ttl_seconds=settings.AGENT_INTERRUPT_TTL_SECONDS,
         image_describer=LlmImageDescriber(container.llm, _ingest_transient_images),
+        context_packer=(
+            ContextPacker(
+                PackerSettings(parent_expansion=settings.ADV_PARENT_EXPANSION),
+                embedder=container.embedder,
+                parents=(
+                    PostgresParentTextSource(AsyncSessionFactory)
+                    if settings.ADV_PARENT_EXPANSION
+                    else None
+                ),
+            )
+            if settings.ADV_CONTEXT_PACKER
+            else None
+        ),
+        web=advanced_web,
         community_context=RedisCommunityContext(
             redis_service,
             container.community_state_store,

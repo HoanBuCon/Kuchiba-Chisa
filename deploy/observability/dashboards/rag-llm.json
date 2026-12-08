@@ -279,6 +279,89 @@
       ],
       "title": "TD-025 lore-answer cache outcomes",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1
+        }
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 21
+      },
+      "id": 9,
+      "targets": [
+        {
+          "expr": "sum(rate(chisa_chat_turn_ttft_seconds_bucket{chisa_mode=\"advanced\",chisa_extended=\"false\",le=\"3.5\"}[$__rate_interval])) / sum(rate(chisa_chat_turn_ttft_seconds_count{chisa_mode=\"advanced\",chisa_extended=\"false\"}[$__rate_interval]))",
+          "legendFormat": "share within 3.5s",
+          "refId": "A"
+        }
+      ],
+      "title": "SLO-ADV: Advanced TTFT within 3.5s (target 95%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1
+        }
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 21
+      },
+      "id": 10,
+      "targets": [
+        {
+          "expr": "sum(rate(chisa_chat_turn_ttft_seconds_bucket{chisa_mode=\"advanced\",chisa_extended=\"true\",le=\"7.0\"}[$__rate_interval])) / sum(rate(chisa_chat_turn_ttft_seconds_count{chisa_mode=\"advanced\",chisa_extended=\"true\"}[$__rate_interval]))",
+          "legendFormat": "share within 7.0s",
+          "refId": "A"
+        }
+      ],
+      "title": "SLO-ADV-EXT: refine/web/vision TTFT within 7s (target 95%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 21
+      },
+      "id": 11,
+      "targets": [
+        {
+          "expr": "sum by (chisa_lane, chisa_kind) (increase(chisa_llm_budget_exhausted_total[$__rate_interval]))",
+          "legendFormat": "{{chisa_lane}} {{chisa_kind}}",
+          "refId": "A"
+        }
+      ],
+      "title": "LLM budget blocks by lane and kind",
+      "type": "timeseries"
     }
   ],
   "schemaVersion": 39,
