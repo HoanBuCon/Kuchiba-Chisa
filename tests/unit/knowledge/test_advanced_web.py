@@ -83,6 +83,10 @@ class WebComposer(Composer):
         self.calls.append((question, None, context))
         return ComposedAnswer("Bản mới là 3.0.", False, status="companion")
 
+    async def compose(self, question, evidence, **context):  # type: ignore[no-untyped-def,override]
+        self.calls.append((question, evidence, context))
+        return ComposedAnswer("Bản mới là 3.0.", False)
+
 
 def _web(search, *, timeout=2.5, cache=None) -> WebContext:
     return WebContext(
@@ -157,11 +161,10 @@ async def test_a_theory_question_always_searches_wide_even_with_a_strong_corpus(
     events = await _run(service)
 
     assert search.calls == [("current version", 15)]
-    # Claims may only quote the corpus, so the theory is told from the posts beside canon excerpts.
+    # One natural answer: the wiki passages and both posts reach the same Composer call.
     (_, evidence, context) = composer.calls[0]
-    assert evidence is None
-    assert any(text.startswith("[wiki canon excerpt]") for text in context["web"])
-    assert sum(not text.startswith("[wiki canon excerpt]") for text in context["web"]) == 2
+    assert evidence
+    assert len(context["web"]) == 2 and len(context["web_sources"]) == 2
     assert WEB_SOURCES_LEAD in _answer(events)
 
 

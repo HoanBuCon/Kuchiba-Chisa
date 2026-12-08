@@ -34,10 +34,13 @@ def negation_agrees(left: str, right: str) -> bool:
 
 def introduces_new_facts(text: str, source: str) -> bool:
     """True when ``text`` holds a number or proper name that ``source`` does not."""
+    return introduces_numbers(text, source) or _has_unknown_name(text, _fold(source))
+
+
+def introduces_numbers(text: str, source: str) -> bool:
+    """True when ``text`` holds a number that ``source`` does not."""
     folded = _fold(source)
-    if any(number not in folded for number in _NUMBER.findall(text)):
-        return True
-    return _has_unknown_name(text, folded)
+    return any(number not in folded for number in _NUMBER.findall(text))
 
 
 def invents_names(text: str, source: str) -> bool:

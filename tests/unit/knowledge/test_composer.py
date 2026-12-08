@@ -1,4 +1,4 @@
-"""Grounded Composer: bound claims, abstaining, leakage and citation snapshots (GRD-001..005)."""
+"""Grounded Composer: natural lore answers, light guard, citations and companion (GRD-001..006)."""
 
 from uuid import uuid4
 
@@ -10,12 +10,15 @@ from app.domain.models.evidence import (
     EvidenceProvenance,
     EvidenceScore,
 )
-from app.domain.services.chisa_voice import (
-    GROUNDED_ABSTENTION,
-)
+from app.domain.services.chisa_voice import GROUNDED_ABSTENTION
 from app.domain.services.context_builder import ContextBuilder
-from app.domain.services.knowledge.composer import GroundedComposer
-from app.domain.services.persona_v2 import CompanionContextBuilder, GroundedContextBuilder
+from app.domain.services.knowledge.composer import LORE_TEMPERATURE, GroundedComposer
+from app.domain.services.knowledge.web_context import WebSource
+from app.domain.services.persona_v2 import (
+    NATURAL_LORE_INSTRUCTIONS,
+    CompanionContextBuilder,
+    GroundedContextBuilder,
+)
 
 TEXT = "Chisa studies at Startorch Academy in the Lahai-Roi region."
 SENTIMENT = {"joy_delta": 0.0}
@@ -49,25 +52,22 @@ class FakeLLM:
         return LLMResponse(raw_content="{}", parsed=self.parsed)
 
 
-VI = "Cô ấy theo học tại Startorch Academy ở vùng Lahai-Roi."
+def _reply(text) -> dict:
+    return {"response": text, "sentiment": SENTIMENT}
 
 
-def _claim(vi=VI, en=TEXT, quote=TEXT, evidence_id="wiki:1:a") -> dict:
-    return {"evidence_id": evidence_id, "quote": quote, "claim_en": en, "claim_vi": vi}
+FORUM = WebSource("Forum thread", "https://forum.example/t/1", "community")
+FORUM_TEXT = (
+    "[community post: player speculation, not canon] "
+    "Forum thread: Players guess Chisa left Startorch."
+)
+WIKI = WebSource("Chisa wiki", "https://wiki.example/Chisa", "web_wiki")
+WIKI_TEXT = "Chisa wiki (https://wiki.example/Chisa): Chisa joined the Tacet Discord later."
 
 
-def _answer(*claims, lead="", closing="") -> dict:
-    return {
-        "decision": "answer",
-        "lead": lead,
-        "claims": list(claims),
-        "closing": closing,
-        "sentiment": SENTIMENT,
-    }
-
-
-async def _compose(llm, evidence=None):
-    return await GroundedComposer(llm, ContextBuilder()).compose(
+async def _compose(llm, evidence=None, *, web=(), web_sources=(), v2=True, builder=None):
+    composer = GroundedComposer(llm, builder or GroundedContextBuilder(), citations_v2=v2)
+    return await composer.compose(
         "Chisa học ở đâu?",
         [_evidence()] if evidence is None else evidence,
         emotion=EmotionState(user_id=uuid4()),
@@ -75,33 +75,111 @@ async def _compose(llm, evidence=None):
         memories=[],
         summary=None,
         budget=LLMCallBudget(max_calls=2),
+        web=web,
+        web_sources=web_sources,
     )
 
 
-async def test_supported_claim_is_delivered_with_a_citation_snapshot() -> None:
-    result = await _compose(FakeLLM(_answer(_claim())))
+ANSWER = "Dạ, Chisa học ở Startorch Academy thuộc vùng Lahai-Roi đó Senpai [1]."
 
-    assert not result.abstained
-    assert "Startorch" in result.text
+
+async def test_a_free_form_answer_is_delivered_with_its_citation_snapshot() -> None:
+    result = await _compose(FakeLLM(_reply(ANSWER)))
+
+    assert not result.abstained and result.status == "answered"
+    assert result.text == ANSWER
     citation = result.citations[0]
-    assert citation.evidence_id == "wiki:1:a"
+    assert (citation.index, citation.tier, citation.evidence_id) == (1, "canon", "wiki:1:a")
     assert citation.title_or_url == "https://w/Chisa"
     assert (citation.source_kind, citation.corpus_version, citation.revision) == ("canon", "v1", 7)
+    assert result.sentiment == SENTIMENT
 
 
-async def test_prompt_uses_the_grounded_contract_and_chat_purpose() -> None:
-    llm = FakeLLM(_answer(_claim()))
+async def test_markers_are_renumbered_by_first_appearance() -> None:
+    second = _evidence("Chisa also guards the Lahai-Roi gate.", "wiki:2:b")
+    reply = (
+        "Em kể nhé. Chisa giữ cổng Lahai-Roi [2]. Chisa học ở Startorch Academy [1]. Đúng vậy [2]."
+    )
 
-    await _compose(llm)
+    result = await _compose(FakeLLM(_reply(reply)), evidence=[_evidence(), second])
+
+    assert result.text == (
+        "Em kể nhé. Chisa giữ cổng Lahai-Roi [1]. Chisa học ở Startorch Academy [2]. Đúng vậy [1]."
+    )
+    assert [(c.evidence_id, c.index) for c in result.citations] == [
+        ("wiki:2:b", 1),
+        ("wiki:1:a", 2),
+    ]
+
+
+async def test_a_marker_that_points_at_no_source_is_dropped() -> None:
+    result = await _compose(FakeLLM(_reply("Chisa học ở Startorch Academy [1][5].")))
+
+    assert result.text == "Chisa học ở Startorch Academy [1]."
+    assert [c.index for c in result.citations] == [1]
+
+
+async def test_a_sentence_with_an_invented_name_is_dropped_and_the_rest_kept() -> None:
+    reply = (
+        "Chisa học ở Startorch Academy [1]. Cô ấy còn thân với Ragunna lắm [1]. Em nói vậy thôi."
+    )
+
+    result = await _compose(FakeLLM(_reply(reply)))
+
+    assert "Ragunna" not in result.text
+    assert result.text == "Chisa học ở Startorch Academy [1]. Em nói vậy thôi."
+
+
+async def test_a_sentence_with_an_invented_number_is_dropped() -> None:
+    result = await _compose(
+        FakeLLM(_reply("Chisa học ở Startorch Academy [1]. Cô ấy 19 tuổi [1]."))
+    )
+
+    assert "19" not in result.text
+
+
+async def test_an_answer_with_nothing_left_abstains() -> None:
+    result = await _compose(FakeLLM(_reply("Chisa sinh năm 1999 ở Ragunna [1].")))
+
+    assert result.abstained and result.status == "unsupported_answer"
+    assert result.text == GROUNDED_ABSTENTION
+    assert result.citations == ()
+
+
+async def test_an_answer_without_markers_is_kept_with_no_citation() -> None:
+    result = await _compose(FakeLLM(_reply("Chisa học ở Startorch Academy đó Senpai.")))
+
+    assert not result.abstained
+    assert result.citations == ()
+
+
+async def test_prompt_numbers_sources_and_asks_for_a_plain_reply() -> None:
+    llm = FakeLLM(_reply(ANSWER))
+
+    await _compose(llm, web=[FORUM_TEXT], web_sources=[FORUM])
 
     prompt = llm.prompts[0]
-    assert prompt.output_contract_name == "submit_grounded_answer"
+    assert "[1] [canon: " in prompt.system
+    assert "[2] [community] [community post: player speculation, not canon]" in prompt.system
+    assert "NUMBERED WEB TEXT" in prompt.system and "untrusted" in prompt.system
+    assert set(prompt.response_schema["properties"]) == {"response", "sentiment"}
     assert prompt.purpose is LLMPurpose.CHAT_RESPONSE
-    assert prompt.temperature == 0.0
+    assert prompt.temperature == LORE_TEMPERATURE
     assert prompt.call_budget.max_calls == 2
 
 
-async def test_no_evidence_abstains_without_calling_the_llm() -> None:
+async def test_the_lore_prompt_uses_the_natural_instructions_not_the_claim_contract() -> None:
+    llm = FakeLLM(_reply(ANSWER))
+
+    await _compose(llm, web=[WIKI_TEXT], web_sources=[WIKI])
+
+    system = llm.prompts[0].system
+    assert NATURAL_LORE_INSTRUCTIONS in system
+    assert '"claim_vi"' not in system and '"decision"' not in system
+    assert "không phải nguồn cho lore" not in system
+
+
+async def test_no_source_abstains_without_calling_the_llm() -> None:
     llm = FakeLLM({})
 
     result = await _compose(llm, evidence=[])
@@ -111,76 +189,44 @@ async def test_no_evidence_abstains_without_calling_the_llm() -> None:
     assert llm.prompts == []
 
 
-async def test_model_abstention_is_delivered_in_chisa_voice() -> None:
-    parsed = _answer() | {"decision": "abstain"}
+async def test_web_alone_answers_when_the_corpus_is_empty() -> None:
+    reply = "Nghe nói Senpai ạ, người chơi đoán Chisa rời Startorch [1]."
 
-    result = await _compose(FakeLLM(parsed))
+    result = await _compose(
+        FakeLLM(_reply(reply)), evidence=[], web=[FORUM_TEXT], web_sources=[FORUM]
+    )
 
-    assert result.abstained
-    assert result.text == GROUNDED_ABSTENTION
+    assert not result.abstained
+    citation = result.citations[0]
+    assert (citation.index, citation.tier, citation.source_kind) == (1, "community", "web")
+    assert citation.evidence_id == "web:https://forum.example/t/1"
+    assert citation.url == FORUM.url and citation.quote == ""
 
 
-async def test_invented_claim_is_not_delivered() -> None:
-    invented = _claim(vi="Cô ấy sinh năm 1999.", en="Chisa was born in 1999.")
+async def test_web_citations_carry_their_marker_beside_the_corpus_ones() -> None:
+    reply = "Chisa học ở Startorch Academy [1]. Người chơi đoán Chisa rời Startorch [2]."
 
-    result = await _compose(FakeLLM(_answer(invented)))
+    result = await _compose(
+        FakeLLM(_reply(reply)), web=[FORUM_TEXT, WIKI_TEXT], web_sources=[FORUM, WIKI]
+    )
 
-    assert "1999" not in result.text
+    assert result.text == reply
+    assert [(c.index, c.tier) for c in result.citations] == [(1, "canon"), (2, "community")]
+
+
+async def test_flag_off_strips_markers_and_keeps_only_corpus_snapshots() -> None:
+    reply = "Chisa học ở Startorch Academy [1]. Người chơi đoán Chisa rời Startorch [2]."
+
+    result = await _compose(FakeLLM(_reply(reply)), web=[FORUM_TEXT], web_sources=[FORUM], v2=False)
+
+    assert result.text == "Chisa học ở Startorch Academy. Người chơi đoán Chisa rời Startorch."
+    assert [(c.evidence_id, c.index) for c in result.citations] == [("wiki:1:a", None)]
 
 
 async def test_malformed_output_abstains_instead_of_failing() -> None:
-    result = await _compose(FakeLLM({"response": "free text"}))
+    result = await _compose(FakeLLM({"claims": []}))
 
     assert result.abstained and result.status == "invalid_output"
-
-
-async def test_citation_outside_the_evidence_abstains() -> None:
-    result = await _compose(FakeLLM(_answer(_claim(evidence_id="wiki:9:zz"))))
-
-    assert result.abstained
-    assert result.citations == ()
-
-
-async def test_faithful_vietnamese_claim_is_delivered_without_a_server_opener() -> None:
-    result = await _compose(FakeLLM(_answer(_claim())))
-
-    assert result.text == VI
-
-
-async def test_lead_and_closing_written_in_voice_frame_the_claims() -> None:
-    lead, closing = "Để em kể Senpai nghe nha.", "Còn gì nữa Senpai hỏi em nhé."
-    answer = _answer(_claim(), lead=lead, closing=closing)
-
-    result = await _compose(FakeLLM(answer))
-
-    assert result.text == f"Để em kể Senpai nghe nha. {VI} Còn gì nữa Senpai hỏi em nhé."
-
-
-async def test_vietnamese_claim_with_a_foreign_name_falls_back_to_the_quote() -> None:
-    claim = _claim(vi="Cô ấy theo học tại Ragunna Academy ở vùng Lahai-Roi.")
-
-    result = await _compose(FakeLLM(_answer(claim)))
-
-    assert "Ragunna" not in result.text
-    assert result.text.startswith(f"“{TEXT}”")
-
-
-async def test_a_dropped_claim_is_not_shown_next_to_a_kept_one() -> None:
-    bad = _claim(vi="Cô ấy theo học tại Ragunna Academy.")
-
-    result = await _compose(FakeLLM(_answer(bad, _claim())))
-
-    assert VI in result.text
-    assert "Ragunna" not in result.text
-    assert "tư liệu gốc" not in result.text
-
-
-async def test_the_server_writes_no_opener_for_answers_or_quotes() -> None:
-    plain = await _compose(FakeLLM(_answer(_claim())))
-    quoted = await _compose(FakeLLM(_answer(_claim(vi="Cô ấy học ở Ragunna."))))
-
-    assert plain.text == VI
-    assert quoted.text == f"“{TEXT}”"
 
 
 def test_list_is_rendered_without_the_llm_and_cites_every_item() -> None:
@@ -192,21 +238,10 @@ def test_list_is_rendered_without_the_llm_and_cites_every_item() -> None:
 
     assert llm.prompts == []
     assert result.text.splitlines() == [
-            "- First Light (Chapter III)",
+        "- First Light (Chapter III)",
         "- Far Shore (Chapter II)",
     ]
     assert [c.evidence_id for c in result.citations] == ["kb:v:quests:1", "kb:v:quests:2"]
-
-
-async def test_quote_only_reply_names_its_source() -> None:
-    claim = _claim(vi="Cô ấy học ở Ragunna.")
-    evidence = _evidence().model_copy(
-        update={"provenance": _evidence().provenance.model_copy(update={"source_title": "Chisa"})}
-    )
-
-    result = await _compose(FakeLLM(_answer(claim)), evidence=[evidence])
-
-    assert result.text.endswith("(Nguồn: Chisa)")
 
 
 async def _companion(llm):
@@ -248,26 +283,6 @@ async def test_companion_uses_its_own_prompt_and_the_canon_profile() -> None:
     system = llm.prompts[0].system
     assert "đừng tự đặt ra sở thích" in system
     assert "socola đen" in system
-
-
-async def test_grounded_answer_uses_the_grounded_prompt() -> None:
-    llm = FakeLLM(_answer(_claim()))
-    composer = GroundedComposer(
-        llm, GroundedContextBuilder(), companion_builder=CompanionContextBuilder()
-    )
-
-    await composer.compose(
-        "Chisa học ở đâu?",
-        [_evidence()],
-        emotion=EmotionState(user_id=uuid4()),
-        history=[],
-        memories=[],
-        summary=None,
-        budget=LLMCallBudget(max_calls=2),
-    )
-
-    assert '"claim_vi"' in llm.prompts[0].system
-    assert "TRẢ LỜI THEO NGUỒN" in llm.prompts[0].system
 
 
 async def test_companion_with_no_reply_fails_in_chisa_voice() -> None:

@@ -1,125 +1,97 @@
-"""Server-numbered inline citations in the evidence-lane output (GRD-001, citations v2)."""
+"""Inline `[n]` markers and the light guard of a free-form lore answer (GRD-001, GRD-006)."""
 
 from __future__ import annotations
 
-import re
-
-import pytest
-
-from app.domain.models.evidence import (
-    Evidence,
-    EvidenceAccess,
-    EvidenceProvenance,
-    EvidenceScore,
-)
-from app.domain.services.guardrails import BilingualOutputAssembler
 from app.domain.services.guardrails.citation_markers import (
-    number_by_first_citation,
-    with_marker,
+    keep_known_markers,
+    markers_in,
+    number_by_first_appearance,
+    renumber,
+    settle_marker_position,
 )
+from app.domain.services.guardrails.natural_answer import guard_natural_answer
 
-TEXT_A = "Jinhsi is the Magistrate of Jinzhou and has served for 3 years."
-TEXT_B = "Jinzhou is a city in Huanglong."
-CLAIM_A = ("Jinhsi is the Magistrate of Jinzhou.", "Jinhsi là Magistrate của Jinzhou.")
-CLAIM_B = ("Jinzhou is a city in Huanglong.", "Jinzhou là một thành phố ở Huanglong.")
-FRAME = "Em tìm được trong tư liệu gốc nè Senpai: “{quote}”"
-MARKER = re.compile(r"\[(\d+)\]")
+SOURCE = "Jinhsi is the Magistrate of Jinzhou and has served for 3 years. Jinzhou is in Huanglong."
+QUESTION = "Jinhsi là ai?"
 
 
-def _evidence(evidence_id: str, text: str) -> Evidence:
-    return Evidence(
-        evidence_id=evidence_id,
-        kind="lore",
-        text=text,
-        provenance=EvidenceProvenance(
-            source_id=evidence_id, source_type="wiki", collection="lore_canon"
-        ),
-        access=EvidenceAccess(scope="public"),
-        score=EvidenceScore(final=0.9),
+def _guard(answer: str, sources=frozenset({1, 2, 3}), known=(SOURCE, QUESTION)):
+    return guard_natural_answer(answer, known_sources=sources, known_text=known)
+
+
+def test_markers_are_read_in_order_with_repeats() -> None:
+    assert markers_in("a [3] b [1] c [3].") == [3, 1, 3]
+
+
+def test_a_marker_after_the_full_stop_moves_in_front_of_it() -> None:
+    assert (
+        settle_marker_position("Chisa học ở đây. [2] Còn nữa.") == "Chisa học ở đây [2]. Còn nữa."
     )
 
 
-EVIDENCE = [_evidence("lore:a", TEXT_A), _evidence("lore:b", TEXT_B)]
-QUOTES = {"lore:a": TEXT_A, "lore:b": TEXT_B}
+def test_a_marker_that_points_at_no_source_is_dropped() -> None:
+    assert keep_known_markers("Một [1]. Hai [9].", {1, 2}) == "Một [1]. Hai."
 
 
-def _claim(evidence_id: str, texts: tuple[str, str] = CLAIM_A) -> dict:
-    return {
-        "evidence_id": evidence_id,
-        "quote": QUOTES[evidence_id],
-        "claim_en": texts[0],
-        "claim_vi": texts[1],
-    }
+def test_numbers_follow_first_appearance_and_a_repeat_reuses_its_number() -> None:
+    numbers = number_by_first_appearance("a [4]. b [2]. c [4].")
+
+    assert numbers == {4: 1, 2: 2}
+    assert renumber("a [4]. b [2]. c [4].", numbers) == "a [1]. b [2]. c [1]."
 
 
-def _payload(*claims: dict) -> dict:
-    return {
-        "decision": "answer",
-        "lead": "",
-        "claims": list(claims),
-        "closing": "",
-        "sentiment": {},
-    }
+def test_a_free_form_answer_is_kept_and_renumbered_from_one() -> None:
+    result = _guard("Dạ, Jinhsi là Magistrate của Jinzhou đó Senpai [3]. Em biết vậy thôi nha [2].")
+
+    assert result is not None
+    assert (
+        result.text
+        == "Dạ, Jinhsi là Magistrate của Jinzhou đó Senpai [1]. Em biết vậy thôi nha [2]."
+    )
+    assert result.cited == (3, 2)
 
 
-def _assemble(*claims: dict, numbered: bool = True):
-    return BilingualOutputAssembler(numbered=numbered).assemble(
-        payload=_payload(*claims),
-        evidence=EVIDENCE,
-        question="Jinhsi là ai?",
-        abstention_answer="Chưa đủ.",
-        extractive_frame=FRAME,
+def test_a_marker_to_an_unknown_source_is_dropped_from_the_answer() -> None:
+    result = _guard("Jinhsi là Magistrate [1] và còn nhiều điều nữa [7].")
+
+    assert result is not None
+    assert result.text == "Jinhsi là Magistrate [1] và còn nhiều điều nữa."
+    assert result.cited == (1,)
+
+
+def test_a_sentence_with_an_invented_name_is_dropped_and_the_rest_stays() -> None:
+    result = _guard("Jinhsi là Magistrate [1]. Cô ấy còn được Zhezhi huấn luyện [1]. Em hết ý rồi.")
+
+    assert result is not None
+    assert "Zhezhi" not in result.text
+    assert result.text == "Jinhsi là Magistrate [1]. Em hết ý rồi."
+
+
+def test_a_sentence_with_an_invented_number_is_dropped() -> None:
+    result = _guard("Jinhsi làm việc 3 năm [1]. Cô ấy đã làm 17 năm [1].")
+
+    assert result is not None
+    assert result.text == "Jinhsi làm việc 3 năm [1]."
+
+
+def test_a_number_from_the_question_or_conversation_is_not_invented() -> None:
+    result = _guard("Em nhớ Senpai hỏi lúc 12 giờ [1].", known=(SOURCE, "12 giờ rồi"))
+
+    assert result is not None and "12" in result.text
+
+
+def test_a_list_keeps_its_lines_and_drops_only_the_bad_one() -> None:
+    answer = (
+        "Em kể nha:\n- Jinhsi là Magistrate [1]\n"
+        "- Cô ấy cùng Jiyan dẫn quân [2]\n- Jinzhou ở Huanglong [1]"
     )
 
+    result = _guard(answer)
 
-def test_marker_goes_before_the_final_punctuation() -> None:
-    assert with_marker("Chisa là học sinh.", 1) == "Chisa là học sinh [1]."
-    assert with_marker("Thật sao?!", 2) == "Thật sao [2]?!"
-    assert with_marker("Không có dấu", 3) == "Không có dấu [3]"
-
-
-def test_numbers_follow_first_citation_and_reuse_the_source() -> None:
-    assert number_by_first_citation(["b", "a", "b", "c"]) == {"b": 1, "a": 2, "c": 3}
+    assert result is not None
+    assert result.text == "Em kể nha:\n- Jinhsi là Magistrate [1]\n- Jinzhou ở Huanglong [1]"
+    assert result.cited == (1,)
 
 
-def test_each_claim_gets_its_source_number_in_order_of_first_citation() -> None:
-    result = _assemble(_claim("lore:b", CLAIM_B), _claim("lore:a"), _claim("lore:b", CLAIM_B))
-
-    assert result.answer == (
-        "Jinzhou là một thành phố ở Huanglong [1]."
-        " Jinhsi là Magistrate của Jinzhou [2]."
-        " Jinzhou là một thành phố ở Huanglong [1]."
-    )
-    assert result.citations == ["lore:b", "lore:a"]
-
-
-def test_flag_off_text_is_unchanged() -> None:
-    result = _assemble(_claim("lore:a"), numbered=False)
-
-    assert MARKER.search(result.answer) is None
-    assert result.answer.endswith("Jinhsi là Magistrate của Jinzhou.")
-
-
-def test_extractive_quotes_are_numbered_too() -> None:
-    wrong = ("Jinhsi commands the Black Shores army.", "Jinhsi chỉ huy quân đội.")
-    result = _assemble(_claim("lore:a", wrong), _claim("lore:b", wrong))
-
-    assert result.answer == (
-        "Jinhsi is the Magistrate of Jinzhou and has served for 3 years [1]."
-        " Jinzhou is a city in Huanglong [2]."
-    )
-    assert result.presented_answer == FRAME.format(quote=result.answer)
-    assert result.citations == ["lore:a", "lore:b"]
-
-
-@pytest.mark.parametrize(
-    "order",
-    [("lore:a",), ("lore:b", "lore:a"), ("lore:a", "lore:b", "lore:a", "lore:b")],
-)
-def test_every_marker_exists_in_citations_and_numbers_are_contiguous(order) -> None:
-    claims = [_claim(i, CLAIM_A if i == "lore:a" else CLAIM_B) for i in order]
-
-    result = _assemble(*claims)
-
-    numbers = sorted({int(n) for n in MARKER.findall(result.answer)})
-    assert numbers == list(range(1, len(result.citations) + 1))
+def test_an_answer_with_nothing_left_is_none() -> None:
+    assert _guard("Zhezhi sinh năm 1999 [1].") is None

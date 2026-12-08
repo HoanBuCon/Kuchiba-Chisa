@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any, cast
 
 import pytest
@@ -23,6 +23,7 @@ from app.domain.services.knowledge.composer import (
     ComposedAnswer,
     GroundedComposer,
     tier_of,
+    web_citation,
 )
 from app.domain.services.knowledge.web_context import (
     TIER_COMMUNITY,
@@ -134,6 +135,19 @@ def test_structured_web_sources_continue_the_numbering_and_leave_the_text_alone(
     assert web[0].title == "News 1"
     assert web[0].url == f"https://{OFFICIAL}/news/1"
     assert web[0].source_kind == "web"
+
+
+def test_a_web_source_the_answer_cited_keeps_its_number_and_is_not_listed_twice() -> None:
+    cited = web_citation(SOURCES[1], 2)
+    answer = replace(_answer(), citations=(*_answer().citations, cited))
+
+    result = _with_web_sources(answer, SOURCES, structured=True)
+
+    assert [(c.index, c.tier) for c in result.citations] == [
+        (1, None),
+        (2, TIER_WEB_WIKI),
+        (3, TIER_WEB_OFFICIAL),
+    ]
 
 
 def test_web_sources_keep_the_text_block_without_the_flag() -> None:

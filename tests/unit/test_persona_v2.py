@@ -12,6 +12,7 @@ from app.domain.services.persona_v2 import (
     _IDENTITY,
     _SECURITY,
     _VOICE_RULES,
+    NATURAL_LORE_INSTRUCTIONS,
     CompanionContextBuilder,
     GroundedContextBuilder,
 )
@@ -70,21 +71,22 @@ def test_every_lane_has_the_safety_boundaries_and_who_anh_means(builder) -> None
     assert "đều chỉ chính Senpai" in text
 
 
-def test_grounded_lane_may_abstain_and_drops_the_v1_rules_against_it() -> None:
+def test_grounded_lane_answers_naturally_from_numbered_sources() -> None:
     text = GroundedContextBuilder.PERSONA_TEXT
 
-    assert '"abstain"' in text
+    assert NATURAL_LORE_INSTRUCTIONS in text
+    assert "[n]" in text
+    assert '"abstain"' not in text and "claim_vi" not in text
     assert "TUYỆT ĐỐI KHÔNG dùng các mẫu né tránh" not in text
     assert "như thể em tự biết" not in text
 
 
-def test_grounded_format_matches_its_contract_and_keeps_the_sentiment_guide() -> None:
+def test_grounded_format_is_the_plain_chat_reply_with_the_sentiment_guide() -> None:
     section = GroundedContextBuilder.build_format_section()
 
-    assert '"decision"' in section and '"claim_vi"' in section
-    assert '"lead"' in section and '"closing"' in section and '"claim_en"' in section
-    assert '"response"' not in section
-    assert "calm_warmth:" in section
+    assert section == ContextBuilder.build_format_section()
+    assert '"response"' in section and "calm_warmth:" in section
+    assert '"claims"' not in section
 
 
 def test_companion_format_stays_the_chat_reply() -> None:
@@ -136,13 +138,20 @@ def test_companion_keeps_the_frozen_conversation_style(line) -> None:
     assert line in CompanionContextBuilder.PERSONA_TEXT
 
 
+def test_companion_web_text_is_still_not_a_lore_source() -> None:
+    assert "không phải nguồn cho lore" in CompanionContextBuilder.SEARCH_INSTRUCTIONS
+
+
+def test_lore_web_text_may_answer_a_lore_question() -> None:
+    assert "không phải nguồn cho lore" not in GroundedContextBuilder.SEARCH_INSTRUCTIONS
+
+
 @pytest.mark.parametrize("builder", BUILDERS)
 def test_v2_search_instructions_treat_web_text_as_untrusted(builder) -> None:
     text = builder.SEARCH_INSTRUCTIONS
 
     assert "như thể em tự biết" not in text
     assert "có thể sai" in text
-    assert "không phải nguồn cho lore" in text
     assert "Kuudere" in text
 
 

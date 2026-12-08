@@ -7,8 +7,6 @@ GROUNDED_ABSTENTION = (
 )
 # A verbatim quote stands alone in quotation marks; the server writes no opener (GRD-003).
 GROUNDED_EXTRACTIVE_FRAME = "“{quote}”"
-# A bare quote may not name its subject, so the page it came from is stated (ING-018).
-GROUNDED_QUOTE_SOURCES = "\n(Nguồn: {titles})"
 # Appended by the server under an answer that used web text; it is not game canon (ADV-013).
 WEB_SOURCES_LEAD = "Nguồn trên mạng (không phải tư liệu gốc):"
 INPUT_BLOCKED = "Yêu cầu này em không làm theo được đâu Senpai. Senpai hỏi em chuyện khác nhé?"
