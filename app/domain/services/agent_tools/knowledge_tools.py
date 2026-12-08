@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.interfaces.embedding_provider import (
@@ -26,6 +28,8 @@ NAME_MAX_LENGTH = 120
 # Search tools call the embedder, reranker and translator, so they get more time than lookups.
 SEARCH_TIMEOUT_SECONDS = 20.0
 LOOKUP_TIMEOUT_SECONDS = 5.0
+
+log = logging.getLogger(__name__)
 
 
 class _Arguments(BaseModel):
@@ -70,12 +74,12 @@ class DialogueSearch:
         )
         return tuple(to_evidence(hit, hit.score) for hit in hits)
 
-
     async def _query_vector(self, text: str) -> list[float]:
         try:
             return await self._embedder.embed_text(text, prefix=QUERY_PREFIX)
         except EmbeddingUnavailableError:
             # An empty vector makes the index search lexically only (REL-005).
+            log.warning("Dialogue search degraded", extra={"degraded": ["embedding_unavailable"]})
             return []
 
 

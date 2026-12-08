@@ -269,11 +269,14 @@ def test_registry_refuses_more_than_twelve_tools_and_duplicates() -> None:
         ToolRegistry((_tool("a"), _tool("a")))
 
 
-async def test_dialogue_search_goes_sparse_only_when_embedding_is_down() -> None:
+async def test_dialogue_search_goes_sparse_only_when_embedding_is_down(caplog) -> None:
     index = Index([_hit(1)])
     arguments = DialogueArguments(query="what did she say")
 
-    found = await DialogueSearch(index, DownEmbedder()).search(arguments)
+    with caplog.at_level("WARNING", logger="app.domain.services.agent_tools.knowledge_tools"):
+        found = await DialogueSearch(index, DownEmbedder()).search(arguments)
 
     assert index.vectors == [()]
     assert len(found) == 1
+    assert [r.degraded for r in caplog.records] == [["embedding_unavailable"]]
+    assert "what did she say" not in caplog.text
