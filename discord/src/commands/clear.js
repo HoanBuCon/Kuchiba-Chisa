@@ -100,7 +100,27 @@ function createPrivateSelfSuccessEmbed(isDM) {
     .setTimestamp();
 }
 
+function createGuildClearStartedEmbed() {
+  return createNoticeEmbed({
+    title: '🧹 CHISA BẮT ĐẦU DỌN RỒI',
+    description:
+      'Chisa đang dọn ngầm cho cả Server, Senpai đợi một chút nhé~ ' +
+      'Dọn xong là Chisa báo ngay ở đây.',
+  });
+}
+
+function createGuildClearStillRunningEmbed() {
+  return createNoticeEmbed({
+    title: '⏳ CHISA VẪN ĐANG DỌN',
+    description:
+      'Server lớn nên Chisa dọn lâu hơn dự kiến, nhưng việc dọn vẫn chạy ngầm và sẽ không bị mất. ' +
+      'Senpai chạy lại lệnh này sau ít phút để xác nhận đã xong nhé.',
+    color: '#e67e22',
+  });
+}
+
 function createGuildErasureIncompleteEmbed(result) {
+  if (result.inProgress) return createGuildClearStillRunningEmbed();
   return createNoticeEmbed({
     title: '⚠️ XÓA CHƯA HOÀN TẤT',
     description:
@@ -173,6 +193,9 @@ export async function execute(client, interaction, discordUser) {
     metadata: { source: 'discord', command: data.name, mode, scope },
   });
 
+  const notifyStarted = () =>
+    interaction.editReply({ embeds: [createGuildClearStartedEmbed()] }).catch(() => {});
+
   try {
     // ── CASE 1: MODE NUKE (Quick-clear toàn bộ Server) ───────────
     if (mode === 'nuke') {
@@ -192,6 +215,7 @@ export async function execute(client, interaction, discordUser) {
         coreRagClient,
         repositories,
         logger,
+        onStarted: notifyStarted,
       });
       if (!erasure.complete) {
         await repositories.interactions.markFailure(interactionId, 'Guild erasure incomplete');
@@ -222,10 +246,10 @@ export async function execute(client, interaction, discordUser) {
           logger.warn({ err, guildId }, 'Failed to persist clear cutoff to database');
         });
 
-        const communityResult = await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' });
+        const communityResult = await coreRagClient.clearCommunityMemory({ guildId, scope: 'all', onStarted: notifyStarted });
         if (!isCoreErasureCompleted(communityResult)) {
           await repositories.interactions.markFailure(interactionId, 'Community erasure incomplete');
-          await interaction.editReply({ embeds: [createGuildErasureIncompleteEmbed({ failedSteps: 1 })] });
+          await interaction.editReply({ embeds: [createGuildErasureIncompleteEmbed({ failedSteps: 1, inProgress: communityResult?.status === 'in_progress' })] });
           return;
         }
 
@@ -267,6 +291,7 @@ export async function execute(client, interaction, discordUser) {
           coreRagClient,
           repositories,
           logger,
+          onStarted: notifyStarted,
         });
         if (!erasure.complete) {
           await repositories.interactions.markFailure(interactionId, 'Guild erasure incomplete');
@@ -386,6 +411,9 @@ export async function executePrefix(client, message, argsText, discordUser) {
     metadata: { source: 'discord', command: data.name, mode, scope, isPrefix: true },
   });
 
+  const notifyStarted = () =>
+    message.reply({ embeds: [createGuildClearStartedEmbed()] }).catch(() => {});
+
   try {
     // ── CASE 1: NUKE ──────────────────────────────────────────────
     if (mode === 'nuke') {
@@ -405,6 +433,7 @@ export async function executePrefix(client, message, argsText, discordUser) {
         coreRagClient,
         repositories,
         logger,
+        onStarted: notifyStarted,
       });
       if (!erasure.complete) {
         await repositories.interactions.markFailure(interactionId, 'Guild erasure incomplete');
@@ -435,10 +464,10 @@ export async function executePrefix(client, message, argsText, discordUser) {
           logger.warn({ err, guildId }, 'Failed to persist clear cutoff to database in prefix community clear');
         });
 
-        const communityResult = await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' });
+        const communityResult = await coreRagClient.clearCommunityMemory({ guildId, scope: 'all', onStarted: notifyStarted });
         if (!isCoreErasureCompleted(communityResult)) {
           await repositories.interactions.markFailure(interactionId, 'Community erasure incomplete');
-          await message.reply({ embeds: [createGuildErasureIncompleteEmbed({ failedSteps: 1 })] });
+          await message.reply({ embeds: [createGuildErasureIncompleteEmbed({ failedSteps: 1, inProgress: communityResult?.status === 'in_progress' })] });
           return;
         }
 
@@ -480,6 +509,7 @@ export async function executePrefix(client, message, argsText, discordUser) {
           coreRagClient,
           repositories,
           logger,
+          onStarted: notifyStarted,
         });
         if (!erasure.complete) {
           await repositories.interactions.markFailure(interactionId, 'Guild erasure incomplete');

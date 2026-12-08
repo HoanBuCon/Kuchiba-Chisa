@@ -171,3 +171,23 @@ test('v2 pending_retry or an error keeps the mappings so the command can be re-r
     assert.deepEqual(deleted, []);
   }
 });
+
+test('v2 hands onStarted to Core only when the caller wants to be told', async () => {
+  const { repositories } = fakeRepositories(['u1']);
+  const core = fakeV2Core();
+  const onStarted = () => {};
+  await eraseGuildMembers({
+    guildId: 'g1', includeCommunity: false, coreRagClient: core.client, repositories, logger: silentLogger, onStarted,
+  });
+  assert.deepEqual(core.calls, [{ guildId: 'g1', mode: 'private', onStarted }]);
+});
+
+test('v2 job still running reports inProgress and keeps the mappings', async () => {
+  const { repositories, deleted } = fakeRepositories(['u1']);
+  const core = fakeV2Core({ status: 'in_progress' });
+  const result = await eraseGuildMembers({
+    guildId: 'g1', includeCommunity: true, coreRagClient: core.client, repositories, logger: silentLogger,
+  });
+  assert.deepEqual(result, { complete: false, totalUsers: 1, failedSteps: 1, inProgress: true });
+  assert.deepEqual(deleted, []);
+});

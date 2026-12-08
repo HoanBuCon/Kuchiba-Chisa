@@ -69,6 +69,8 @@ export function withReferencePrefix(message, reference) {
   return `[Đang trả lời ảnh của @${reference.author}${quoted}] ${message}`;
 }
 
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export class CoreRagClient {
   constructor() {
     this.baseUrl = env.coreRag.baseUrl;
@@ -79,6 +81,8 @@ export class CoreRagClient {
     this.channelMemoryPath = env.coreRag.channelMemoryPath;
     this.guildMemoryPath = env.coreRag.guildMemoryPath;
     this.communityMemoryPath = env.coreRag.communityMemoryPath;
+    this.guildClearPollMs = env.coreRag.guildClearPollMs;
+    this.guildClearWaitMs = env.coreRag.guildClearWaitMs;
     this.timeoutMs = env.coreRag.timeoutMs;
     this.retryCount = env.coreRag.retryCount;
   }
@@ -418,7 +422,7 @@ export class CoreRagClient {
     return this.chatV2Enabled;
   }
 
-  async clearGuildMemory({ guildId, mode }) {
+  guildAdminHeaders(guildId, mode) {
     const scopes = {
       community: ['community:clear:any'],
       private: ['chat:clear:any'],
@@ -430,10 +434,46 @@ export class CoreRagClient {
       tenantId: guildId,
       scopes,
     });
+    return { authorization: `Bearer ${workloadToken}` };
+  }
+
+  // Core queues the erasure as a durable job (or returns the one already running) and answers 202 at once.
+  async startGuildClear({ guildId, mode }) {
     return this.requestJson(`${this.buildUrl(this.guildMemoryPath)}?mode=${mode}`, {
       method: 'DELETE',
-      headers: { authorization: `Bearer ${workloadToken}` },
+      headers: this.guildAdminHeaders(guildId, mode),
     });
+  }
+
+  async getGuildClearJob({ guildId, mode, jobId }) {
+    return this.requestJson(`${this.buildUrl(this.guildMemoryPath)}/jobs/${encodeURIComponent(jobId)}`, {
+      method: 'GET',
+      headers: this.guildAdminHeaders(guildId, mode),
+    });
+  }
+
+  // Resolves to the shape callers already read: ok when done, pending_retry when the job gave up, and
+  // in_progress when it outlived the wait (re-running /clear joins it, so nothing is lost).
+  async clearGuildMemory({ guildId, mode, onStarted = null, sleep = defaultSleep }) {
+    const job = await this.startGuildClear({ guildId, mode });
+    if (!job?.job_id) return { status: 'pending_retry' };
+    if (onStarted) await onStarted(job);
+
+    const deadline = Date.now() + this.guildClearWaitMs;
+    while (Date.now() < deadline) {
+      await sleep(this.guildClearPollMs);
+      let progress;
+      try {
+        progress = await this.getGuildClearJob({ guildId, mode, jobId: job.job_id });
+      } catch (error) {
+        // A refusal or an unknown job will not heal by waiting; a Core hiccup might.
+        if (error.status && error.status < 500) throw error;
+        continue;
+      }
+      if (progress.status === 'completed') return { status: 'ok', jobId: job.job_id };
+      if (progress.status === 'failed') return { status: 'pending_retry', jobId: job.job_id };
+    }
+    return { status: 'in_progress', jobId: job.job_id };
   }
 
   async clearOwnCommunityMemory({ discordUserId, guildId, channelId }) {
@@ -449,10 +489,10 @@ export class CoreRagClient {
     });
   }
 
-  async clearCommunityMemory({ guildId, scope = 'all', channelId, coreUserId, discordUserId } = {}) {
+  async clearCommunityMemory({ guildId, scope = 'all', channelId, coreUserId, discordUserId, onStarted = null } = {}) {
     if (this.chatV2Enabled) {
       return scope === 'all'
-        ? this.clearGuildMemory({ guildId, mode: 'community' })
+        ? this.clearGuildMemory({ guildId, mode: 'community', onStarted })
         : this.clearOwnCommunityMemory({ discordUserId, guildId, channelId });
     }
     let queryParams = `scope=${encodeURIComponent(scope)}`;

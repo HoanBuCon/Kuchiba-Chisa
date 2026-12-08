@@ -23,6 +23,7 @@ class BackgroundJobType(StrEnum):
     CORE_MEMORY_CONSOLIDATION = "core_memory_consolidation.v1"
     THREAD_SUMMARY = "thread_summary.v1"
     MEMORY_REFLECTION = "memory_reflection.v1"
+    GUILD_CLEAR = "guild_clear.v1"
 
 
 class BackgroundJobStatus(StrEnum):
@@ -42,6 +43,17 @@ class BackgroundTurnSource:
     assistant_message: str
     history: list[dict[str, str]]
     media_metadata: list[dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class GuildClearPayload:
+    """Names the guild and erasure mode only; the worker lists the members itself."""
+
+    guild_id: str
+    mode: str
+
+    def as_json(self) -> dict[str, Any]:
+        return _json_ready(asdict(self))
 
 
 @dataclass(frozen=True)

@@ -31,6 +31,7 @@ from app.infrastructure.background.guest_retention import (
     GuestRetentionSweeper,
     PostgresGuestThreadPurger,
 )
+from app.infrastructure.background.guild_clear_handler import GuildClearJobHandler
 from app.infrastructure.background.job_handlers import (
     BackgroundTurnSourceReader,
     CommunityStateJobHandler,
@@ -139,6 +140,11 @@ async def run_worker() -> None:
                     consolidation_store,
                     PostgresReflectionInputSource(AsyncSessionFactory, qdrant_service),
                 ),
+            ),
+            BackgroundJobType.GUILD_CLEAR: GuildClearJobHandler(
+                AsyncSessionFactory,
+                container.clear_guild_memory_use_case,
+                container.chat_admission_control,
             ),
             BackgroundJobType.THREAD_SUMMARY: ThreadSummaryJobHandler(
                 AsyncSessionFactory,
