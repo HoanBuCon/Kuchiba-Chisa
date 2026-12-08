@@ -20,6 +20,8 @@ Các bước dưới đây đã được rehearsal trên stack sạch (xem
 | `postgres`, `redis`, `qdrant` | Dữ liệu | `chisa_data` (internal) | — |
 | `migrate` (profile `ops`) | `alembic upgrade head` một lần | `chisa_data` | — |
 
+`cloudflared` (profile `tunnel`, tùy chọn) mở kết nối ra Cloudflare thay cho việc mở 80/443; dùng với `CHISA_SITE_ADDRESS=:80` và `deploy/compose.tunnel.override.yml`. Caddy chỉ tin `CF-Connecting-IP` từ dải Cloudflare trong `deploy/caddy/cloudflare_ips.caddy` và từ container `cloudflared` (`172.28.0.20`), nên rate limit theo IP thật. Chi tiết và checklist dashboard: `docs/SECURITY_DEPLOYMENT.md`, mục "Cloudflare (free plan)".
+
 Volume bền vững: `postgres_data`, `qdrant_data`, `redis_data`, `uploads_data`
 (ảnh memory), `model_cache` (FastEmbed), `caddy_data` (chứng chỉ TLS), `caddy_config`.
 
