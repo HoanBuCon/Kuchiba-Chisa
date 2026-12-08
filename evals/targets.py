@@ -44,6 +44,8 @@ class Observation:
     latency_ms: float | None = None
     llm_calls: int | None = None
     cost_usd: float | None = None
+    # (tool, status) of every `agent.step` event; None when the target exposes no step events.
+    steps: tuple[tuple[str, str], ...] | None = None
     raw: dict[str, object] = field(default_factory=dict)
 
 
@@ -159,11 +161,13 @@ class HttpChatV2Target:
             raise TargetError("turn did not complete")
         evidence = [str(d["evidence_id"]) for e, d in events if e == "evidence.added"]
         citations = final.get("citations")
+        steps = tuple((str(d["tool"]), str(d["status"])) for e, d in events if e == "agent.step")
         return Observation(
             answer=str(final.get("response", "")),
             evidence_pages=pages_from_v2_events(evidence),
             abstained=final.get("status") in _ABSTAINED_STATUSES,
             latency_ms=latency_ms,
+            steps=steps,
             raw={"citations": citations, "status": final.get("status")},
         )
 

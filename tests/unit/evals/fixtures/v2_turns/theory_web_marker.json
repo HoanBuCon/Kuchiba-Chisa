@@ -1,0 +1,15 @@
+{
+  "events": [
+    ["turn.started", {"thread_id": "th-fixture"}],
+    ["agent.step", {"step": 1, "tool": "web", "status": "started", "message": "m"}],
+    ["agent.step", {"step": 1, "tool": "web", "status": "done", "message": "m", "count": 1}],
+    ["turn.completed", {
+      "status": "answered",
+      "response": "Đây là giả thuyết của người chơi Senpai, Rover từng làm điều đó [2].",
+      "citations": [
+        {"index": 1, "evidence_id": "wiki:329:aaaa", "title": "Rover", "tier": "canon", "source_kind": "wiki", "quote": "q"},
+        {"index": 2, "evidence_id": "web:1", "title": "Thread", "tier": "community", "source_kind": "web", "quote": ""}
+      ]
+    }]
+  ]
+}

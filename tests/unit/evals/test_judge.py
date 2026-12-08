@@ -122,3 +122,20 @@ def test_scored_case_keeps_the_citations_for_the_judge() -> None:
 
 def test_prompt_forbids_turning_question_presuppositions_into_statements() -> None:
     assert "never turn a presupposition of the question into a statement" in SYSTEM_PROMPT
+
+
+def test_web_and_community_sources_are_not_judged_as_grounding() -> None:
+    web = {"index": 2, "evidence_id": "web:1", "tier": "community", "quote": ""}
+    corpus = {**CITATION, "index": 1, "tier": "canon"}
+    case = _case(citations=[corpus, web])
+
+    prompt = judge_prompt("Câu hỏi?", case)
+    sources = json.loads(prompt.user_message)["sources"]
+    verdict = parse_verdict(
+        case, {"statements": [], "citations": [{"evidence_id": "wiki:1:a", "supports": True}]}
+    )
+
+    assert [source["evidence_id"] for source in sources] == ["wiki:1:a"]
+    assert (verdict.supporting_citations, verdict.total_citations) == (1, 1)
+    assert not judgeable(_case(citations=[web]))
+    assert not is_uncited_answer(_case(citations=[web]))
