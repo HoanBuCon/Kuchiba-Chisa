@@ -50,6 +50,7 @@ from app.interface.api.dependencies.chat_admission import (
     admit_chat,
     deny_workload_account_target,
 )
+from app.interface.api.dependencies.human_check import HumanCheck, enforce_human_check
 from app.interface.api.dependencies.security import require_permission, require_scope
 from app.interface.api.sse import with_heartbeat
 from app.interface.middlewares.observability import mark_stream_first_token
@@ -310,7 +311,23 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-@router.post("/chat/turns", dependencies=[Depends(_enabled)])
+async def _require_human_for_guest_first_turn(
+    body: TurnBody, http_request: Request, principal: Writer, check: HumanCheck
+) -> None:
+    """A guest proves it is human once per thread; later turns ride the same thread."""
+    if not check.enforced or principal.authentication != ANONYMOUS_AUTHENTICATION:
+        return
+    if body.thread_id is not None:
+        runtime = await get_chat_turn_runtime()
+        if await runtime.threads.recent_turns(body.thread_id, 1):
+            return
+    await enforce_human_check(http_request, check)
+
+
+@router.post(
+    "/chat/turns",
+    dependencies=[Depends(_enabled), Depends(_require_human_for_guest_first_turn)],
+)
 async def create_turn(
     body: TurnBody,
     http_request: Request,

@@ -8,6 +8,9 @@ import {
   UNVERIFIED_EMAIL_NOTICE,
 } from './auth.js';
 import { ProviderMark } from './ProviderIcons.jsx';
+import { TurnstileWidget } from './TurnstileWidget.jsx';
+
+const HUMAN_CHECK_MODES = ['login', 'register', 'forgot', 'resend'];
 
 // Minimal account UI: sidebar status + one modal for every account flow.
 export function AccountStatus({ session, capabilities, onOpen, onLogout, onMethods, onChangePassword, onMemory, onResendVerification }) {
@@ -107,6 +110,8 @@ export function AuthModal({ open, mode, onModeChange, capabilities, onClose, han
   const [info, setInfo] = useState('');
   const [unverified, setUnverified] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [humanToken, setHumanToken] = useState('');
+  const [humanResetKey, setHumanResetKey] = useState(0);
 
   if (!open) return null;
 
@@ -114,6 +119,8 @@ export function AuthModal({ open, mode, onModeChange, capabilities, onClose, han
   const needsEmail = ['login', 'register', 'forgot', 'resend'].includes(mode);
   const needsPassword = ['login', 'register', 'change'].includes(mode);
   const needsNewPassword = ['reset', 'change'].includes(mode);
+  const siteKey = capabilities?.turnstile_site_key;
+  const needsHumanCheck = Boolean(siteKey) && HUMAN_CHECK_MODES.includes(mode);
   const providers = ['login', 'register'].includes(mode) ? loginProviders(capabilities) : [];
 
   const switchMode = (next) => {
@@ -133,19 +140,20 @@ export function AuthModal({ open, mode, onModeChange, capabilities, onClose, han
     setBusy(true);
     try {
       let message = null;
-      if (mode === 'login') message = await handlers.login(email, password);
-      else if (mode === 'register') message = await handlers.register(email, password);
-      else if (mode === 'forgot') message = await handlers.forgot(email);
-      else if (mode === 'resend') message = await handlers.resend(email);
+      if (mode === 'login') message = await handlers.login(email, password, humanToken);
+      else if (mode === 'register') message = await handlers.register(email, password, humanToken);
+      else if (mode === 'forgot') message = await handlers.forgot(email, humanToken);
+      else if (mode === 'resend') message = await handlers.resend(email, humanToken);
       else if (mode === 'reset') message = await handlers.reset(newPassword);
       else if (mode === 'change') message = await handlers.change(password, newPassword);
       setPassword('');
       setNewPassword('');
       if (message) setInfo(message);
     } catch (err) {
-      if (mode === 'login' && err?.status === 403) setUnverified(true);
+      if (mode === 'login' && err?.status === 403 && !err.humanCheck) setUnverified(true);
       setError(err?.message || 'Không thể xử lý yêu cầu.');
     } finally {
+      if (needsHumanCheck) setHumanResetKey((key) => key + 1);
       setBusy(false);
     }
   };
@@ -210,6 +218,9 @@ export function AuthModal({ open, mode, onModeChange, capabilities, onClose, han
           </label>
         )}
         {(mode === 'register' || needsNewPassword) && <div className="auth-hint">Tối thiểu 10 ký tự.</div>}
+        {needsHumanCheck && (
+          <TurnstileWidget siteKey={siteKey} resetKey={humanResetKey} onToken={setHumanToken} />
+        )}
         {error && <div className="auth-error">{error}</div>}
         {info && <div className="auth-info">{info}</div>}
         {unverified && canRegister && (
@@ -217,7 +228,7 @@ export function AuthModal({ open, mode, onModeChange, capabilities, onClose, han
             Gửi lại email xác minh
           </button>
         )}
-        <button className="new-chat-btn auth-submit" type="submit" disabled={busy}>
+        <button className="new-chat-btn auth-submit" type="submit" disabled={busy || (needsHumanCheck && !humanToken)}>
           {busy ? 'Đang xử lý…' : SUBMIT_LABELS[mode]}
         </button>
         {mode === 'login' && canRegister && (
