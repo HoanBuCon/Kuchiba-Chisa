@@ -666,8 +666,10 @@ def _print_plan_body(plan: Plan) -> None:
         numbers = ", ".join(str(number) for number in plan.stray)
         print(f"  TIDY REFUSED: line(s) {numbers} are not assignments, comments or part of a")
         print("    quoted value. Fix them by hand; nothing in this file will be changed.")
-    elif plan.tidy:
+    elif plan.tidy and plan.changes:
         _print_tidy_summary(plan)
+    elif plan.tidy:
+        print("  up to date: already in the layout of the example")
     elif plan.missing:
         _names(
             f"ADD {len(plan.missing)} missing key(s) at the end (existing lines untouched):",
