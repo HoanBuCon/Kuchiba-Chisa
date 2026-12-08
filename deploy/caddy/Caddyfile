@@ -2,6 +2,8 @@
 #
 # Environment (set in .env, read by the `web` service):
 #   CHISA_DOMAIN       public hostname, e.g. chisa.example.com (A/AAAA record → VPS)
+#   CHISA_SITE_ADDRESS site address Caddy listens on: the hostname (direct HTTPS, default) or
+#                      :80 in Cloudflare Tunnel mode, where Cloudflare terminates TLS
 #   CHISA_ACME_EMAIL   contact for Let's Encrypt
 {
 	email {$CHISA_ACME_EMAIL}
@@ -10,10 +12,22 @@
 	admin off
 	servers {
 		protocols h1 h2
+		# Real client address behind Cloudflare: honoured only from the listed peers.
+		import /etc/caddy/cloudflare_ips.caddy
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
+		# Read X-Forwarded-For right to left, so a client-forged left part is never chosen.
+		trusted_proxies_strict
 	}
 }
 
-{$CHISA_DOMAIN} {
+# The API rate-limits on X-Forwarded-For from this proxy, so it must carry exactly one
+# validated address and never what the client wrote.
+(client_address) {
+	header_up X-Forwarded-For {client_ip}
+	header_up -CF-Connecting-IP
+}
+
+{$CHISA_SITE_ADDRESS} {
 	encode zstd gzip
 
 	header {
@@ -45,11 +59,14 @@
 	# Public health endpoints for the external uptime monitor (booleans only).
 	@health path /health /ready
 	handle @health {
-		reverse_proxy app:8000
+		reverse_proxy app:8000 {
+			import client_address
+		}
 	}
 
 	handle /api/* {
 		reverse_proxy app:8000 {
+			import client_address
 			# Server-Sent Events: stream tokens immediately, never buffer.
 			flush_interval -1
 			transport http {

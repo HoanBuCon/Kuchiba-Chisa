@@ -234,3 +234,60 @@ def test_runbook_builds_the_profiled_migrate_image() -> None:
     runbook = (ROOT / "docs" / "DEPLOYMENT_RUNBOOK.md").read_text(encoding="utf-8")
     assert "docker compose --profile ops build" in runbook
     assert "docker compose build" not in runbook.splitlines()
+
+
+def _caddyfile() -> str:
+    return (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+
+
+def _trusted_proxy_snippet() -> str:
+    return (ROOT / "deploy" / "caddy" / "cloudflare_ips.caddy").read_text(encoding="utf-8")
+
+
+def test_caddy_trusts_client_ip_headers_only_from_listed_proxies() -> None:
+    caddyfile = _caddyfile()
+    trusted = _trusted_proxy_snippet()
+    assert "import /etc/caddy/cloudflare_ips.caddy" in caddyfile
+    assert "client_ip_headers CF-Connecting-IP X-Forwarded-For" in caddyfile
+    assert "trusted_proxies_strict" in caddyfile
+    assert "trusted_proxies static" in trusted
+    assert "0.0.0.0/0" not in trusted
+    assert "173.245.48.0/20" in trusted and "2400:cb00::/32" in trusted
+
+
+def test_caddy_sends_one_validated_client_address_upstream() -> None:
+    caddyfile = _caddyfile()
+    assert "header_up X-Forwarded-For {client_ip}" in caddyfile
+    assert "header_up -CF-Connecting-IP" in caddyfile
+    assert caddyfile.count("import client_address") == 2
+
+
+def test_caddy_site_address_defaults_to_the_domain_for_direct_https() -> None:
+    web = _compose()["services"]["web"]
+    assert "{$CHISA_SITE_ADDRESS} {" in _caddyfile()
+    assert web["environment"]["CHISA_SITE_ADDRESS"] == "${CHISA_SITE_ADDRESS:-${CHISA_DOMAIN}}"
+    snippet_mount = "./deploy/caddy/cloudflare_ips.caddy:/etc/caddy/cloudflare_ips.caddy:ro"
+    assert snippet_mount in web["volumes"]
+
+
+def test_cloudflared_is_an_optional_pinned_tunnel_service_without_a_committed_token() -> None:
+    tunnel = _compose()["services"]["cloudflared"]
+    image = tunnel["image"]
+    assert tunnel["profiles"] == ["tunnel"]
+    assert image.startswith("cloudflare/cloudflared:") and image.split(":")[1][0].isdigit()
+    assert tunnel["command"] == "tunnel --no-autoupdate run"
+    assert tunnel["environment"]["TUNNEL_TOKEN"].startswith("${CLOUDFLARE_TUNNEL_TOKEN:?")
+    assert "ports" not in tunnel
+    assert tunnel["depends_on"]["web"]["condition"] == "service_started"
+    # The fixed address is the one the Caddy trust list names.
+    address = tunnel["networks"]["chisa_edge"]["ipv4_address"]
+    assert f"{address}/32" in _trusted_proxy_snippet()
+    for name in (".env.example", ".env.production.example"):
+        for line in (ROOT / name).read_text(encoding="utf-8").splitlines():
+            assert not line.startswith("CLOUDFLARE_TUNNEL_TOKEN=") or line.endswith("=")
+
+
+def test_tunnel_override_drops_the_published_ports() -> None:
+    override = (ROOT / "deploy" / "compose.tunnel.override.yml").read_text(encoding="utf-8")
+    assert "ports: !reset []" in override
+    assert "v2.24" in override
