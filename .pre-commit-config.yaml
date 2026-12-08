@@ -23,6 +23,11 @@ repos:
         additional_dependencies: [ruff==0.8.4]
         pass_filenames: false
         types: [python]
+      - id: merge-markers
+        name: merge conflict markers
+        entry: python scripts/ci/check_merge_markers.py
+        language: python
+        types: [text]
       - id: import-contracts
         name: import-linter layer contracts
         entry: lint-imports

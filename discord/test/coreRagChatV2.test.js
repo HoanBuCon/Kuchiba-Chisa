@@ -214,27 +214,98 @@ test('self clear with v2 off keeps the v1 memory wipe', async (t) => {
   assert.match(calls[0].url, /\/api\/v1\/chat\/clear\/discord-user-1$/);
 });
 
-test('guild admin clear with v2 on sends the mode and exactly the v1 admin scopes, guild from the token', async (t) => {
-  const { client, calls, restore } = clientWith('{"status":"ok"}');
+function guildClearClient({ jobStates = ['completed'], startStatus = 202 } = {}) {
+  const client = new CoreRagClient();
+  client.chatV2Enabled = true;
+  client.guildClearPollMs = 1;
+  client.guildClearWaitMs = 50;
+  const calls = [];
+  const states = [...jobStates];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, method: options.method, claims: tokenClaims(options.headers), body: options.body ? JSON.parse(options.body) : null });
+    if (options.method === 'DELETE') {
+      return new Response(JSON.stringify({ status: 'accepted', job_id: 'job-1' }), { status: startStatus });
+    }
+    const state = states.length > 1 ? states.shift() : states[0];
+    return new Response(JSON.stringify({ job_id: 'job-1', status: state }), { status: 200 });
+  };
+  return { client, calls, restore: () => { globalThis.fetch = original; } };
+}
+
+const instantSleep = async () => {};
+
+test('guild admin clear with v2 on queues a job with the mode and exactly the v1 admin scopes, guild from the token', async (t) => {
+  const { client, calls, restore } = guildClearClient();
   t.after(restore);
 
-  await client.clearGuildMemory({ guildId: 'g1', mode: 'community' });
-  await client.clearGuildMemory({ guildId: 'g1', mode: 'private' });
-  await client.clearGuildMemory({ guildId: 'g1', mode: 'all' });
+  for (const mode of ['community', 'private', 'all']) {
+    const result = await client.clearGuildMemory({ guildId: 'g1', mode, sleep: instantSleep });
+    assert.equal(result.status, 'ok');
+  }
 
-  assert.deepEqual(calls.map((c) => c.method), ['DELETE', 'DELETE', 'DELETE']);
-  assert.match(calls[0].url, /\/api\/v2\/guilds\/me\/memory\?mode=community$/);
-  assert.match(calls[1].url, /\?mode=private$/);
-  assert.match(calls[2].url, /\?mode=all$/);
-  assert.deepEqual(calls[0].claims.scopes, ['community:clear:any']);
-  assert.deepEqual(calls[1].claims.scopes, ['chat:clear:any']);
-  assert.deepEqual(calls[2].claims.scopes, ['community:clear:any', 'chat:clear:any']);
+  const starts = calls.filter((c) => c.method === 'DELETE');
+  assert.equal(starts.length, 3);
+  assert.match(starts[0].url, /\/api\/v2\/guilds\/me\/memory\?mode=community$/);
+  assert.match(starts[1].url, /\?mode=private$/);
+  assert.match(starts[2].url, /\?mode=all$/);
+  assert.deepEqual(starts[0].claims.scopes, ['community:clear:any']);
+  assert.deepEqual(starts[1].claims.scopes, ['chat:clear:any']);
+  assert.deepEqual(starts[2].claims.scopes, ['community:clear:any', 'chat:clear:any']);
   assert.ok(calls.every((c) => c.claims.tenant_id === 'g1' && c.body === null));
   assert.ok(calls.every((c) => !c.url.includes('g1')));
 });
 
+test('the job is polled with the same scopes until it completes, and the user is told it started', async (t) => {
+  const { client, calls, restore } = guildClearClient({ jobStates: ['running', 'running', 'completed'] });
+  t.after(restore);
+  const started = [];
+
+  const result = await client.clearGuildMemory({
+    guildId: 'g1', mode: 'all', onStarted: (job) => started.push(job.job_id), sleep: instantSleep,
+  });
+
+  assert.deepEqual(result, { status: 'ok', jobId: 'job-1' });
+  assert.deepEqual(started, ['job-1']);
+  const polls = calls.filter((c) => c.method === 'GET');
+  assert.equal(polls.length, 3);
+  assert.match(polls[0].url, /\/api\/v2\/guilds\/me\/memory\/jobs\/job-1$/);
+  assert.deepEqual(polls[0].claims.scopes, ['community:clear:any', 'chat:clear:any']);
+});
+
+test('a failed job reads as pending_retry so the mappings stay for a re-run', async (t) => {
+  const { client, restore } = guildClearClient({ jobStates: ['running', 'failed'] });
+  t.after(restore);
+
+  const result = await client.clearGuildMemory({ guildId: 'g1', mode: 'private', sleep: instantSleep });
+
+  assert.equal(result.status, 'pending_retry');
+});
+
+test('a job that outlives the wait reads as in_progress, not as a failure', async (t) => {
+  const { client, restore } = guildClearClient({ jobStates: ['running'] });
+  t.after(restore);
+  client.guildClearWaitMs = 5;
+
+  const result = await client.clearGuildMemory({
+    guildId: 'g1', mode: 'private', sleep: () => new Promise((resolve) => setTimeout(resolve, 3)),
+  });
+
+  assert.deepEqual(result, { status: 'in_progress', jobId: 'job-1' });
+});
+
+test('a refused status poll is an error, not an endless wait', async (t) => {
+  const { client, restore } = guildClearClient();
+  t.after(restore);
+  const queued = globalThis.fetch;
+  globalThis.fetch = async (url, options) =>
+    options.method === 'GET' ? new Response('{}', { status: 404 }) : queued(url, options);
+
+  await assert.rejects(client.clearGuildMemory({ guildId: 'g1', mode: 'private', sleep: instantSleep }));
+});
+
 test('an unknown guild clear mode never reaches Core', async (t) => {
-  const { client, calls, restore } = clientWith('{}');
+  const { client, calls, restore } = guildClearClient();
   t.after(restore);
 
   await assert.rejects(client.clearGuildMemory({ guildId: 'g1', mode: 'everything' }));
@@ -242,16 +313,20 @@ test('an unknown guild clear mode never reaches Core', async (t) => {
 });
 
 test('community clear routes to v2 when the flag is on and keeps v1 when it is off', async (t) => {
-  const on = clientWith('{"status":"ok"}');
+  const on = guildClearClient();
   t.after(on.restore);
   await on.client.clearCommunityMemory({ guildId: 'g1', scope: 'all' });
-  await on.client.clearCommunityMemory({ guildId: 'g1', scope: 'self', channelId: 'c1', coreUserId: 'core-1', discordUserId: 'discord-user-1' });
   assert.match(on.calls[0].url, /\/api\/v2\/guilds\/me\/memory\?mode=community$/);
-  assert.match(on.calls[1].url, /\/api\/v2\/guilds\/me\/community-memory$/);
-  assert.equal(on.calls[1].claims.sub, 'discord-user-1');
-  assert.equal(on.calls[1].claims.channel_id, 'c1');
-  assert.deepEqual(on.calls[1].claims.scopes, ['community:clear:self']);
   on.restore();
+
+  const own = clientWith('{"status":"ok"}');
+  t.after(own.restore);
+  await own.client.clearCommunityMemory({ guildId: 'g1', scope: 'self', channelId: 'c1', coreUserId: 'core-1', discordUserId: 'discord-user-1' });
+  assert.match(own.calls[0].url, /\/api\/v2\/guilds\/me\/community-memory$/);
+  assert.equal(own.calls[0].claims.sub, 'discord-user-1');
+  assert.equal(own.calls[0].claims.channel_id, 'c1');
+  assert.deepEqual(own.calls[0].claims.scopes, ['community:clear:self']);
+  own.restore();
 
   const off = clientWith('{"status":"success"}', { enabled: false });
   t.after(off.restore);

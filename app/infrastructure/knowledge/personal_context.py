@@ -8,7 +8,10 @@ from typing import Any
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
-from app.domain.interfaces.embedding_provider import IEmbeddingProvider
+from app.domain.interfaces.embedding_provider import (
+    EmbeddingUnavailableError,
+    IEmbeddingProvider,
+)
 from app.domain.interfaces.personal_context import (
     ICoreMemoryStore,
     PersonalContext,
@@ -79,7 +82,12 @@ class PostgresPersonalContext:
                 lines.append(core)
         except SQLAlchemyError:
             degraded.append("core_memory_failed")
-        vector = await self._embedder.embed_text(question, prefix=QUERY_PREFIX)
+        try:
+            vector = await self._embedder.embed_text(question, prefix=QUERY_PREFIX)
+        except EmbeddingUnavailableError:
+            log.warning("Memory recall skipped: embedding unavailable")
+            degraded.append("memory_embedding_unavailable")
+            return tuple(lines), tuple(degraded)
         recalled = await self._retriever.retrieve_memories(
             collection=MEMORY_COLLECTION,
             query_vector=vector,
@@ -97,7 +105,11 @@ class PostgresPersonalContext:
             policy = await SqlAlchemyPrivacyPreferenceRepository(session).get_memory_policy(user_id)
         if not policy.allows_long_term_memory:
             return ()
-        vector = await self._embedder.embed_text(query, prefix=QUERY_PREFIX)
+        try:
+            vector = await self._embedder.embed_text(query, prefix=QUERY_PREFIX)
+        except EmbeddingUnavailableError:
+            log.warning("Memory recall skipped: embedding unavailable")
+            return ()
         recalled = await self._retriever.retrieve_memories(
             collection=MEMORY_COLLECTION,
             query_vector=vector,

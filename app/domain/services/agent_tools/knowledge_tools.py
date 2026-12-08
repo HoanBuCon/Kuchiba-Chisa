@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.interfaces.embedding_provider import IEmbeddingProvider
+from app.domain.interfaces.embedding_provider import (
+    EmbeddingUnavailableError,
+    IEmbeddingProvider,
+)
 from app.domain.models.evidence import Evidence
 from app.domain.services.agent_tools.registry import AgentTool, ToolRegistry
 from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
@@ -23,6 +28,8 @@ NAME_MAX_LENGTH = 120
 # Search tools call the embedder, reranker and translator, so they get more time than lookups.
 SEARCH_TIMEOUT_SECONDS = 20.0
 LOOKUP_TIMEOUT_SECONDS = 5.0
+
+log = logging.getLogger(__name__)
 
 
 class _Arguments(BaseModel):
@@ -60,12 +67,20 @@ class DialogueSearch:
         # The index has no quest or location filter, so they sharpen the query text instead.
         parts = (arguments.query, arguments.quest, arguments.location)
         text = " ".join(part for part in parts if part)
-        vector = await self._embedder.embed_text(text, prefix=QUERY_PREFIX)
+        vector = await self._query_vector(text)
         mentioned = (arguments.speaker,) if arguments.speaker else ()
         hits = await self._index.search(
             text, vector, own_titles=(), mentioned=mentioned, limit=DIALOGUE_LIMIT
         )
         return tuple(to_evidence(hit, hit.score) for hit in hits)
+
+    async def _query_vector(self, text: str) -> list[float]:
+        try:
+            return await self._embedder.embed_text(text, prefix=QUERY_PREFIX)
+        except EmbeddingUnavailableError:
+            # An empty vector makes the index search lexically only (REL-005).
+            log.warning("Dialogue search degraded", extra={"degraded": ["embedding_unavailable"]})
+            return []
 
 
 def _single(evidence: Evidence | None) -> tuple[Evidence, ...]:

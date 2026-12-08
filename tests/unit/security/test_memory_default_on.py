@@ -12,6 +12,7 @@ from fastapi import HTTPException
 
 from app.application.chat_turns import _worth_remembering
 from app.application.privacy import MemoryPolicyService
+from app.domain.interfaces.embedding_provider import EmbeddingUnavailableError
 from app.domain.models.privacy import DEFAULT_MEMORY_RETENTION_DAYS, MemoryPrivacyPolicy
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stages.initialization_stage import InitializationStage
@@ -252,3 +253,17 @@ async def test_opting_out_after_the_default_still_erases_derived_memory() -> Non
     assert policy.allows_long_term_memory is False
     assert vector_store.delete_by_user.await_count == 3
     personal_data.delete_core_memory.assert_awaited_once_with(str(user_id))
+
+
+@pytest.mark.asyncio
+async def test_embedding_outage_drops_memories_instead_of_failing_the_turn(monkeypatch) -> None:
+    repo = MagicMock(get_memory_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()))
+    loader, _core, retriever = _personal_context(monkeypatch, repo)
+    loader._embedder.embed_text = AsyncMock(side_effect=EmbeddingUnavailableError("down"))
+
+    loaded = await loader.load("user", is_guest=False, question="q")
+
+    assert loaded.memories == ()
+    assert "memory_embedding_unavailable" in loaded.degraded
+    retriever.retrieve_memories.assert_not_awaited()
+    assert await loader.recall("user", "q") == ()

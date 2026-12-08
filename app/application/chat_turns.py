@@ -1553,6 +1553,9 @@ class AdvancedTurnService:
         lane: Lane,
         tool_calls: int = 0,
     ) -> TurnRecord:
+        if degraded:
+            # Reason codes only, once per turn: no prompt, answer or user data (MON-013).
+            log.warning("Turn degraded", extra={"lane": lane.value, "degraded": list(degraded)})
         return TurnRecord(
             thread_id=thread.id,
             turn_id=request.turn_id,

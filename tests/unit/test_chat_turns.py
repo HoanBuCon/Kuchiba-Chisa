@@ -1,6 +1,7 @@
 """v2 turn: mode rules, guards before any provider, idempotent retries, owner scoping."""
 
 import asyncio
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -575,6 +576,29 @@ async def test_failed_understanding_retrieves_with_the_message_and_is_marked_deg
     assert flow.english == ["Tacet Field là gì?"]
     assert events[0].data["lane"] == "advanced"
     assert threads.turns[0].degraded == ("understanding_failed", "translation_failed")
+
+
+async def test_a_degraded_turn_logs_reason_codes_once_and_never_the_message(caplog) -> None:
+    service, _, _ = _understood_service(Understander(error=True), composer=Composer())
+
+    with caplog.at_level(logging.WARNING, logger="app.application.chat_turns"):
+        await _events(service, _request())
+
+    records = [r for r in caplog.records if r.getMessage() == "Turn degraded"]
+    assert len(records) == 1
+    assert records[0].degraded == ["understanding_failed", "translation_failed"]
+    assert records[0].lane == "advanced"
+    assert "Tacet Field" not in caplog.text
+
+
+async def test_a_healthy_turn_logs_no_degradation(caplog) -> None:
+    service, threads, _ = _understood_service(Understander())
+
+    with caplog.at_level(logging.WARNING, logger="app.application.chat_turns"):
+        await _events(service, _request(message="Chào em"))
+
+    assert threads.turns[0].degraded == ()
+    assert not [r for r in caplog.records if r.getMessage() == "Turn degraded"]
 
 
 async def test_a_sure_companion_message_never_calls_the_understander() -> None:
