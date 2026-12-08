@@ -52,7 +52,7 @@ SETTINGS = WebSettings(
     ],
 )
 def test_obvious_theory_wording_is_recognised(message: str) -> None:
-    assert asks_for_theory(message)
+    assert asks_for_theory(message, has_entity=True)
 
 
 @pytest.mark.parametrize("message", ["Chisa sinh ra ở đâu?", "Vũ khí của Jiyan là gì?"])
