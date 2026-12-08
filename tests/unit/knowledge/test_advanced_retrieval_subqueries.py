@@ -164,3 +164,15 @@ async def test_a_paraphrase_of_the_standalone_question_keeps_the_single_search()
 
     assert [call[0] for call in index.calls] == ["Who is Chisa"]
     assert result.subqueries == ()
+
+
+async def test_the_standalone_ranking_keeps_its_answers_beside_one_passage_per_part() -> None:
+    standalone = [_hit(1, n) for n in range(6)]
+    flow, _, _ = _flow(
+        {"Who heads Chisa's school": standalone, "a": [_hit(2, 1)], "b": [_hit(3, 1)]}
+    )
+
+    result = await flow.retrieve("q", english="Who heads Chisa's school", subqueries=("a", "b"))
+
+    ids = [item.evidence_id for item in result.evidence if item.evidence_id.startswith("wiki:")]
+    assert ids == [f"wiki:1:{n}" for n in range(4)] + ["wiki:2:1", "wiki:3:1"]
