@@ -228,6 +228,8 @@ class Settings(BaseSettings):
     # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.
     ADV_CONTEXT_PACKER: bool = False
     ADV_PARENT_EXPANSION: bool = False
+    # Advanced RAG v2.1 slice S4 (ADV-007, ADV-012): a deterministic widening, then one Refine call.
+    ADV_CORRECTIVE: bool = False
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)
     # Turns not yet summarized beyond this many tokens queue a rolling summary (CONV-003).

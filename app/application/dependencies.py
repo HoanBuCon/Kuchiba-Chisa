@@ -780,6 +780,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.infrastructure.knowledge.llm_image_describer import LlmImageDescriber
     from app.infrastructure.knowledge.llm_query_translator import LlmQueryTranslator
     from app.infrastructure.knowledge.llm_question_understander import LlmQuestionUnderstander
+    from app.infrastructure.knowledge.llm_refiner import LlmRefiner
     from app.infrastructure.knowledge.parent_text_source import PostgresParentTextSource
     from app.infrastructure.knowledge.personal_context import PostgresPersonalContext
     from app.infrastructure.knowledge.qdrant_lore_index import QdrantLoreIndex
@@ -808,6 +809,8 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
         telemetry=operational_telemetry,
         subqueries_enabled=settings.ADV_SUBQUERIES,
+        corrective_enabled=settings.ADV_CORRECTIVE,
+        refiner=LlmRefiner(container.llm) if settings.ADV_CORRECTIVE else None,
     )
     composer = GroundedComposer(
         container.llm,
@@ -884,6 +887,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             agent_tools, container.llm, agent_limits, linker.link, operational_telemetry
         ),
         agent_limits=agent_limits,
+        corrective=settings.ADV_CORRECTIVE,
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,
             operational_telemetry,
