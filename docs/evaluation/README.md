@@ -60,7 +60,7 @@ Design and the comparison with IndexBeast: [golden-v2.7-design.md](golden-v2.7-d
   every source has a known tier.
 - **Canon control** cases pair with a theory case on the same entity and expect no web step and no web tier.
 - **Gates by category** (`evals/gates.py`) appear in the report; groups under 50 cases are report-only.
-- `--verified-only` runs only the owner-confirmed cases, which reproduces the golden v2.6 list.
+- `--baseline-only` runs the 165 cases that predate golden v2.7, for comparison with v2.6 runs; `--verified-only` skips cases the owner has not confirmed.
 - The retrieval gate (`in_gate`) takes verified dev cases only, so unconfirmed cases never move it.
 
 Groundedness and citation precision (QUAL-001/002) come from `python -m evals.judge REPORT.json`, an LLM judge

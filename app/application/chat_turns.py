@@ -78,7 +78,6 @@ from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_tools.tool_context import TurnScope, bind_turn_scope
 from app.domain.services.chisa_voice import (
     AGENT_DEFAULT_LABEL,
-    AGENT_INTERRUPT_PREFIX,
     AGENT_PLANNING_LABEL,
     AGENT_TOOL_LABELS,
     AGENTIC_BUSY_NOTICE,
@@ -1070,9 +1069,7 @@ class AdvancedTurnService:
         checkpoint = run.checkpoint
         if self._checkpoints is None or checkpoint is None:
             return None
-        asked = ComposedAnswer(
-            AGENT_INTERRUPT_PREFIX + checkpoint.ask, abstained=False, status=STATUS_INTERRUPTED
-        )
+        asked = ComposedAnswer(checkpoint.ask, abstained=False, status=STATUS_INTERRUPTED)
         asked = _bounded(request.message, asked)
         # A question the boundaries rewrote is not one to wait on.
         if asked.status != STATUS_INTERRUPTED:

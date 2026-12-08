@@ -162,8 +162,7 @@ async def test_vietnamese_claim_with_a_foreign_name_falls_back_to_the_quote() ->
     result = await _compose(FakeLLM(_answer(claim)))
 
     assert "Ragunna" not in result.text
-    assert TEXT in result.text
-    assert result.text.count("tư liệu gốc") == 1
+    assert result.text.startswith(f"“{TEXT}”")
 
 
 async def test_a_dropped_claim_is_not_shown_next_to_a_kept_one() -> None:
@@ -176,13 +175,12 @@ async def test_a_dropped_claim_is_not_shown_next_to_a_kept_one() -> None:
     assert "tư liệu gốc" not in result.text
 
 
-async def test_only_the_quote_frame_is_written_by_the_server() -> None:
+async def test_the_server_writes_no_opener_for_answers_or_quotes() -> None:
     plain = await _compose(FakeLLM(_answer(_claim())))
     quoted = await _compose(FakeLLM(_answer(_claim(vi="Cô ấy học ở Ragunna."))))
 
-    # The owner wants Chisa to open in her own words; the GRD-003 frame is the one fixed text.
     assert plain.text == VI
-    assert quoted.text.count("Senpai") == 1
+    assert quoted.text == f"“{TEXT}”"
 
 
 def test_list_is_rendered_without_the_llm_and_cites_every_item() -> None:

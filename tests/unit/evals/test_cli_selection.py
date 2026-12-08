@@ -19,8 +19,8 @@ def test_new_categories_can_be_selected_by_name() -> None:
     assert [case.id for case in cases] == ["theory-010", "theory-011", "theory-012"]
 
 
-def test_verified_only_reproduces_the_v26_case_list() -> None:
-    cases = _select("--verified-only")
+def test_baseline_only_reproduces_the_v26_case_list() -> None:
+    cases = _select("--baseline-only")
 
     assert len(cases) == 165
     assert not any(case.introduced_in for case in cases)

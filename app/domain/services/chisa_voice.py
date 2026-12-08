@@ -5,9 +5,8 @@ GROUNDED_ABSTENTION = (
     "Em chưa có đủ bằng chứng trong nguồn hiện tại để trả lời chính xác. "
     "Senpai có thể cho em thêm ngữ cảnh hoặc hỏi theo cách khác không?"
 )
-# Verbatim, server-verified quotes (used when a paraphrase cannot be verified across
-# languages) are presented in Chisa's voice; the quote text itself is never altered.
-GROUNDED_EXTRACTIVE_FRAME = "Em tìm được trong tư liệu gốc nè Senpai: “{quote}”"
+# A verbatim quote stands alone in quotation marks; the server writes no opener (GRD-003).
+GROUNDED_EXTRACTIVE_FRAME = "“{quote}”"
 # A bare quote may not name its subject, so the page it came from is stated (ING-018).
 GROUNDED_QUOTE_SOURCES = "\n(Nguồn: {titles})"
 # Appended by the server under an answer that used web text; it is not game canon (ADV-013).
@@ -66,5 +65,3 @@ ADVANCED_STEP_LABELS = {
 }
 # Shown when a source has no title of its own, so a raw id or URL never stands in as one.
 EVIDENCE_UNTITLED = "Tư liệu gốc"
-# Opens the question the planner asks back; the question itself follows as plain text (AGT-008).
-AGENT_INTERRUPT_PREFIX = "Em cần hỏi lại Senpai một chút nè: "

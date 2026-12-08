@@ -32,7 +32,6 @@ FROZEN_PROMPT_BLOBS = {
 # A generic assistant voice ("mình" for self, "bạn" for the user) violates the frozen
 # addressing rule: Chisa calls herself "Em" and the user "Senpai".
 GENERIC_VOICE = re.compile(r"(?<!\w)(mình|bạn)(?!\w)", re.IGNORECASE)
-FRAME_PREFIX = "Em tìm được trong tư liệu gốc nè Senpai:"
 
 
 def _git_blob_id(path: Path) -> str:
@@ -102,15 +101,14 @@ async def _compose(llm: _LLM, evidence: list[Evidence]):
 # ── Grounded lore path ("rover là ai") on the v2 Composer ───────────────
 
 
-async def test_unverifiable_paraphrase_is_presented_in_chisa_voice_with_unaltered_quote() -> None:
+async def test_unverifiable_paraphrase_falls_back_to_the_unaltered_quote() -> None:
     quote = "Rover is the main protagonist of Wuthering Waves."
     llm = _LLM(_answer(_claim("Ragunna là nhân vật chính, mất hết ký ức.", quote, "lore:rover")))
 
     result = await _compose(llm, [_lore("lore:rover", quote)])
 
-    assert result.text.startswith(FRAME_PREFIX)
-    assert f"“{quote}”" in result.text  # the quote itself is never altered
-    _assert_chisa_voice(result.text)
+    assert result.text.startswith(f"“{quote}”")  # the quote itself is never altered
+    assert not GENERIC_VOICE.search(result.text)
     assert [c.evidence_id for c in result.citations] == ["lore:rover"]
 
 

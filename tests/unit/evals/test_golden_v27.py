@@ -50,7 +50,8 @@ def test_new_cases_cover_the_new_categories_with_a_75_25_split() -> None:
         Category.META: 4,
     }
     assert 0.2 <= holdout / len(added) <= 0.3
-    assert not any(case.verified for case in added)
+    # The owner confirmed the new cases on 2026-12-08.
+    assert all(case.verified for case in added)
 
 
 def test_every_theory_case_has_a_canon_control_in_the_same_split() -> None:

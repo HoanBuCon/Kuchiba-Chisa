@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.5.0 |
+| Phiên bản | 2.5.1 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -40,6 +40,7 @@
 | 2.3.3 | 2026-12-07 | Chủ dự án (uỷ quyền chọn phương án) | Thêm CONV-006: một kho tin nhắn duy nhất cho hội thoại, theo [ADR-0006](adr/0006-thread-turns-single-message-store.md); không đổi yêu cầu nào khác |
 | 2.4.0 | 2026-12-07 | Chủ dự án | Advanced RAG v2.1 theo [ADR-0008](adr/0008-advanced-rag-v2-1.md): bước hiểu câu hỏi trả thêm truy vấn con, bộ lọc và nhu cầu web (ADV-003); một lời gọi Tinh chỉnh khi bằng chứng thiếu nặng (ADV-007, ADV-012); ngân sách 2 lời gọi thường, tối đa 3, cộng 1 khi có ảnh (ADV-009); Context Packer có ngân sách theo phần (ADV-011); web trong Advanced theo chính sách, lore canon vẫn tắt web (ADV-013, KNW-008); tách SLO-ADV và thêm SLO-ADV-EXT |
 | 2.5.0 | 2026-12-08 | Chủ dự án | Bỏ quy định "lore canon không dùng web" theo [ADR-0009](adr/0009-community-web-tier.md): thêm loại câu hỏi giả thuyết / lore ẩn (ADV-003); web cho lore theo chính sách tầng nguồn chính thức / wiki / cộng đồng, chỉ gọi khi cần (ADV-013, KNW-008, phụ lục D); trích dẫn do server đánh số `[n]`, thẻ nguồn có tầng tin cậy và ảnh (GRD-006); Advanced phát sự kiện bước tiến trình (mục 8.2) |
+| 2.5.1 | 2026-12-08 | Chủ dự án | Server không viết câu mở đầu cố định: khi mọi claim bị loại, câu trích nguyên văn chỉ đứng trong ngoặc kép kèm nguồn (GRD-003); câu hỏi lại của Agentic hiển thị đúng như planner viết (AGT-008) |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -1008,7 +1009,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 |---|---|---|
 | GRD-001 | Composer PHẢI trả output có cấu trúc. Làn companion: `response`, `sentiment`. Làn có bằng chứng: `decision`, `lead`, `claims[{evidence_id, quote, claim_en, claim_vi}]`, `closing`, `sentiment`. `claim_en` PHẢI được kiểm với `quote` cùng ngôn ngữ; `claim_vi` kiểm với `claim_en` về tên riêng, con số và phủ định; `lead` và `closing` KHÔNG được chứa tên riêng hay con số mới | JSON Schema validate; field lạ bị chặn; bộ hiệu chuẩn claim trên tập giữ lại |
 | GRD-002 | Claim guard và citation guard (RAG-06) PHẢI áp dụng cho bằng chứng từ **mọi bước** của sổ bằng chứng | Test bằng chứng từ bước 3 của Agentic được trích dẫn đúng |
-| GRD-003 | Claim không kiểm chứng được thì **loại bỏ**. Khi không còn claim nào thì trích nguyên văn trong **khung persona** (hằng số server); không đủ bằng chứng thì abstain bằng giọng Chisa | Đo tỷ lệ câu trả lời phải dùng khung trích dẫn |
+| GRD-003 | Claim không kiểm chứng được thì **loại bỏ**. Khi không còn claim nào thì trích **nguyên văn** trong ngoặc kép kèm nguồn, không có câu mở đầu do server viết; không đủ bằng chứng thì abstain bằng giọng Chisa | Đo tỷ lệ câu trả lời phải dùng khung trích dẫn |
 | GRD-004 | Không được dùng chỉ dẫn "trả lời như tự biết" để che nguồn hay độ bất định | Rà prompt |
 | GRD-005 | Message PHẢI lưu **ảnh chụp trích dẫn** (evidence_id, quote, url, revid, corpus_version) để lịch sử vẫn hiển thị đúng sau khi corpus đổi release; trích dẫn wiki ghi nguồn CC BY-SA (ING-018) | Test hiển thị lịch sử sau publish release mới |
 | GRD-006 | **Trích dẫn do server đánh số.** Mỗi claim đã kiểm chứng được server chèn `[n]` theo thứ tự trích dẫn đầu tiên (liên tục từ 1, cùng nguồn dùng lại số); LLM không tự viết số. `citations[]` mang `index`, tiêu đề, link, mục, trích đoạn, **tầng tin cậy** (canon, cấu trúc, thoại, web chính thức, wiki, cộng đồng) và ảnh thực thể nếu có. Nguồn web nằm trong `citations[]` với tầng web, không bao giờ gắn vào claim canon. Kênh web và Discord PHẢI hiển thị nguồn theo tầng, nguồn web và cộng đồng có nhãn "không phải tư liệu gốc" | Property test: mọi `[n]` trong `response` có trong `citations` và liên tục từ 1; test Discord embed nguồn |

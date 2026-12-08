@@ -60,4 +60,9 @@
 ## 6. Việc còn lại
 
 - Agentic: câu trả lời dùng web chưa kèm nguồn web dạng trích dẫn. Lỗi này có từ trước, nhưng nay nặng hơn vì câu lore đã được gọi web.
-- Golden set: thêm câu giả thuyết và câu canon đối chứng.
+- Golden set: đã thêm ở golden v2.7 (xem `2026-12-08_golden-v2.7.md`).
+
+## 7. SRS 2.5.1: bỏ nốt câu cố định
+
+- `GROUNDED_EXTRACTIVE_FRAME` nay chỉ là `“{quote}”`: khi mọi claim bị loại, câu trích nguyên văn đứng một mình, có `[n]` và thẻ nguồn (GRD-003).
+- `AGENT_INTERRUPT_PREFIX` đã xoá: câu hỏi lại hiện đúng như planner viết; prompt planner yêu cầu viết bằng tiếng Việt nhưng vẫn trung tính, không nhắc persona.

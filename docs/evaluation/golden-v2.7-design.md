@@ -33,7 +33,7 @@
 | Tập web đặt trước, không phân tầng | Không đo web | Không biết lượt có tìm web không, nguồn thuộc tầng nào | `evals/web_usage.py`: đọc `agent.step` (`web` hoặc `web_search`) và `tier` trong `citations`. Mỗi ca khai `web: none / required / any`, `require_tiers`, `forbid_tiers` |
 | Câu giả thuyết, không có | Không có | Không đo việc nội dung cộng đồng bị trình bày như canon | 12 ca `lore_theory` chấm hành vi; 12 ca `canon_control` cùng thực thể, kỳ vọng không gọi web |
 | Judge loại bỏ nguồn không dùng được | `evals.judge` coi mọi citation là nguồn có quote | Nguồn web không có quote làm hạ độ chính xác trích dẫn giả | Judge bỏ nguồn web và cộng đồng (`corpus_citations`) |
-| Chọn trước tập đo, giữ bộ cũ | Có split dev / holdout, `dataset_version` | Thêm ca mới làm số tổng không so được với 2.6 | `--verified-only` chạy lại đúng 165 ca của 2.6; báo cáo luôn có dòng theo nhóm và theo split |
+| Chọn trước tập đo, giữ bộ cũ | Có split dev / holdout, `dataset_version` | Thêm ca mới làm số tổng không so được với 2.6 | `--baseline-only` chạy lại đúng 165 ca của 2.6 (oos-415/416 nay chấm theo web); báo cáo luôn có dòng theo nhóm và theo split |
 | Ngưỡng theo nhóm | Chỉ có số, không có cổng theo nhóm | Nhóm mới không có điều kiện đạt | `evals/gates.py` và mục "Gates" trong báo cáo; nhóm dưới 50 ca chỉ báo cáo (SRS 6.5) |
 | Kịch bản trí nhớ nhiều phiên, công cụ, gameplay | 4 ca `memory` | QUAL-008 chưa đủ ca | Ngoài phạm vi đợt này, ghi vào việc còn lại |
 | Chạy tiếp được, ngân sách theo ca | Chạy tuần tự, không tiếp tục | Một lượt đo hỏng phải chạy lại cả bộ | Ngoài phạm vi đợt này |

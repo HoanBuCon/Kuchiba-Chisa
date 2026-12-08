@@ -36,7 +36,12 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--verified-only",
         action="store_true",
-        help="skip cases the owner has not confirmed, to stay comparable with golden v2.6",
+        help="skip cases the owner has not confirmed",
+    )
+    run.add_argument(
+        "--baseline-only",
+        action="store_true",
+        help="only cases that predate golden v2.7, to stay comparable with golden v2.6 runs",
     )
     run.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     return parser
@@ -62,6 +67,7 @@ def select_cases(golden: GoldenSet, args: argparse.Namespace) -> list[GoldenCase
         if args.category in (None, case.category.value)
         and args.split in (None, case.split.value)
         and (case.verified or not args.verified_only)
+        and not (args.baseline_only and case.introduced_in)
     ]
     return cases[: args.limit] if args.limit else cases
 

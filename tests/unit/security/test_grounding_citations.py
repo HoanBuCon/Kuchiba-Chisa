@@ -12,12 +12,12 @@ from app.domain.models.evidence import (
     EvidenceProvenance,
     EvidenceScore,
 )
-from app.domain.services.chisa_voice import GROUNDED_ABSTENTION
+from app.domain.services.chisa_voice import GROUNDED_ABSTENTION, GROUNDED_EXTRACTIVE_FRAME
 from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.knowledge.composer import ComposedAnswer, GroundedComposer
 
 MAGISTRATE = "Jinhsi is the magistrate of Jinzhou."
-FRAME = "Em tìm được trong tư liệu gốc nè Senpai: “{quote}”"
+FRAME = GROUNDED_EXTRACTIVE_FRAME
 
 
 def _evidence(text: str = MAGISTRATE) -> Evidence:
@@ -132,7 +132,7 @@ async def test_unsupported_factual_claim_is_removed_before_delivery() -> None:
 
     result = await _compose(_LLM(_answer(claim)), [_evidence()])
 
-    # The unsupported paraphrase is replaced by the verbatim quote in Chisa's frame.
+    # The unsupported paraphrase is replaced by the verbatim quote.
     assert FRAME.format(quote=MAGISTRATE) in result.text
     assert "Black Shores" not in result.text
 
