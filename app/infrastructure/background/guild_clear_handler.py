@@ -46,7 +46,7 @@ class GuildClearJobHandler:
         if not guild_id or job.payload.get("guild_id") != guild_id:
             raise DurableJobPayloadError("job payload scope does not match trusted envelope")
         try:
-            mode = GuildClearMode(job.payload.get("mode"))
+            mode = GuildClearMode(str(job.payload.get("mode", "")))
         except ValueError as error:
             raise DurableJobPayloadError("invalid mode") from error
 
