@@ -50,6 +50,15 @@ class IThreadStore(Protocol):
         ...
 
 
+class IGuestThreadTransfer(Protocol):
+    async def move_guest_threads(self, guest_owner: str, account_owner: str) -> int:
+        """Re-owns the guest's web threads to the account and clears the guest flag (IAM-008).
+
+        Idempotent: threads already moved no longer match, so a repeat call returns 0.
+        """
+        ...
+
+
 class IThreadSummaryStore(Protocol):
     async def get(self, thread_id: UUID) -> ThreadSummary | None: ...
 

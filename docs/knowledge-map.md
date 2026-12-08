@@ -169,7 +169,7 @@ Xưng hô bất biến: Chisa xưng "Em", gọi người dùng "Senpai" (PER-003
 
 | Nhóm | Đường dẫn |
 |---|---|
-| Auth (v1, dùng chung) | `/api/v1/auth/*`: register, login, verify-email, password, Google OAuth, anonymous-session, refresh, logout, capabilities |
+| Auth (v1, dùng chung) | `/api/v1/auth/*`: register, login, verify-email, password, Google/Discord OAuth, anonymous-session, guest-transfer (IAM-008), refresh, logout, capabilities |
 | Chat v1 | `/api/v1/chat`, `/chat/stream`, `/chat/history/{id}`, `/chat/emotions/{id}`, `/chat/clear/{id}`, memory-consent |
 | Cộng đồng v1 | `/api/v1/community/chat`, `/community/clear/{guild}` |
 | Ingestion admin | `sources`, `releases/{id}/publish`, `reconcile`, `rollback` (dưới `/api/v1`) |

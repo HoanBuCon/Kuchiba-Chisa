@@ -70,6 +70,18 @@ class AuthCapabilitiesResponse(BaseModel):
     discord: bool = False
 
 
+class GuestTransferRequest(BaseModel):
+    """Proof of the guest session whose threads the signed-in account agreed to take over."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    guest_token: str = Field(min_length=16, max_length=4096)
+
+
+class GuestTransferResponse(BaseModel):
+    moved: int = Field(ge=0, description="Guest threads now owned by the account")
+
+
 class AcceptedResponse(BaseModel):
     """Uniform reply for e-mail-triggering requests (never reveals account existence)."""
 

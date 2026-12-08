@@ -540,6 +540,17 @@ class AppContainer:
         )
 
     @cached_property
+    def guest_thread_transfer_service(self):
+        """Moves a consenting guest's threads into their account (IAM-008)."""
+        from app.application.security.guest_transfer import GuestThreadTransferService
+        from app.infrastructure.database.engine import AsyncSessionFactory
+        from app.infrastructure.database.repositories.thread_store import (
+            PostgresGuestThreadTransfer,
+        )
+
+        return GuestThreadTransferService(PostgresGuestThreadTransfer(AsyncSessionFactory))
+
+    @cached_property
     def authz_service(self):
         """Effective permissions and role changes, computed from the database (IAM-002)."""
         from app.application.security.authz_service import AuthzService
@@ -1009,6 +1020,11 @@ def get_memory_policy_service():
 def get_account_auth_service():
     """FastAPI dependency for registered-account authentication."""
     return container.account_auth_service
+
+
+def get_guest_thread_transfer_service():
+    """FastAPI dependency for the guest-to-account thread transfer."""
+    return container.guest_thread_transfer_service
 
 
 def get_authz_service():
