@@ -10,7 +10,7 @@ Pairs handled: .env, discord/.env and frontend/.env (each against its own .env.e
 - Extra keys (in .env, not in the example) are listed by name. In the root file, an extra that
   is a real `Settings` field or a docker-compose variable is "known" (add it to the example,
   never offered for removal); anything else is offered for removal one key at a time
-  (default keep, `.bak` backup first).
+  (default keep, timestamped `.bak-<UTC>` backup first).
 - A key declared twice is reported, never fixed (the later declaration wins in most loaders).
 - `--generate-secrets` fills newly added local secrets (SECRET_KEY, JWT_SECRET, workload
   secrets) with random values. Third-party credentials are never generated. Keys that must
@@ -18,8 +18,9 @@ Pairs handled: .env, discord/.env and frontend/.env (each against its own .env.e
 - `--tidy` rewrites each file into the exact layout of its example (section headers, comments,
   key order). Values, quotes and inline comments are kept byte for byte; duplicates collapse to
   the last declaration; known settings missing from the example and unrecognised keys go to
-  titled blocks at the end; your own comment lines go to a notes block. A `.bak` is always
-  written first and a second run changes nothing.
+  titled blocks at the end; your own comment lines go to a notes block. A timestamped backup
+  is always written first and a second run changes nothing. A file with lines that are neither
+  assignments, comments nor part of a quoted value is refused (line numbers are printed).
 
 The full plan is printed first, then one confirmation is asked (default No). Values are never
 printed; the tidy diff shows key names with values masked as `***`.
@@ -45,7 +46,7 @@ import sys
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -71,6 +72,7 @@ LOCAL_SECRET_KEYS = frozenset(
 # Core verifies what the bot signs, so these names (across both files) must hold one value.
 SHARED_SECRET_GROUPS = (frozenset({"DISCORD_WORKLOAD_JWT_SECRET", "CORE_RAG_WORKLOAD_JWT_SECRET"}),)
 SECRET_BYTES = 48
+BOM = "\ufeff"
 
 
 @dataclass(frozen=True)
@@ -103,13 +105,21 @@ class Plan:
     removals: set[str] = field(default_factory=set)
     generate: bool = False
     tidy: bool = False
+    stray: list[int] = field(default_factory=list)  # line numbers tidy cannot classify
 
     @property
     def creates(self) -> bool:
         return self.env_text is None
 
     @property
+    def refused(self) -> bool:
+        """Tidy will not touch a file that has lines it cannot classify."""
+        return self.tidy and bool(self.stray)
+
+    @property
     def changes(self) -> bool:
+        if self.refused:
+            return False
         if self.tidy and self.env_text is not None:
             return tidy_layout(self) != self.env_text
         return self.creates or bool(self.missing) or bool(self.removals)
@@ -163,22 +173,88 @@ def _comment_block(previous_lines: list[str]) -> list[str]:
     return block[::-1]
 
 
+@dataclass(frozen=True)
+class Item:
+    """One unit of an env file: an assignment (maybe multi-line), comment, blank or stray line."""
+
+    kind: str  # "assign" | "comment" | "blank" | "stray"
+    start: int  # first line index
+    end: int  # one past the last line index
+    key: str = ""
+    text: str = ""  # the lines as written, without the final line ending
+    first: str = ""  # content of the first line
+
+
+def _quote_closes(rest: str, quote: str) -> bool:
+    escaped = False
+    for char in rest:
+        if escaped:
+            escaped = False
+        elif char == "\\" and quote == '"':
+            escaped = True
+        elif char == quote:
+            return True
+    return False
+
+
+def _opening_quote(value: str) -> str | None:
+    """The quote of a value that opens on this line and does not close on it."""
+    stripped = value.lstrip()
+    if stripped[:1] in ("'", '"') and not _quote_closes(stripped[1:], stripped[0]):
+        return stripped[0]
+    return None
+
+
+def scan(text: str) -> list[Item]:
+    """Split a file into items; a quoted value left open continues to the line that closes it."""
+    lines = split_lines(text)
+    items: list[Item] = []
+    index = 0
+    while index < len(lines):
+        content = _content(lines[index])
+        match = ASSIGNMENT.match(content)
+        if match:
+            end = index + 1
+            quote = _opening_quote(match.group(2))
+            if quote:
+                closing = (
+                    j
+                    for j in range(index + 1, len(lines))
+                    if _quote_closes(_content(lines[j]), quote)
+                )
+                end = next(closing, index) + 1
+            block = "".join(lines[index:end]).lstrip(BOM).rstrip("\r\n")
+            items.append(Item("assign", index, end, match.group(1), block, content))
+            index = end
+            continue
+        stripped = content.strip()
+        kind = "blank" if not stripped else "comment" if stripped.startswith("#") else "stray"
+        items.append(Item(kind, index, index + 1, "", content, content))
+        index += 1
+    return items
+
+
+def stray_lines(text: str) -> list[int]:
+    """1-based numbers of lines that are not assignments, comments, blanks or quoted-value parts."""
+    return [item.start + 1 for item in scan(text) if item.kind == "stray"]
+
+
 def env_keys(text: str) -> dict[str, list[int]]:
-    """Active key -> indexes of the lines that declare it."""
+    """Active key -> indexes of the lines where its declarations start."""
     found: dict[str, list[int]] = {}
-    for index, line in enumerate(split_lines(text)):
-        if match := ASSIGNMENT.match(_content(line)):
-            found.setdefault(match.group(1), []).append(index)
+    for item in scan(text):
+        if item.kind == "assign":
+            found.setdefault(item.key, []).append(item.start)
     return found
 
 
 def read_value(text: str, key: str) -> str | None:
     """Last declared value of a key, or None. Used in memory only; never printed."""
     value = None
-    for line in split_lines(text):
-        match = ASSIGNMENT.match(_content(line))
-        if match and match.group(1) == key:
-            value = _clean_value(match.group(2))
+    for item in scan(text):
+        if item.kind == "assign" and item.key == key:
+            match = ASSIGNMENT.match(item.first)
+            value = _clean_value(match.group(2)) if match else None
     return value
 
 
@@ -248,6 +324,7 @@ def plan_pair(pair: Pair, known: set[str] | None, *, tidy: bool = False) -> Plan
         added = list(example.lines)
     else:
         present = env_keys(env_text)
+        plan.stray = stray_lines(env_text) if tidy else []
         plan.missing = [key for key in example.lines if key not in present]
         plan.duplicates = [key for key, indexes in present.items() if len(indexes) > 1]
         declared = set(example.lines) | example.optional
@@ -292,22 +369,40 @@ def append_missing(text: str, example: Example, keys: list[str], today: date) ->
 
 
 def set_value(text: str, key: str, value: str) -> str:
-    """Replace the value of the first `KEY=` line, keeping its prefix and line ending."""
+    """Replace the value of the first `KEY=` declaration, keeping its prefix and line ending."""
     lines = split_lines(text)
-    for index, line in enumerate(lines):
-        match = ASSIGNMENT.match(_content(line))
-        if match and match.group(1) == key:
-            ending = line[len(line.rstrip("\r\n")) :]
-            prefix = line[: line.index("=") + 1]
-            lines[index] = f"{prefix}{value}{ending}"
+    for item in scan(text):
+        if item.kind == "assign" and item.key == key:
+            last = lines[item.end - 1]
+            ending = last[len(last.rstrip("\r\n")) :]
+            prefix = lines[item.start][: lines[item.start].index("=") + 1]
+            lines[item.start : item.end] = [f"{prefix}{value}{ending}"]
             break
     return "".join(lines)
 
 
 def remove_keys(text: str, keys: set[str]) -> str:
-    present = env_keys(text)
-    drop = {index for key in keys for index in present.get(key, [])}
+    """Drop every declaration of the keys plus the comment block directly above each."""
+    items = scan(text)
+    by_end = {item.end: item for item in items}
+    drop: set[int] = set()
+    for item in items:
+        if item.kind != "assign" or item.key not in keys:
+            continue
+        drop.update(range(item.start, item.end))
+        above = by_end.get(item.start)
+        while above is not None and _is_plain_comment(above):
+            drop.add(above.start)
+            above = by_end.get(above.start)
     return "".join(line for index, line in enumerate(split_lines(text)) if index not in drop)
+
+
+def _is_plain_comment(item: Item) -> bool:
+    return (
+        item.kind == "comment"
+        and not COMMENTED_ASSIGNMENT.match(item.text)
+        and not SECTION_BANNER.match(item.text)
+    )
 
 
 def render(plan: Plan, today: date, values: dict[str, str]) -> str:
@@ -337,11 +432,10 @@ MAX_DIFF_LINES = 200
 def last_lines(text: str) -> dict[str, str]:
     """Key -> its last declaration (the one loaders use), ordered by where that declaration sits."""
     found: dict[str, str] = {}
-    for raw in split_lines(text):
-        line = _content(raw).rstrip()
-        if match := ASSIGNMENT.match(line):
-            found.pop(match.group(1), None)
-            found[match.group(1)] = line
+    for item in scan(text):
+        if item.kind == "assign":
+            found.pop(item.key, None)
+            found[item.key] = item.text
     return found
 
 
@@ -349,10 +443,10 @@ def _user_notes(plan: Plan, example_lines: set[str]) -> list[str]:
     """The user's own comment lines, which the example layout would otherwise lose."""
     headers = {TIDY_KNOWN_HEADER, TIDY_UNRECOGNISED_HEADER, TIDY_NOTES_HEADER}
     notes: list[str] = []
-    for raw in split_lines(plan.env_text or ""):
-        line = _content(raw).strip()
+    for item in scan(plan.env_text or ""):
+        line = item.text.strip()
         if (
-            line.startswith("#")
+            item.kind == "comment"
             and line not in example_lines | headers
             and not ADDED_HEADER.match(line)
             and line not in notes
@@ -364,27 +458,26 @@ def _user_notes(plan: Plan, example_lines: set[str]) -> list[str]:
 def _tidy_body(plan: Plan, user: dict[str, str]) -> list[str]:
     out: list[str] = []
     emitted: set[str] = set()
-    for raw in split_lines(plan.example_text):
-        line = _content(raw).rstrip()
-        active = ASSIGNMENT.match(line)
-        optional = COMMENTED_ASSIGNMENT.match(line)
-        key = active.group(1) if active else optional.group(1) if optional else None
-        if key is None:
-            out.append(line)
+    example_items = scan(plan.example_text)
+    for item in example_items:
+        optional = COMMENTED_ASSIGNMENT.match(item.text) if item.kind == "comment" else None
+        key = item.key or (optional.group(1) if optional else "")
+        if not key:
+            out.append(item.text.rstrip())  # only comment and blank lines lose trailing spaces
         elif key in emitted:
             continue
-        elif active or key in user:
+        elif item.kind == "assign" or key in user:
             emitted.add(key)
-            out.append(user.get(key, line))
+            out.append(user.get(key, item.text))
         else:
-            out.append(line)
+            out.append(item.text.rstrip())
     extras = [key for key in user if key not in emitted and key not in plan.removals]
     known = [key for key in extras if key in plan.known_extras]
     unrecognised = [key for key in extras if key not in plan.known_extras]
     for header, keys in ((TIDY_KNOWN_HEADER, known), (TIDY_UNRECOGNISED_HEADER, unrecognised)):
         if keys:
             out += ["", header, *(user[key] for key in keys)]
-    example_lines = {_content(raw).strip() for raw in split_lines(plan.example_text)}
+    example_lines = {item.text.strip() for item in example_items if item.kind == "comment"}
     if notes := _user_notes(plan, example_lines):
         out += ["", TIDY_NOTES_HEADER, *notes]
     return out
@@ -428,9 +521,10 @@ def moved_keys(plan: Plan) -> list[str]:
 def masked_keys(text: str) -> list[str]:
     """One `KEY=***` line per declaration (empty values stay empty), nothing else."""
     masked = []
-    for raw in split_lines(text):
-        if match := ASSIGNMENT.match(_content(raw)):
-            masked.append(f"{match.group(1)}=" + ("***" if _clean_value(match.group(2)) else ""))
+    for item in scan(text):
+        match = ASSIGNMENT.match(item.first) if item.kind == "assign" else None
+        if match:
+            masked.append(f"{item.key}=" + ("***" if _clean_value(match.group(2)) else ""))
     return masked
 
 
@@ -469,6 +563,7 @@ def shared_group(key: str) -> frozenset[str] | None:
 def existing_shared_values(pairs: list[Pair]) -> dict[frozenset[str], str]:
     """A real value a shared group already has in an existing file, so new files can match it."""
     found: dict[frozenset[str], str] = {}
+    holders: dict[frozenset[str], dict[str, list[str]]] = {}  # group -> value -> "key (file)"
     for pair in pairs:
         if not pair.env.exists():
             continue
@@ -478,6 +573,13 @@ def existing_shared_values(pairs: list[Pair]) -> dict[frozenset[str], str]:
                 value = read_value(text, key)
                 if value and not is_placeholder(value):
                     found.setdefault(group, value)
+                    holders.setdefault(group, {}).setdefault(value, []).append(
+                        f"{key} ({_shown(pair.env)})"
+                    )
+    for group, by_value in holders.items():
+        if len(by_value) > 1:
+            where = ", ".join(name for names in by_value.values() for name in names)
+            print(f"\nWARNING: {', '.join(sorted(group))} must be equal but differ in: {where}")
     return found
 
 
@@ -510,7 +612,7 @@ def ask(prompt: str) -> str | None:
 
 
 def choose_removals(plan: Plan, mode: str | None) -> set[str]:
-    if mode == "keep" or not plan.removable:
+    if mode == "keep" or not plan.removable or plan.refused:
         return set()
     if mode == "remove":
         return set(plan.removable)
@@ -560,6 +662,10 @@ def _names(title: str, keys: list[str]) -> None:
 def _print_plan_body(plan: Plan) -> None:
     if plan.creates:
         print(f"  CREATE the file from the example ({len(plan.example.lines)} keys)")
+    elif plan.refused:
+        numbers = ", ".join(str(number) for number in plan.stray)
+        print(f"  TIDY REFUSED: line(s) {numbers} are not assignments, comments or part of a")
+        print("    quoted value. Fix them by hand; nothing in this file will be changed.")
     elif plan.tidy:
         _print_tidy_summary(plan)
     elif plan.missing:
@@ -592,7 +698,7 @@ def _print_tidy_summary(plan: Plan) -> None:
     print(f"    keys reordered: {reordered_count(plan)}")
     _names(f"ADD {len(plan.missing)} missing key(s) at their place in the layout:", plan.missing)
     _names("keys moved to a block at the end (not in the example):", moved_keys(plan))
-    print("    a .env.bak backup is written first")
+    print("    a timestamped .bak-<UTC time> backup is written first")
 
 
 def print_tidy_diffs(plans: list[Plan]) -> None:
@@ -620,16 +726,28 @@ def confirm_generation(plans: list[Plan], flag: bool, assume_yes: bool) -> bool:
 # ---- orchestration ----------------------------------------------------------------
 
 
-def apply(plans: list[Plan], values: dict[str, dict[str, str]], today: date) -> None:
+def backup_path(env: Path, now: datetime) -> Path:
+    """`<name>.bak-<UTC timestamp>`, never overwriting an earlier backup."""
+    base = f"{env.name}.bak-{now.strftime('%Y%m%dT%H%M%S')}"
+    candidate = env.with_name(base)
+    counter = 1
+    while candidate.exists():
+        candidate = env.with_name(f"{base}-{counter}")
+        counter += 1
+    return candidate
+
+
+def apply(plans: list[Plan], values: dict[str, dict[str, str]], now: datetime) -> None:
     for plan in plans:
-        if not (plan.changes or plan.generate):
+        if not (plan.changes or plan.generate) or plan.refused:
             continue
         env = plan.pair.env
-        backup = plan.env_text is not None and bool(plan.removals or plan.tidy)
-        if backup:
-            write_text(env.with_name(env.name + ".bak"), plan.env_text)
-        write_text(env, render(plan, today, values.get(plan.pair.label, {})))
-        print(f"  wrote {_shown(env)}" + (" (previous version saved as .bak)" if backup else ""))
+        saved = None
+        if plan.env_text is not None and (plan.removals or plan.tidy):
+            saved = backup_path(env, now)
+            write_text(saved, plan.env_text)
+        write_text(env, render(plan, now.date(), values.get(plan.pair.label, {})))
+        print(f"  wrote {_shown(env)}" + (f" (backup: {saved.name})" if saved else ""))
         if plan.generate:
             print(f"    random values set for: {', '.join(plan.generatable)} (not printed)")
     _print_shared_notes(plans)
@@ -698,7 +816,7 @@ def decide(args: argparse.Namespace, plans: list[Plan]) -> None:
         plan.removals = choose_removals(plan, mode)
     generate = confirm_generation(plans, args.generate_secrets, args.yes)
     for plan in plans:
-        plan.generate = generate and bool(plan.generatable)
+        plan.generate = generate and bool(plan.generatable) and not plan.refused
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -708,6 +826,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("No .env.example found to sync.", file=sys.stderr)
         return 1
     print_plan(plans)
+    shared_values = existing_shared_values(build_pairs(args.root, None))  # warns on mismatches
     if args.dry_run:
         print_tidy_diffs(plans)
         print("\n[dry-run] nothing written.")
@@ -720,12 +839,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     print_tidy_diffs(plans)
     if not args.yes and not _confirmed():
         return 0
-    values = make_secret_values(
-        [plan for plan in plans if plan.generate],
-        existing_shared_values(build_pairs(args.root, None)),
-    )
+    values = make_secret_values([plan for plan in plans if plan.generate], shared_values)
     print("\nApplying:")
-    apply(plans, values, date.today())
+    apply(plans, values, datetime.now(UTC))
     return 0
 
 

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import ast
 import re
-from datetime import date
+import shutil
+import subprocess
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -45,6 +47,10 @@ def write(path: Path, text: str) -> None:
 def read(path: Path) -> str:
     with path.open(encoding="utf-8", newline="") as stream:
         return stream.read()
+
+
+def backups(root: Path, name: str = ".env") -> list[Path]:
+    return sorted(root.glob(f"{name}.bak-*"))
 
 
 @pytest.fixture
@@ -112,7 +118,7 @@ def test_dry_run_writes_nothing_and_asks_nothing(root, monkeypatch, capsys):
     answers(monkeypatch)  # asking would raise
     run(root, "--dry-run")
     assert read(root / ".env") == f"APP_ENV=dev\nOLD_KEY={SENTINEL}\n"
-    assert not (root / ".env.bak").exists()
+    assert not backups(root)
     assert SENTINEL not in capsys.readouterr().out
 
 
@@ -171,7 +177,7 @@ def test_known_settings_are_never_removed_even_with_remove_extra(root):
     run(root, "--yes", "--remove-extra")
     result = read(root / ".env")
     assert "ADV_SUBQUERIES=true" in result and "CELERY_BROKER_URL" not in result
-    assert read(root / ".env.bak").endswith("CELERY_BROKER_URL=x\n")
+    assert read(backups(root)[-1]).endswith("CELERY_BROKER_URL=x\n")
 
 
 def test_compose_variables_count_as_known(root):
@@ -198,7 +204,7 @@ def test_per_key_removal_answers(root, monkeypatch, replies, kept, removed):
     result = read(root / ".env")
     assert all(f"{key}=" in result for key in kept)
     assert all(f"{key}=" not in result for key in removed)
-    assert (root / ".env.bak").exists() is bool(removed)
+    assert bool(backups(root)) is bool(removed)
 
 
 def test_removal_question_at_eof_keeps_everything(root, no_input):
@@ -442,7 +448,7 @@ def test_tidy_reorders_to_the_example_layout_and_keeps_values(root, capsys):
         "LAST_KEY=1", "LAST_KEY=9"
     )
     assert read(root / ".env") == expected.replace("\n\n\n", "\n\n")
-    assert read(root / ".env.bak").startswith("LAST_KEY=9")
+    assert read(backups(root)[-1]).startswith("LAST_KEY=9")
     assert SENTINEL not in capsys.readouterr().out
 
 
@@ -502,7 +508,7 @@ def test_tidy_drops_obsolete_keys_only_after_confirmation(root, monkeypatch):
     run(root, "--tidy")
     result = read(root / ".env")
     assert "OLD_A" not in result and "OLD_B=2" in result and "ADV_SUBQUERIES=true" in result
-    assert "OLD_A=1" in read(root / ".env.bak")
+    assert "OLD_A=1" in read(backups(root)[-1])
 
 
 def test_tidy_collapses_duplicates_to_the_last_value_and_names_them(root, capsys):
@@ -528,13 +534,15 @@ def test_tidy_preserves_value_text_byte_for_byte(root):
     assert all(line in result.split("\n") for line in lines)
 
 
-def test_tidy_trims_trailing_whitespace_and_keeps_crlf_and_bom(root):
+def test_tidy_keeps_assignment_whitespace_and_keeps_crlf_and_bom(root):
     write(root / ".env", "\ufeffAPP_PORT=1  \t\r\nAPP_ENV=dev\r\n")
     tidy(root)
     result = read(root / ".env")
     assert result.startswith("\ufeff") and result.count("\r\n") == result.count("\n")
     assert (
-        "APP_PORT=1\r\n" in result and result.endswith("\r\n") and not result.endswith("\r\n\r\n")
+        "APP_PORT=1  \t\r\n" in result
+        and result.endswith("\r\n")
+        and not result.endswith("\r\n\r\n")
     )
 
 
@@ -553,16 +561,16 @@ def test_tidy_plan_shows_counts_and_a_masked_key_name_diff(root, capsys):
     assert "+APP_ENV=" in out and "-APP_ENV=" in out  # empty stays empty
     assert "APP_PORT=***" in out and SENTINEL not in out
     assert read(root / ".env") == f"APP_PORT={SENTINEL}\nAPP_ENV=\nOLD={SENTINEL}\n"
-    assert not (root / ".env.bak").exists()
+    assert not backups(root)
 
 
 def test_tidy_always_writes_a_backup_and_asks_before_applying(root, monkeypatch):
     write(root / ".env", "APP_PORT=1\nAPP_ENV=dev\n")
     answers(monkeypatch, "n", "")  # no secrets, Enter at the confirmation
     run(root, "--tidy")
-    assert read(root / ".env") == "APP_PORT=1\nAPP_ENV=dev\n" and not (root / ".env.bak").exists()
+    assert read(root / ".env") == "APP_PORT=1\nAPP_ENV=dev\n" and not backups(root)
     tidy(root)
-    assert read(root / ".env.bak") == "APP_PORT=1\nAPP_ENV=dev\n"
+    assert read(backups(root)[-1]) == "APP_PORT=1\nAPP_ENV=dev\n"
 
 
 def test_tidy_values_never_appear_in_any_output(root, monkeypatch, capsys):
@@ -574,3 +582,124 @@ def test_tidy_values_never_appear_in_any_output(root, monkeypatch, capsys):
     run(root, "--tidy")
     captured = capsys.readouterr()
     assert SENTINEL not in captured.out + captured.err
+
+
+# ---- review fixes: multi-line values, backups, warnings ------------------------------
+
+PEM = 'PRIVATE="-----BEGIN KEY-----\n# not a comment\nline two  \n-----END KEY-----"'
+JSON_VALUE = f'APP_ENV=\'{{\n  "token": "{SENTINEL}"\n}}\''
+
+
+def test_tidy_keeps_multiline_quoted_values_whole_and_in_place(root):
+    write(root / ".env.example", TIDY_EXAMPLE + "PRIVATE=\n")
+    write(root / ".env", f"{PEM}\n{JSON_VALUE}\n")
+    tidy(root)
+    result = read(root / ".env")
+    assert PEM in result and JSON_VALUE in result
+    assert result.index("APP_ENV=") < result.index("PRIVATE=")
+    first = result
+    tidy(root)
+    assert read(root / ".env") == first
+
+
+def test_tidy_does_not_mistake_value_lines_for_notes_or_strays(root, capsys):
+    write(root / ".env", f"{PEM}\nAPP_ENV=dev\n")
+    run(root, "--tidy", "--dry-run")
+    assert "REFUSED" not in capsys.readouterr().out
+    tidy(root)
+    assert read(root / ".env").count("# not a comment") == 1
+
+
+def test_tidy_refuses_a_file_with_unclassifiable_lines_and_prints_line_numbers_only(root, capsys):
+    text = f"APP_ENV=dev\nthis is garbage {SENTINEL}\n\nAPP_PORT=1\nmore garbage\n"
+    write(root / ".env", text)
+    tidy(root)
+    out = capsys.readouterr().out
+    assert "REFUSED" in out and "2, 5" in out and SENTINEL not in out and "garbage" not in out
+    assert read(root / ".env") == text and not backups(root)
+
+
+def test_sync_mode_treats_a_multiline_value_as_one_declaration(root):
+    write(root / ".env", f"{EXAMPLE}OLD=1\n{PEM.replace('PRIVATE', 'OLD2')}\nADV_SUBQUERIES=1\n")
+    run(root, "--yes", "--remove-extra")
+    result = read(root / ".env")
+    assert "OLD2" not in result and "line two" not in result and "END KEY" not in result
+    assert "ADV_SUBQUERIES=1" in result and "OLD=" not in result
+
+
+def test_set_value_replaces_a_whole_multiline_declaration():
+    text = f"A=1\n{PEM.replace('PRIVATE', 'SECRET_KEY')}\nB=2\n"
+    result = sync_env.set_value(text, "SECRET_KEY", "new")
+    assert result == "A=1\nSECRET_KEY=new\nB=2\n"
+
+
+def test_each_run_writes_its_own_timestamped_backup_and_prints_the_name(root, capsys):
+    write(root / ".env", "APP_PORT=1\nAPP_ENV=dev\n")
+    tidy(root)
+    first = backups(root)
+    assert len(first) == 1 and first[0].name in capsys.readouterr().out
+    write(root / ".env", "APP_PORT=2\nAPP_ENV=dev\n")
+    tidy(root)
+    both = backups(root)
+    assert len(both) == 2 and read(both[0]) == "APP_PORT=1\nAPP_ENV=dev\n"
+    assert re.fullmatch(r"\.env\.bak-\d{8}T\d{6}(-\d+)?", both[0].name)
+
+
+def test_a_differing_shared_secret_is_warned_by_name_and_file_only(tmp_path, capsys):
+    write(tmp_path / ".env.example", "DISCORD_WORKLOAD_JWT_SECRET=replace_with_x\n")
+    write(tmp_path / "discord/.env.example", "CORE_RAG_WORKLOAD_JWT_SECRET=replace_with_x\n")
+    write(tmp_path / ".env", f"DISCORD_WORKLOAD_JWT_SECRET={SENTINEL}-one\n")
+    write(tmp_path / "discord/.env", f"CORE_RAG_WORKLOAD_JWT_SECRET={SENTINEL}-two\n")
+    sync_env.main(["--root", str(tmp_path), "--yes", "--generate-secrets"])
+    out = capsys.readouterr().out
+    assert "WARNING" in out and "DISCORD_WORKLOAD_JWT_SECRET (.env)" in out
+    assert "CORE_RAG_WORKLOAD_JWT_SECRET (discord/.env)" in out and SENTINEL not in out
+
+
+def test_removing_a_key_also_removes_the_comment_block_right_above_it(root):
+    write(
+        root / ".env",
+        EXAMPLE + "# header kept\n\n# about old\n# more about old\nOLD=1\nADV_SUBQUERIES=1\n",
+    )
+    run(root, "--yes", "--remove-extra")
+    result = read(root / ".env")
+    assert "about old" not in result and "OLD=1" not in result
+    assert "# header kept" in result and "ADV_SUBQUERIES=1" in result
+
+
+def test_comment_removal_stops_at_banners_and_other_assignments(root):
+    write(
+        root / ".env",
+        EXAMPLE + "# -- section --\n# note\nOLD=1\nKNOWLEDGE_CORPUS_VERSION=2\n# own\nGONE=3\n",
+    )
+    run(root, "--yes", "--remove-extra")
+    result = read(root / ".env")
+    assert "# -- section --" in result and "# note" not in result
+    assert "KNOWLEDGE_CORPUS_VERSION=2" in result and "# own" not in result
+
+
+def test_tidy_keeps_trailing_spaces_of_assignments_but_strips_comments(root):
+    write(root / ".env", 'APP_ENV="x"  \nAPP_PORT=1 \n# my note   \n')
+    tidy(root)
+    result = read(root / ".env")
+    assert 'APP_ENV="x"  \n' in result and "APP_PORT=1 \n" in result
+    assert "# my note\n" in result and "# my note " not in result
+    first = result
+    tidy(root)
+    assert read(root / ".env") == first
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+@pytest.mark.parametrize("target", ["", "discord/", "frontend/"])
+def test_env_backups_are_git_ignored_for_every_target(tmp_path, target):
+    gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
+    write(tmp_path / ".gitignore", gitignore)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    env = tmp_path / target / ".env"
+    name = sync_env.backup_path(env, datetime(2026, 12, 8, 1, 2, 3, tzinfo=UTC)).name
+    for filename in (name, ".env.bak"):
+        result = subprocess.run(
+            ["git", "-C", str(tmp_path), "check-ignore", "-q", f"{target}{filename}"],
+            check=False,
+        )
+        assert result.returncode == 0, f"{target}{filename} is not ignored"

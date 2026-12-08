@@ -18,6 +18,10 @@ dist/
 .env
 .env.local
 .env.production
+# Backups written by `make env` hold the previous (secret) values.
+.env.bak
+.env.bak-*
+**/.env.bak*
 secrets/
 
 # IDE
