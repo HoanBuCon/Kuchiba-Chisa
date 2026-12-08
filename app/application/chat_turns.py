@@ -99,7 +99,7 @@ from app.domain.services.guardrails.injection_guard import (
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
-from app.domain.services.knowledge.composer import ComposedAnswer
+from app.domain.services.knowledge.composer import CitationSnapshot, ComposedAnswer
 from app.domain.services.knowledge.context_packer import ContextPacker, PackInput
 from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
 from app.domain.services.knowledge.turn_budget import (
@@ -366,10 +366,33 @@ def _corpus_is_strong(found: AdvancedEvidence) -> bool:
     return bool(found.listed) or (bool(found.evidence) and not found.abstain)
 
 
-def _with_web_sources(answer: ComposedAnswer, sources: Sequence[WebSource]) -> ComposedAnswer:
+def _web_citations(sources: Sequence[WebSource], cited: int) -> tuple[CitationSnapshot, ...]:
+    """Web sources numbered after the cited ones; they carry a tier and no quote (ADV-013)."""
+    return tuple(
+        CitationSnapshot(
+            evidence_id=f"{WEB_KIND}:{source.url}",
+            title_or_url=source.url,
+            source_kind=WEB_KIND,
+            corpus_version=None,
+            quote="",
+            index=number,
+            title=" ".join(source.title.split()),
+            url=source.url,
+            tier=source.tier,
+        )
+        for number, source in enumerate(sources, start=cited + 1)
+    )
+
+
+def _with_web_sources(
+    answer: ComposedAnswer, sources: Sequence[WebSource], *, structured: bool = False
+) -> ComposedAnswer:
     """Marks web links as not canon in the application layer, outside every protected prompt."""
     if not sources or answer.abstained or answer.status == STATUS_BOUNDARY_REFUSED:
         return answer
+    if structured:
+        web = _web_citations(sources, len(answer.citations))
+        return replace(answer, citations=(*answer.citations, *web))
     lines = (f"- {' '.join(source.title.split())}: {source.url}" for source in sources)
     return replace(answer, text="\n\n".join((answer.text, "\n".join((WEB_SOURCES_LEAD, *lines)))))
 
@@ -451,7 +474,9 @@ class AdvancedTurnService:
         context_packer: ContextPacker | None = None,
         corrective: bool = False,
         web: WebContext | None = None,
+        citations_v2: bool = False,
     ) -> None:
+        self._citations_v2 = citations_v2
         self._web = web
         self._context_packer = context_packer
         self._corrective = corrective
@@ -742,7 +767,10 @@ class AdvancedTurnService:
             composed = await self._compose(
                 request, conversation, found, personal, budget, web=web.texts
             )
-        answer = _with_web_sources(_bounded(request.message, composed), web.sources)
+        answer = _with_web_sources(
+            _bounded(request.message, composed), web.sources, structured=self._citations_v2
+        )
+        answer = self._with_citation_images(answer, found)
         record = self._record(request, thread, decision, answer, degraded, budget, Lane.ADVANCED)
         image = self._entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, budget, image):
@@ -1103,6 +1131,27 @@ class AdvancedTurnService:
         if not due:
             return None
         return conversation.summary.version if conversation.summary else 0
+
+    def _with_citation_images(
+        self, answer: ComposedAnswer, found: AdvancedEvidence
+    ) -> ComposedAnswer:
+        """Entity pages get their main image on the citation card; every other source has none."""
+        if not self._citations_v2 or self._images is None or not answer.citations:
+            return answer
+        entities = {
+            item.evidence_id: item.provenance.source_id
+            for item in found.evidence
+            if item.provenance.collection == ENTITY_COLLECTION
+        }
+        return replace(
+            answer,
+            citations=tuple(
+                replace(citation, image=self._images.for_entity(entities[citation.evidence_id]))
+                if citation.evidence_id in entities
+                else citation
+                for citation in answer.citations
+            ),
+        )
 
     def _entity_image(
         self, found: AdvancedEvidence, answer: ComposedAnswer

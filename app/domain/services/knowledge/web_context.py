@@ -30,19 +30,37 @@ KEY_DIGEST_CHARS = 32
 CACHED_HIT_FIELDS = 3
 _WHITESPACE = re.compile(r"\s+")
 
+TIER_WEB_OFFICIAL = "web_official"
+TIER_WEB_WIKI = "web_wiki"
+TIER_COMMUNITY = "community"
+COMMUNITY_TEXT_LABEL = "[community post, unverified]"
+
+
+@dataclass(frozen=True)
+class CommunitySource:
+    """A forum area named by host and path prefix, because a whole host is too broad."""
+
+    host: str
+    path: tuple[str, ...]
+
 
 @dataclass(frozen=True)
 class WebSettings:
+    # Legacy allowlist (ADV_WEB_ALLOWED_DOMAINS): its hosts are wiki tier unless official.
     allowed_domains: tuple[str, ...]
     timeout_seconds: float = 2.5
     max_results: int = 3
     cache_ttl_seconds: int = 3_600
+    official_domains: tuple[str, ...] = ()
+    wiki_domains: tuple[str, ...] = ()
+    community_sources: tuple[CommunitySource, ...] = ()
 
 
 @dataclass(frozen=True)
 class WebSource:
     title: str
     url: str
+    tier: str = TIER_WEB_WIKI
 
 
 @dataclass(frozen=True)
@@ -59,12 +77,49 @@ def parse_domains(raw: str) -> tuple[str, ...]:
     return tuple(part.strip().lower() for part in raw.split(",") if part.strip())
 
 
-def _host_allowed(url: str, domains: Iterable[str]) -> bool:
+def parse_community_sources(raw: str) -> tuple[CommunitySource, ...]:
+    """Entries look like `reddit.com/r/WutheringWaves`; one without a path is ignored."""
+    sources = []
+    for entry in raw.split(","):
+        host, _, path = entry.strip().partition("/")
+        segments = tuple(part.lower() for part in path.split("/") if part)
+        if host and segments:
+            sources.append(CommunitySource(host.lower(), segments))
+    return tuple(sources)
+
+
+def _host_of(url: str) -> str | None:
     try:
-        host = (urlsplit(url).hostname or "").lower()
+        return (urlsplit(url).hostname or "").lower() or None
     except ValueError:
+        return None
+
+
+def _host_matches(host: str, domain: str) -> bool:
+    return host == domain or host.endswith(f".{domain}")
+
+
+def _in_community(url: str, host: str, source: CommunitySource) -> bool:
+    """Whole path segments only, so /r/WutheringWavesX is not /r/WutheringWaves."""
+    if not _host_matches(host, source.host):
         return False
-    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+    segments = tuple(part.lower() for part in urlsplit(url).path.split("/") if part)
+    return segments[: len(source.path)] == source.path
+
+
+def tier_of_url(url: str, settings: WebSettings) -> str | None:
+    """The trust tier of an allowed URL, or None when no tier admits it."""
+    host = _host_of(url)
+    if host is None:
+        return None
+    if any(_host_matches(host, domain) for domain in settings.official_domains):
+        return TIER_WEB_OFFICIAL
+    wiki = (*settings.wiki_domains, *settings.allowed_domains)
+    if any(_host_matches(host, domain) for domain in wiki):
+        return TIER_WEB_WIKI
+    if any(_in_community(url, host, source) for source in settings.community_sources):
+        return TIER_COMMUNITY
+    return None
 
 
 def _cache_key(query: str) -> str:
@@ -73,8 +128,9 @@ def _cache_key(query: str) -> str:
     return CACHE_KEY_PREFIX + digest
 
 
-def _text(hit: WebSearchHit) -> str:
-    return f"{hit.title} ({hit.url}): {hit.snippet.strip()[:SNIPPET_MAX_CHARS]}"
+def _text(hit: WebSearchHit, tier: str) -> str:
+    label = f"{COMMUNITY_TEXT_LABEL} " if tier == TIER_COMMUNITY else ""
+    return f"{label}{hit.title} ({hit.url}): {hit.snippet.strip()[:SNIPPET_MAX_CHARS]}"
 
 
 class WebContext:
@@ -138,15 +194,15 @@ class WebContext:
 
     def _findings(self, hits: Iterable[WebSearchHit]) -> WebFindings:
         usable = [
-            hit
+            (hit, tier)
             for hit in hits
             if hit.snippet.strip()
-            and _host_allowed(hit.url, self._settings.allowed_domains)
+            and (tier := tier_of_url(hit.url, self._settings))
             and self._safe(hit)
         ][: self._settings.max_results]
         return WebFindings(
-            texts=tuple(_text(hit) for hit in usable),
-            sources=tuple(WebSource(hit.title, hit.url) for hit in usable),
+            texts=tuple(_text(hit, tier) for hit, tier in usable),
+            sources=tuple(WebSource(hit.title, hit.url, tier) for hit, tier in usable),
         )
 
     def _safe(self, hit: WebSearchHit) -> bool:

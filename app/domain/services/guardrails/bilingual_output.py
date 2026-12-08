@@ -17,6 +17,10 @@ from app.domain.models.grounded_generation import (
     BilingualModelPayload,
     GroundedAnswerEnvelope,
 )
+from app.domain.services.guardrails.citation_markers import (
+    number_by_first_citation,
+    with_marker,
+)
 from app.domain.services.guardrails.claim_evidence_guard import ClaimEvidenceGuard
 from app.domain.services.guardrails.field_claims import states_field
 from app.domain.services.guardrails.grounded_output import (
@@ -123,8 +127,11 @@ class _BoundClaim:
 class BilingualOutputAssembler:
     """Drops every claim that fails a literal check; framing may not add names or numbers."""
 
-    def __init__(self, claim_guard: ClaimEvidenceGuard | None = None) -> None:
+    def __init__(
+        self, claim_guard: ClaimEvidenceGuard | None = None, *, numbered: bool = False
+    ) -> None:
         self._claim_guard = claim_guard or ClaimEvidenceGuard()
+        self._numbered = numbered
 
     def assemble(
         self,
@@ -194,7 +201,8 @@ class BilingualOutputAssembler:
         lead = _vetted(model.lead, known)
         if ADDRESSEE not in lead:
             lead = fallback_lead.strip()
-        text = " ".join(part for part in (lead, *sentences, _vetted(model.closing, known)) if part)
+        shown = self._marked(sentences, kept)
+        text = " ".join(part for part in (lead, *shown, _vetted(model.closing, known)) if part)
         rebound = sum(item.rebound for item in kept)
         return GroundedAnswerEnvelope(
             answer=text,
@@ -207,15 +215,28 @@ class BilingualOutputAssembler:
             rebound_citations=rebound,
         )
 
+    def _marked(self, sentences: Sequence[str], owners: Sequence[_BoundClaim]) -> list[str]:
+        """Each sentence is paired with the claim that owns it; flag off leaves them as they are."""
+        if not self._numbered:
+            return list(sentences)
+        numbers = number_by_first_citation([item.source.evidence_id for item in owners])
+        return [
+            with_marker(sentence, numbers[owner.source.evidence_id])
+            for sentence, owner in zip(sentences, owners, strict=True)
+        ]
+
     def _extractive(
         self, bound: Sequence[_BoundClaim], total: int, frame: str
     ) -> GroundedAnswerEnvelope:
         quotes = list(dict.fromkeys(item.quote for item in bound))
+        owners = [next(item for item in bound if item.quote == quote) for quote in quotes]
+        shown = self._marked(quotes, owners)
         rebound = sum(item.rebound for item in bound)
         return GroundedAnswerEnvelope(
-            answer=" ".join(quotes),
-            presented_answer=frame.format(quote=" ".join(quotes)),
-            citations=_citations(bound),
+            answer=" ".join(shown),
+            presented_answer=frame.format(quote=" ".join(shown)),
+            # Numbered sources are exactly the ones a marker points at, so numbers stay contiguous.
+            citations=_citations(owners if self._numbered else bound),
             confidence=len(bound) / total,
             safety_flags=_flags(removed=total - len(bound), rebound=rebound, extractive=True),
             verified_claims=0,
