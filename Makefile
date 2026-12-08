@@ -2,7 +2,7 @@
 # Works with GNU make + Git Bash on Windows and with sh on Linux/macOS: `make help`.
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev-start dev-restart dev-stop dev-status dev-logs dev-check dev-smoke \
+.PHONY: help install env dev-start dev-restart dev-stop dev-status dev-logs dev-check dev-smoke \
 	dev-migrate dev-bootstrap dev-backfill-lore-acl test test-isolated lint openapi-check evals-validate \
 	migrate migrate-new worker docker-up docker-down docker-logs clean
 
@@ -20,6 +20,9 @@ help:                          ## Show this help
 
 install:                       ## Install all dependencies into the venv
 	$(PY) -m pip install -r requirements-dev.txt
+
+env:                           ## Sync .env files with .env.example: plan, then confirm (ARGS="--dry-run --yes --generate-secrets --only discord")
+	$(PY) -m scripts.sync_env $(ARGS)
 
 # ── Local development stack (Docker infra + host apps; never deletes data) ───
 
