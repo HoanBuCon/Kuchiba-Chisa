@@ -230,19 +230,24 @@ class Settings(BaseSettings):
     ADV_PARENT_EXPANSION: bool = False
     # Advanced RAG v2.1 slice S4 (ADV-007, ADV-012): a deterministic widening, then one Refine call.
     ADV_CORRECTIVE: bool = False
-    # Advanced RAG v2.1 S5 (ADV-013, KNW-008): web snippets for non-lore questions, never canon.
-    # Needs ENABLE_PAID_SEARCH and a search key; hosts outside the allowlist are dropped.
+    # Advanced RAG v2.1 S5 (ADV-013): web snippets as untrusted context, never canon; theory
+    # questions always search, canon ones only on a stated need. Needs ENABLE_PAID_SEARCH and a
+    # search key; hosts outside the tier lists are dropped.
     ADV_WEB: bool = False
     # Legacy allowlist: when changed from this default it replaces the tier lists below (wiki tier).
     ADV_WEB_ALLOWED_DOMAINS: str = "wutheringwaves.kurogames.com,wutheringwaves.fandom.com"
     # Web trust tiers (citations v2); community entries are host/path-prefix, e.g. reddit.com/r/X.
     ADV_WEB_OFFICIAL_DOMAINS: str = "wutheringwaves.kurogames.com"
     ADV_WEB_WIKI_DOMAINS: str = "wutheringwaves.fandom.com"
-    ADV_WEB_COMMUNITY_SOURCES: str = ""
+    ADV_WEB_COMMUNITY_SOURCES: str = (
+        "reddit.com/r/WutheringWaves,vsbattles.com/threads/wuthering-waves-discussion-thread.168352"
+    )
     # Citations v2 (GRD-001, ADV-013): server-numbered [n] in answers and structured web sources.
     CHAT_CITATIONS_V2: bool = False
     ADV_WEB_TIMEOUT_SECONDS: float = Field(default=2.5, gt=0, le=10.0)
     ADV_WEB_MAX_RESULTS: int = Field(default=3, ge=1, le=5)
+    # Theory questions keep more hits so community posts and wiki pages both fit.
+    ADV_WEB_THEORY_MAX_RESULTS: int = Field(default=5, ge=1, le=5)
     ADV_WEB_CACHE_TTL_SECONDS: int = Field(default=3_600, ge=0, le=86_400)
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)

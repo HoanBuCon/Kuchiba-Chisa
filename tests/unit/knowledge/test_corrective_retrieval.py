@@ -224,9 +224,15 @@ async def test_refine_failure_abstains_with_a_reason() -> None:
 
 @pytest.mark.parametrize(
     ("question_type", "web_query"),
-    [(QuestionType.LORE_CANON, ""), (None, ""), (QuestionType.META_CURRENT, "chisa banner")],
+    [
+        (QuestionType.LORE_CANON, "chisa banner"),
+        (QuestionType.LORE_THEORY, "chisa banner"),
+        (None, "chisa banner"),
+        (QuestionType.META_CURRENT, "chisa banner"),
+        (QuestionType.PERSONAL, ""),
+    ],
 )
-async def test_web_decision_is_only_allowed_off_canon(question_type, web_query) -> None:
+async def test_web_decision_is_allowed_unless_personal(question_type, web_query) -> None:
     index = ScriptedIndex({BLOOD: [_hit(1)]})
     refiner = FakeRefiner(RefineDecision(RefineAction.WEB, "chisa banner"))
     flow, _ = _flow(index, refiner=refiner)

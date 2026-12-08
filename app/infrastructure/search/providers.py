@@ -1,11 +1,12 @@
-import urllib.parse
-import re
 import asyncio
-import httpx
-from typing import Optional, List
+import re
+import urllib.parse
+from typing import Any
 
-from app.domain.interfaces.search_provider import ISearchProvider, SearchResult
+import httpx
+
 from app.config.settings import settings
+from app.domain.interfaces.search_provider import ISearchProvider, SearchResult
 from app.infrastructure.logging.logger import get_logger
 
 log = get_logger(__name__)
@@ -16,6 +17,13 @@ COMMON_HEADERS = {
     "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
+def with_site_clause(query: str, domains: tuple[str, ...]) -> str:
+    """Engines without a domain filter take it as `(site:a OR site:b)` inside the query."""
+    if not domains:
+        return query
+    return f"{query} ({' OR '.join(f'site:{domain}' for domain in domains)})"
+
+
 class TavilySearchProvider(ISearchProvider):
     def __init__(self, http_client: httpx.AsyncClient):
         self._http_client = http_client
@@ -24,15 +32,22 @@ class TavilySearchProvider(ISearchProvider):
     def name(self) -> str:
         return "tavily"
 
-    async def search(self, query: str) -> Optional[SearchResult]:
+    async def search(self, query: str, domains: tuple[str, ...] = ()) -> SearchResult | None:
         if not (settings.ENABLE_PAID_SEARCH and settings.TAVILY_API_KEY):
             return None
-        
+
+        body: dict[str, Any] = {
+            "api_key": settings.TAVILY_API_KEY,
+            "query": query,
+            "max_results": 4,
+        }
+        if domains:
+            body["include_domains"] = list(domains)
         try:
             log.info("Trying Tavily Search API...")
             res = await self._http_client.post(
                 "https://api.tavily.com/search",
-                json={"api_key": settings.TAVILY_API_KEY, "query": query, "max_results": 4},
+                json=body,
                 timeout=3.5,
                 headers=COMMON_HEADERS
             )
@@ -56,7 +71,7 @@ class SerperSearchProvider(ISearchProvider):
     def name(self) -> str:
         return "serper"
 
-    async def search(self, query: str) -> Optional[SearchResult]:
+    async def search(self, query: str, domains: tuple[str, ...] = ()) -> SearchResult | None:
         if not (settings.ENABLE_PAID_SEARCH and settings.SERPER_API_KEY):
             return None
             
@@ -66,7 +81,7 @@ class SerperSearchProvider(ISearchProvider):
             res = await self._http_client.post(
                 "https://google.serper.dev/search",
                 headers=headers,
-                json={"q": query, "num": 4},
+                json={"q": with_site_clause(query, domains), "num": 4},
                 timeout=3.5
             )
             if res.status_code == 200:
@@ -89,7 +104,7 @@ class DDGScraperSearchProvider(ISearchProvider):
     def name(self) -> str:
         return "html_scraper"
 
-    def _parse_snippets(self, html: str) -> List[str]:
+    def _parse_snippets(self, html: str) -> list[str]:
         patterns = [
             r'<a class="result__snippet"[^>]*>(.*?)</a>',
             r'<div class="result__snippet"[^>]*>(.*?)</div>',
@@ -109,7 +124,7 @@ class DDGScraperSearchProvider(ISearchProvider):
                         snippets.append(c)
         return snippets
 
-    def _extract_urls(self, html: str) -> List[str]:
+    def _extract_urls(self, html: str) -> list[str]:
         urls = []
         matches = re.findall(r'href="([^"]*uddg=[^"]*)"', html)
         for m in matches:
@@ -129,7 +144,8 @@ class DDGScraperSearchProvider(ISearchProvider):
                     urls.append(m)
         return urls
 
-    async def search(self, query: str) -> Optional[SearchResult]:
+    async def search(self, query: str, domains: tuple[str, ...] = ()) -> SearchResult | None:
+        query = with_site_clause(query, domains)
         sanitized_query = re.sub(r'[\(\)\[\]\{\}\"\']', ' ', query)
         sanitized_query = re.sub(r'\s+', ' ', sanitized_query).strip()
 

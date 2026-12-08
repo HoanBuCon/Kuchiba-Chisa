@@ -58,9 +58,11 @@ PLAN_PROMPT = (
     ' For "advanced" also plan the search. subqueries: 1 to 3 standalone English queries; use one '
     "per entity when the question compares or combines several. "
     "filters: entities (canonical names), type (an entity type) and chapter, each only when the "
-    "message states it. question_type: lore_canon for game-world facts, meta_current for news, "
+    "message states it. question_type: lore_canon for game-world facts, lore_theory for theories, "
+    "hidden or unexplained lore, decoding or what the community thinks, meta_current for news, "
     "patches or the current meta, out_of_corpus for what the wiki cannot hold, personal for the "
-    "user's own life. web_need: none, maybe or required, with web_query in English. "
+    "user's own life. web_need: none, maybe or required, with web_query in English; "
+    "maybe for lore newer than the wiki. "
     "Leave out any field you are unsure about."
 )
 PLAN_PROPERTIES = {

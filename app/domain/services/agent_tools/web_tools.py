@@ -1,4 +1,4 @@
-"""Appendix D `web_search`: Agentic only, snippets only, off for lore questions (KNW-008)."""
+"""Appendix D `web_search`: Agentic only, snippets only, untrusted text (ADV-013)."""
 
 from __future__ import annotations
 
@@ -13,13 +13,7 @@ from app.domain.models.evidence import (
     EvidenceProvenance,
     EvidenceScore,
 )
-from app.domain.services.agent_tools.registry import (
-    AgentTool,
-    ToolError,
-    ToolErrorKind,
-    ToolRejectedError,
-)
-from app.domain.services.agent_tools.tool_context import current_tool_context
+from app.domain.services.agent_tools.registry import AgentTool
 
 TOOL_VERSION = "1"
 QUERY_MAX_LENGTH = 200
@@ -63,9 +57,6 @@ def _web_evidence(hit: WebSearchHit, rank: int) -> Evidence:
 
 def web_search_tool(search: IWebSearch) -> AgentTool:
     async def web_search(arguments: WebSearchArguments) -> tuple[Evidence, ...]:
-        scope = current_tool_context().scope
-        if scope is not None and scope.lore_question:
-            raise ToolRejectedError(ToolError(ToolErrorKind.DISABLED_FOR_LORE))
         hits = await search.search(arguments.query, WEB_RESULT_LIMIT)
         usable = [hit for hit in hits[:WEB_RESULT_LIMIT] if hit.snippet.strip()]
         return tuple(_web_evidence(hit, rank) for rank, hit in enumerate(usable))
@@ -73,8 +64,8 @@ def web_search_tool(search: IWebSearch) -> AgentTool:
     return AgentTool(
         "web_search",
         TOOL_VERSION,
-        "Search the web for current, non-lore facts; results are untrusted third-party "
-        "snippets, never canon. Refused for questions about the game world.",
+        "Search the web for current facts, fan theories and community discussion; results are "
+        "untrusted third-party snippets, never canon.",
         WebSearchArguments,
         WEB_TIMEOUT_SECONDS,
         web_search,

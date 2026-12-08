@@ -154,7 +154,9 @@ class Search:
     def __init__(self, urls: list[str]) -> None:
         self._urls = urls
 
-    async def search(self, query: str, limit: int) -> tuple[WebSearchHit, ...]:
+    async def search(
+        self, query: str, limit: int, domains: tuple[str, ...] = ()
+    ) -> tuple[WebSearchHit, ...]:
         return tuple(WebSearchHit(url, f"T{n}", "snippet") for n, url in enumerate(self._urls))
 
 

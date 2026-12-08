@@ -1,4 +1,4 @@
-"""Wiring of web_search into the Agentic turn: the lore flag and web text as context (AGT-006)."""
+"""Wiring of web_search into the Agentic turn: web text stays untrusted context (AGT-006)."""
 
 from dataclasses import replace
 from uuid import uuid4
@@ -35,7 +35,7 @@ class Linker:
 
 
 class WebSearch:
-    async def search(self, query: str, limit: int):
+    async def search(self, query: str, limit: int, domains: tuple[str, ...] = ()):
         return (WebSearchHit("https://example.com/w", "Weather", SNIPPET),)
 
 
@@ -43,9 +43,8 @@ class NoArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-def _registry(seen: list[bool]) -> ToolRegistry:
+def _registry() -> ToolRegistry:
     async def probe(arguments: NoArgs):
-        seen.append(current_tool_context().scope.lore_question)
         return ()
 
     async def lore(arguments: QueryArgs):
@@ -91,53 +90,21 @@ async def _events(service, request):
     return [event async for event in service.run(request)]
 
 
-async def test_lore_question_sets_the_lore_flag() -> None:
-    seen: list[bool] = []
-    linker = Linker({LORE_QUESTION: ("Tacet Field",)})
-    service, _ = _service([[_call("probe", {})]], linker, _registry(seen))
-
-    await _events(service, _request(LORE_QUESTION))
-
-    assert seen and set(seen) == {True}
-
-
-async def test_non_lore_question_leaves_the_lore_flag_off() -> None:
-    seen: list[bool] = []
-    service, _ = _service([[_call("probe", {})]], Linker({}), _registry(seen))
-
-    await _events(service, _request(WEB_QUESTION))
-
-    assert seen and set(seen) == {False}
-
-
-async def test_lore_question_rejects_web_search() -> None:
+async def test_lore_question_may_use_web_search_as_context() -> None:
     linker = Linker({LORE_QUESTION: ("Tacet Field",)})
     service, composer = _service(
-        [[_call("web_search", {"query": "tacet"})]], linker, _registry([])
+        [[_call("advanced_rag", {"query": "q"}), _call("web_search", {"query": "tacet theory"})]],
+        linker,
+        _registry(),
     )
 
     await _events(service, _request(LORE_QUESTION))
 
-    assert all(not context["web"] for _, _, context in composer.calls)
-
-
-async def test_resumed_turn_takes_the_flag_from_the_asked_question() -> None:
-    seen: list[bool] = []
-    store = Store()
-    linker = Linker({LORE_QUESTION: ("Tacet Field",), "có": ()})
-    service, _ = _service(
-        [[ASK_CALL], [_call("probe", {})]], linker, _registry(seen), store=store
-    )
-    thread = await service._threads.create("u", "web", ChatMode.AGENTIC)
-
-    await _events(service, _request(LORE_QUESTION, thread.id))
-    await _events(service, _request("có", thread.id))
-
-    assert seen and set(seen) == {True}
+    assert any(SNIPPET in block for _, _, context in composer.calls for block in context["web"])
 
 
 async def _web_turn(script, store=None):
-    service, composer = _service(script, Linker({}), _registry([]), store=store)
+    service, composer = _service(script, Linker({}), _registry(), store=store)
     thread = await service._threads.create("u", "web", ChatMode.AGENTIC)
     events = await _events(service, _request(WEB_QUESTION, thread.id))
     return events, composer
@@ -165,7 +132,7 @@ async def test_web_text_alone_answers_through_the_companion_without_citations() 
         return ComposedAnswer("Trời nắng nè Senpai.", False, status="companion")
 
     composer.compose_companion = companion
-    service, _ = _service([[_call("web_search", {"query": "weather"})]], Linker({}), _registry([]))
+    service, _ = _service([[_call("web_search", {"query": "weather"})]], Linker({}), _registry())
     service._composer = composer
 
     events = await _events(service, _request(WEB_QUESTION))
@@ -180,7 +147,7 @@ async def test_web_text_alone_answers_through_the_companion_without_citations() 
 
 
 async def test_no_lore_and_no_web_still_abstains_through_the_grounded_composer() -> None:
-    service, composer = _service([[_call("probe", {})]], Linker({}), _registry([]))
+    service, composer = _service([[_call("probe", {})]], Linker({}), _registry())
 
     await _events(service, _request(WEB_QUESTION))
 

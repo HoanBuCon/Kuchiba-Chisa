@@ -51,6 +51,8 @@ class WebSettings:
     timeout_seconds: float = 2.5
     max_results: int = 3
     cache_ttl_seconds: int = 3_600
+    # Theory questions read community posts and wiki pages together, so they keep more hits.
+    theory_max_results: int = 5
     official_domains: tuple[str, ...] = ()
     wiki_domains: tuple[str, ...] = ()
     community_sources: tuple[CommunitySource, ...] = ()
@@ -122,9 +124,21 @@ def tier_of_url(url: str, settings: WebSettings) -> str | None:
     return None
 
 
-def _cache_key(query: str) -> str:
+def search_domains(settings: WebSettings) -> tuple[str, ...]:
+    """Every host a tier admits, so the provider only returns pages that can survive the filter."""
+    hosts = (
+        *settings.official_domains,
+        *settings.wiki_domains,
+        *settings.allowed_domains,
+        *(source.host for source in settings.community_sources),
+    )
+    return tuple(dict.fromkeys(hosts))
+
+
+def _cache_key(query: str, domains: tuple[str, ...]) -> str:
     normalized = _WHITESPACE.sub(" ", query.strip().lower())
-    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:KEY_DIGEST_CHARS]
+    scoped = f"{normalized}|{','.join(sorted(domains))}"
+    digest = hashlib.sha256(scoped.encode("utf-8")).hexdigest()[:KEY_DIGEST_CHARS]
     return CACHE_KEY_PREFIX + digest
 
 
@@ -149,25 +163,27 @@ class WebContext:
         self._cache = cache
         self._guard = guard or InjectionGuard()
 
-    async def find(self, query: str) -> WebFindings:
+    async def find(self, query: str, *, wide: bool = False) -> WebFindings:
         """Never raises: a slow or failing search leaves the turn without web, with a reason."""
         if not query.strip():
             return WebFindings()
+        limit = self._settings.theory_max_results if wide else self._settings.max_results
         try:
-            hits = await asyncio.wait_for(self._hits(query), self._settings.timeout_seconds)
+            hits = await asyncio.wait_for(self._hits(query, limit), self._settings.timeout_seconds)
         except TimeoutError:
             return WebFindings(degraded=(DEGRADED_WEB_TIMEOUT,), timed_out=True)
         except Exception:  # noqa: BLE001 - a failing search must not fail the turn
             log.warning("web search failed", exc_info=True)
             return WebFindings(degraded=(DEGRADED_WEB_ERROR,))
-        return self._findings(hits)
+        return self._findings(hits, limit)
 
-    async def _hits(self, query: str) -> tuple[WebSearchHit, ...]:
-        key = _cache_key(query)
+    async def _hits(self, query: str, limit: int) -> tuple[WebSearchHit, ...]:
+        domains = search_domains(self._settings)
+        key = _cache_key(query, domains)
         cached = await self._cached(key)
         if cached is not None:
             return cached
-        hits = await self._search.search(query, self._settings.max_results * OVERFETCH_FACTOR)
+        hits = await self._search.search(query, limit * OVERFETCH_FACTOR, domains)
         await self._remember(key, hits)
         return hits
 
@@ -192,14 +208,14 @@ class WebContext:
         except Exception:  # noqa: BLE001 - a lost cache write only costs a repeat search
             log.warning("web cache write failed", exc_info=True)
 
-    def _findings(self, hits: Iterable[WebSearchHit]) -> WebFindings:
+    def _findings(self, hits: Iterable[WebSearchHit], limit: int) -> WebFindings:
         usable = [
             (hit, tier)
             for hit in hits
             if hit.snippet.strip()
             and (tier := tier_of_url(hit.url, self._settings))
             and self._safe(hit)
-        ][: self._settings.max_results]
+        ][:limit]
         return WebFindings(
             texts=tuple(_text(hit, tier) for hit, tier in usable),
             sources=tuple(WebSource(hit.title, hit.url, tier) for hit, tier in usable),

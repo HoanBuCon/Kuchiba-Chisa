@@ -125,6 +125,8 @@ from app.domain.services.knowledge.understanding import (
     Understanding,
     UnderstandingError,
     WebNeed,
+    asks_for_theory,
+    with_theory_rule,
 )
 from app.domain.services.knowledge.web_context import WebContext, WebFindings, WebSource
 from app.domain.services.remember_intent import remember_request
@@ -361,13 +363,16 @@ class _TurnPlan:
     # Empty unless the plan allows web; a maybe-need gives way once the corpus answers alone.
     web_query: str = ""
     web_required: bool = False
+    # Theory questions search wider, because community posts and wiki pages share the budget.
+    web_theory: bool = False
 
 
 def _web_query(understood: Understanding) -> str:
-    """Lore canon and an unclassified question never reach the web (KNW-008)."""
-    if understood.question_type in (None, QuestionType.LORE_CANON):
+    """Theory always searches; canon and the rest only on a stated need; personal never."""
+    kind = understood.question_type
+    if kind is None or kind is QuestionType.PERSONAL:
         return ""
-    if understood.web_need is WebNeed.NONE:
+    if kind is not QuestionType.LORE_THEORY and understood.web_need is WebNeed.NONE:
         return ""
     return understood.web_query or understood.query
 
@@ -866,11 +871,11 @@ class AdvancedTurnService:
     def _start_web(self, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
         if self._web is None or not plan.web_query:
             return None
-        return asyncio.create_task(self._search_web(self._web, plan.web_query))
+        return asyncio.create_task(self._search_web(self._web, plan.web_query, plan.web_theory))
 
-    async def _search_web(self, web: WebContext, query: str) -> WebFindings:
+    async def _search_web(self, web: WebContext, query: str, wide: bool = False) -> WebFindings:
         with self._telemetry.step(WEB_SEARCH_STEP) as span:
-            findings = await web.find(query)
+            findings = await web.find(query, wide=wide)
             span.set_web_search(len(findings.sources), findings.timed_out)
             if findings.degraded:
                 span.set_status("degraded")
@@ -887,7 +892,7 @@ class AdvancedTurnService:
             # Refine may send a non-canon question to the web once the corpus fell short.
             if self._web is None or not found.web_query:
                 return WebFindings()
-            findings = await self._search_web(self._web, found.web_query)
+            findings = await self._search_web(self._web, found.web_query, plan.web_theory)
         elif not plan.web_required and _corpus_is_strong(found):
             task.cancel()
             return WebFindings()
@@ -924,12 +929,6 @@ class AdvancedTurnService:
         assert self._agent is not None
         resume = await self._pending_interrupt(thread.id)
         entities = self._linker.link(request.message) if self._linker is not None else ()
-        # A resumed turn is about the question that started the loop, not the reply to it.
-        lore_entities = (
-            self._linker.link(resume.question)
-            if resume is not None and self._linker is not None
-            else entities
-        )
         # The mode is a ceiling: conversation never enters the tool loop (MODE-008). A reply to a
         # question the loop asked ("có") looks like conversation, so it skips this check.
         if resume is None and choose_lane(request.message, entities) is Lane.COMPANION:
@@ -943,7 +942,7 @@ class AdvancedTurnService:
         started = monotonic()
         progress: asyncio.Queue[AgentProgress | None] = asyncio.Queue()
         # The task copies the context here, so tools see the owner, never a planner argument.
-        scope = TurnScope(request.owner, request.is_guest, any(e != CHISA for e in lore_entities))
+        scope = TurnScope(request.owner, request.is_guest)
         with bind_turn_scope(scope):
             task = asyncio.create_task(
                 self._traced_agent_run(
@@ -1289,14 +1288,15 @@ class AdvancedTurnService:
             if lane is Lane.COMPANION:
                 self._count_understanding("skipped_rules")
                 narrow_to_companion(budget)
-            return _TurnPlan(lane)
+            return self._rule_plan(lane, request.message)
         recent = history[-UNDERSTANDING_TURNS:]
         previous = [PriorTurn(turn.question, turn.answer) for turn in recent]
         try:
             understood = await self._understander.understand(request.message, previous, budget)
         except UnderstandingError:
             # The message itself is the query, so retrieval does not spend a second call.
-            return _TurnPlan(lane, request.message, (DEGRADED_UNDERSTANDING,))
+            return self._rule_plan(lane, request.message, (DEGRADED_UNDERSTANDING,))
+        understood = with_theory_rule(understood, request.message)
         if understood.lane is Lane.COMPANION and _only_chisa(entities):
             return _TurnPlan(Lane.COMPANION)
         # A lore question sent to companion would be answered from nothing, so it stays grounded.
@@ -1308,7 +1308,23 @@ class AdvancedTurnService:
             subqueries=understood.subqueries,
             understanding=understood,
             web_query=_web_query(understood),
-            web_required=understood.web_need is WebNeed.REQUIRED,
+            # A theory is searched whatever the corpus holds, so a strong corpus never cancels it.
+            web_required=understood.web_need is WebNeed.REQUIRED
+            or understood.question_type is QuestionType.LORE_THEORY,
+            web_theory=understood.question_type is QuestionType.LORE_THEORY,
+        )
+
+    @staticmethod
+    def _rule_plan(lane: Lane, message: str, degraded: tuple[str, ...] = ()) -> _TurnPlan:
+        """Without an understanding, theory wording alone still sends the message to the web."""
+        theory = lane is Lane.ADVANCED and asks_for_theory(message)
+        return _TurnPlan(
+            lane,
+            message if degraded else None,
+            degraded,
+            web_query=message if theory else "",
+            web_required=theory,
+            web_theory=theory,
         )
 
     def _count_understanding(self, outcome: str) -> None:
