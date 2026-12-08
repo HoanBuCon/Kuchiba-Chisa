@@ -23,7 +23,7 @@ class AdvancedSteps:
     """Numbers the steps of one turn and times each from its start to its done."""
 
     def __init__(self) -> None:
-        self._sequence = 0
+        self._numbers: dict[str, int] = {}
         self._started_at: dict[str, float] = {}
 
     def started(self, tool: str) -> dict[str, Any]:
@@ -51,9 +51,10 @@ class AdvancedSteps:
         count: int | None = None,
         elapsed_ms: int | None = None,
     ) -> dict[str, Any]:
-        self._sequence += 1
+        # One number per step, so a client updates its started row instead of adding one.
+        number = self._numbers.setdefault(tool, len(self._numbers) + 1)
         payload: dict[str, Any] = {
-            "step": self._sequence,
+            "step": number,
             "tool": tool,
             "status": status,
             "message": ADVANCED_STEP_LABELS[tool],

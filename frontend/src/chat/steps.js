@@ -4,8 +4,9 @@ export const EMPTY_TIMELINE = { steps: [], evidence: [] };
 
 const MAX_EVIDENCE_CHIPS = 12;
 
+// Agentic can run several tools in one step, so the tool is part of the row key.
 function stepKey(event) {
-  return Number.isInteger(event.step) ? event.step : event.tool;
+  return `${Number.isInteger(event.step) ? event.step : ''}:${event.tool ?? ''}`;
 }
 
 function upsertStep(steps, event) {

@@ -101,7 +101,8 @@ async def test_a_normal_turn_announces_each_step_in_order() -> None:
     assert types[0] == EVENT_STARTED and types[-1] == EVENT_COMPLETED
     assert types.index(EVENT_STEP) == 1
     assert types.index(EVENT_EVIDENCE) < types.index(EVENT_TOKEN)
-    assert [step["step"] for step in _steps(events)] == [1, 2, 3, 4, 5]
+    # A step keeps its number from started to done, so a client updates one row.
+    assert [step["step"] for step in _steps(events)] == [1, 2, 2, 3, 4]
 
 
 async def test_retrieve_counts_the_evidence_and_every_step_has_its_fixed_label() -> None:
