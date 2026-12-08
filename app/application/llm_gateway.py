@@ -781,7 +781,9 @@ class LLMGateway(BaseLLMAdapter):
     def _count_budget_block(
         self, prompt: StructuredPrompt, dimensions: TelemetryDimensions, kind: BudgetKind
     ) -> None:
-        labelled = replace(dimensions, lane=prompt.call_budget.lane, kind=kind.value)
+        labelled = replace(
+            dimensions, lane=prompt.call_budget.lane or dimensions.lane, kind=kind.value
+        )
         self._telemetry.count(CounterSignal.LLM_BUDGET_EXHAUSTED, labelled)
 
     def _degraded(

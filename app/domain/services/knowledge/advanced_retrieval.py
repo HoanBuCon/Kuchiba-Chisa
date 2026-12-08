@@ -66,6 +66,7 @@ class AdvancedRetrieval:
         subqueries_enabled: bool = False,
         corrective_enabled: bool = False,
         refiner: IRefiner | None = None,
+        web_available: bool = False,
     ) -> None:
         self._subqueries_enabled = subqueries_enabled
         self._search = search
@@ -74,7 +75,15 @@ class AdvancedRetrieval:
         self._dialogue = dialogue
         self._telemetry = telemetry or NoopOperationalTelemetry()
         self._corrective = (
-            CorrectiveRetrieval(search, tools, router, dialogue, self._telemetry, refiner)
+            CorrectiveRetrieval(
+                search,
+                tools,
+                router,
+                dialogue,
+                self._telemetry,
+                refiner,
+                web_available=web_available,
+            )
             if corrective_enabled
             else None
         )

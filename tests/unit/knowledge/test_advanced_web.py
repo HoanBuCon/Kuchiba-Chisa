@@ -6,7 +6,12 @@ import asyncio
 from typing import Any, cast
 from uuid import uuid4
 
-from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.chat_turns import (
+    STATUS_BOUNDARY_REFUSED,
+    AdvancedTurnService,
+    TurnRequest,
+    _with_web_sources,
+)
 from app.domain.interfaces.web_search import WebSearchHit
 from app.domain.services.chisa_voice import WEB_SOURCES_LEAD
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
@@ -17,6 +22,7 @@ from app.domain.services.knowledge.web_context import (
     DEGRADED_WEB_TIMEOUT,
     WebContext,
     WebSettings,
+    WebSource,
 )
 from tests.support.otel_capture import OtelCapture
 from tests.unit.test_chat_turns import Composer, Flow, Threads
@@ -320,3 +326,11 @@ async def test_a_refine_web_decision_searches_the_web_after_retrieval() -> None:
 
     assert search.calls == [("patch notes 3.0", 9)]
     assert WEB_SOURCES_LEAD in _answer(events)
+
+
+def test_a_boundary_refusal_gets_no_web_sources() -> None:
+    refused = ComposedAnswer("Không được đâu.", False, status=STATUS_BOUNDARY_REFUSED)
+
+    shown = _with_web_sources(refused, (WebSource("News", OFFICIAL),))
+
+    assert shown.text == "Không được đâu."

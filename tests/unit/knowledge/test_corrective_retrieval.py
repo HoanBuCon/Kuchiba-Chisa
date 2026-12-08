@@ -14,6 +14,7 @@ from app.domain.services.knowledge.refine import (
     RefineError,
 )
 from app.domain.services.knowledge.structured_tools import StructuredTools
+from app.domain.services.knowledge.turn_budget import new_advanced_budget
 from app.domain.services.knowledge.understanding import (
     Lane,
     PlanFilters,
@@ -93,8 +94,16 @@ def _flow(index, dialogue=(), *, strong=(), refiner=None, enabled=True, telemetr
         telemetry=telemetry,
         corrective_enabled=enabled,
         refiner=refiner,
+        web_available=True,
     )
     return flow, dialogue_index
+
+
+def _turn_budget() -> LLMCallBudget:
+    """An Advanced turn after the understanding call."""
+    budget = new_advanced_budget(30.0)
+    budget.used_calls = 1
+    return budget
 
 
 PLAN = Understanding(Lane.ADVANCED, "q", question_type=QuestionType.LORE_CANON)
@@ -105,7 +114,7 @@ async def test_sufficient_evidence_runs_no_correction() -> None:
     index = ScriptedIndex({BLOOD: [_hit(1)]})
     flow, dialogue = _flow(index, strong=(BLOOD,))
 
-    result = await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)
+    result = await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=PLAN)
 
     assert not result.abstain and not result.expanded
     assert len(index.calls) == 1 and dialogue.calls == []
@@ -116,7 +125,7 @@ async def test_partial_widens_once_and_answers_from_scoped_dialogue() -> None:
     refiner = FakeRefiner()
     flow, dialogue = _flow(index, [_hit(9, "dialogue")], refiner=refiner)
 
-    result = await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)
+    result = await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=PLAN)
 
     assert result.expanded and not result.abstain
     assert len(dialogue.calls) == 1 and dialogue.calls[0][2] == ("Chisa",)
@@ -129,7 +138,7 @@ async def test_without_refine_the_widening_runs_a_relaxed_search() -> None:
     index = ScriptedIndex({BLOOD: [_hit(1)]})
     flow, _ = _flow(index, [_hit(9, "dialogue")])
 
-    await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)
+    await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=PLAN)
 
     # The widening search drops the entity channels.
     assert len(index.calls) == 2 and index.calls[-1][1:3] == ((), ())
@@ -140,7 +149,7 @@ async def test_severe_shortfall_refines_and_retrieves_one_more_round() -> None:
     refiner = FakeRefiner(RefineDecision(RefineAction.REWRITE, "Chisa blood group"))
     flow, _ = _flow(index, strong=("Chisa blood group",), refiner=refiner)
 
-    result = await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)
+    result = await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=PLAN)
 
     assert not result.abstain
     assert len(refiner.requests) == 1
@@ -153,14 +162,14 @@ async def test_still_weak_after_refine_abstains() -> None:
     refiner = FakeRefiner(RefineDecision(RefineAction.REWRITE, "again"))
     flow, _ = _flow(index, refiner=refiner)
 
-    assert (await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)).abstain
+    assert (await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=PLAN)).abstain
 
 
 async def test_refine_abstain_decision_abstains_without_another_search() -> None:
     index = ScriptedIndex({BLOOD: [_hit(1)]})
     flow, _ = _flow(index, refiner=FakeRefiner())
 
-    result = await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)
+    result = await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=PLAN)
 
     assert result.abstain
     assert [call[0] for call in index.calls] == [BLOOD]
@@ -182,7 +191,7 @@ async def test_refine_input_has_no_full_evidence_text() -> None:
     refiner = FakeRefiner()
     flow, _ = _flow(index, refiner=refiner)
 
-    await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)
+    await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=PLAN)
 
     hits = refiner.requests[0].hits
     assert hits and all(len(hit.snippet) <= SNIPPET_CHARS for hit in hits)
@@ -195,7 +204,8 @@ async def test_refine_is_skipped_when_no_call_is_left_for_the_composer() -> None
     index = ScriptedIndex({BLOOD: [_hit(1)]})
     refiner = FakeRefiner(RefineDecision(RefineAction.REWRITE, "again"))
     flow, _ = _flow(index, refiner=refiner)
-    budget = LLMCallBudget(max_calls=2, used_calls=1)
+    budget = _turn_budget()
+    budget.used_calls = 2
 
     result = await flow.retrieve("Nhóm máu của Chisa?", budget, plan=PLAN)
 
@@ -207,7 +217,7 @@ async def test_refine_failure_abstains_with_a_reason() -> None:
     index = ScriptedIndex({BLOOD: [_hit(1)]})
     flow, _ = _flow(index, refiner=FakeRefiner(error=RefineError("x")))
 
-    result = await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)
+    result = await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=PLAN)
 
     assert result.abstain and "refine_failed" in result.degraded
 
@@ -222,7 +232,7 @@ async def test_web_decision_is_only_allowed_off_canon(question_type, web_query) 
     flow, _ = _flow(index, refiner=refiner)
     plan = Understanding(Lane.ADVANCED, "q", question_type=question_type)
 
-    result = await flow.retrieve("Nhóm máu của Chisa?", plan=plan)
+    result = await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=plan)
 
     assert result.abstain and result.web_query == web_query
 
@@ -234,7 +244,7 @@ async def test_missing_planned_entity_widens_even_when_search_is_strong() -> Non
         Lane.ADVANCED, "q", filters=PlanFilters(entities=("Lynae",)), question_type=None
     )
 
-    result = await flow.retrieve("Nhóm máu của Chisa và Lynae?", plan=plan)
+    result = await flow.retrieve("Nhóm máu của Chisa và Lynae?", _turn_budget(), plan=plan)
 
     assert result.expanded and not result.abstain
     assert any(
@@ -246,7 +256,7 @@ async def test_flag_off_keeps_the_legacy_dialogue_fallback() -> None:
     index = ScriptedIndex({BLOOD: [_hit(1)]})
     flow, dialogue = _flow(index, [_hit(9, "dialogue")], enabled=False, refiner=FakeRefiner())
 
-    result = await flow.retrieve("Nhóm máu của Chisa?")
+    result = await flow.retrieve("Nhóm máu của Chisa?", _turn_budget())
 
     assert result.expanded and not result.abstain
     assert len(index.calls) == 1 and len(dialogue.calls) == 1
@@ -257,7 +267,7 @@ async def test_corrective_and_refine_are_traced_as_steps() -> None:
     index = ScriptedIndex({BLOOD: [_hit(1)]})
     flow, _ = _flow(index, refiner=FakeRefiner(), telemetry=capture.telemetry)
 
-    await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)
+    await flow.retrieve("Nhóm máu của Chisa?", _turn_budget(), plan=PLAN)
 
     names = {span.attributes.get("chisa.step") for span in capture.spans_named("ai.step")}
     assert {"corrective", "refine"} <= names
@@ -295,3 +305,27 @@ async def test_llm_refiner_failures_raise_refine_error(failure) -> None:
 
     with pytest.raises(RefineError):
         await LlmRefiner(llm).refine(request)
+
+
+async def test_an_agentic_tool_call_without_a_budget_never_refines() -> None:
+    index = ScriptedIndex({BLOOD: [_hit(1)]})
+    refiner = FakeRefiner(RefineDecision(RefineAction.REWRITE, "Chisa blood group"))
+    flow, _ = _flow(index, refiner=refiner)
+
+    result = await flow.retrieve("Nhóm máu của Chisa?", plan=PLAN)
+
+    assert refiner.requests == []
+    assert result.abstain
+    # With no Refine round to save for, the widening runs its relaxed search.
+    assert len(index.calls) == 2
+
+
+async def test_a_skipped_refine_does_not_mark_the_turn_extended() -> None:
+    index = ScriptedIndex({BLOOD: [_hit(1)]})
+    flow, _ = _flow(index, refiner=FakeRefiner())
+    budget = _turn_budget()
+    budget.used_calls = 2
+
+    await flow.retrieve("Nhóm máu của Chisa?", budget, plan=PLAN)
+
+    assert not budget.extended

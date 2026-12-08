@@ -368,7 +368,7 @@ def _corpus_is_strong(found: AdvancedEvidence) -> bool:
 
 def _with_web_sources(answer: ComposedAnswer, sources: Sequence[WebSource]) -> ComposedAnswer:
     """Marks web links as not canon in the application layer, outside every protected prompt."""
-    if not sources or answer.abstained:
+    if not sources or answer.abstained or answer.status == STATUS_BOUNDARY_REFUSED:
         return answer
     lines = (f"- {' '.join(source.title.split())}: {source.url}" for source in sources)
     return replace(answer, text="\n\n".join((answer.text, "\n".join((WEB_SOURCES_LEAD, *lines)))))
@@ -639,8 +639,8 @@ class AdvancedTurnService:
         if not request.images:
             return request
         note = IMAGE_UNREADABLE_NOTE
-        if self._image_describer is not None:
-            request_extension(budget, Extension.VISION)
+        # Without its own call the vision step would spend the Composer's (ADV-009).
+        if self._image_describer is not None and request_extension(budget, Extension.VISION):
             try:
                 described = await self._image_describer.describe(request.images, budget)
             except (ImageDescriptionError, LLMError):

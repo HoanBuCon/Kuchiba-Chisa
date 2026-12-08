@@ -823,6 +823,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         [reranker] if reranker is not None else [],
         LoreSearchSettings(min_scores=RERANK_MIN_SCORES),
     )
+    advanced_web = _advanced_web_context()
     flow = AdvancedRetrieval(
         search,
         StructuredTools(knowledge, version),
@@ -832,6 +833,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         subqueries_enabled=settings.ADV_SUBQUERIES,
         corrective_enabled=settings.ADV_CORRECTIVE,
         refiner=LlmRefiner(container.llm) if settings.ADV_CORRECTIVE else None,
+        web_available=advanced_web is not None,
     )
     composer = GroundedComposer(
         container.llm,
@@ -931,7 +933,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             if settings.ADV_CONTEXT_PACKER
             else None
         ),
-        web=_advanced_web_context(),
+        web=advanced_web,
         community_context=RedisCommunityContext(
             redis_service,
             container.community_state_store,

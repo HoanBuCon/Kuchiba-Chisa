@@ -16,6 +16,7 @@ from app.domain.interfaces.observability import (
 from app.domain.models.evidence import Evidence
 from app.domain.observability.steps import StepKind, register_step
 from app.domain.services.knowledge.evidence_merge import merge_results, unique_evidence
+from app.domain.services.knowledge.lane_router import Lane
 from app.domain.services.knowledge.lore_search import (
     ILoreIndex,
     LoreSearchResult,
@@ -40,6 +41,7 @@ DIALOGUE_LIMIT = 8
 MAX_WIDENED_EVIDENCE = 6
 # Refine plus the Composer: the call after Refine must still fit in the Advanced budget (ADV-009).
 CALLS_NEEDED_TO_REFINE = 2
+REFINE_EXTRA_CALLS = 1
 CORRECTIVE_STEP = register_step("corrective", StepKind.RETRIEVE)
 REFINE_STEP = register_step("refine", StepKind.PLAN)
 
@@ -108,7 +110,10 @@ class CorrectiveRetrieval:
         dialogue: ILoreIndex,
         telemetry: IOperationalTelemetry,
         refiner: IRefiner | None = None,
+        *,
+        web_available: bool = False,
     ) -> None:
+        self._web_available = web_available
         self._search = search
         self._tools = tools
         self._router = router
@@ -136,7 +141,7 @@ class CorrectiveRetrieval:
         names = tuple(dict.fromkeys((*first.found.entities, *_plan_entities(plan))))
         # A relaxed search would be a second round, leaving none for after Refine (ADV-009).
         relaxed_search = (
-            self._relaxed_search(first, budget) if self._refiner is None else _no_search(first)
+            _no_search(first) if self._can_refine(budget) else self._relaxed_search(first, budget)
         )
         dialogue_search = self._scoped_dialogue(first, names)
         relaxed, dialogue = await asyncio.gather(relaxed_search, dialogue_search)
@@ -179,10 +184,11 @@ class CorrectiveRetrieval:
         budget: LLMCallBudget | None,
         plan: Understanding | None,
     ) -> Corrected:
-        if self._refiner is None:
-            return self._abstained(first, widened.evidence)
-        if budget is not None and not _refine_allowed(budget):
-            return self._abstained(first, widened.evidence, "refine_skipped_budget")
+        if not self._can_refine(budget):
+            reason = () if self._refiner is None else ("refine_skipped_budget",)
+            return self._abstained(first, widened.evidence, *reason)
+        assert budget is not None
+        request_extension(budget, Extension.REFINE)
         current = unique_evidence((*first.found.evidence, *widened.evidence))
         with self._telemetry.step(REFINE_STEP):
             decision = await self._decide(first, current, budget, plan)
@@ -193,6 +199,10 @@ class CorrectiveRetrieval:
         if decision.action is RefineAction.REWRITE and decision.query:
             return await self._retrieve_again(first, widened.evidence, decision.query, budget)
         return self._abstained(first, widened.evidence)
+
+    def _can_refine(self, budget: LLMCallBudget | None) -> bool:
+        """Refine only on a counted Advanced budget, never from an Agentic tool (AGT-006)."""
+        return self._refiner is not None and budget is not None and _refine_fits(budget)
 
     async def _decide(
         self,
@@ -207,7 +217,7 @@ class CorrectiveRetrieval:
             subqueries=first.searches[1:],
             entities=first.found.entities,
             question_type=plan.question_type if plan else None,
-            web_allowed=web_allowed(plan.question_type if plan else None),
+            web_allowed=self._web_available and web_allowed(plan.question_type if plan else None),
             hits=refine_hits(current),
         )
         try:
@@ -286,10 +296,14 @@ def _plan_entities(plan: Understanding | None) -> tuple[str, ...]:
     return plan.filters.entities if plan and plan.filters else ()
 
 
-def _refine_allowed(budget: LLMCallBudget) -> bool:
-    """Refine needs its own call plus one left for the Composer."""
-    granted = request_extension(budget, Extension.REFINE)
-    return granted and budget.remaining_calls >= CALLS_NEEDED_TO_REFINE
+def _refine_fits(budget: LLMCallBudget) -> bool:
+    """Refine needs its own granted call plus one left for the Composer, checked before granting."""
+    if budget.lane != Lane.ADVANCED.value:
+        return False
+    seconds = budget.remaining_seconds()
+    if seconds is not None and seconds <= 0:
+        return False
+    return budget.remaining_calls + REFINE_EXTRA_CALLS >= CALLS_NEEDED_TO_REFINE
 
 
 async def _no_search(first: FirstRound) -> LoreSearchResult:
