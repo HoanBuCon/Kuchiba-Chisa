@@ -150,6 +150,8 @@ Mỗi pha là một release Gold riêng (`assembler_version` tăng), đo bằng 
 | Q5 | `developer_archive` lọc mặc định | Câu hỏi "bản beta" vẫn mở được bằng từ khoá |
 | Q6 | **Đã quyết (2026-12-09):** voiceline là canon; giữ `lore_canon`, không đổi nhãn "nhân vật nói", không xếp chung với hội thoại. Bỏ phương án A/B ở mục voicelines | Câu chữ hiển thị tầng nguồn là hằng số (STD-AI-004); không đụng prompt persona (CON-001) |
 
+**Quyết định của Sếp (2026-12-09):** Q1–Q5 duyệt theo đề xuất. Q1 sửa ING-004 (kèm ánh xạ evidence-id); Q2 có điều kiện, làm sau G3-0..G3-3; Q3 chưa chi; Q4 `mail` → `structured_only`; Q5 lọc `developer_archive` mặc định.
+
 - **[GIẢ ĐỊNH]** Gộp trang đổi evidence id (ING-015) của khoảng 5.700 chunk: trích dẫn cũ trong trí nhớ/thread trỏ tới id không còn; cần kiểm luồng giải id cũ.
 - **[GIẢ ĐỊNH]** Hit@5 tính theo trang nên G3-2/G3-3 có thể không đổi số dù chunk tốt hơn; vì vậy G3-0 thêm fact-hit@k. `dialogue_detail` chỉ có 11 ca: khác biệt 1–2 ca nằm trong nhiễu (khoảng tin cậy Wilson đã có trong báo cáo).
 - **[GIẢ ĐỊNH]** Thẻ quest trong canon có thể chen vào top-k của câu không về quest; theo dõi `lore_single_hop` và dùng `group_by` để chặn.
