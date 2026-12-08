@@ -7,7 +7,11 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from app.domain.ingestion.entity_linking import fold_for_matching
-from app.domain.ingestion.knowledge import AliasKind, KnowledgeBase
+from app.domain.ingestion.knowledge import (
+    STRUCTURED_ONLY,
+    AliasKind,
+    KnowledgeBase,
+)
 
 # The cue must ask for quests themselves: "which NPC ... in that quest" is not a list.
 ASKS_QUESTS = re.compile(
@@ -28,6 +32,9 @@ RESONATOR_TYPE = "resonator"
 LISTABLE_FIELDS = ("attribute", "weapon", "birthplace", "class", "gender")
 MIN_VALUE_LENGTH = 4
 PERSON_TYPES = frozenset({RESONATOR_TYPE, "faction"})
+HIGH_CONFIDENCE = "high"
+# A card is context only; more than this many named cards would crowd the passages out.
+MAX_NAMED_CARDS = 3
 
 
 @dataclass(frozen=True)
@@ -37,6 +44,8 @@ class QuestionRoute:
     quest_chapter: str | None = None
     quest_character: str | None = None
     entity_fields: dict[str, str] = field(default_factory=dict)
+    # Item or location pages with no text chunks, named in the question: the card is the answer.
+    named_cards: tuple[str, ...] = ()
     # The question names a chapter no quest belongs to, so nothing can answer it.
     unknown_chapter: bool = False
 
@@ -73,6 +82,8 @@ class QuestionRouter:
             for quest in knowledge.quests
             if len(quest.title) >= MIN_VALUE_LENGTH
         }
+        self._cards = self._card_names(knowledge)
+        self._card_pattern = self._card_regex(self._cards)
         self._chapters = frozenset(
             numeral
             for quest in knowledge.quests
@@ -87,6 +98,31 @@ class QuestionRouter:
         names = [edge.parent for edge in knowledge.locations]
         names += [alias.alias for alias in knowledge.aliases if alias.kind == AliasKind.INFERRED]
         return {fold_for_matching(name): name for name in names if len(name) >= MIN_VALUE_LENGTH}
+
+    @staticmethod
+    def _card_names(knowledge: KnowledgeBase) -> Mapping[str, str]:
+        """Folded title or trusted alias -> title, for pages only the structured store holds.
+
+        A single word is left out: "Havoc" or "Night" names an attribute or a time of day in chat.
+        """
+        titles = {
+            entity.title for entity in knowledge.entities if entity.entity_type == STRUCTURED_ONLY
+        }
+        names = {title: title for title in titles}
+        for alias in knowledge.aliases:
+            if alias.confidence == HIGH_CONFIDENCE and alias.target in titles:
+                names.setdefault(alias.alias, alias.target)
+        return {
+            fold_for_matching(name): title
+            for name, title in names.items()
+            if len(name) >= MIN_VALUE_LENGTH and " " in name.strip()
+        }
+
+    @staticmethod
+    def _card_regex(cards: Mapping[str, str]) -> re.Pattern[str]:
+        ordered = sorted(cards, key=lambda name: (-len(name), name))
+        alternation = "|".join(map(re.escape, ordered))
+        return re.compile(rf"(?<!\w)(?:{alternation})(?!\w)" if ordered else r"(?!)")
 
     @staticmethod
     def _field_values(knowledge: KnowledgeBase) -> Mapping[str, tuple[str, str]]:
@@ -113,14 +149,24 @@ class QuestionRouter:
             character = next((name for name in entities if name in self._people), None)
         if any(ASKS_RESONATORS.search(text) for text in folded):
             route_fields = self._find_fields(folded)
+        cards = self._find_cards(texts)
         return QuestionRoute(
             entities,
             location,
             chapter,
             character,
             route_fields,
+            cards,
             self._names_unknown_chapter(folded),
         )
+
+    def _find_cards(self, texts: Iterable[str]) -> tuple[str, ...]:
+        """Longest names first and never overlapping, in the order the texts name them."""
+        found: dict[str, None] = {}
+        for text in texts:
+            for name in self._card_pattern.findall(fold_for_matching(text)):
+                found.setdefault(self._cards[name])
+        return tuple(found)[:MAX_NAMED_CARDS]
 
     def quest_titles(self, texts: Iterable[str]) -> tuple[str, ...]:
         """Titles of the quests a question names, longest first, for quest-scoped dialogue."""
