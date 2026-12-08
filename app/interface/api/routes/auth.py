@@ -43,6 +43,7 @@ from app.application.dependencies import (
     get_account_email_dispatcher,
     get_discord_identity_provider,
     get_google_identity_provider,
+    get_guest_thread_transfer_service,
 )
 from app.application.security.account_email import AccountEmailDispatcher
 from app.application.security.accounts import (
@@ -57,6 +58,10 @@ from app.application.security.accounts import (
     SessionInvalidError,
 )
 from app.application.security.anonymous_session import AnonymousWebSessionService
+from app.application.security.guest_transfer import (
+    GuestThreadTransferService,
+    GuestTransferDeniedError,
+)
 from app.application.security.oauth_flow import new_oauth_transaction, state_matches
 from app.config.settings import settings
 from app.domain.interfaces.accounts import IExternalIdentityProvider
@@ -94,6 +99,8 @@ from app.interface.api.schemas.auth import (
     EmailRequest,
     GoogleStartRequest,
     GoogleStartResponse,
+    GuestTransferRequest,
+    GuestTransferResponse,
     ResetPasswordRequest,
     StatusResponse,
 )
@@ -112,11 +119,13 @@ _EMAIL_NOT_VERIFIED = (
 )
 _INVALID_LINK = "Liên kết không hợp lệ hoặc đã hết hạn."
 _LAST_LOGIN_METHOD = "Không thể huỷ liên kết phương thức đăng nhập cuối cùng."
+_GUEST_SESSION_INVALID = "Phiên vãng lai không hợp lệ hoặc đã hết hạn."
 _EMAIL_UNAVAILABLE = "Đăng ký và khôi phục bằng email tạm thời chưa được bật."
 
 AccountService = Annotated[AccountAuthService, Depends(get_account_auth_service)]
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 EmailDispatcher = Annotated[AccountEmailDispatcher, Depends(get_account_email_dispatcher)]
+GuestTransfer = Annotated[GuestThreadTransferService, Depends(get_guest_thread_transfer_service)]
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────
@@ -274,6 +283,38 @@ async def issue_anonymous_session(request: Request) -> AnonymousSessionResponse:
         expires_in=session.expires_in_seconds,
         subject_id=session.subject_id,
     )
+
+
+@router.post("/guest-transfer", response_model=GuestTransferResponse)
+async def transfer_guest_threads(
+    body: GuestTransferRequest,
+    request: Request,
+    session: DbSession,
+    accounts: AccountService,
+    transfer: GuestTransfer,
+) -> JSONResponse:
+    """Move this browser's guest threads into the signed-in account (IAM-008).
+
+    Two verified credentials are required: the account access token (who receives) and the
+    guest's signed session token (proof the caller holds that guest session). The guest
+    identity is read from the token, never from a client-supplied ID, so another person's
+    thread cannot be named. The browser calls this only after the person agreed.
+    """
+    _require_client_header(request)
+    account_principal = _account_principal(request)
+    await throttle_identity("auth-guest-transfer", account_principal.subject_id)
+    account = await accounts.get_account(session, uuid.UUID(account_principal.subject_id))
+    if account is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    try:
+        guest_principal = jwt_authenticator.authenticate_token(body.guest_token)
+        moved = await transfer.transfer(account_principal, guest_principal)
+    except (AuthenticationError, GuestTransferDeniedError) as error:
+        raise HTTPException(status_code=400, detail=_GUEST_SESSION_INVALID) from error
+    log.info("Guest threads transferred to account", moved=moved)
+    response = JSONResponse(content=GuestTransferResponse(moved=moved).model_dump())
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 # ── Registered accounts ───────────────────────────────────────────────────

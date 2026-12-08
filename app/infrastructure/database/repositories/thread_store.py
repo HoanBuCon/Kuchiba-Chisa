@@ -6,11 +6,13 @@ from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.domain.models.thread import ChatMode, DowngradeReason, Thread, TurnRecord
 from app.infrastructure.database.models.thread import ThreadModel, ThreadTurnModel
+
+GUEST_CHANNEL = "web"
 
 
 def _thread(row: ThreadModel) -> Thread:
@@ -193,3 +195,24 @@ class PostgresThreadStore:
                 query.order_by(ThreadTurnModel.created_at.desc()).limit(limit)
             )
             return [_turn(row) for row in rows][::-1]
+
+
+class PostgresGuestThreadTransfer:
+    """Moves guest threads to an account; turns and summaries follow through the thread row."""
+
+    def __init__(self, session_factory: Callable[[], Any]) -> None:
+        self._sessions = session_factory
+
+    async def move_guest_threads(self, guest_owner: str, account_owner: str) -> int:
+        async with self._sessions() as session:
+            result = await session.execute(
+                update(ThreadModel)
+                .where(
+                    ThreadModel.owner_principal == guest_owner,
+                    ThreadModel.is_guest.is_(True),
+                    ThreadModel.channel == GUEST_CHANNEL,
+                )
+                .values(owner_principal=account_owner, is_guest=False)
+            )
+            await session.commit()
+            return int(result.rowcount or 0)
