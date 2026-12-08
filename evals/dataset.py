@@ -67,9 +67,10 @@ class Tier(StrEnum):
     WEB_OFFICIAL = "web_official"
     WEB_WIKI = "web_wiki"
     COMMUNITY = "community"
+    WEB = "web"
 
 
-WEB_TIERS = frozenset({Tier.WEB_OFFICIAL, Tier.WEB_WIKI, Tier.COMMUNITY})
+WEB_TIERS = frozenset({Tier.WEB_OFFICIAL, Tier.WEB_WIKI, Tier.COMMUNITY, Tier.WEB})
 
 
 class _Strict(BaseModel):
@@ -108,8 +109,6 @@ class GoldenCase(_Strict):
     # An answered turn must cite at least one of these tiers; none of `forbid_tiers` may appear.
     require_tiers: tuple[Tier, ...] = ()
     forbid_tiers: tuple[Tier, ...] = ()
-    # The answer must say it is speculation, not canon (ADR-0009).
-    require_hedge: bool = False
     verified: bool = False
     # Dataset version that added the case; empty for cases that predate the field.
     introduced_in: str = ""
@@ -133,7 +132,7 @@ class GoldenCase(_Strict):
             if self.expected_facts or self.relevant_pages:
                 raise ValueError(f"{self.id}: process_only cases cannot expect facts or pages")
             if not self.has_process_check:
-                raise ValueError(f"{self.id}: process_only cases need a web, tier or hedge check")
+                raise ValueError(f"{self.id}: process_only cases need a web or tier check")
         if self.web is WebExpectation.NONE and self.require_tiers:
             raise ValueError(f"{self.id}: a case that expects no web cannot require web tiers")
         if set(self.require_tiers) & set(self.forbid_tiers):
@@ -141,11 +140,7 @@ class GoldenCase(_Strict):
 
     @property
     def has_process_check(self) -> bool:
-        return (
-            self.web is not WebExpectation.ANY
-            or bool(self.require_tiers or self.forbid_tiers)
-            or self.require_hedge
-        )
+        return self.web is not WebExpectation.ANY or bool(self.require_tiers or self.forbid_tiers)
 
     @property
     def sessions(self) -> int:

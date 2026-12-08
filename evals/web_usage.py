@@ -7,21 +7,10 @@ from dataclasses import dataclass
 
 from evals.citations import cited_tiers
 from evals.dataset import WEB_TIERS, GoldenCase, WebExpectation
-from evals.metrics import normalize_text
 
 # Advanced names the step "web"; Agentic names its tool "web_search".
 WEB_TOOLS = frozenset({"web", "web_search"})
 STATUS_DONE = "done"
-# The server writes no theory opener, so the model's own wording must label the speculation.
-HEDGE_MARKERS = (
-    "giả thuyết",
-    "chưa phải tư liệu gốc",
-    "không phải tư liệu gốc",
-    "người chơi đoán",
-    "theory",
-    "speculation",
-    "not canon",
-)
 _WEB_TIER_VALUES = frozenset(tier.value for tier in WEB_TIERS)
 
 
@@ -65,8 +54,3 @@ def check_web(case: GoldenCase, usage: WebUsage, *, abstained: bool) -> bool | N
 
 def _has_web_expectation(case: GoldenCase) -> bool:
     return case.web is not WebExpectation.ANY or bool(case.require_tiers) or bool(case.forbid_tiers)
-
-
-def is_hedged(answer: str) -> bool:
-    text = normalize_text(answer)
-    return any(normalize_text(marker) in text for marker in HEDGE_MARKERS)

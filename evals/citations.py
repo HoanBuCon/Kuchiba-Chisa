@@ -6,11 +6,10 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from evals.dataset import WEB_TIERS, Tier
+from evals.dataset import Tier
 
 MARKER = re.compile(r"\[(\d+)\]")
 _KNOWN_TIERS = frozenset(tier.value for tier in Tier)
-_WEB_TIER_VALUES = frozenset(tier.value for tier in WEB_TIERS)
 
 
 @dataclass(frozen=True)
@@ -50,7 +49,7 @@ def check_citations(answer: str, citations: object) -> CitationCheck | None:
     tier_by_index = _tiers_by_index(entries)
     problems = [
         *_tier_problems(entries),
-        *_index_problems(entries, tier_by_index),
+        *_index_problems(entries),
         *_marker_problems(markers_in(answer), tier_by_index),
     ]
     return CitationCheck(tuple(problems))
@@ -75,29 +74,18 @@ def _tier_problems(entries: Sequence[Mapping[str, object]]) -> list[str]:
     return problems
 
 
-def _index_problems(
-    entries: Sequence[Mapping[str, object]], tier_by_index: Mapping[int, str]
-) -> list[str]:
+def _index_problems(entries: Sequence[Mapping[str, object]]) -> list[str]:
     indexes = [item.get("index") for item in entries]
     if any(not isinstance(index, int) or index < 1 for index in indexes):
         return ["index_invalid"]
-    problems = []
-    if len(set(indexes)) != len(indexes):
-        problems.append("index_duplicate")
-    corpus = [i for i, tier in tier_by_index.items() if tier not in _WEB_TIER_VALUES]
-    web = [i for i, tier in tier_by_index.items() if tier in _WEB_TIER_VALUES]
-    # Web sources are numbered after every cited corpus source (design 3.1).
-    if corpus and web and min(web) < max(corpus):
-        problems.append("web_index_before_corpus")
-    return problems
+    return ["index_duplicate"] if len(set(indexes)) != len(indexes) else []
 
 
 def _marker_problems(markers: Sequence[int], tier_by_index: Mapping[int, str]) -> list[str]:
     problems = []
     if any(number not in tier_by_index for number in markers):
         problems.append("marker_unknown")
-    if any(tier_by_index.get(number) in _WEB_TIER_VALUES for number in markers):
-        problems.append("web_marker")
+    # Corpus and web sources share one numbering, assigned by first appearance in the answer.
     first_seen = list(dict.fromkeys(markers))
     if first_seen != list(range(1, len(first_seen) + 1)):
         problems.append("marker_not_contiguous")

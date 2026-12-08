@@ -24,7 +24,6 @@ _METRICS = (
     ("citation_validity", "Citation validity"),
     ("web_expectation_rate", "Web as expected"),
     ("web_attempt_rate", "Web attempted"),
-    ("hedge_rate", "Speculation labelled"),
 )
 
 

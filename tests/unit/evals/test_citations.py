@@ -1,4 +1,4 @@
-"""Citation v2 structure: `[n]` contiguous from 1, tiers present, web never inline (GRD-006)."""
+"""Citation v2 structure: `[n]` contiguous from 1 by first appearance, tiers present (GRD-006)."""
 
 from evals.citations import check_citations, cited_tiers, has_v2_fields, markers_in
 
@@ -40,14 +40,14 @@ def test_markers_must_start_at_one_and_follow_first_appearance() -> None:
         assert check is not None and "marker_not_contiguous" in check.problems
 
 
-def test_web_and_community_citations_never_carry_a_marker() -> None:
+def test_web_and_community_citations_may_carry_a_marker() -> None:
     citations = [_citation(1), _citation(2, "web_wiki"), _citation(3, "community")]
 
     web = check_citations("A [1]. B [2].", citations)
     forum = check_citations("A [1]. B [2]. C [3].", citations)
 
-    assert web is not None and "web_marker" in web.problems
-    assert forum is not None and "web_marker" in forum.problems
+    assert web is not None and web.ok
+    assert forum is not None and forum.ok
 
 
 def test_missing_or_unknown_tier_is_reported() -> None:
@@ -68,10 +68,16 @@ def test_duplicate_or_invalid_indexes_are_reported() -> None:
     assert invalid is not None and "index_invalid" in invalid.problems
 
 
-def test_web_sources_are_numbered_after_the_corpus_sources() -> None:
-    wrong = check_citations("A [2].", [_citation(1, "web_official"), _citation(2)])
+def test_a_web_source_cited_first_takes_the_first_number() -> None:
+    check = check_citations("A [1]. B [2].", [_citation(1, "web_official"), _citation(2)])
 
-    assert wrong is not None and "web_index_before_corpus" in wrong.problems
+    assert check is not None and check.ok
+
+
+def test_the_neutral_web_tier_of_the_agent_loop_is_known() -> None:
+    check = check_citations("A [1].", [_citation(1, "web")])
+
+    assert check is not None and check.ok
 
 
 def test_every_problem_is_listed_not_only_the_first() -> None:
