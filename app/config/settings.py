@@ -228,6 +228,13 @@ class Settings(BaseSettings):
     # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.
     ADV_CONTEXT_PACKER: bool = False
     ADV_PARENT_EXPANSION: bool = False
+    # Advanced RAG v2.1 S5 (ADV-013, KNW-008): web snippets for non-lore questions, never canon.
+    # Needs ENABLE_PAID_SEARCH and a search key; hosts outside the allowlist are dropped.
+    ADV_WEB: bool = False
+    ADV_WEB_ALLOWED_DOMAINS: str = "wutheringwaves.kurogames.com,wutheringwaves.fandom.com"
+    ADV_WEB_TIMEOUT_SECONDS: float = Field(default=2.5, gt=0, le=10.0)
+    ADV_WEB_MAX_RESULTS: int = Field(default=3, ge=1, le=5)
+    ADV_WEB_CACHE_TTL_SECONDS: int = Field(default=3_600, ge=0, le=86_400)
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)
     # Turns not yet summarized beyond this many tokens queue a rolling summary (CONV-003).

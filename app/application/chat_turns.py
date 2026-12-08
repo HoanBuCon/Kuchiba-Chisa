@@ -77,6 +77,7 @@ from app.domain.services.chisa_voice import (
     AGENTIC_ROLE_REVOKED_NOTICE,
     INPUT_BLOCKED,
     MEMORY_CONSENT_REQUIRED,
+    WEB_SOURCES_LEAD,
 )
 from app.domain.services.community.ambient_manager import AmbientMoodManager
 from app.domain.services.community.context_block import CommunityContextBuilder
@@ -103,8 +104,12 @@ from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
 from app.domain.services.knowledge.understanding import (
     IQuestionUnderstander,
     PriorTurn,
+    QuestionType,
+    Understanding,
     UnderstandingError,
+    WebNeed,
 )
+from app.domain.services.knowledge.web_context import WebContext, WebFindings, WebSource
 from app.domain.services.remember_intent import remember_request
 from app.domain.services.state_manager import StateManager
 from app.domain.services.token_cost import TokenPrices, estimate_cost_usd
@@ -117,6 +122,7 @@ UNDERSTAND_STEP = register_step("understand", StepKind.ROUTE)
 RETRIEVE_STEP = register_step("retrieve", StepKind.RETRIEVE)
 COMPOSE_STEP = register_step("compose", StepKind.GENERATE)
 CONTEXT_PACK_STEP = register_step("context_pack", StepKind.PREPARE)
+WEB_SEARCH_STEP = register_step("web_search", StepKind.RETRIEVE)
 PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
@@ -331,6 +337,30 @@ class _TurnPlan:
     english: str | None = None
     degraded: tuple[str, ...] = ()
     subqueries: tuple[str, ...] = ()
+    # Empty unless the plan allows web; a maybe-need gives way once the corpus answers alone.
+    web_query: str = ""
+    web_required: bool = False
+
+
+def _web_query(understood: Understanding) -> str:
+    """Lore canon and an unclassified question never reach the web (KNW-008)."""
+    if understood.question_type in (None, QuestionType.LORE_CANON):
+        return ""
+    if understood.web_need is WebNeed.NONE:
+        return ""
+    return understood.web_query or understood.query
+
+
+def _corpus_is_strong(found: AdvancedEvidence) -> bool:
+    return bool(found.listed) or (bool(found.evidence) and not found.abstain)
+
+
+def _with_web_sources(answer: ComposedAnswer, sources: Sequence[WebSource]) -> ComposedAnswer:
+    """Marks web links as not canon in the application layer, outside every protected prompt."""
+    if not sources or answer.abstained:
+        return answer
+    lines = (f"- {' '.join(source.title.split())}: {source.url}" for source in sources)
+    return replace(answer, text="\n\n".join((answer.text, "\n".join((WEB_SOURCES_LEAD, *lines)))))
 
 
 def _only_chisa(entities: Sequence[str]) -> bool:
@@ -408,7 +438,9 @@ class AdvancedTurnService:
         community_context: ICommunityContext | None = None,
         community_builder: CommunityContextBuilder | None = None,
         context_packer: ContextPacker | None = None,
+        web: WebContext | None = None,
     ) -> None:
+        self._web = web
         self._context_packer = context_packer
         self._image_describer = image_describer
         self._community = community_context
@@ -671,19 +703,57 @@ class AdvancedTurnService:
             ):
                 yield event
             return
-        with self._telemetry.step(RETRIEVE_STEP):
-            found = await self._flow.retrieve(
-                request.message, budget, english=plan.english, subqueries=plan.subqueries
-            )
-        degraded = (*plan.degraded, *found.degraded)
+        web_task = self._start_web(plan)
+        try:
+            with self._telemetry.step(RETRIEVE_STEP):
+                found = await self._flow.retrieve(
+                    request.message, budget, english=plan.english, subqueries=plan.subqueries
+                )
+            web = await self._join_web(web_task, plan, found)
+        finally:
+            if web_task is not None and not web_task.done():
+                web_task.cancel()
+        degraded = (*plan.degraded, *found.degraded, *web.degraded)
         for item in found.evidence:
             yield _evidence_event(item)
-        composed = await self._compose(request, conversation, found, personal, budget)
-        answer = _bounded(request.message, composed)
+        if web.texts and not _corpus_is_strong(found):
+            # No lore to ground on: web text may answer a general question, never as canon.
+            composed = await self._companion(
+                request, conversation, personal, budget, web=web.texts
+            )
+        else:
+            composed = await self._compose(
+                request, conversation, found, personal, budget, web=web.texts
+            )
+        answer = _with_web_sources(_bounded(request.message, composed), web.sources)
         record = self._record(request, thread, decision, answer, degraded, budget, Lane.ADVANCED)
         image = self._entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, image):
             yield event
+
+    def _start_web(self, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
+        if self._web is None or not plan.web_query:
+            return None
+        return asyncio.create_task(self._search_web(self._web, plan.web_query))
+
+    async def _search_web(self, web: WebContext, query: str) -> WebFindings:
+        with self._telemetry.step(WEB_SEARCH_STEP) as span:
+            findings = await web.find(query)
+            span.set_web_search(len(findings.sources), findings.timed_out)
+            if findings.degraded:
+                span.set_status("degraded")
+            return findings
+
+    @staticmethod
+    async def _join_web(
+        task: asyncio.Task[WebFindings] | None, plan: _TurnPlan, found: AdvancedEvidence
+    ) -> WebFindings:
+        if task is None:
+            return WebFindings()
+        if not plan.web_required and _corpus_is_strong(found):
+            task.cancel()
+            return WebFindings()
+        return await task
 
     async def _companion_turn(
         self,
@@ -1055,6 +1125,8 @@ class AdvancedTurnService:
             Lane.ADVANCED,
             understood.query or request.message,
             subqueries=understood.subqueries,
+            web_query=_web_query(understood),
+            web_required=understood.web_need is WebNeed.REQUIRED,
         )
 
     def _count_understanding(self, outcome: str) -> None:

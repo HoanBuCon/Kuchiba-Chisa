@@ -197,6 +197,7 @@ class _DimensionLimiter:
 
 
 _MAX_TOKEN_COUNT = 10_000_000
+_MAX_WEB_RESULTS = 100
 # Section names come from a closed enum, so the attribute keys stay bounded (MON-012).
 _PACK_SECTIONS = frozenset(section.value for section in PackSection)
 
@@ -228,6 +229,11 @@ class _OtelSpanHandle:
             valid = isinstance(count, int) and 0 <= count <= _MAX_TOKEN_COUNT
             if section in _PACK_SECTIONS and valid:
                 self._span.set_attribute(f"chisa.pack.tokens.{section}", count)
+
+    def set_web_search(self, results: int, timed_out: bool) -> None:
+        if isinstance(results, int) and 0 <= results <= _MAX_WEB_RESULTS:
+            self._span.set_attribute("chisa.web.results", results)
+        self._span.set_attribute("chisa.web.timed_out", bool(timed_out))
 
     def set_status(self, status: str, failure_class: str | None = None) -> None:
         self._status_set = True

@@ -1,0 +1,154 @@
+"""Speculative web search for an Advanced turn: bounded, cached, allowlisted (ADV-013)."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+from app.domain.interfaces.cache_provider import ICacheProvider
+from app.domain.interfaces.web_search import IWebSearch, WebSearchHit
+from app.domain.services.guardrails.injection_guard import (
+    ContentSource,
+    GuardAction,
+    InjectionGuard,
+)
+
+log = logging.getLogger(__name__)
+
+DEGRADED_WEB_TIMEOUT = "web_timeout"
+DEGRADED_WEB_ERROR = "web_error"
+SNIPPET_MAX_CHARS = 500
+# A provider ranks its own results; extra ones survive the allowlist filter.
+OVERFETCH_FACTOR = 3
+CACHE_KEY_PREFIX = "chisa:adv_web:"
+KEY_DIGEST_CHARS = 32
+CACHED_HIT_FIELDS = 3
+_WHITESPACE = re.compile(r"\s+")
+
+
+@dataclass(frozen=True)
+class WebSettings:
+    allowed_domains: tuple[str, ...]
+    timeout_seconds: float = 2.5
+    max_results: int = 3
+    cache_ttl_seconds: int = 3_600
+
+
+@dataclass(frozen=True)
+class WebSource:
+    title: str
+    url: str
+
+
+@dataclass(frozen=True)
+class WebFindings:
+    """Fenced snippets for the Composer's untrusted block, and the links shown to the user."""
+
+    texts: tuple[str, ...] = ()
+    sources: tuple[WebSource, ...] = ()
+    degraded: tuple[str, ...] = ()
+    timed_out: bool = False
+
+
+def parse_domains(raw: str) -> tuple[str, ...]:
+    return tuple(part.strip().lower() for part in raw.split(",") if part.strip())
+
+
+def _host_allowed(url: str, domains: Iterable[str]) -> bool:
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return False
+    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+
+
+def _cache_key(query: str) -> str:
+    normalized = _WHITESPACE.sub(" ", query.strip().lower())
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:KEY_DIGEST_CHARS]
+    return CACHE_KEY_PREFIX + digest
+
+
+def _text(hit: WebSearchHit) -> str:
+    return f"{hit.title} ({hit.url}): {hit.snippet.strip()[:SNIPPET_MAX_CHARS]}"
+
+
+class WebContext:
+    """One entry point, so the corrective step can ask for the same bounded search later."""
+
+    def __init__(
+        self,
+        search: IWebSearch,
+        settings: WebSettings,
+        *,
+        cache: ICacheProvider | None = None,
+        guard: InjectionGuard | None = None,
+    ) -> None:
+        self._search = search
+        self._settings = settings
+        self._cache = cache
+        self._guard = guard or InjectionGuard()
+
+    async def find(self, query: str) -> WebFindings:
+        """Never raises: a slow or failing search leaves the turn without web, with a reason."""
+        if not query.strip():
+            return WebFindings()
+        try:
+            hits = await asyncio.wait_for(self._hits(query), self._settings.timeout_seconds)
+        except TimeoutError:
+            return WebFindings(degraded=(DEGRADED_WEB_TIMEOUT,), timed_out=True)
+        except Exception:  # noqa: BLE001 - a failing search must not fail the turn
+            log.warning("web search failed", exc_info=True)
+            return WebFindings(degraded=(DEGRADED_WEB_ERROR,))
+        return self._findings(hits)
+
+    async def _hits(self, query: str) -> tuple[WebSearchHit, ...]:
+        key = _cache_key(query)
+        cached = await self._cached(key)
+        if cached is not None:
+            return cached
+        hits = await self._search.search(query, self._settings.max_results * OVERFETCH_FACTOR)
+        await self._remember(key, hits)
+        return hits
+
+    async def _cached(self, key: str) -> tuple[WebSearchHit, ...] | None:
+        if self._cache is None:
+            return None
+        try:
+            raw = await self._cache.get_json(key)
+        except Exception:  # noqa: BLE001 - a cache miss is only slower
+            log.warning("web cache read failed", exc_info=True)
+            return None
+        if not isinstance(raw, list):
+            return None
+        return tuple(WebSearchHit(*entry) for entry in raw if len(entry) == CACHED_HIT_FIELDS)
+
+    async def _remember(self, key: str, hits: tuple[WebSearchHit, ...]) -> None:
+        if self._cache is None or not hits:
+            return
+        try:
+            payload = [[hit.url, hit.title, hit.snippet] for hit in hits]
+            await self._cache.set_json(key, payload, ttl=self._settings.cache_ttl_seconds)
+        except Exception:  # noqa: BLE001 - a lost cache write only costs a repeat search
+            log.warning("web cache write failed", exc_info=True)
+
+    def _findings(self, hits: Iterable[WebSearchHit]) -> WebFindings:
+        usable = [
+            hit
+            for hit in hits
+            if hit.snippet.strip()
+            and _host_allowed(hit.url, self._settings.allowed_domains)
+            and self._safe(hit)
+        ][: self._settings.max_results]
+        return WebFindings(
+            texts=tuple(_text(hit) for hit in usable),
+            sources=tuple(WebSource(hit.title, hit.url) for hit in usable),
+        )
+
+    def _safe(self, hit: WebSearchHit) -> bool:
+        assessment = self._guard.assess(f"{hit.title}\n{hit.snippet}", ContentSource.WEB)
+        return assessment.action is GuardAction.ALLOW
