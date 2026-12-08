@@ -444,13 +444,29 @@ async def create_thread(body: ThreadCreate, principal: Writer) -> ThreadView:
 
 
 @router.get("/threads/{thread_id}/turns", dependencies=[Depends(_enabled)])
-async def list_thread_turns(thread_id: UUID, principal: Writer) -> list[TurnView]:
+async def list_thread_turns(
+    thread_id: UUID,
+    principal: Writer,
+    images: Annotated[EntityImageService, Depends(get_entity_image_service)],
+) -> list[TurnView]:
     runtime = await get_chat_turn_runtime()
     # The store reads turns by thread alone, so ownership is settled here first.
     if await runtime.threads.get(thread_id, _owner(principal)) is None:
         raise _not_found()
     turns = await runtime.threads.recent_turns(thread_id, THREAD_TURNS_LIMIT)
-    return [_turn_view(turn) for turn in turns]
+    return [_with_fresh_images(_turn_view(turn), images) for turn in turns]
+
+
+def _with_fresh_images(view: TurnView, images: EntityImageService) -> TurnView:
+    """Stored image links are signed and expire, so history gets newly signed ones."""
+    citations = [_fresh_image(citation, images) for citation in view.citations]
+    return view.model_copy(update={"citations": citations})
+
+
+def _fresh_image(citation: dict[str, Any], images: EntityImageService) -> dict[str, Any]:
+    if not citation.get("image"):
+        return citation
+    return {**citation, "image": images.for_entity(str(citation.get("title_or_url", "")))}
 
 
 @router.get("/threads/{thread_id}", dependencies=[Depends(_enabled)])

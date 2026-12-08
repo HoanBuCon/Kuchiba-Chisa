@@ -1,6 +1,7 @@
 """`/api/v2` stays closed behind its flag, and a failed turn exposes only a voice constant."""
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
@@ -87,6 +88,7 @@ def client(monkeypatch) -> TestClient:
     app.include_router(chat_v2.router, prefix="/api/v2")
     app.dependency_overrides[get_current_principal] = lambda: PRINCIPAL
     app.dependency_overrides[get_effective_permissions] = guest_permissions
+    app.dependency_overrides[chat_v2.get_entity_image_service] = FreshImages
     return TestClient(app)
 
 
@@ -204,6 +206,26 @@ def test_thread_turns_read_back_with_their_citations(client, monkeypatch) -> Non
     assert response.status_code == 200
     assert response.json()[0]["answer"] == "Là em đó Senpai."
     assert response.json()[0]["citations"] == [{"evidence_id": "wiki:1:a"}]
+
+
+class FreshImages:
+    """Signs a new link on every call, so a stored link can be told from a refreshed one."""
+
+    def for_entity(self, title):
+        return {"url": f"/api/v2/images/fresh?title={title}"}
+
+
+def test_stored_citation_images_are_signed_again_on_read(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+    threads = OwnedThreads(normalize_user_id_str("user-1"))
+    stale = {"evidence_id": "kb:1", "title_or_url": "Chisa", "image": {"url": "/old?expires=1"}}
+    threads.turn = replace(threads.turn, citations=(stale, {"evidence_id": "wiki:1:a"}))
+    monkeypatch.setattr(Runtime, "threads", threads)
+
+    citations = client.get(f"/api/v2/threads/{threads.thread.id}/turns").json()[0]["citations"]
+
+    assert citations[0]["image"] == {"url": "/api/v2/images/fresh?title=Chisa"}
+    assert "image" not in citations[1]
 
 
 def test_turns_of_another_owner_read_as_missing(client, monkeypatch) -> None:
