@@ -2,6 +2,7 @@
 
 from app.domain.ingestion.entity_linking import EntityLinker
 from app.domain.ingestion.knowledge import Alias, Entity, KnowledgeBase
+from app.domain.interfaces.embedding_provider import EmbeddingUnavailableError
 from app.domain.interfaces.reranker import (
     RerankerDataBoundary,
     RerankerFailureKind,
@@ -51,13 +52,20 @@ class Embedder:
         return [0.1]
 
 
+class DownEmbedder:
+    async def embed_text(self, text, prefix="query: "):
+        raise EmbeddingUnavailableError("inference down")
+
+
 class Index:
     def __init__(self, hits) -> None:
         self.hits = hits
         self.calls = []
+        self.vectors = []
 
     async def search(self, text, vector, *, own_titles, mentioned, limit):
         self.calls.append((text, tuple(own_titles), tuple(mentioned), limit))
+        self.vectors.append(tuple(vector))
         return self.hits
 
 
@@ -217,3 +225,24 @@ async def test_a_blank_english_query_falls_back_to_the_translator() -> None:
     await service.search("Chisa học ở đâu?", english="  ")
 
     assert index.calls[0][0] == "Where does Chisa study?"
+
+
+async def test_embedding_outage_searches_sparse_only_and_flags_degraded() -> None:
+    service, index = _service([_hit(1)], embedder=DownEmbedder())
+
+    result = await service.search("Chisa học ở đâu?")
+
+    assert index.vectors == [()]
+    assert result.degraded == ("embedding_unavailable",)
+    assert len(result.evidence) == 1
+
+
+async def test_embedding_and_reranker_outage_together_keep_the_fused_order() -> None:
+    rerankers = [Reranker(error=RerankerFailureKind.UNAVAILABLE)]
+    service, _ = _service([_hit(1), _hit(2)], embedder=DownEmbedder(), rerankers=rerankers)
+
+    result = await service.search("Chisa?")
+
+    assert [item.evidence_id for item in result.evidence] == ["wiki:1:1", "wiki:1:2"]
+    assert "embedding_unavailable" in result.degraded
+    assert "rerank_skipped" in result.degraded

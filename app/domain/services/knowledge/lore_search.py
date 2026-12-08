@@ -8,7 +8,10 @@ from typing import Protocol
 
 from app.domain.ingestion.entity_linking import EntityLinker
 from app.domain.ingestion.text_normalization import normalize_text
-from app.domain.interfaces.embedding_provider import IEmbeddingProvider
+from app.domain.interfaces.embedding_provider import (
+    EmbeddingUnavailableError,
+    IEmbeddingProvider,
+)
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.interfaces.reranker import ICrossEncoderReranker, RerankerUnavailableError
 from app.domain.models.evidence import (
@@ -134,7 +137,7 @@ class LoreSearchService:
         query = normalize_text(english or "") or await self._english(original, degraded, budget)
         # Aliases are bilingual, so either wording may be the one that names the entity.
         entities = tuple(dict.fromkeys((*self._linker.link(query), *self._linker.link(original))))
-        vector = await self._embedder.embed_text(query, prefix=QUERY_PREFIX)
+        vector = await self._query_vector(query, degraded)
         # A relaxed search drops the entity channels, so a wrongly linked name cannot steer it.
         scoped = bool(entities) and not relaxed
         hits = await self._index.search(
@@ -149,6 +152,14 @@ class LoreSearchService:
         return LoreSearchResult(
             evidence, query, entities, tuple(degraded), strong and bool(hits), tuple(vector)
         )
+
+    async def _query_vector(self, query: str, degraded: list[str]) -> list[float]:
+        """An empty vector makes the index search lexically only (REL-005)."""
+        try:
+            return await self._embedder.embed_text(query, prefix=QUERY_PREFIX)
+        except EmbeddingUnavailableError:
+            degraded.append("embedding_unavailable")
+            return []
 
     async def _english(
         self, question: str, degraded: list[str], budget: LLMCallBudget | None

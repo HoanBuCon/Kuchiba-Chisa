@@ -119,3 +119,8 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-08 | R3 | [Giao diện OAuth và chuyển thread vãng lai (IAM-005, IAM-006, IAM-008)](2026-12-08_oauth-ui-iam008.md) |
 | 2026-12-08 | Composer | [Composer lore tự nhiên: trả lời từ kho và web, `[n]` do server đánh số lại (GRD-001…003, GRD-006, ADV-013)](2026-12-08_natural-composer.md) |
 | 2026-12-08 | Lore routing | [Định tuyến lore, giả thuyết, tin tức và trang item/location (ADV-002, ADV-003, ADV-013, KNW-001)](2026-12-08_lore-routing-tierb.md) |
+| 2026-12-09 | Độ tin cậy | [Lượt chat chạy tiếp khi inference đứt kết nối (REL-005)](2026-12-09_inference-degrade.md) |
+| 2026-12-09 | Discord | [`/clear` toàn guild chạy thành job nền (IAM-009, REL-004)](2026-12-09_guild-clear-job.md) |
+| 2026-12-09 | Tracing | [Span Agentic nằm trọn dưới `chat.turn` (ADR-0007)](2026-12-09_tracing-agent-nesting.md) |
+| 2026-12-09 | Deploy | [Email ACME tuỳ chọn ở chế độ Tunnel](2026-12-09_caddy-acme-tunnel.md) |
+| 2026-12-09 | Deploy | [Lệnh làm mới dải IP Cloudflare](2026-12-09_cloudflare-ips-refresh.md) |

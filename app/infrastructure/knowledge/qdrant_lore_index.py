@@ -95,6 +95,9 @@ class QdrantLoreIndex:
             filter=_public_and(),
             limit=limit,
         )
+        if not vector:
+            # Embedding was unavailable, so only the lexical channel can run (REL-005).
+            return [lexical], [weights.lexical]
         channels = [dense(_public_and()), lexical]
         channel_weights = [weights.dense, weights.lexical]
         if own_titles:

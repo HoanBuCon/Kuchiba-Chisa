@@ -4478,7 +4478,7 @@
     },
     "/api/v2/guilds/me/memory": {
       "delete": {
-        "description": "Admin `/clear scope:all`: erases the token's guild only, idempotently.",
+        "description": "Admin `/clear scope:all`: queues the token's guild erasure, or joins the one in flight.",
         "operationId": "clear_guild_memory_api_v2_guilds_me_memory_delete",
         "parameters": [
           {
@@ -4497,16 +4497,13 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {}
               }
             },
-            "description": "Successful Response"
-          },
-          "202": {
-            "description": "Some erasure is pending retry"
+            "description": "Erasure queued as a durable job"
           },
           "422": {
             "content": {
@@ -4520,6 +4517,51 @@
           }
         },
         "summary": "Clear Guild Memory",
+        "tags": [
+          "Guild memory"
+        ]
+      }
+    },
+    "/api/v2/guilds/me/memory/jobs/{job_id}": {
+      "get": {
+        "description": "Progress of one guild erasure: `running`, `completed` or `failed` (re-run `/clear`).",
+        "operationId": "get_guild_clear_job_api_v2_guilds_me_memory_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such job in this guild"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Guild Clear Job",
         "tags": [
           "Guild memory"
         ]

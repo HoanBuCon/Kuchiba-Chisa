@@ -1,22 +1,38 @@
-"""Admin `/clear` over v2: authorization, isolation, idempotency, mode scope (IAM-009)."""
+"""Admin `/clear` over v2: authorization, isolation, idempotency, mode scope (IAM-009, REL-004)."""
 
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.dialects import postgresql
 
 from app.application.dependencies import (
-    get_chat_admission_control,
     get_clear_community_memory_use_case,
-    get_clear_guild_memory_use_case,
+    get_request_guild_clear_use_case,
 )
 from app.application.security.memory_subject import guild_member_key, memory_subject
 from app.application.usecases.clear_guild_memory import ClearGuildMemoryUseCase
+from app.application.usecases.request_guild_clear import (
+    GUILD_CLEAR_MAX_ATTEMPTS,
+    GuildClearTicket,
+    RequestGuildClearUseCase,
+    guild_clear_principal,
+)
+from app.domain.interfaces.guild_clear_jobs import GuildClearJobState, GuildClearJobView
+from app.domain.models.background_job import BackgroundJobType, ClaimedBackgroundJob
 from app.domain.value_objects.principal import PrincipalContext
+from app.infrastructure.background.guild_clear_handler import (
+    GuildClearIncompleteError,
+    GuildClearJobHandler,
+)
+from app.infrastructure.background.job_handlers import DurableJobPayloadError
 from app.infrastructure.database.engine import get_db_session
+from app.infrastructure.database.repositories.guild_clear_jobs import PostgresGuildClearJobs
 from app.infrastructure.database.repositories.guild_member_repository import GuildMemberRepository
 from app.interface.api.dependencies.security import get_current_principal
 from app.interface.api.routes import guild_memory_v2
@@ -111,21 +127,39 @@ class World:
         self.use_case = ClearGuildMemoryUseCase(
             self.users, self.community, Directory(self.members).factory
         )
+        self.requests = FakeRequests()
 
     def owner(self, guild: str, member: str) -> str:
         return memory_subject(_bot(tenant_id=guild), member)
 
 
-def _client(world: World, principal: PrincipalContext, monkeypatch, admission=None):
+class FakeRequests:
+    """Stands in for the queueing use case; records what the route asked for."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.job_id = uuid.uuid4()
+        self.already_queued = False
+        self.jobs: dict[tuple[str, uuid.UUID], GuildClearJobView] = {}
+
+    async def execute(self, session, guild_id, mode):
+        self.calls.append((guild_id, mode))
+        job = GuildClearJobView(self.job_id, mode, GuildClearJobState.RUNNING)
+        return GuildClearTicket(job, self.already_queued)
+
+    async def status(self, session, guild_id, job_id):
+        return self.jobs.get((guild_id, job_id))
+
+
+def _client(world: World, principal: PrincipalContext, monkeypatch):
     monkeypatch.setattr(guild_memory_v2.settings, "CHAT_V2_ENABLED", True)
     app = FastAPI()
     app.include_router(guild_memory_v2.router, prefix="/api/v2")
     overrides = app.dependency_overrides
     overrides[get_current_principal] = lambda: principal
     overrides[get_db_session] = lambda: None
-    overrides[get_clear_guild_memory_use_case] = lambda: world.use_case
     overrides[get_clear_community_memory_use_case] = lambda: world.community
-    overrides[get_chat_admission_control] = lambda: admission or Admission()
+    overrides[get_request_guild_clear_use_case] = lambda: world.requests
     return TestClient(app)
 
 
@@ -137,33 +171,30 @@ def _delete(client, mode: str):
 
 
 @pytest.mark.parametrize("mode", ["community", "private", "all"])
-def test_a_non_admin_is_refused_and_nothing_is_erased(monkeypatch, mode) -> None:
+def test_a_non_admin_is_refused_and_nothing_is_queued(monkeypatch, mode) -> None:
     world = World()
     client = _client(world, _bot("chat:write", "chat:clear", "community:clear:self"), monkeypatch)
 
     assert _delete(client, mode).status_code == 403
-    assert world.users.executed == []
-    assert world.community.calls == []
+    assert world.requests.calls == []
 
 
-def test_community_admin_cannot_erase_private_memory(monkeypatch) -> None:
+def test_community_admin_cannot_queue_private_memory_erasure(monkeypatch) -> None:
     world = World()
     client = _client(world, _bot(ADMIN_COMMUNITY), monkeypatch)
 
     assert _delete(client, "private").status_code == 403
     assert _delete(client, "all").status_code == 403
-    assert world.users.executed == []
-    assert world.community.calls == []
+    assert world.requests.calls == []
 
 
-def test_private_admin_cannot_erase_community_memory(monkeypatch) -> None:
+def test_private_admin_cannot_queue_community_memory_erasure(monkeypatch) -> None:
     world = World()
     client = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
 
     assert _delete(client, "community").status_code == 403
     assert _delete(client, "all").status_code == 403
-    assert world.community.calls == []
-    assert world.users.executed == []
+    assert world.requests.calls == []
 
 
 def test_a_web_principal_is_refused_even_with_admin_scopes(monkeypatch) -> None:
@@ -180,7 +211,7 @@ def test_a_web_principal_is_refused_even_with_admin_scopes(monkeypatch) -> None:
     client = _client(world, web, monkeypatch)
 
     assert _delete(client, "all").status_code == 403
-    assert world.users.executed == []
+    assert world.requests.calls == []
 
 
 @pytest.mark.parametrize("tenant_id", [None, "DM"])
@@ -191,7 +222,7 @@ def test_a_token_without_a_guild_is_refused(monkeypatch, tenant_id) -> None:
     )
 
     assert _delete(client, "all").status_code == 403
-    assert world.users.executed == []
+    assert world.requests.calls == []
 
 
 def test_the_guild_comes_from_the_token_not_the_request(monkeypatch) -> None:
@@ -204,9 +235,8 @@ def test_the_guild_comes_from_the_token_not_the_request(monkeypatch) -> None:
         headers={"x-guild-id": OTHER_GUILD},
     )
 
-    assert response.status_code == 200
-    assert world.community.calls[0]["guild_id"] == GUILD
-    assert set(world.users.executed) == {world.owner(GUILD, "u1"), world.owner(GUILD, "u2")}
+    assert response.status_code == 202
+    assert world.requests.calls == [(GUILD, "all")]
 
 
 def test_an_unknown_mode_is_rejected(monkeypatch) -> None:
@@ -222,22 +252,122 @@ def test_the_route_is_hidden_while_chat_v2_is_off(monkeypatch) -> None:
     assert _delete(client, "all").status_code == 404
 
 
-# --- scope of each mode and isolation ---------------------------------------------------------
+# --- the request returns a job id instead of waiting ------------------------------------------
 
 
-def test_private_erases_every_member_of_this_guild_only(monkeypatch) -> None:
+def test_clear_returns_202_with_the_job_id_and_no_other_identifier(monkeypatch) -> None:
     world = World()
     client = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
 
     response = _delete(client, "private")
 
-    assert response.status_code == 200
+    assert response.status_code == 202
     assert response.json() == {
-        "status": "ok",
-        "members": 2,
-        "members_pending": 0,
-        "members_skipped": 0,
+        "status": "accepted",
+        "job_id": str(world.requests.job_id),
+        "mode": "private",
+        "already_queued": False,
     }
+    assert GUILD not in response.text and "admin-1" not in response.text
+
+
+def test_a_repeated_clear_reports_the_job_already_queued(monkeypatch) -> None:
+    world = World()
+    world.requests.already_queued = True
+    client = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
+
+    assert _delete(client, "private").json()["already_queued"] is True
+
+
+def _job_url(job_id) -> str:
+    return f"/api/v2/guilds/me/memory/jobs/{job_id}"
+
+
+def test_job_status_reports_the_state_for_an_admin_of_that_mode(monkeypatch) -> None:
+    world = World()
+    job_id = uuid.uuid4()
+    world.requests.jobs[(GUILD, job_id)] = GuildClearJobView(
+        job_id, "private", GuildClearJobState.COMPLETED
+    )
+    client = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
+
+    response = client.get(_job_url(job_id))
+
+    assert response.status_code == 200
+    assert response.json() == {"job_id": str(job_id), "mode": "private", "status": "completed"}
+
+
+def test_job_status_of_another_guild_reads_as_unknown(monkeypatch) -> None:
+    world = World()
+    job_id = uuid.uuid4()
+    world.requests.jobs[(OTHER_GUILD, job_id)] = GuildClearJobView(
+        job_id, "private", GuildClearJobState.RUNNING
+    )
+    client = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
+
+    assert client.get(_job_url(job_id)).status_code == 404
+
+
+def test_job_status_needs_the_scopes_of_the_jobs_mode(monkeypatch) -> None:
+    world = World()
+    job_id = uuid.uuid4()
+    world.requests.jobs[(GUILD, job_id)] = GuildClearJobView(
+        job_id, "all", GuildClearJobState.RUNNING
+    )
+
+    private_only = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
+    assert private_only.get(_job_url(job_id)).status_code == 403
+    member = _client(world, _bot("chat:write", "chat:clear"), monkeypatch)
+    assert member.get(_job_url(job_id)).status_code == 403
+
+
+# --- the worker handler erases exactly the guild in the job ------------------------------------
+
+
+def _claimed(mode: str, guild_id: str | None = GUILD, payload_guild: str | None = GUILD):
+    return ClaimedBackgroundJob(
+        job_id=uuid.uuid4(),
+        job_type=BackgroundJobType.GUILD_CLEAR,
+        idempotency_key=f"guild-clear:{uuid.uuid4().hex}",
+        payload={"guild_id": payload_guild, "mode": mode},
+        payload_version=1,
+        principal_id=guild_clear_principal(GUILD),
+        tenant_id=guild_id,
+        attempt_count=1,
+        max_attempts=GUILD_CLEAR_MAX_ATTEMPTS,
+        lease_owner="worker-a",
+        lease_token=uuid.uuid4(),
+        lease_expires_at=datetime.now(UTC) + timedelta(minutes=5),
+    )
+
+
+class FakeSessions:
+    def __init__(self) -> None:
+        self.session = AsyncMock()
+
+    def __call__(self):
+        return self
+
+    async def __aenter__(self):
+        return self.session
+
+    async def __aexit__(self, *exc) -> None:
+        return None
+
+
+async def _run(world: World, mode: str, admission=None) -> FakeSessions:
+    sessions = FakeSessions()
+    handler = GuildClearJobHandler(sessions, world.use_case, admission or Admission())
+    await handler.handle(_claimed(mode))
+    return sessions
+
+
+@pytest.mark.asyncio
+async def test_private_erases_every_member_of_this_guild_only() -> None:
+    world = World()
+
+    sessions = await _run(world, "private")
+
     assert set(world.users.memory) == {
         world.owner(OTHER_GUILD, "u1"),
         world.owner(OTHER_GUILD, "u3"),
@@ -245,36 +375,36 @@ def test_private_erases_every_member_of_this_guild_only(monkeypatch) -> None:
         world.web_owner,
     }
     assert world.community.calls == []
+    sessions.session.commit.assert_awaited_once()
 
 
-def test_a_member_in_two_guilds_keeps_the_other_guilds_memory(monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_a_member_in_two_guilds_keeps_the_other_guilds_memory() -> None:
     world = World()
-    client = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
 
-    _delete(client, "private")
+    await _run(world, "private")
 
     assert world.owner(OTHER_GUILD, "u1") in world.users.memory
     assert world.dm_owner in world.users.memory
 
 
-def test_community_touches_only_the_guild_state_and_no_personal_memory(monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_community_touches_only_the_guild_state_and_no_personal_memory() -> None:
     world = World()
-    client = _client(world, _bot(ADMIN_COMMUNITY), monkeypatch)
 
-    response = _delete(client, "community")
+    await _run(world, "community")
 
-    assert response.status_code == 200
     assert world.community.calls == [
         {"guild_id": GUILD, "scope": "all", "channel_id": None, "user_id": None}
     ]
     assert world.users.executed == []
 
 
-def test_all_clears_community_and_every_members_private_memory(monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_all_clears_community_and_every_members_private_memory() -> None:
     world = World()
-    client = _client(world, _bot(ADMIN_COMMUNITY, ADMIN_PRIVATE), monkeypatch)
 
-    assert _delete(client, "all").status_code == 200
+    await _run(world, "all")
 
     assert [call["guild_id"] for call in world.community.calls] == [GUILD]
     assert set(world.users.memory) == {
@@ -285,81 +415,194 @@ def test_all_clears_community_and_every_members_private_memory(monkeypatch) -> N
     }
 
 
-def test_a_member_colliding_with_a_web_account_is_skipped(monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_a_member_colliding_with_a_web_account_is_skipped() -> None:
     world = World()
-    client = _client(
-        world, _bot(ADMIN_PRIVATE), monkeypatch, admission=Admission(blocked={"u2"})
-    )
 
-    response = _delete(client, "private")
+    await _run(world, "private", admission=Admission(blocked={"u2"}))
 
-    assert response.status_code == 200
-    assert response.json()["members_skipped"] == 1
     assert world.owner(GUILD, "u2") in world.users.memory
     assert world.owner(GUILD, "u1") not in world.users.memory
 
 
-def test_a_guild_with_no_known_members_completes(monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_a_guild_with_no_known_members_completes() -> None:
     world = World()
     world.use_case.directory_factory = Directory({}).factory
-    client = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
 
-    response = _delete(client, "private")
+    await _run(world, "private")
 
-    assert response.status_code == 200
-    assert response.json()["members"] == 0
+    assert world.users.executed == []
 
 
-# --- idempotency and retry ----------------------------------------------------------------------
-
-
-def test_clearing_twice_gives_the_same_outcome(monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_running_the_job_twice_gives_the_same_outcome() -> None:
     world = World()
-    client = _client(world, _bot(ADMIN_COMMUNITY, ADMIN_PRIVATE), monkeypatch)
 
-    first, second = _delete(client, "all"), _delete(client, "all")
+    await _run(world, "all")
+    await _run(world, "all")
 
-    assert (first.status_code, second.status_code) == (200, 200)
-    assert first.json() == second.json()
     assert world.owner(OTHER_GUILD, "u3") in world.users.memory
-
-
-def test_a_failed_member_returns_202_and_the_rerun_finishes_it(monkeypatch) -> None:
-    failing = memory_subject(_bot(), "u2")
-    world = World(fail_on={failing})
-    client = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
-
-    first = _delete(client, "private")
-
-    assert first.status_code == 202
-    assert first.json()["status"] == "pending_retry"
-    assert first.json()["members_pending"] == 1
-    assert failing in world.users.memory
-
-    world.users.fail_on.clear()
-    second = _delete(client, "private")
-
-    assert second.status_code == 200
-    assert failing not in world.users.memory
-
-
-def test_community_failure_is_reported_as_pending_but_members_are_still_erased(monkeypatch) -> None:
-    world = World(community_status="retry_required")
-    client = _client(world, _bot(ADMIN_COMMUNITY, ADMIN_PRIVATE), monkeypatch)
-
-    response = _delete(client, "all")
-
-    assert response.status_code == 202
     assert world.owner(GUILD, "u1") not in world.users.memory
 
 
-def test_responses_carry_counts_only_never_identifiers(monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_a_failed_member_makes_the_job_retry_and_the_retry_finishes_it() -> None:
+    failing = memory_subject(_bot(), "u2")
+    world = World(fail_on={failing})
+
+    with pytest.raises(GuildClearIncompleteError):
+        await _run(world, "private")
+    assert failing in world.users.memory
+    assert world.owner(GUILD, "u1") not in world.users.memory
+
+    world.users.fail_on.clear()
+    await _run(world, "private")
+
+    assert failing not in world.users.memory
+
+
+@pytest.mark.asyncio
+async def test_community_failure_retries_the_job_but_members_are_still_erased() -> None:
+    world = World(community_status="retry_required")
+
+    with pytest.raises(GuildClearIncompleteError):
+        await _run(world, "all")
+
+    assert world.owner(GUILD, "u1") not in world.users.memory
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "job",
+    [
+        _claimed("all", guild_id=None),
+        _claimed("all", payload_guild=OTHER_GUILD),
+        _claimed("everything"),
+    ],
+)
+async def test_a_job_that_does_not_match_its_envelope_erases_nothing(job) -> None:
     world = World()
-    client = _client(world, _bot(ADMIN_PRIVATE), monkeypatch)
+    handler = GuildClearJobHandler(FakeSessions(), world.use_case, Admission())
 
-    body = _delete(client, "private").text
+    with pytest.raises(DurableJobPayloadError):
+        await handler.handle(job)
 
-    assert "u1" not in body and GUILD not in body and "job" not in body
+    assert world.users.executed == [] and world.community.calls == []
+
+
+# --- queueing and de-duplication ----------------------------------------------------------------
+
+
+class FakeJobs:
+    def __init__(self, active: GuildClearJobView | None = None) -> None:
+        self.active = active
+        self.locked: list[tuple[str, str]] = []
+        self.owners: list[uuid.UUID] = []
+
+    async def ensure_owner(self, principal_id):
+        self.owners.append(principal_id)
+
+    async def lock(self, guild_id, mode):
+        self.locked.append((guild_id, mode))
+
+    async def find_active(self, guild_id, mode):
+        return self.active
+
+    async def get(self, guild_id, job_id):
+        return self.active
+
+
+def _request_use_case(jobs: FakeJobs, queue):
+    return RequestGuildClearUseCase(queue, lambda session: jobs)
+
+
+@pytest.mark.asyncio
+async def test_a_new_request_queues_one_job_owned_by_a_synthetic_principal() -> None:
+    queue, jobs = AsyncMock(), FakeJobs()
+    queue.enqueue.return_value = uuid.uuid4()
+
+    ticket = await _request_use_case(jobs, queue).execute(None, GUILD, "all")
+
+    submission = queue.enqueue.await_args.args[1]
+    assert (ticket.already_queued, ticket.job.job_id) == (False, queue.enqueue.return_value)
+    assert jobs.locked == [(GUILD, "all")]
+    assert submission.job_type is BackgroundJobType.GUILD_CLEAR
+    assert submission.tenant_id == GUILD
+    assert submission.payload == {"guild_id": GUILD, "mode": "all"}
+    assert submission.principal_id == guild_clear_principal(GUILD)
+    assert submission.max_attempts == GUILD_CLEAR_MAX_ATTEMPTS
+    assert jobs.owners == [guild_clear_principal(GUILD)]
+
+
+def test_the_job_owner_is_never_a_member_memory_key() -> None:
+    member_owners = {uuid.UUID(memory_subject(_bot(tenant_id=GUILD), m)) for m in ("u1", "u2")}
+
+    assert guild_clear_principal(GUILD) not in member_owners
+    assert guild_clear_principal(GUILD) != guild_clear_principal(OTHER_GUILD)
+
+
+@pytest.mark.asyncio
+async def test_a_request_while_one_is_in_flight_returns_that_job() -> None:
+    running = GuildClearJobView(uuid.uuid4(), "all", GuildClearJobState.RUNNING)
+    queue, jobs = AsyncMock(), FakeJobs(running)
+
+    ticket = await _request_use_case(jobs, queue).execute(None, GUILD, "all")
+
+    assert ticket == GuildClearTicket(running, already_queued=True)
+    queue.enqueue.assert_not_awaited()
+    assert jobs.owners == []
+
+
+@pytest.mark.asyncio
+async def test_status_is_read_through_the_guild_scoped_lookup() -> None:
+    job = GuildClearJobView(uuid.uuid4(), "private", GuildClearJobState.FAILED)
+
+    found = await _request_use_case(FakeJobs(job), AsyncMock()).status(
+        None, GUILD, job.job_id
+    )
+
+    assert found == job
+
+
+@pytest.mark.asyncio
+async def test_job_queries_are_scoped_to_the_guild_and_type() -> None:
+    statements: list = []
+
+    class Session:
+        async def scalar(self, statement):
+            statements.append(statement)
+
+        async def execute(self, statement, params=None):
+            statements.append(statement)
+
+    jobs = PostgresGuildClearJobs(Session())
+    await jobs.lock(GUILD, "all")
+    assert await jobs.find_active(GUILD, "all") is None
+    assert await jobs.get(GUILD, uuid.uuid4()) is None
+
+    assert "pg_advisory_xact_lock" in str(statements[0])
+    for statement in statements[1:]:
+        compiled = statement.compile()
+        assert "tenant_id" in str(compiled) and "job_type" in str(compiled)
+        assert GUILD in compiled.params.values()
+
+
+@pytest.mark.asyncio
+async def test_the_job_owner_row_is_inactive_so_member_sweeps_skip_it() -> None:
+    statements: list = []
+
+    class Session:
+        async def execute(self, statement, params=None):
+            statements.append(statement)
+
+    owner = guild_clear_principal(GUILD)
+    await PostgresGuildClearJobs(Session()).ensure_owner(owner)
+
+    compiled = statements[0].compile(dialect=postgresql.dialect())
+    assert "ON CONFLICT (id) DO NOTHING" in str(compiled)
+    assert compiled.params["is_active"] is False
+    assert compiled.params["id"] == owner
 
 
 # --- caller's own community footprint --------------------------------------------------------

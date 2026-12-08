@@ -512,6 +512,18 @@ class AppContainer:
             directory_factory=GuildMemberRepository,
         )
 
+    @cached_property
+    def request_guild_clear_use_case(self):
+        from app.application.usecases.request_guild_clear import RequestGuildClearUseCase
+        from app.infrastructure.database.repositories.guild_clear_jobs import (
+            PostgresGuildClearJobs,
+        )
+
+        return RequestGuildClearUseCase(
+            queue=self.background_job_queue,
+            jobs_factory=PostgresGuildClearJobs,
+        )
+
 
 # Global container instance
     @cached_property
@@ -1021,9 +1033,9 @@ def get_clear_community_memory_use_case():
     return container.clear_community_memory_use_case
 
 
-def get_clear_guild_memory_use_case():
-    """FastAPI dependency for the Discord admin guild erasure."""
-    return container.clear_guild_memory_use_case
+def get_request_guild_clear_use_case():
+    """FastAPI dependency that queues the durable guild erasure."""
+    return container.request_guild_clear_use_case
 
 
 def get_memory_policy_service():

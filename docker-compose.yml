@@ -348,7 +348,17 @@ services:
       CHISA_DOMAIN: ${CHISA_DOMAIN:?CHISA_DOMAIN must be the public hostname}
       # Defaults to the hostname (direct HTTPS); ":80" in Cloudflare Tunnel mode.
       CHISA_SITE_ADDRESS: ${CHISA_SITE_ADDRESS:-${CHISA_DOMAIN}}
-      CHISA_ACME_EMAIL: ${CHISA_ACME_EMAIL:?CHISA_ACME_EMAIL must be set for Let's Encrypt}
+      # Required for direct HTTPS: empty makes Caddy refuse to start. The tunnel override supplies
+      # a placeholder because Caddy serves plain HTTP there and never requests certificates.
+      CHISA_ACME_EMAIL: ${CHISA_ACME_EMAIL:-}
+    # Name the missing variable instead of Caddy's "email: wrong argument count".
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        if [ -z "$$CHISA_ACME_EMAIL" ]; then
+        echo "CHISA_ACME_EMAIL must be set for direct HTTPS (Let's Encrypt contact)" >&2; exit 1; fi;
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     ports:
       - "80:80"
       - "443:443"

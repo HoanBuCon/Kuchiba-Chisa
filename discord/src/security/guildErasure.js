@@ -12,15 +12,17 @@ export function isCoreErasureCompleted(payload) {
   return Boolean(payload && COMPLETED_STATUSES.has(String(payload.status ?? '').toLowerCase()));
 }
 
+const IN_PROGRESS_STATUS = 'in_progress';
+
 async function runStep(step, logger, logContext, failures) {
   try {
     const payload = await step();
     if (!isCoreErasureCompleted(payload)) {
-      failures.push(logContext.step);
+      failures.push({ step: logContext.step, inProgress: payload?.status === IN_PROGRESS_STATUS });
       logger.warn({ ...logContext, status: payload?.status ?? null }, 'Core erasure not completed');
     }
   } catch (err) {
-    failures.push(logContext.step);
+    failures.push({ step: logContext.step, inProgress: false });
     logger.warn({ ...logContext, err }, 'Core erasure step failed');
   }
 }
@@ -29,7 +31,10 @@ async function runStep(step, logger, logContext, failures) {
  * Erase Core memory for every mapped member of a guild (and optionally the guild's
  * community memory), deleting local mappings only when all steps completed.
  *
- * @returns {Promise<{complete: boolean, totalUsers: number, failedSteps: number}>}
+ * `onStarted` fires once Core accepted the guild erasure as a background job; `inProgress` in the result means
+ * the job outlived the wait, is still running, and re-running the command joins it.
+ *
+ * @returns {Promise<{complete: boolean, totalUsers: number, failedSteps: number, inProgress?: boolean}>}
  */
 export async function eraseGuildMembers({
   guildId,
@@ -37,6 +42,7 @@ export async function eraseGuildMembers({
   coreRagClient,
   repositories,
   logger,
+  onStarted = null,
 }) {
   const failures = [];
 
@@ -49,7 +55,12 @@ export async function eraseGuildMembers({
 
   if (coreRagClient.usesGuildErasureV2?.()) {
     await runStep(
-      () => coreRagClient.clearGuildMemory({ guildId, mode: includeCommunity ? 'all' : 'private' }),
+      () =>
+        coreRagClient.clearGuildMemory({
+          guildId,
+          mode: includeCommunity ? 'all' : 'private',
+          ...(onStarted ? { onStarted } : {}),
+        }),
       logger,
       { guildId, step: 'guild' },
       failures,
@@ -93,5 +104,11 @@ export async function eraseGuildMembers({
     );
   }
 
-  return { complete, totalUsers: coreUserIds.length, failedSteps: failures.length };
+  const inProgress = failures.some((failure) => failure.inProgress);
+  return {
+    complete,
+    totalUsers: coreUserIds.length,
+    failedSteps: failures.length,
+    ...(inProgress ? { inProgress } : {}),
+  };
 }

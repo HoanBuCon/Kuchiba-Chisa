@@ -305,3 +305,15 @@ def test_tunnel_override_drops_the_published_ports() -> None:
     override = (ROOT / "deploy" / "compose.tunnel.override.yml").read_text(encoding="utf-8")
     assert "ports: !reset []" in override
     assert "v2.24" in override
+
+
+def test_acme_email_is_required_for_direct_https_but_optional_in_tunnel_mode() -> None:
+    base_email = _compose()["services"]["web"]["environment"]["CHISA_ACME_EMAIL"]
+    assert base_email == "${CHISA_ACME_EMAIL:-}"
+    startup = " ".join(_compose()["services"]["web"]["command"])
+    assert '[ -z "$$CHISA_ACME_EMAIL" ]' in startup
+    assert "exit 1" in startup
+    assert "exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile" in startup
+    assert "email {$CHISA_ACME_EMAIL}" in _caddyfile()
+    override = (ROOT / "deploy" / "compose.tunnel.override.yml").read_text(encoding="utf-8")
+    assert "CHISA_ACME_EMAIL: ${CHISA_ACME_EMAIL:-tunnel-mode-unused@example.invalid}" in override
