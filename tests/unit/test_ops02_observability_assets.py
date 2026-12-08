@@ -55,6 +55,8 @@ APPROVED_SLO_TARGETS = {
     "text-rag-total-p99": ("NFR-PERF-003", 0.99),
     "text-rag-ttft-p50": ("NFR-PERF-002", 0.5),
     "text-rag-ttft-p95": ("NFR-PERF-002", 0.95),
+    "advanced-ttft-p95": ("SLO-ADV", 0.95),
+    "advanced-ext-ttft-p95": ("SLO-ADV-EXT", 0.95),
 }
 
 
@@ -110,7 +112,7 @@ def test_openslo_documents_map_exactly_to_approved_requirements() -> None:
 def test_openslo_queries_preserve_all_srs_latency_thresholds() -> None:
     text = (OBSERVABILITY / "slo.yaml").read_text(encoding="utf-8")
 
-    for approved_boundary in ('le="1.5"', 'le="3.5"', 'le="8.0"', 'le="15.0"'):
+    for approved_boundary in ('le="1.5"', 'le="3.5"', 'le="7.0"', 'le="8.0"', 'le="15.0"'):
         assert approved_boundary in text
     assert 'le="0.75"' in text
     assert 'chisa_stage="provider_http"' in text
@@ -175,7 +177,7 @@ def test_three_dashboards_are_minimal_valid_and_operationally_distinct() -> None
         assert dashboard["schemaVersion"] >= 39
         assert dashboard["uid"] not in dashboard_uids
         dashboard_uids.add(dashboard["uid"])
-        assert 1 <= len(dashboard["panels"]) <= 8
+        assert 1 <= len(dashboard["panels"]) <= 12
         assert len({panel["id"] for panel in dashboard["panels"]}) == len(
             dashboard["panels"]
         )

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.domain.interfaces.llm_provider import LLMCallBudget
+from app.domain.services.knowledge.lane_router import Lane
 from app.domain.services.token_cost import TokenPrices
 
 FINISH_TOOL = "finish"
@@ -39,6 +40,8 @@ class AgentLimits:
         return self.max_llm_calls - 1
 
     def new_budget(self) -> LLMCallBudget:
-        return LLMCallBudget.with_deadline(
+        budget = LLMCallBudget.with_deadline(
             max_calls=self.max_llm_calls, timeout_seconds=self.deadline_seconds
         )
+        budget.lane = Lane.AGENTIC.value
+        return budget

@@ -33,6 +33,7 @@ from app.domain.interfaces.explicit_memory import IExplicitMemoryWriter, Remembe
 from app.domain.interfaces.image_describer import IImageDescriber, ImageDescriptionError
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMError
 from app.domain.interfaces.observability import (
+    BudgetKind,
     CounterSignal,
     HistogramSignal,
     IOperationalTelemetry,
@@ -100,6 +101,12 @@ from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import ComposedAnswer
 from app.domain.services.knowledge.context_packer import ContextPacker, PackInput
 from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
+from app.domain.services.knowledge.turn_budget import (
+    Extension,
+    narrow_to_companion,
+    new_advanced_budget,
+    request_extension,
+)
 from app.domain.services.knowledge.understanding import (
     IQuestionUnderstander,
     PriorTurn,
@@ -121,16 +128,19 @@ PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 AMBIENT_DIMENSIONS = ("joy", "sadness", "irritation", "shyness", "curiosity", "comfort")
-# The understanding step and the Composer; a turn never spends a third call (ADV-009).
-ADVANCED_MAX_LLM_CALLS = 2
 ADVANCED_DEADLINE_SECONDS = 30.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
 DEGRADED_UNDERSTANDING = "understanding_failed"
-# One vision call is added to the shared budget, so its cost is counted with the turn.
-IMAGE_DESCRIPTION_CALLS = 1
 IMAGE_UNREADABLE_NOTE = "The user attached an image, but it could not be read; say so honestly."
+_STOP_BUDGET_KIND = {
+    AgentStopReason.BUDGET_LLM_CALLS: BudgetKind.CALLS,
+    AgentStopReason.BUDGET_TOOL_CALLS: BudgetKind.CALLS,
+    AgentStopReason.BUDGET_TIME: BudgetKind.TIME,
+    AgentStopReason.BUDGET_TOKENS: BudgetKind.TOKENS,
+    AgentStopReason.BUDGET_COST: BudgetKind.COST,
+}
 log = logging.getLogger(__name__)
 # Asking the user back is a planned end of the loop, not a degradation.
 _CLEAN_STOPS = frozenset(
@@ -595,7 +605,7 @@ class AdvancedTurnService:
             return request
         note = IMAGE_UNREADABLE_NOTE
         if self._image_describer is not None:
-            budget.max_calls += IMAGE_DESCRIPTION_CALLS
+            request_extension(budget, Extension.VISION)
             try:
                 described = await self._image_describer.describe(request.images, budget)
             except (ImageDescriptionError, LLMError):
@@ -643,9 +653,7 @@ class AdvancedTurnService:
     def _new_budget(self, decision: ModeDecision) -> LLMCallBudget:
         if self._runs_agent(decision):
             return self._agent_limits.new_budget()
-        return LLMCallBudget.with_deadline(
-            max_calls=ADVANCED_MAX_LLM_CALLS, timeout_seconds=ADVANCED_DEADLINE_SECONDS
-        )
+        return new_advanced_budget(ADVANCED_DEADLINE_SECONDS)
 
     async def _answer(
         self,
@@ -682,7 +690,7 @@ class AdvancedTurnService:
         answer = _bounded(request.message, composed)
         record = self._record(request, thread, decision, answer, degraded, budget, Lane.ADVANCED)
         image = self._entity_image(found, answer)
-        async for event in self._deliver(request, record, answer, conversation, image):
+        async for event in self._deliver(request, record, answer, conversation, budget, image):
             yield event
 
     async def _companion_turn(
@@ -697,7 +705,7 @@ class AdvancedTurnService:
         companion = await self._companion(request, conversation, personal, budget)
         answer = _bounded(request.message, companion)
         record = self._record(request, thread, decision, answer, (), budget, Lane.COMPANION)
-        async for event in self._deliver(request, record, answer, conversation):
+        async for event in self._deliver(request, record, answer, conversation, budget):
             yield event
 
     async def _answer_agentic(
@@ -768,7 +776,7 @@ class AdvancedTurnService:
                 Lane.AGENTIC,
                 tool_calls=run.tool_calls,
             )
-            async for event in self._deliver(request, record, answer, conversation):
+            async for event in self._deliver(request, record, answer, conversation, budget):
                 yield event
             return
         lore = tuple(item for item in run.evidence if item.kind not in CONTEXT_KINDS)
@@ -803,7 +811,7 @@ class AdvancedTurnService:
             tool_calls=run.tool_calls,
         )
         image = self._entity_image(found, answer)
-        async for event in self._deliver(request, record, answer, conversation, image):
+        async for event in self._deliver(request, record, answer, conversation, budget, image):
             yield event
 
     async def _traced_agent_run(
@@ -874,7 +882,12 @@ class AdvancedTurnService:
         if run.stop_reason.budget_exhausted:
             self._telemetry.count(
                 CounterSignal.LLM_BUDGET_EXHAUSTED,
-                TelemetryDimensions(purpose="agent_planner", outcome=run.stop_reason.value),
+                TelemetryDimensions(
+                    purpose="agent_planner",
+                    outcome=run.stop_reason.value,
+                    lane=Lane.AGENTIC.value,
+                    kind=_STOP_BUDGET_KIND[run.stop_reason].value,
+                ),
             )
         if run.stop_reason in _CLEAN_STOPS:
             return ()
@@ -898,13 +911,27 @@ class AdvancedTurnService:
         record: TurnRecord,
         answer: ComposedAnswer,
         conversation: _Conversation,
+        budget: LLMCallBudget,
         image: dict[str, Any] | None = None,
     ) -> AsyncIterator[TurnEvent]:
         with self._telemetry.step(PERSIST_STEP):
             await self._store(request, record, answer, conversation)
+        self._observe_ttft(record, budget)
         for piece in _SENTENCE.split(answer.text):
             yield TurnEvent(EVENT_TOKEN, {"delta": piece})
         yield await self._completed(request.owner, record, replayed=False, image=image)
+
+    def _observe_ttft(self, record: TurnRecord, budget: LLMCallBudget) -> None:
+        """Splits first-token time by whether the turn used refine, web or vision (SLO-ADV-EXT)."""
+        self._telemetry.observe(
+            HistogramSignal.CHAT_TURN_TTFT,
+            budget.seconds_since_start(),
+            TelemetryDimensions(
+                mode=record.mode_effective.value,
+                lane=record.lane,
+                extended="true" if budget.extended else "false",
+            ),
+        )
 
     async def _store(
         self,
@@ -1038,6 +1065,7 @@ class AdvancedTurnService:
         if lane is Lane.COMPANION or self._understander is None:
             if lane is Lane.COMPANION:
                 self._count_understanding("skipped_rules")
+                narrow_to_companion(budget)
             return _TurnPlan(lane)
         recent = history[-UNDERSTANDING_TURNS:]
         previous = [PriorTurn(turn.question, turn.answer) for turn in recent]

@@ -1090,3 +1090,52 @@ async def test_gateway_adds_provider_usage_to_the_turn_budget() -> None:
     assert budget.input_tokens == 1800
     assert budget.cached_input_tokens == 1200
     assert budget.output_tokens == 80
+
+
+def _budget_attributes(reader: InMemoryMetricReader) -> list[dict]:
+    data = reader.get_metrics_data()
+    assert data is not None
+    return [
+        dict(point.attributes)
+        for resource in data.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+        if metric.name == CounterSignal.LLM_BUDGET_EXHAUSTED.value
+        for point in metric.data.data_points
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("lane", "max_calls"), [("advanced", 2), ("advanced", 3), ("advanced", 4), ("companion", 1)]
+)
+async def test_call_past_the_turn_budget_is_blocked_and_counted_by_lane(
+    lane: str, max_calls: int
+) -> None:
+    telemetry, reader = _ops_telemetry()
+    adapter = FakeAdapter([_response("fake") for _ in range(max_calls)])
+    gateway = _gateway([_provider("primary", adapter)], telemetry=telemetry)
+    budget = LLMCallBudget(max_calls=max_calls, lane=lane)
+
+    outcomes = [await gateway.execute(_prompt(budget=budget)) for _ in range(max_calls + 1)]
+
+    assert [o.status for o in outcomes[:-1]] == [LLMGatewayStatus.SUCCESS] * max_calls
+    assert outcomes[-1].status is LLMGatewayStatus.DEGRADED
+    assert outcomes[-1].failure_class is LLMFailureClass.BUDGET_EXHAUSTED
+    attributes = _budget_attributes(reader)
+    assert len(attributes) == 1
+    assert attributes[0]["chisa.lane"] == lane
+    assert attributes[0]["chisa.kind"] == "calls"
+    assert "private-value" not in str(attributes)
+
+
+@pytest.mark.asyncio
+async def test_expired_turn_deadline_counts_a_time_block() -> None:
+    telemetry, reader = _ops_telemetry()
+    gateway = _gateway([_provider("primary", FakeAdapter())], telemetry=telemetry)
+    budget = LLMCallBudget(max_calls=2, lane="advanced", deadline_at=0.0)
+
+    outcome = await gateway.execute(_prompt(budget=budget))
+
+    assert outcome.failure_class is LLMFailureClass.DEADLINE_EXCEEDED
+    assert [a["chisa.kind"] for a in _budget_attributes(reader)] == ["time"]

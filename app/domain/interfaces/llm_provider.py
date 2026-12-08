@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from time import monotonic
 from typing import Any, Optional
@@ -69,6 +69,12 @@ class LLMCallBudget:
     input_tokens: int = 0
     cached_input_tokens: int = 0
     output_tokens: int = 0
+    # Telemetry label of the lane that owns the budget; never request content.
+    lane: str | None = None
+    # Extra spend the turn asked for, so its latency is judged against the extended SLO.
+    extensions: set[str] = field(default_factory=set)
+    retrieval_rounds: int = 0
+    started_at: float = field(default_factory=monotonic)
 
     @classmethod
     def with_deadline(cls, *, max_calls: int, timeout_seconds: float) -> LLMCallBudget:
@@ -84,6 +90,24 @@ class LLMCallBudget:
             return None
         self.used_calls += 1
         return self.used_calls
+
+    @property
+    def extended(self) -> bool:
+        return bool(self.extensions)
+
+    def extend(self, kind: str, extra_calls: int = 0) -> None:
+        """Grants `extra_calls` once per `kind`; asking again is a no-op."""
+        if kind in self.extensions:
+            return
+        self.extensions.add(kind)
+        self.max_calls += extra_calls
+
+    def limit_remaining(self, calls: int) -> None:
+        """Shrinks what is left to at most `calls`, never below what was already used."""
+        self.max_calls = min(self.max_calls, self.used_calls + calls)
+
+    def seconds_since_start(self, *, now: float | None = None) -> float:
+        return (monotonic() if now is None else now) - self.started_at
 
     def record_usage(self, input_tokens: int, cached_input_tokens: int, output_tokens: int) -> None:
         self.input_tokens += input_tokens

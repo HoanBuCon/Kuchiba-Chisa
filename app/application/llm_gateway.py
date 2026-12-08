@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import random
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from time import monotonic
 
@@ -24,6 +24,7 @@ from app.domain.interfaces.llm_provider import (
     StructuredPrompt,
 )
 from app.domain.interfaces.observability import (
+    BudgetKind,
     CounterSignal,
     HistogramSignal,
     IOperationalTelemetry,
@@ -351,7 +352,7 @@ class LLMGateway(BaseLLMAdapter):
                 continue
             if prompt.call_budget.reserve() is None:
                 await breaker.release_probe()
-                self._telemetry.count(CounterSignal.LLM_BUDGET_EXHAUSTED, dimensions)
+                self._count_budget_block(prompt, dimensions, BudgetKind.CALLS)
                 raise LLMGatewayError(
                     "LLM call budget exhausted",
                     failure_class=LLMFailureClass.BUDGET_EXHAUSTED,
@@ -777,6 +778,12 @@ class LLMGateway(BaseLLMAdapter):
     def _is_retryable(failure: LLMFailureClass) -> bool:
         return failure in _BREAKER_FAILURES
 
+    def _count_budget_block(
+        self, prompt: StructuredPrompt, dimensions: TelemetryDimensions, kind: BudgetKind
+    ) -> None:
+        labelled = replace(dimensions, lane=prompt.call_budget.lane, kind=kind.value)
+        self._telemetry.count(CounterSignal.LLM_BUDGET_EXHAUSTED, labelled)
+
     def _degraded(
         self,
         prompt: StructuredPrompt,
@@ -807,7 +814,9 @@ class LLMGateway(BaseLLMAdapter):
         )
         self._telemetry.count(CounterSignal.LLM_DEGRADED, dimensions)
         if failure is LLMFailureClass.BUDGET_EXHAUSTED:
-            self._telemetry.count(CounterSignal.LLM_BUDGET_EXHAUSTED, dimensions)
+            self._count_budget_block(prompt, dimensions, BudgetKind.CALLS)
+        elif failure is LLMFailureClass.DEADLINE_EXCEEDED:
+            self._count_budget_block(prompt, dimensions, BudgetKind.TIME)
         return LLMGatewayOutcome(
             status=(
                 LLMGatewayStatus.FAILURE

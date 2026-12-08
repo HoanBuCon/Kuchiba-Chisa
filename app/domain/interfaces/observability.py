@@ -30,6 +30,15 @@ class TraceOperation(StrEnum):
     EXECUTE_TOOL = "execute_tool"
 
 
+class BudgetKind(StrEnum):
+    """Which limit of a turn blocked a call (ADV-009, AGT-006)."""
+
+    CALLS = "calls"
+    TOKENS = "tokens"
+    TIME = "time"
+    COST = "cost"
+
+
 class CounterSignal(StrEnum):
     HTTP_REQUESTS = "chisa.http.requests"
     HTTP_ERRORS = "chisa.http.errors"
@@ -72,6 +81,7 @@ class CounterSignal(StrEnum):
 class HistogramSignal(StrEnum):
     HTTP_DURATION = "chisa.http.server.duration"
     HTTP_TTFT = "chisa.http.ttft"
+    CHAT_TURN_TTFT = "chisa.chat.turn.ttft"
     CHAT_PIPELINE_DURATION = "chisa.chat.pipeline.duration"
     PIPELINE_STAGE_DURATION = "chisa.chat.pipeline.stage.duration"
     RAG_RETRIEVAL_DURATION = "chisa.rag.retrieval.duration"
@@ -122,6 +132,8 @@ class TelemetryDimensions:
     step_kind: str | None = None
     tool: str | None = None
     node: str | None = None
+    kind: str | None = None
+    extended: str | None = None
 
 
 class SpanHandle(Protocol):

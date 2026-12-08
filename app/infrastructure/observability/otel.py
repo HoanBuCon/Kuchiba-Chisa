@@ -16,6 +16,7 @@ from opentelemetry.trace import Link, Status, StatusCode
 
 from app.domain.interfaces.agent_runtime import AgentStopReason
 from app.domain.interfaces.observability import (
+    BudgetKind,
     CounterSignal,
     GaugeSignal,
     HistogramSignal,
@@ -80,6 +81,8 @@ _JOB_TYPES = frozenset(
 _ALLOWED_VALUES: dict[str, frozenset[str]] = {
     "mode": frozenset({"advanced", "agentic", "community", "companion"}),
     "lane": frozenset(lane.value for lane in Lane),
+    "kind": frozenset(kind.value for kind in BudgetKind),
+    "extended": frozenset({"true", "false"}),
     "step_kind": frozenset(kind.value for kind in StepKind),
     "method": frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"}),
     "status_class": frozenset({"1xx", "2xx", "3xx", "4xx", "5xx", "cancelled"}),

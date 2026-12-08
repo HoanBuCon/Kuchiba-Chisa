@@ -19,7 +19,11 @@ from app.application.chat_turns import (
     TurnRequest,
 )
 from app.domain.entities.emotion import EmotionState
-from app.domain.interfaces.observability import CounterSignal, NoopOperationalTelemetry
+from app.domain.interfaces.observability import (
+    CounterSignal,
+    HistogramSignal,
+    NoopOperationalTelemetry,
+)
 from app.domain.interfaces.personal_context import PersonalContext
 from app.domain.models.evidence import (
     Evidence,
@@ -1166,3 +1170,58 @@ async def test_closing_the_stream_early_ends_the_turn_span() -> None:
 
     (root,) = capture.spans_named("chat.turn")
     assert root.end_time is not None
+
+
+class TtftTelemetry(NoopOperationalTelemetry):
+    def __init__(self) -> None:
+        self.observed = []
+
+    def observe(self, signal, value_seconds, dimensions):
+        self.observed.append((signal, value_seconds, dimensions))
+
+
+def _ttft_dimensions(telemetry):
+    return [d for s, _, d in telemetry.observed if s is HistogramSignal.CHAT_TURN_TTFT]
+
+
+async def test_normal_turn_ttft_is_labelled_not_extended() -> None:
+    telemetry = TtftTelemetry()
+    service = AdvancedTurnService(Threads(), Flow(), Composer(), telemetry=telemetry)
+
+    await _events(service, _request())
+
+    [dimensions] = _ttft_dimensions(telemetry)
+    assert (dimensions.lane, dimensions.extended) == ("advanced", "false")
+
+
+async def test_image_turn_ttft_is_labelled_extended() -> None:
+    telemetry = TtftTelemetry()
+    service = AdvancedTurnService(
+        Threads(), Flow(), ChattyComposer(), image_describer=Describer(), telemetry=telemetry
+    )
+
+    await _events(service, _request(message="Chào em", images=("https://x/a.png",)))
+
+    [dimensions] = _ttft_dimensions(telemetry)
+    assert dimensions.extended == "true"
+
+
+async def test_image_turn_budget_adds_one_vision_call_and_companion_keeps_one() -> None:
+    composer = ChattyComposer()
+    service = AdvancedTurnService(Threads(), Flow(), composer, image_describer=Describer())
+
+    await _events(service, _request(message="Chào em", images=("https://x/a.png",)))
+
+    budget = composer.calls[0][2]["budget"]
+    assert budget.extensions == {"vision"}
+    assert budget.remaining_calls == 1
+
+
+async def test_normal_turn_budget_is_two_calls() -> None:
+    composer = Composer()
+    service = AdvancedTurnService(Threads(), Flow(), composer)
+
+    await _events(service, _request())
+
+    budget = composer.calls[0][2]["budget"]
+    assert (budget.max_calls, budget.lane, budget.extended) == (2, "advanced", False)
