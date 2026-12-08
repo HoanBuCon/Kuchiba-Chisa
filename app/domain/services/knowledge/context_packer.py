@@ -145,9 +145,11 @@ def edges_first(ranked: Sequence[Evidence]) -> tuple[Evidence, ...]:
 
 
 def tier_of(item: Evidence) -> TrustTier:
-    if item.provenance.collection.startswith("kb_"):
+    """The one tier rule, shared by packing, live evidence events and citation cards."""
+    provenance = item.provenance
+    if provenance.collection.startswith("kb_"):
         return TrustTier.STRUCTURED
-    if item.provenance.source_type == "dialogue":
+    if provenance.source_type == "dialogue" or provenance.collection == "lore_dialogue":
         return TrustTier.DIALOGUE
     return TrustTier.CANON
 

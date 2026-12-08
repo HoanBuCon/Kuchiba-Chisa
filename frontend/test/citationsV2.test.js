@@ -6,6 +6,7 @@ import ReactMarkdown from 'react-markdown';
 
 import {
   groupByTier,
+  markerIndexes,
   normalizeCitations,
   rehypeCitations,
   safeHref,
@@ -178,4 +179,14 @@ test('streamTurn forwards agent.step and evidence.added events', async () => {
   });
   assert.equal(result.response, 'ok');
   assert.deepEqual([steps, evidence], [['understand'], ['e1']]);
+});
+
+test('only corpus citations can become markers, so a model-written [n] never points at the web', () => {
+  const citations = [
+    { index: 1, tier: 'canon' },
+    { index: 2, tier: 'dialogue' },
+    { index: 3, tier: 'community' },
+    { index: 4, tier: 'web_wiki' },
+  ];
+  assert.deepEqual(markerIndexes(citations), [1, 2]);
 });

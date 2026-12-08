@@ -14,6 +14,10 @@ GROUNDED_ANSWER_LEAD = "Em tra được thế này nè Senpai: "
 GROUNDED_QUOTE_SOURCES = "\n(Nguồn: {titles})"
 # Appended by the server under an answer that used web text; it is not game canon (ADV-013).
 WEB_SOURCES_LEAD = "Nguồn trên mạng (không phải tư liệu gốc):"
+# Opens an answer to a theory question: what follows is players' speculation, not canon (ADR-0009).
+THEORY_LEAD = (
+    "Chuyện này là giả thuyết của cộng đồng người chơi, chưa phải tư liệu gốc đâu nha Senpai."
+)
 GROUNDED_LIST_LEAD = "Em tra được danh sách này nè Senpai:"
 INPUT_BLOCKED = "Yêu cầu này em không làm theo được đâu Senpai. Senpai hỏi em chuyện khác nhé?"
 TURN_FAILED = "Em đang gặp trục trặc nên chưa trả lời được, Senpai thử lại sau một lát nhé."

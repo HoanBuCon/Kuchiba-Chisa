@@ -160,10 +160,10 @@ class Search:
         return tuple(WebSearchHit(url, f"T{n}", "snippet") for n, url in enumerate(self._urls))
 
 
-def _find(urls: list[str], **settings: Any) -> Any:
+def _find(urls: list[str], *, wide: bool = False, **settings: Any) -> Any:
     base = {"allowed_domains": ()} | settings
     web = WebContext(cast(Any, Search(urls)), WebSettings(**base))
-    return asyncio.run(web.find("anything"))
+    return asyncio.run(web.find("anything", wide=wide))
 
 
 def test_hosts_are_tiered_and_unlisted_hosts_dropped() -> None:
@@ -188,7 +188,8 @@ def test_community_path_prefix_matches_whole_segments_ignoring_case() -> None:
             "https://reddit.com/r/WutheringWaves",
         ],
         community_sources=parse_community_sources(REDDIT),
-        max_results=5,
+        theory_max_results=5,
+        wide=True,
     )
 
     assert [s.url for s in found.sources] == [

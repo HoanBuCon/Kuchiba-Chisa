@@ -123,12 +123,32 @@ class MemoryCache:
         self.store[key] = value
 
 
-async def test_the_provider_gets_the_hosts_of_every_tier() -> None:
+async def test_a_theory_search_reaches_every_tier() -> None:
     search = Recorder()
 
-    await WebContext(cast(Any, search), SETTINGS).find("q")
+    found = await WebContext(cast(Any, search), SETTINGS).find("q", wide=True)
 
-    assert search.calls == [("q", 9, search_domains(SETTINGS))]
+    assert search.calls == [("q", 15, search_domains(SETTINGS))]
+    assert [source.tier for source in found.sources] == ["community"]
+
+
+async def test_other_searches_never_read_community_posts() -> None:
+    search = Recorder()
+
+    found = await WebContext(cast(Any, search), SETTINGS).find("q")
+
+    assert search.calls == [("q", 9, ("wutheringwaves.kurogames.com", "wutheringwaves.fandom.com"))]
+    assert found.sources == ()
+
+
+async def test_the_cache_key_includes_the_limit() -> None:
+    cache = MemoryCache()
+    context = WebContext(cast(Any, Recorder()), SETTINGS, cache=cast(Any, cache))
+
+    await context.find("q", wide=True)
+    await context.find("q")
+
+    assert len(cache.store) == 2
 
 
 async def test_wide_search_keeps_the_theory_limit() -> None:

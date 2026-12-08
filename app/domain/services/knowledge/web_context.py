@@ -7,7 +7,7 @@ import hashlib
 import logging
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
 from app.domain.interfaces.cache_provider import ICacheProvider
@@ -168,18 +168,28 @@ class WebContext:
         if not query.strip():
             return WebFindings()
         limit = self._settings.theory_max_results if wide else self._settings.max_results
+        scope = self._scope(wide)
         try:
-            hits = await asyncio.wait_for(self._hits(query, limit), self._settings.timeout_seconds)
+            hits = await asyncio.wait_for(
+                self._hits(query, limit, scope), self._settings.timeout_seconds
+            )
         except TimeoutError:
             return WebFindings(degraded=(DEGRADED_WEB_TIMEOUT,), timed_out=True)
         except Exception:  # noqa: BLE001 - a failing search must not fail the turn
             log.warning("web search failed", exc_info=True)
             return WebFindings(degraded=(DEGRADED_WEB_ERROR,))
-        return self._findings(hits, limit)
+        return self._findings(hits, limit, scope)
 
-    async def _hits(self, query: str, limit: int) -> tuple[WebSearchHit, ...]:
-        domains = search_domains(self._settings)
-        key = _cache_key(query, domains)
+    def _scope(self, wide: bool) -> WebSettings:
+        """Community posts are speculation, so only a theory search may read them (ADR-0009)."""
+        return self._settings if wide else replace(self._settings, community_sources=())
+
+    async def _hits(
+        self, query: str, limit: int, scope: WebSettings
+    ) -> tuple[WebSearchHit, ...]:
+        domains = search_domains(scope)
+        # The limit is in the key, or a narrow search would serve a wider one too few hits.
+        key = _cache_key(f"{query}|{limit}", domains)
         cached = await self._cached(key)
         if cached is not None:
             return cached
@@ -208,12 +218,14 @@ class WebContext:
         except Exception:  # noqa: BLE001 - a lost cache write only costs a repeat search
             log.warning("web cache write failed", exc_info=True)
 
-    def _findings(self, hits: Iterable[WebSearchHit], limit: int) -> WebFindings:
+    def _findings(
+        self, hits: Iterable[WebSearchHit], limit: int, scope: WebSettings
+    ) -> WebFindings:
         usable = [
             (hit, tier)
             for hit in hits
             if hit.snippet.strip()
-            and (tier := tier_of_url(hit.url, self._settings))
+            and (tier := tier_of_url(hit.url, scope))
             and self._safe(hit)
         ][:limit]
         return WebFindings(

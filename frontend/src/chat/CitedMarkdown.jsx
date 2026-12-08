@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { rehypeCitations } from './citations.js';
+import { markerIndexes, rehypeCitations } from './citations.js';
 import { TierBadge } from './TierBadge.jsx';
 import './chat.css';
 
@@ -45,7 +45,7 @@ function CitationMarker({ citation, previewId, onOpen }) {
 }
 
 export function CitedMarkdown({ text, citations, messageKey, onOpen }) {
-  const indexes = useMemo(() => citations.map((citation) => citation.index), [citations]);
+  const indexes = useMemo(() => markerIndexes(citations), [citations]);
   const components = useMemo(() => ({
     'cite-ref': ({ 'data-cite': value }) => {
       const citation = citations.find((item) => item.index === Number(value));

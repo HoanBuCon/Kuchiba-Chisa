@@ -21,6 +21,10 @@ const SKIPPED_TAGS = new Set(['a', 'code', 'pre', 'cite-ref']);
 
 export const isNotCanonTier = (tier) => NOT_CANON_TIERS.has(tier);
 
+// The server numbers corpus claims only; a [n] pointing at a web source was written by the model.
+export const markerIndexes = (citations) =>
+  citations.filter((citation) => !isNotCanonTier(citation.tier)).map((citation) => citation.index);
+
 // Credentials in a URL are a phishing vector, so such links are dropped rather than displayed.
 export function safeHref(value) {
   if (typeof value !== 'string') return null;

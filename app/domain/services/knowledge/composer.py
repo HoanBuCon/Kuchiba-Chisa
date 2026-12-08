@@ -31,7 +31,12 @@ from app.domain.services.guardrails import (
     PromptLeakageGuard,
     build_bilingual_response_schema,
 )
-from app.domain.services.knowledge.context_packer import without_source_label
+from app.domain.services.knowledge.context_packer import (
+    tier_of as packer_tier,
+)
+from app.domain.services.knowledge.context_packer import (
+    without_source_label,
+)
 
 CONTRACT_NAME = "submit_grounded_answer"
 INTENT_NAME = "lore"
@@ -61,22 +66,12 @@ class CitationSnapshot:
     image: dict[str, Any] | None = None
 
 
-TIER_CANON = "canon"
-TIER_STRUCTURED = "structured"
-TIER_DIALOGUE = "dialogue"
-DIALOGUE_COLLECTION = "lore_dialogue"
-STRUCTURED_COLLECTION_PREFIX = "kb_"
 HTTP_SCHEMES = ("http://", "https://")
 
 
 def tier_of(item: Evidence) -> str:
-    """Corpus trust tier from the collection the evidence came from."""
-    collection = item.provenance.collection
-    if collection == DIALOGUE_COLLECTION:
-        return TIER_DIALOGUE
-    if collection.startswith(STRUCTURED_COLLECTION_PREFIX):
-        return TIER_STRUCTURED
-    return TIER_CANON
+    """Corpus trust tier as the client names it."""
+    return packer_tier(item).name.lower()
 
 
 def _link(item: Evidence) -> str | None:

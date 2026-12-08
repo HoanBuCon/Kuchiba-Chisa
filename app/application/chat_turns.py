@@ -88,6 +88,7 @@ from app.domain.services.chisa_voice import (
     EVIDENCE_UNTITLED,
     INPUT_BLOCKED,
     MEMORY_CONSENT_REQUIRED,
+    THEORY_LEAD,
     WEB_SOURCES_LEAD,
 )
 from app.domain.services.community.ambient_manager import AmbientMoodManager
@@ -412,11 +413,30 @@ def _with_web_sources(
     return replace(answer, text="\n\n".join((answer.text, "\n".join((WEB_SOURCES_LEAD, *lines)))))
 
 
+def _canon_context(found: AdvancedEvidence) -> tuple[str, ...]:
+    """The best wiki passages beside the forum posts, so a theory is told against canon."""
+    return tuple(
+        f"{CANON_TEXT_LABEL} {item.provenance.source_title or ''}: "
+        f"{item.text[:CANON_CONTEXT_CHARS]}"
+        for item in found.evidence[:CANON_CONTEXT_PASSAGES]
+    )
+
+
+def _as_theory(answer: ComposedAnswer) -> ComposedAnswer:
+    """A server-written lead marks the whole reply as speculation, whatever the model wrote."""
+    if answer.abstained or not answer.text.strip():
+        return answer
+    return replace(answer, text=f"{THEORY_LEAD} {answer.text}")
+
+
 def _only_chisa(entities: Sequence[str]) -> bool:
     return all(entity == CHISA for entity in entities)
 
 
 LORE_KIND = "lore"
+CANON_TEXT_LABEL = "[wiki canon excerpt]"
+CANON_CONTEXT_PASSAGES = 3
+CANON_CONTEXT_CHARS = 400
 MEMORY_KIND = "memory"
 WEB_KIND = "web"
 # Personal and web text reach the Composer as context, never as lore, so neither is checkpointed.
@@ -801,7 +821,9 @@ class AdvancedTurnService:
         for event in _evidence_events(found.evidence):
             yield event
         yield _advanced_step(steps.started(COMPOSE))
-        composed = await self._compose_grounded(request, conversation, found, web, personal, budget)
+        composed = await self._compose_grounded(
+            request, conversation, found, web, personal, budget, theory=plan.web_theory
+        )
         answer = _with_web_sources(
             _bounded(request.message, composed), web.sources, structured=self._citations_v2
         )
@@ -862,7 +884,14 @@ class AdvancedTurnService:
         web: WebFindings,
         personal: asyncio.Task[PersonalContext],
         budget: LLMCallBudget,
+        *,
+        theory: bool = False,
     ) -> ComposedAnswer:
+        if theory and web.texts:
+            # Claims may only quote the corpus, so a grounded answer would drop every forum post.
+            context = (*_canon_context(found), *web.texts)
+            composed = await self._companion(request, conversation, personal, budget, web=context)
+            return _as_theory(composed)
         if web.texts and not _corpus_is_strong(found):
             # No lore to ground on: web text may answer a general question, never as canon.
             return await self._companion(request, conversation, personal, budget, web=web.texts)
@@ -889,7 +918,7 @@ class AdvancedTurnService:
         budget: LLMCallBudget,
     ) -> WebFindings:
         if task is None:
-            # Refine may send a non-canon question to the web once the corpus fell short.
+            # Refine may send the question to the web once the corpus fell short (ADV-012).
             if self._web is None or not found.web_query:
                 return WebFindings()
             findings = await self._search_web(self._web, found.web_query, plan.web_theory)
