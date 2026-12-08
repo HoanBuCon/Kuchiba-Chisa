@@ -114,3 +114,4 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-08 | Adv v2.1 S5 | [Web trong Advanced (ADV-013, KNW-008)](2026-12-08_adv-v2.1_s5-web.md) |
 | 2026-12-08 | Adv v2.1 đo | [Đo reranker local và ablation S1–S4](2026-12-08_adv-v2.1_do-ablation.md) |
 | 2026-12-08 | R3 | [Giao diện OAuth và chuyển thread vãng lai (IAM-005, IAM-006, IAM-008)](2026-12-08_oauth-ui-iam008.md) |
+| 2026-12-08 | Lore routing | [Định tuyến lore, giả thuyết, tin tức và trang item/location (ADV-002, ADV-003, ADV-013, KNW-001)](2026-12-08_lore-routing-tierb.md) |
