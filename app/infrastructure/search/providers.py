@@ -17,6 +17,10 @@ COMMON_HEADERS = {
     "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
+# The widest caller limit (theory questions); each caller trims to its own.
+TAVILY_MAX_RESULTS = 5
+
+
 def with_site_clause(query: str, domains: tuple[str, ...]) -> str:
     """Engines without a domain filter take it as `(site:a OR site:b)` inside the query."""
     if not domains:
@@ -39,7 +43,7 @@ class TavilySearchProvider(ISearchProvider):
         body: dict[str, Any] = {
             "api_key": settings.TAVILY_API_KEY,
             "query": query,
-            "max_results": 4,
+            "max_results": TAVILY_MAX_RESULTS,
         }
         if domains:
             body["include_domains"] = list(domains)
