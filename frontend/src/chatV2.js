@@ -1,3 +1,5 @@
+import { HUMAN_CHECK_MESSAGE, isHumanCheckFailure, turnstileHeaders } from './turnstile.js';
+
 // Client for /api/v2 chat: SSE turns, server threads and citation links (CH-001, CONV-001).
 
 const MAX_TITLE_CHARS = 22;
@@ -15,6 +17,9 @@ export function parseSseChunk(chunk) {
   return { event, data: dataLines.length ? JSON.parse(dataLines.join('\n')) : {} };
 }
 
+// A block of only `:` lines is a keep-alive comment (SSE heartbeat), not an event.
+const isCommentOnly = (chunk) => chunk.split('\n').every((line) => !line.trim() || line.startsWith(':'));
+
 async function* readSseChunks(body) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -25,7 +30,7 @@ async function* readSseChunks(body) {
     buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
     const parts = buffer.split('\n\n');
     buffer = parts.pop();
-    yield* parts.filter((part) => part.trim());
+    yield* parts.filter((part) => part.trim() && !isCommentOnly(part));
   }
 }
 
@@ -35,16 +40,32 @@ export function newTurnBody(message, threadId) {
 }
 
 // A failed turn resolves with its voice constant, so it reads as Chisa and not as a crash.
-export async function streamTurn({ base, accessToken, body, onStarted, onToken, onStep, onEvidence, fetchImpl = fetch }) {
-  const response = await fetchImpl(`${base}/chat/turns`, {
+// A guest proves it is human once, with its first message; later turns reuse the thread.
+export const needsGuestHumanCheck = (session, threadId, siteKey) =>
+  Boolean(siteKey) && session?.kind === 'anonymous' && !threadId;
+
+// `refreshHumanToken` covers a guest thread that exists without turns (a failed first turn):
+// the server then asks for a token the client did not send, so it is fetched and retried once.
+export async function streamTurn({ base, accessToken, body, humanToken, refreshHumanToken, onStarted, onToken, onStep, onEvidence, fetchImpl = fetch }) {
+  const post = (token) => fetchImpl(`${base}/chat/turns`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       accept: 'text/event-stream',
       authorization: `Bearer ${accessToken}`,
+      ...turnstileHeaders(token),
     },
     body: JSON.stringify(body),
   });
+  let response = await post(humanToken);
+  if (isHumanCheckFailure(response) && refreshHumanToken) {
+    response = await post(await refreshHumanToken());
+  }
+  if (isHumanCheckFailure(response)) {
+    const error = new Error(HUMAN_CHECK_MESSAGE);
+    error.humanCheck = true;
+    throw error;
+  }
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 
   for await (const chunk of readSseChunks(response.body)) {

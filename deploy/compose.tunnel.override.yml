@@ -1,0 +1,9 @@
+# Cloudflare Tunnel mode: Caddy is reached only through cloudflared, so nothing is published.
+#
+#   docker compose -f docker-compose.yml -f deploy/compose.tunnel.override.yml --profile tunnel up -d
+#
+# Needs Docker Compose v2.24 or newer for `!reset`; older versions would append to `ports`
+# instead of clearing it. Set CHISA_SITE_ADDRESS=:80 and CLOUDFLARE_TUNNEL_TOKEN in .env.
+services:
+  web:
+    ports: !reset []

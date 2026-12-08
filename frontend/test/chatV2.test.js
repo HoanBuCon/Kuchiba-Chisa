@@ -33,6 +33,26 @@ test('parseSseChunk reads the event name and its JSON', () => {
   });
 });
 
+test('streamTurn ignores SSE heartbeat comments between events', async () => {
+  const tokens = [];
+  const result = await streamTurn({
+    base: '/api/v2',
+    accessToken: 't',
+    body: {},
+    onToken: (delta) => tokens.push(delta),
+    fetchImpl: async () =>
+      sseResponse(
+        ': ping\n\n',
+        event('token', { delta: 'Chào' }),
+        ': ping\r\n\r\n',
+        event('turn.completed', { response: 'Chào', citations: [] }),
+      ),
+  });
+
+  assert.deepEqual(tokens, ['Chào']);
+  assert.equal(result.response, 'Chào');
+});
+
 test('streamTurn follows a turn across chunk boundaries', async () => {
   const completed = event('turn.completed', { response: 'Chào Senpai.', citations: [] });
   const started = [];

@@ -62,6 +62,8 @@ class FirstRound:
     listed: tuple[Evidence, ...]
     profiles: tuple[Evidence, ...]
     searches: tuple[str, ...]
+    # A page with no text chunks was named, so its card answers without a search hit.
+    named: bool = False
 
 
 @dataclass(frozen=True)
@@ -125,7 +127,7 @@ class CorrectiveRetrieval:
         self, first: FirstRound, budget: LLMCallBudget | None, plan: Understanding | None
     ) -> Corrected:
         found = first.found
-        sufficient = bool(first.listed) or found.strong
+        sufficient = bool(first.listed) or found.strong or first.named
         gaps = missing_entities(found.entities, (*first.listed, *found.evidence))
         if sufficient and not gaps:
             return self._finish(first, (), CorrectiveOutcome.SUFFICIENT, expanded=False)

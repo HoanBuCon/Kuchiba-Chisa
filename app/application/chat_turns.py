@@ -115,6 +115,13 @@ from app.domain.services.knowledge.composer import (
     web_evidence_id,
 )
 from app.domain.services.knowledge.context_packer import ContextPacker, PackInput, tier_of
+from app.domain.services.knowledge.cues import (
+    asks_acquisition,
+    asks_current,
+    asks_for_theory,
+    search_ready,
+    theory_web_query,
+)
 from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
 from app.domain.services.knowledge.turn_budget import (
     Extension,
@@ -129,7 +136,7 @@ from app.domain.services.knowledge.understanding import (
     Understanding,
     UnderstandingError,
     WebNeed,
-    asks_for_theory,
+    with_current_rule,
     with_theory_rule,
 )
 from app.domain.services.knowledge.web_context import (
@@ -384,7 +391,10 @@ def _web_query(understood: Understanding) -> str:
         return ""
     if kind is not QuestionType.LORE_THEORY and understood.web_need is WebNeed.NONE:
         return ""
-    return understood.web_query or understood.query
+    query = understood.web_query or understood.query
+    if kind is QuestionType.LORE_THEORY:
+        return theory_web_query(query)
+    return search_ready(query)
 
 
 def _corpus_is_strong(found: AdvancedEvidence) -> bool:
@@ -414,6 +424,14 @@ def _agent_web_source(item: Evidence) -> WebSource:
     """The agent's search has no tier policy, so its pages carry the neutral web tier."""
     url = item.provenance.source_id
     return WebSource(item.provenance.source_title or url, url, TIER_WEB_OTHER)
+
+
+def _asks_world(understood: Understanding, message: str) -> bool:
+    """A theory, news or acquisition wording is never small talk, whatever the LLM guessed."""
+    return (
+        understood.question_type in (QuestionType.LORE_THEORY, QuestionType.META_CURRENT)
+        or asks_acquisition(message)
+    )
 
 
 def _only_chisa(entities: Sequence[str]) -> bool:
@@ -1298,16 +1316,24 @@ class AdvancedTurnService:
             if lane is Lane.COMPANION:
                 self._count_understanding("skipped_rules")
                 narrow_to_companion(budget)
-            return self._rule_plan(lane, request.message)
+            return self._rule_plan(lane, request.message, entities=entities)
         recent = history[-UNDERSTANDING_TURNS:]
         previous = [PriorTurn(turn.question, turn.answer) for turn in recent]
         try:
             understood = await self._understander.understand(request.message, previous, budget)
         except UnderstandingError:
             # The message itself is the query, so retrieval does not spend a second call.
-            return self._rule_plan(lane, request.message, (DEGRADED_UNDERSTANDING,))
-        understood = with_theory_rule(understood, request.message)
-        if understood.lane is Lane.COMPANION and _only_chisa(entities):
+            return self._rule_plan(
+                lane, request.message, (DEGRADED_UNDERSTANDING,), entities
+            )
+        understood = with_current_rule(
+            with_theory_rule(understood, request.message, entities), request.message
+        )
+        if (
+            understood.lane is Lane.COMPANION
+            and _only_chisa(entities)
+            and not _asks_world(understood, request.message)
+        ):
             return _TurnPlan(Lane.COMPANION)
         # A lore question sent to companion would be answered from nothing, so it stays grounded.
         if understood.lane is Lane.COMPANION:
@@ -1325,15 +1351,23 @@ class AdvancedTurnService:
         )
 
     @staticmethod
-    def _rule_plan(lane: Lane, message: str, degraded: tuple[str, ...] = ()) -> _TurnPlan:
+    def _rule_plan(
+        lane: Lane,
+        message: str,
+        degraded: tuple[str, ...] = (),
+        entities: Sequence[str] = (),
+    ) -> _TurnPlan:
         """Without an understanding, theory wording alone still sends the message to the web."""
-        theory = lane is Lane.ADVANCED and asks_for_theory(message)
+        anchored = any(entity != CHISA for entity in entities)
+        theory = lane is Lane.ADVANCED and asks_for_theory(message, has_entity=anchored)
+        current = lane is Lane.ADVANCED and not theory and asks_current(message)
+        web_query = search_ready(message)
         return _TurnPlan(
             lane,
             message if degraded else None,
             degraded,
-            web_query=message if theory else "",
-            web_required=theory,
+            web_query=web_query if theory or current else "",
+            web_required=theory or current,
             web_theory=theory,
         )
 

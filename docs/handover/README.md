@@ -27,6 +27,9 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-08 | Triển khai | [Cloudflare edge: IP thật, heartbeat SSE, Tunnel tùy chọn](2026-12-08_cloudflare-edge.md) |
+| 2026-12-08 | Web | [Cloudflare Turnstile chống bot (IAM-004, IAM-007)](2026-12-08_turnstile.md) |
+| 2026-12-08 | Công cụ | [`make env`: đồng bộ và sắp xếp file .env (STD-SEC-002)](2026-12-08_make-env.md) |
 | 2026-12-08 | Đánh giá | [Golden v2.7: giả thuyết, đối chứng canon, Tier B, thời sự, chấm trích dẫn v2 (GRD-006, ADV-013)](2026-12-08_golden-v2.7.md) |
 | 2026-12-08 | Web | [Chính sách web cho lore: loại giả thuyết, nguồn cộng đồng (ADV-013, KNW-008)](2026-12-08_lore-web-policy.md) |
 | 2026-12-08 | Trích dẫn | [Trích dẫn v2: phần backend (GRD-001, GRD-005, ADV-013)](2026-12-08_citations-v2-backend.md) |
@@ -115,3 +118,4 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-08 | Adv v2.1 đo | [Đo reranker local và ablation S1–S4](2026-12-08_adv-v2.1_do-ablation.md) |
 | 2026-12-08 | R3 | [Giao diện OAuth và chuyển thread vãng lai (IAM-005, IAM-006, IAM-008)](2026-12-08_oauth-ui-iam008.md) |
 | 2026-12-08 | Composer | [Composer lore tự nhiên: trả lời từ kho và web, `[n]` do server đánh số lại (GRD-001…003, GRD-006, ADV-013)](2026-12-08_natural-composer.md) |
+| 2026-12-08 | Lore routing | [Định tuyến lore, giả thuyết, tin tức và trang item/location (ADV-002, ADV-003, ADV-013, KNW-001)](2026-12-08_lore-routing-tierb.md) |

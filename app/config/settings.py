@@ -6,6 +6,10 @@ from typing import Literal, Optional
 from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Served by the auth routes; an empty redirect URI defaults to it under PUBLIC_APP_URL.
+OAUTH_CALLBACK_PATH = "/api/v1/auth/{provider}/callback"
+PROVIDERS = ("google", "discord")
+
 
 class Settings(BaseSettings):
     """
@@ -24,6 +28,8 @@ class Settings(BaseSettings):
     # ── SSE Streaming Lifecycle ────────────────────────────────
     SSE_MAX_QUEUE_SIZE: int = 100
     SSE_TIMEOUT: int = 120
+    # Below Cloudflare's 100 s idle limit, so a slow turn never ends in a 524.
+    SSE_HEARTBEAT_SECONDS: float = Field(default=15.0, ge=1.0, le=60.0)
     THINKING_LOOP_TIMEOUT: int = 25
 
     # ── Application ────────────────────────────────────────────
@@ -186,13 +192,19 @@ class Settings(BaseSettings):
     PUBLIC_APP_URL: str = "http://localhost:5173"
     GOOGLE_OAUTH_CLIENT_ID: str | None = None
     GOOGLE_OAUTH_CLIENT_SECRET: SecretStr | None = None
-    # Must exactly match an authorized redirect URI in Google Cloud Console,
-    # e.g. https://chisa.example.com/api/v1/auth/google/callback
+    # Must exactly match an authorized redirect URI in Google Cloud Console; empty means
+    # PUBLIC_APP_URL + /api/v1/auth/google/callback.
     GOOGLE_OAUTH_REDIRECT_URI: str | None = None
     GOOGLE_OAUTH_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0, le=30.0)
+    # Cloudflare Turnstile human check on sign-in, account e-mails and a guest's first chat turn.
+    # Off by default so dev and tests need no keys; enabling it requires both keys.
+    TURNSTILE_ENABLED: bool = False
+    TURNSTILE_SITE_KEY: str | None = None
+    TURNSTILE_SECRET_KEY: SecretStr | None = None
+    TURNSTILE_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0, le=15.0)
     # Discord OAuth2 login/linking (IAM-005/006). The redirect URI must exactly match one
-    # registered in the Discord developer portal, e.g.
-    # https://chisa.example.com/api/v1/auth/discord/callback
+    # registered in the Discord developer portal; empty means
+    # PUBLIC_APP_URL + /api/v1/auth/discord/callback.
     DISCORD_OAUTH_CLIENT_ID: str | None = None
     DISCORD_OAUTH_CLIENT_SECRET: SecretStr | None = None
     DISCORD_OAUTH_REDIRECT_URI: str | None = None
@@ -403,6 +415,17 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
+    def default_oauth_redirects(self) -> Settings:
+        """An empty redirect URI follows the public origin, so a new domain changes one value."""
+        origin = self.PUBLIC_APP_URL.rstrip("/")
+        google, discord = (origin + OAUTH_CALLBACK_PATH.format(provider=name) for name in PROVIDERS)
+        if not (self.GOOGLE_OAUTH_REDIRECT_URI or "").strip():
+            self.GOOGLE_OAUTH_REDIRECT_URI = google
+        if not (self.DISCORD_OAUTH_REDIRECT_URI or "").strip():
+            self.DISCORD_OAUTH_REDIRECT_URI = discord
+        return self
+
+    @model_validator(mode="after")
     def validate_summary_trigger_below_window(self) -> Settings:
         if self.CHAT_SUMMARY_TRIGGER_TOKENS >= self.CHAT_HISTORY_TOKEN_BUDGET:
             raise ValueError("CHAT_SUMMARY_TRIGGER_TOKENS must be below CHAT_HISTORY_TOKEN_BUDGET")
@@ -423,6 +446,7 @@ class Settings(BaseSettings):
             raise ValueError("OTEL_EXPORTER_OTLP_ENDPOINT is required when telemetry is enabled")
         if self.LOG_UNSAFE_CONTENT_DEBUG and not self.is_dev:
             raise ValueError("LOG_UNSAFE_CONTENT_DEBUG is only allowed in development")
+        self._validate_turnstile()
         if self.is_prod:
             protected_secrets = (
                 self.SECRET_KEY,
@@ -466,6 +490,21 @@ class Settings(BaseSettings):
             if not self.CHAT_QUOTA_ENABLED:
                 raise ValueError("CHAT_QUOTA_ENABLED must be enabled in production")
         return self
+
+    def _validate_turnstile(self) -> None:
+        if not self.TURNSTILE_ENABLED:
+            return
+        secret = self.TURNSTILE_SECRET_KEY.get_secret_value() if self.TURNSTILE_SECRET_KEY else ""
+        site_key = (self.TURNSTILE_SITE_KEY or "").strip()
+        if not site_key or not secret.strip():
+            raise ValueError("TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are required")
+        if self.is_prod and (_is_placeholder_secret(secret) or _is_placeholder_secret(site_key)):
+            raise ValueError("production secrets must not use template values")
+
+    @property
+    def turnstile_site_key(self) -> str | None:
+        """Public widget key, exposed to the web client only while the check is enforced."""
+        return (self.TURNSTILE_SITE_KEY or "").strip() or None if self.TURNSTILE_ENABLED else None
 
 
 def _is_placeholder_secret(value: str) -> bool:

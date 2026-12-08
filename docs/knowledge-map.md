@@ -191,6 +191,7 @@ Sự kiện SSE v2: `turn.started` → `evidence.added`… → `token`… → `t
 
 - Compose production: `postgres`, `redis`, `qdrant`, `inference`, `model-warmup`, `app`, `worker`, `discord`, `web` (image Caddy: phục vụ SPA, TLS và reverse proxy `/api` tới `app`), `otel-collector`, `docker-socket-proxy`, `migrate`. Giới hạn RAM tổng khoảng 6,4 GB (CON-003, `scripts/ci/check_ram_budget.py`).
 - Giám sát: OTEL → collector; alert và SLO ở `deploy/observability/`; mỗi alert phải có runbook ở `docs/runbooks/` (CI kiểm). Nhãn route bị giới hạn bởi danh sách `_ROUTES` trong `app/infrastructure/observability/otel.py`: route mới phải thêm vào đó, nếu không sẽ thành `other`.
+- Env: `make env` (`scripts/sync_env.py`) đồng bộ `.env`, `discord/.env`, `frontend/.env` với file mẫu; luôn hiện kế hoạch và hỏi trước khi ghi; `--tidy`, `--generate-secrets`, `--dry-run`, `--yes`, `--only`. Mọi trường `Settings` phải có trong `.env.example` (test kiểm).
 - Dev: `make dev-start|dev-status|dev-stop` (Makefile là cổng vào duy nhất; `make help`) (Postgres, Redis, Qdrant, inference, backend, worker, frontend). **Backend dev không tự nạp lại code**: sửa code xong phải `stop` rồi `start`.
 
 ## 14. Đánh giá và cổng chất lượng

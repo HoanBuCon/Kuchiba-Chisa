@@ -66,6 +66,30 @@ def test_production_settings_reject_unsafe_account_configuration() -> None:
     assert ok.google_oauth_enabled
 
 
+def test_an_empty_redirect_uri_follows_the_public_origin() -> None:
+    settings = _production(
+        PUBLIC_APP_URL="https://chisa.example.com/",
+        GOOGLE_OAUTH_CLIENT_ID="id.apps.googleusercontent.com",
+        GOOGLE_OAUTH_CLIENT_SECRET="real-looking-secret-value",
+        GOOGLE_OAUTH_REDIRECT_URI="",
+        DISCORD_OAUTH_CLIENT_ID="discord-client",
+        DISCORD_OAUTH_CLIENT_SECRET="another-real-looking-secret",
+    )
+    assert settings.GOOGLE_OAUTH_REDIRECT_URI == "https://chisa.example.com/api/v1/auth/google/callback"
+    assert settings.DISCORD_OAUTH_REDIRECT_URI == "https://chisa.example.com/api/v1/auth/discord/callback"
+    assert settings.google_oauth_enabled and settings.discord_oauth_enabled
+
+
+def test_an_explicit_redirect_uri_overrides_the_default() -> None:
+    custom = "https://auth.example.com/api/v1/auth/google/callback"
+    settings = _production(
+        PUBLIC_APP_URL="https://chisa.example.com",
+        GOOGLE_OAUTH_REDIRECT_URI=custom,
+    )
+    assert custom == settings.GOOGLE_OAUTH_REDIRECT_URI
+    assert not settings.google_oauth_enabled  # the redirect alone never turns a provider on
+
+
 def test_compose_resources_fit_a_4_cpu_8_gb_vps() -> None:
     services = _compose()["services"]
     limits = {
@@ -189,6 +213,20 @@ def test_caddyfile_blocks_internal_surfaces_and_supports_sse() -> None:
     assert "reverse_proxy app:8000" in caddyfile
 
 
+def test_caddy_csp_allows_only_turnstile_as_a_third_party_script_and_frame() -> None:
+    caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+    line = next(row for row in caddyfile.splitlines() if "Content-Security-Policy" in row)
+    directives = {
+        parts[0]: parts[1:]
+        for parts in (part.split() for part in line.split('"')[1].split(";") if part.strip())
+    }
+    turnstile = "https://challenges.cloudflare.com"
+    assert directives["script-src"] == ["'self'", turnstile]
+    assert directives["frame-src"] == [turnstile]
+    assert directives["connect-src"] == ["'self'", turnstile]
+    assert directives["frame-ancestors"] == ["'none'"]
+
+
 def test_caddyfile_routes_only_inside_handle_blocks() -> None:
     # Caddy orders site-level `respond`/`reverse_proxy` after the `handle` group,
     # whose catch-all SPA block always matches, so they would never execute
@@ -210,3 +248,60 @@ def test_runbook_builds_the_profiled_migrate_image() -> None:
     runbook = (ROOT / "docs" / "DEPLOYMENT_RUNBOOK.md").read_text(encoding="utf-8")
     assert "docker compose --profile ops build" in runbook
     assert "docker compose build" not in runbook.splitlines()
+
+
+def _caddyfile() -> str:
+    return (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+
+
+def _trusted_proxy_snippet() -> str:
+    return (ROOT / "deploy" / "caddy" / "cloudflare_ips.caddy").read_text(encoding="utf-8")
+
+
+def test_caddy_trusts_client_ip_headers_only_from_listed_proxies() -> None:
+    caddyfile = _caddyfile()
+    trusted = _trusted_proxy_snippet()
+    assert "import /etc/caddy/cloudflare_ips.caddy" in caddyfile
+    assert "client_ip_headers CF-Connecting-IP X-Forwarded-For" in caddyfile
+    assert "trusted_proxies_strict" in caddyfile
+    assert "trusted_proxies static" in trusted
+    assert "0.0.0.0/0" not in trusted
+    assert "173.245.48.0/20" in trusted and "2400:cb00::/32" in trusted
+
+
+def test_caddy_sends_one_validated_client_address_upstream() -> None:
+    caddyfile = _caddyfile()
+    assert "header_up X-Forwarded-For {client_ip}" in caddyfile
+    assert "header_up -CF-Connecting-IP" in caddyfile
+    assert caddyfile.count("import client_address") == 2
+
+
+def test_caddy_site_address_defaults_to_the_domain_for_direct_https() -> None:
+    web = _compose()["services"]["web"]
+    assert "{$CHISA_SITE_ADDRESS} {" in _caddyfile()
+    assert web["environment"]["CHISA_SITE_ADDRESS"] == "${CHISA_SITE_ADDRESS:-${CHISA_DOMAIN}}"
+    snippet_mount = "./deploy/caddy/cloudflare_ips.caddy:/etc/caddy/cloudflare_ips.caddy:ro"
+    assert snippet_mount in web["volumes"]
+
+
+def test_cloudflared_is_an_optional_pinned_tunnel_service_without_a_committed_token() -> None:
+    tunnel = _compose()["services"]["cloudflared"]
+    image = tunnel["image"]
+    assert tunnel["profiles"] == ["tunnel"]
+    assert image.startswith("cloudflare/cloudflared:") and image.split(":")[1][0].isdigit()
+    assert tunnel["command"] == "tunnel --no-autoupdate run"
+    assert tunnel["environment"]["TUNNEL_TOKEN"].startswith("${CLOUDFLARE_TUNNEL_TOKEN:?")
+    assert "ports" not in tunnel
+    assert tunnel["depends_on"]["web"]["condition"] == "service_started"
+    # The fixed address is the one the Caddy trust list names.
+    address = tunnel["networks"]["chisa_edge"]["ipv4_address"]
+    assert f"{address}/32" in _trusted_proxy_snippet()
+    for name in (".env.example", ".env.production.example"):
+        for line in (ROOT / name).read_text(encoding="utf-8").splitlines():
+            assert not line.startswith("CLOUDFLARE_TUNNEL_TOKEN=") or line.endswith("=")
+
+
+def test_tunnel_override_drops_the_published_ports() -> None:
+    override = (ROOT / "deploy" / "compose.tunnel.override.yml").read_text(encoding="utf-8")
+    assert "ports: !reset []" in override
+    assert "v2.24" in override

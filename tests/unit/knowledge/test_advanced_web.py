@@ -160,7 +160,7 @@ async def test_a_theory_question_always_searches_wide_even_with_a_strong_corpus(
 
     events = await _run(service)
 
-    assert search.calls == [("current version", 15)]
+    assert search.calls == [("current version theories", 15)]
     # One natural answer: the wiki passages and both posts reach the same Composer call.
     (_, evidence, context) = composer.calls[0]
     assert evidence

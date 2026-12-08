@@ -35,8 +35,9 @@ COMPANION_INTENT = "conversational"
 COMPANION_TEMPERATURE = 0.8
 # Conversation has no sources, so her canon profile is what keeps facts about her consistent.
 COMPANION_TRAITS = "BOTH"
-# Warm enough to stay in voice, low enough to stay close to the sources.
-LORE_TEMPERATURE = 0.6
+# DeepSeek defaults to 1.0 and suggests 1.3 for chat; staying under companion's 0.8 keeps
+# names and numbers close to the sources, which the literal guard would otherwise drop.
+LORE_TEMPERATURE = 0.7
 WEB_KIND = "web"
 
 

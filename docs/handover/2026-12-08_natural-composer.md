@@ -11,7 +11,7 @@
 
 - **Một Composer lore duy nhất** cho kho, web, hoặc cả hai (`GroundedComposer.compose`).
   - Nguồn được đánh số trong prompt: đoạn kho trước (`[1] [canon: Tiêu đề]`), kết quả web sau (`[k] [web_wiki]`; bài cộng đồng còn nhãn "player speculation, not canon"). Khối web có lời dẫn riêng cho Composer lore, vẫn là dữ liệu không tin cậy.
-  - Chisa viết một câu trả lời tự do (`{response, sentiment}`, cùng dạng với làn companion) và ghi `[n]` sau câu dựa vào nguồn. Nhiệt độ 0,6.
+  - Chisa viết một câu trả lời tự do (`{response, sentiment}`, cùng dạng với làn companion) và ghi `[n]` sau câu dựa vào nguồn. Nhiệt độ 0,7 (DeepSeek: mặc định 1,0, hội thoại 1,3; thấp hơn companion 0,8 để bám nguồn), chỉnh tiếp theo tỷ lệ câu bị lọc khi đo golden.
 - **Server xử lý `response`** (`guardrails/natural_answer.py`, `citation_markers.py`):
   - đưa `[n]` đứng sau dấu câu cuối lên trước dấu câu;
   - bỏ `[n]` không trỏ tới nguồn nào;

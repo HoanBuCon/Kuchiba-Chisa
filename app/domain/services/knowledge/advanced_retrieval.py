@@ -15,7 +15,9 @@ from app.domain.services.knowledge.corrective import (
     CorrectiveRetrieval,
     FirstRound,
 )
+from app.domain.services.knowledge.cues import asks_acquisition
 from app.domain.services.knowledge.evidence_merge import merge_results, unique_evidence
+from app.domain.services.knowledge.lane_router import CHISA
 from app.domain.services.knowledge.lore_search import (
     ILoreIndex,
     LoreSearchResult,
@@ -110,15 +112,20 @@ class AdvancedRetrieval:
             return AdvancedEvidence((), found.query, True, False, found.degraded)
         with self._telemetry.step(STRUCTURED_LOOKUP_STEP):
             listed = self._listed(route)
-            profiles = tuple(
-                item for item in map(self._tools.get_entity, route.profiles) if item is not None
+            cards = self._cards(question, found, route)
+            decisive = bool(cards) and self._card_decides(question, route)
+            profiles = (
+                *cards,
+                *(item for item in map(self._tools.get_entity, route.profiles) if item is not None),
             )
         if self._corrective is not None:
-            first = FirstRound(question, found, listed, profiles, searches)
+            first = FirstRound(
+                question, found, listed, profiles, searches, named=decisive
+            )
             return await self._corrected(first, budget, plan)
         # A profile card is context, not an answer: a question about a fact the card lacks
-        # must still abstain, so only listings and strong search results count as sufficient.
-        sufficient = bool(listed) or found.strong
+        # must still abstain, so only listings, strong results and a sole-subject card count.
+        sufficient = bool(listed) or found.strong or decisive
         extra: tuple[Evidence, ...] = ()
         expanded = False
         if not sufficient and found.entities:
@@ -151,6 +158,22 @@ class AdvancedRetrieval:
             subqueries=first.searches if len(first.searches) > 1 else (),
             web_query=done.web_query,
         )
+
+    def _cards(
+        self, question: str, found: LoreSearchResult, route: QuestionRoute
+    ) -> tuple[Evidence, ...]:
+        """Cards of named item or location pages, which have no text chunks for search to find.
+
+        A strong search keeps the evidence unchanged, unless the question asks where to get a thing.
+        """
+        if found.strong and not asks_acquisition(question):
+            return ()
+        return tuple(item for item in map(self._tools.get_entity, route.named_cards) if item)
+
+    @staticmethod
+    def _card_decides(question: str, route: QuestionRoute) -> bool:
+        """A card answers alone only as the one subject; beside another entity it is context."""
+        return asks_acquisition(question) or all(name == CHISA for name in route.profiles)
 
     def _searches(self, english: str | None, subqueries: Sequence[str]) -> tuple[str, ...]:
         """The standalone question always runs; sub-queries only add the searches it lacks."""

@@ -346,6 +346,8 @@ services:
     logging: *default-logging
     environment:
       CHISA_DOMAIN: ${CHISA_DOMAIN:?CHISA_DOMAIN must be the public hostname}
+      # Defaults to the hostname (direct HTTPS); ":80" in Cloudflare Tunnel mode.
+      CHISA_SITE_ADDRESS: ${CHISA_SITE_ADDRESS:-${CHISA_DOMAIN}}
       CHISA_ACME_EMAIL: ${CHISA_ACME_EMAIL:?CHISA_ACME_EMAIL must be set for Let's Encrypt}
     ports:
       - "80:80"
@@ -353,6 +355,7 @@ services:
       - "443:443/udp"
     volumes:
       - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/caddy/cloudflare_ips.caddy:/etc/caddy/cloudflare_ips.caddy:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:
@@ -365,6 +368,31 @@ services:
           memory: 128M
     depends_on:
       app:
+        condition: service_started
+
+  # ── Cloudflare Tunnel (optional): docker compose --profile tunnel up -d ──
+  # Outbound-only connection to Cloudflare, so 80/443 need not be public (set CHISA_SITE_ADDRESS=:80
+  # and use deploy/compose.tunnel.override.yml). The token comes from .env, never from the repo.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: chisa_cloudflared
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    logging: *default-logging
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN must be set for the tunnel profile}
+    networks:
+      chisa_edge:
+        # Fixed address that Caddy trusts for CF-Connecting-IP (deploy/caddy/cloudflare_ips.caddy).
+        ipv4_address: 172.28.0.20
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128M
+    depends_on:
+      web:
         condition: service_started
 
   # ── One-shot schema migration (run before starting app/worker/discord) ──

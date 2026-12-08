@@ -10,6 +10,7 @@ import re
 from enum import StrEnum
 
 from app.domain.ingestion.entity_linking import fold_for_matching
+from app.domain.services.knowledge.cues import asks_acquisition, asks_current, asks_for_theory
 
 CHISA = "Chisa"
 # Matched with diacritics kept: folded, "mẹ" reads as "me", "tổ" as "to" and "bàn" as "ban".
@@ -48,7 +49,10 @@ def choose_lane(question: str, entities: tuple[str, ...]) -> Lane:
     if any(entity != CHISA for entity in entities):
         return Lane.ADVANCED
     folded = fold_for_matching(question)
-    if _ASKS_FACTS.search(folded):
+    # "sắp tới" folds to "sap toi", which the addressing check would read as "tôi".
+    if _ASKS_FACTS.search(folded) or asks_acquisition(question):
+        return Lane.ADVANCED
+    if asks_current(question) or asks_for_theory(question):
         return Lane.ADVANCED
     if _GREETING.search(folded) or _ADDRESSING.search(question):
         return Lane.COMPANION
