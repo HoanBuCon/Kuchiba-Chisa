@@ -3,7 +3,9 @@
 
 export const TURNSTILE_HEADER = 'X-Turnstile-Token';
 export const HUMAN_CHECK_ERROR_CODE = 'human_check_failed';
-export const HUMAN_CHECK_MESSAGE = 'Không xác minh được bạn là người thật. Senpai thử lại giúp em nhé.';
+// Neutral text for forms (mirrors the API detail); the chat bubble speaks in Chisa's voice.
+export const HUMAN_CHECK_MESSAGE = 'Không xác minh được bạn là người thật. Hãy thử lại.';
+export const CHAT_HUMAN_CHECK_MESSAGE = 'Không xác minh được Senpai là người thật rồi... Senpai thử lại giúp em nhé.';
 
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 const TOKEN_TIMEOUT_MS = 60_000;
@@ -49,16 +51,24 @@ export async function obtainTurnstileToken(siteKey, doc = document) {
     host.remove();
   };
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('turnstile timeout')), TOKEN_TIMEOUT_MS);
-    const settle = (action) => (value) => {
+    // Every failure is a human-check failure so the UI shows that message, not a network error.
+    const fail = (reason) => () => {
       clearTimeout(timer);
-      action(value);
+      const error = new Error(reason);
+      error.humanCheck = true;
+      reject(error);
     };
+    const timer = setTimeout(fail('turnstile timeout'), TOKEN_TIMEOUT_MS);
     widgetId = turnstile.render(host, {
       sitekey: siteKey,
       appearance: 'interaction-only',
-      callback: settle(resolve),
-      'error-callback': settle(() => reject(new Error('turnstile error'))),
+      callback: (token) => {
+        clearTimeout(timer);
+        resolve(token);
+      },
+      'error-callback': fail('turnstile error'),
+      'expired-callback': fail('turnstile expired'),
+      'timeout-callback': fail('turnstile timeout'),
     });
   }).finally(cleanup);
 }

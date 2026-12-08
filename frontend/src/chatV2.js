@@ -41,17 +41,23 @@ export function newTurnBody(message, threadId) {
 export const needsGuestHumanCheck = (session, threadId, siteKey) =>
   Boolean(siteKey) && session?.kind === 'anonymous' && !threadId;
 
-export async function streamTurn({ base, accessToken, body, humanToken, onStarted, onToken, onStep, onEvidence, fetchImpl = fetch }) {
-  const response = await fetchImpl(`${base}/chat/turns`, {
+// `refreshHumanToken` covers a guest thread that exists without turns (a failed first turn):
+// the server then asks for a token the client did not send, so it is fetched and retried once.
+export async function streamTurn({ base, accessToken, body, humanToken, refreshHumanToken, onStarted, onToken, onStep, onEvidence, fetchImpl = fetch }) {
+  const post = (token) => fetchImpl(`${base}/chat/turns`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       accept: 'text/event-stream',
       authorization: `Bearer ${accessToken}`,
-      ...turnstileHeaders(humanToken),
+      ...turnstileHeaders(token),
     },
     body: JSON.stringify(body),
   });
+  let response = await post(humanToken);
+  if (isHumanCheckFailure(response) && refreshHumanToken) {
+    response = await post(await refreshHumanToken());
+  }
   if (isHumanCheckFailure(response)) {
     const error = new Error(HUMAN_CHECK_MESSAGE);
     error.humanCheck = true;

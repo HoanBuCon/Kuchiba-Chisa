@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+from functools import lru_cache
 from typing import Any
 
 from app.config.settings import settings
@@ -10,9 +11,19 @@ from app.config.settings import settings
 IpNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 
-def parse_trusted_proxy_networks() -> tuple[IpNetwork, ...]:
-    values = (value.strip() for value in settings.TRUSTED_PROXY_CIDRS.split(","))
+@lru_cache(maxsize=8)
+def _parse_cidrs(cidrs: str) -> tuple[IpNetwork, ...]:
+    values = (value.strip() for value in cidrs.split(","))
     return tuple(ipaddress.ip_network(value, strict=False) for value in values if value)
+
+
+def parse_trusted_proxy_networks() -> tuple[IpNetwork, ...]:
+    # Cached per CIDR string, so a changed setting is picked up without re-parsing per request.
+    return _parse_cidrs(settings.TRUSTED_PROXY_CIDRS)
+
+
+def clear_trusted_proxy_cache() -> None:
+    _parse_cidrs.cache_clear()
 
 
 def trusted_client_ip(request: Any, networks: tuple[IpNetwork, ...] | None = None) -> str:

@@ -3,7 +3,13 @@ import { afterEach, beforeEach, test } from 'node:test';
 
 import { forgotPassword, login, register, resendVerification } from '../src/auth.js';
 import { needsGuestHumanCheck, streamTurn } from '../src/chatV2.js';
-import { loadTurnstile, turnstileHeaders } from '../src/turnstile.js';
+import {
+  CHAT_HUMAN_CHECK_MESSAGE,
+  HUMAN_CHECK_MESSAGE,
+  loadTurnstile,
+  obtainTurnstileToken,
+  turnstileHeaders,
+} from '../src/turnstile.js';
 
 const realFetch = globalThis.fetch;
 let calls;
@@ -106,4 +112,86 @@ test('the Turnstile script is injected once and only on demand', async () => {
   scripts[0].onload();
   assert.equal(await first, win.turnstile);
   assert.equal(await second, win.turnstile);
+});
+
+const humanCheck403 = () =>
+  new Response('{}', { status: 403, headers: { 'x-error-code': 'human_check_failed' } });
+
+test('a human-check rejection fetches a fresh token and retries exactly once', async () => {
+  const tokens = [];
+  const fetchImpl = async (url, options) => {
+    tokens.push(options.headers['X-Turnstile-Token']);
+    return humanCheck403();
+  };
+  let refreshed = 0;
+  const refreshHumanToken = async () => {
+    refreshed += 1;
+    return 'fresh';
+  };
+
+  await assert.rejects(
+    streamTurn({ base: '', accessToken: 't', body: {}, refreshHumanToken, fetchImpl }),
+    (error) => error.humanCheck === true,
+  );
+
+  assert.equal(refreshed, 1);
+  assert.deepEqual(tokens, [undefined, 'fresh']);
+});
+
+test('the retry succeeds when the fresh token is accepted', async () => {
+  let attempt = 0;
+  const fetchImpl = async () => {
+    attempt += 1;
+    if (attempt === 1) return humanCheck403();
+    const sse = 'event: turn.completed\ndata: {"response":"Dạ."}\n\n';
+    return new Response(sse, { status: 200 });
+  };
+
+  const result = await streamTurn({
+    base: '', accessToken: 't', body: {}, refreshHumanToken: async () => 'fresh', fetchImpl,
+  });
+
+  assert.equal(result.response, 'Dạ.');
+});
+
+function fakeDoc() {
+  const host = { setAttribute() {}, style: {}, remove() {} };
+  return { createElement: () => host, body: { appendChild() {} }, head: { appendChild() {} } };
+}
+
+function stubWidget(fire) {
+  globalThis.window = {
+    turnstile: {
+      render: (host, options) => {
+        queueMicrotask(() => fire(options));
+        return 'w1';
+      },
+      remove() {},
+    },
+  };
+}
+
+for (const callback of ['error-callback', 'expired-callback', 'timeout-callback']) {
+  test(`obtainTurnstileToken rejects as a human-check failure on ${callback}`, async () => {
+    stubWidget((options) => options[callback]());
+    try {
+      await assert.rejects(obtainTurnstileToken('site', fakeDoc()), (error) => error.humanCheck === true);
+    } finally {
+      delete globalThis.window;
+    }
+  });
+}
+
+test('obtainTurnstileToken resolves with the widget token', async () => {
+  stubWidget((options) => options.callback('tok'));
+  try {
+    assert.equal(await obtainTurnstileToken('site', fakeDoc()), 'tok');
+  } finally {
+    delete globalThis.window;
+  }
+});
+
+test('form and chat use different human-check wording', () => {
+  assert.equal(HUMAN_CHECK_MESSAGE, 'Không xác minh được bạn là người thật. Hãy thử lại.');
+  assert.notEqual(CHAT_HUMAN_CHECK_MESSAGE, HUMAN_CHECK_MESSAGE);
 });

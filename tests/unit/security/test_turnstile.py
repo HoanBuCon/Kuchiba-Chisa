@@ -387,3 +387,18 @@ def test_disabled_check_never_looks_up_the_thread(chat) -> None:
     chat.threads.stored = 0
 
     assert chat.client.post("/api/v2/chat/turns", json=_turn()).status_code == 200
+
+
+def test_trusted_proxy_networks_are_parsed_once_per_setting_value(monkeypatch) -> None:
+    from app.interface.middlewares import client_ip
+
+    client_ip.clear_trusted_proxy_cache()
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_CIDRS", "10.0.0.0/8")
+
+    first = client_ip.parse_trusted_proxy_networks()
+    assert client_ip.parse_trusted_proxy_networks() is first
+
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_CIDRS", "192.168.0.0/16")
+    assert client_ip.parse_trusted_proxy_networks() is not first
+    client_ip.clear_trusted_proxy_cache()
+    assert client_ip.parse_trusted_proxy_networks() is not first

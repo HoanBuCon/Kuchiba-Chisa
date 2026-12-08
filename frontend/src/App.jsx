@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import { AccountStatus, AuthModal } from './AuthPanel.jsx';
 import { GuestTransferPrompt, LoginMethodsModal } from './AccountPanels.jsx';
 import { MemorySettings } from './MemorySettings.jsx';
-import { HUMAN_CHECK_MESSAGE, obtainTurnstileToken } from './turnstile.js';
+import { CHAT_HUMAN_CHECK_MESSAGE, obtainTurnstileToken } from './turnstile.js';
 import { AnswerBody } from './chat/AnswerBody.jsx';
 import { StepTimeline } from './chat/StepTimeline.jsx';
 import { EMPTY_TIMELINE, timelineReducer } from './chat/steps.js';
@@ -837,10 +837,11 @@ export default function App() {
   };
 
   // The first turn creates the thread on the server, and the sidebar adopts it from there.
-  const sendTurnV2 = (userText, accessToken, humanToken) => streamTurn({
+  const sendTurnV2 = (userText, accessToken, humanToken, siteKey) => streamTurn({
     base: V2_BASE,
     accessToken,
     humanToken,
+    refreshHumanToken: siteKey ? () => obtainTurnstileToken(siteKey) : undefined,
     body: newTurnBody(userText, activeSessionId),
     onStarted: (started) => {
       const notice = turnNotice(started);
@@ -892,7 +893,7 @@ export default function App() {
         ? await obtainTurnstileToken(siteKey)
         : undefined;
       const res = CHAT_V2
-        ? await sendTurnV2(userText, session.access_token, humanToken)
+        ? await sendTurnV2(userText, session.access_token, humanToken, siteKey)
         : await streamChatResponse(
           { message: userText },
           session.access_token,
@@ -923,7 +924,7 @@ export default function App() {
       }
     } catch (err) {
       const content = err?.humanCheck
-        ? `*(Chưa xác minh)* ${HUMAN_CHECK_MESSAGE}`
+        ? `*(Chưa xác minh)* ${CHAT_HUMAN_CHECK_MESSAGE}`
         : '*(Lỗi kết nối)* Xin lỗi Senpai... Em đang gặp sự cố, hãy thử lại sau nhé!';
       setMessages(prev => [...prev, { role: 'chisa', content }]);
     } finally {
