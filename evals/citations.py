@@ -57,11 +57,12 @@ def check_citations(answer: str, citations: object) -> CitationCheck | None:
 
 
 def _tiers_by_index(entries: Sequence[Mapping[str, object]]) -> dict[int, str]:
-    return {
-        item["index"]: str(item.get("tier", ""))
-        for item in entries
-        if isinstance(item.get("index"), int)
-    }
+    tiers: dict[int, str] = {}
+    for item in entries:
+        index = item.get("index")
+        if isinstance(index, int):
+            tiers[index] = str(item.get("tier", ""))
+    return tiers
 
 
 def _tier_problems(entries: Sequence[Mapping[str, object]]) -> list[str]:
