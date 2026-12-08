@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator, Sequence
 from contextlib import aclosing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -17,6 +17,15 @@ import structlog
 
 from app.application.agent_bulkhead import AgentBulkhead, BulkheadLease
 from app.application.entity_images import EntityImageService
+from app.application.turn_steps import (
+    COMPOSE,
+    CORRECTIVE,
+    RETRIEVE,
+    UNDERSTAND,
+    VERIFY,
+    WEB,
+    AdvancedSteps,
+)
 from app.domain.entities.emotion import EmotionState
 from app.domain.ingestion.entity_linking import EntityLinker
 from app.domain.interfaces.agent_runtime import (
@@ -76,6 +85,7 @@ from app.domain.services.chisa_voice import (
     AGENTIC_CHANNEL_CAPPED_NOTICE,
     AGENTIC_NOT_ENTITLED_NOTICE,
     AGENTIC_ROLE_REVOKED_NOTICE,
+    EVIDENCE_UNTITLED,
     INPUT_BLOCKED,
     MEMORY_CONSENT_REQUIRED,
     WEB_SOURCES_LEAD,
@@ -100,7 +110,7 @@ from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import ComposedAnswer
-from app.domain.services.knowledge.context_packer import ContextPacker, PackInput
+from app.domain.services.knowledge.context_packer import ContextPacker, PackInput, tier_of
 from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
 from app.domain.services.knowledge.turn_budget import (
     Extension,
@@ -378,21 +388,35 @@ def _only_chisa(entities: Sequence[str]) -> bool:
     return all(entity == CHISA for entity in entities)
 
 
+LORE_KIND = "lore"
 MEMORY_KIND = "memory"
 WEB_KIND = "web"
 # Personal and web text reach the Composer as context, never as lore, so neither is checkpointed.
 CONTEXT_KINDS = frozenset({MEMORY_KIND, WEB_KIND})
 
 
+def _evidence_events(items: Sequence[Evidence]) -> Iterator[TurnEvent]:
+    """Only lore is announced: memory and web items never leave as a title (STD-SEC-002)."""
+    return (_evidence_event(item) for item in items if item.kind == LORE_KIND)
+
+
 def _evidence_event(item: Evidence) -> TurnEvent:
+    provenance = item.provenance
+    url = provenance.source_id if _is_http_url(provenance.source_id) else None
     return TurnEvent(
         EVENT_EVIDENCE,
         {
             "evidence_id": item.evidence_id,
-            "source_kind": item.provenance.source_type,
-            "title": item.provenance.source_id,
+            "source_kind": provenance.source_type,
+            "title": provenance.source_title or EVIDENCE_UNTITLED,
+            "url": url,
+            "tier": tier_of(item).name.lower(),
         },
     )
+
+
+def _is_http_url(value: str) -> bool:
+    return value.startswith(("http://", "https://"))
 
 
 def _step_event(step: AgentProgress) -> TurnEvent:
@@ -406,6 +430,23 @@ def _step_event(step: AgentProgress) -> TurnEvent:
         EVENT_STEP,
         {"step": step.step, "tool": step.tool, "status": step.status, "message": label},
     )
+
+
+def _advanced_step(payload: dict[str, Any]) -> TurnEvent:
+    return TurnEvent(EVENT_STEP, payload)
+
+
+@dataclass(frozen=True)
+class _Gathered:
+    found: AdvancedEvidence
+    web: WebFindings
+
+
+def _web_outcome(steps: AdvancedSteps, web: WebFindings) -> dict[str, Any]:
+    """A search that left no source, cancelled or empty, reads as skipped rather than done."""
+    if web.sources:
+        return steps.done(WEB, count=len(web.sources))
+    return steps.skipped(WEB)
 
 
 def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
@@ -705,8 +746,11 @@ class AdvancedTurnService:
             ):
                 yield event
             return
+        steps = AdvancedSteps()
+        planning_started = monotonic()
         with self._telemetry.step(UNDERSTAND_STEP):
             plan = await self._plan(request, conversation.history, budget)
+        planning_seconds = monotonic() - planning_started
         yield self._started(request, thread, decision, plan.lane)
         if plan.lane is Lane.COMPANION:
             async for event in self._companion_turn(
@@ -714,39 +758,82 @@ class AdvancedTurnService:
             ):
                 yield event
             return
-        web_task = self._start_web(plan)
-        try:
-            with self._telemetry.step(RETRIEVE_STEP):
-                # The plan goes along only under the flag, so a flag-off call is unchanged.
-                extra = {"plan": plan.understanding} if self._corrective else {}
-                found = await self._flow.retrieve(
-                    request.message,
-                    budget,
-                    english=plan.english,
-                    subqueries=plan.subqueries,
-                    **extra,
-                )
-            web = await self._join_web(web_task, plan, found, budget)
-        finally:
-            if web_task is not None and not web_task.done():
-                web_task.cancel()
+        yield _advanced_step(steps.done_after(UNDERSTAND, planning_seconds))
+        gathered: _Gathered | None = None
+        async for item in self._gather(request, plan, budget, steps):
+            if isinstance(item, _Gathered):
+                gathered = item
+            else:
+                yield item
+        assert gathered is not None
+        found, web = gathered.found, gathered.web
         degraded = (*plan.degraded, *found.degraded, *web.degraded)
-        for item in found.evidence:
-            yield _evidence_event(item)
-        if web.texts and not _corpus_is_strong(found):
-            # No lore to ground on: web text may answer a general question, never as canon.
-            composed = await self._companion(
-                request, conversation, personal, budget, web=web.texts
-            )
-        else:
-            composed = await self._compose(
-                request, conversation, found, personal, budget, web=web.texts
-            )
+        for event in _evidence_events(found.evidence):
+            yield event
+        yield _advanced_step(steps.started(COMPOSE))
+        composed = await self._compose_grounded(request, conversation, found, web, personal, budget)
         answer = _with_web_sources(_bounded(request.message, composed), web.sources)
+        yield _advanced_step(steps.done(VERIFY))
         record = self._record(request, thread, decision, answer, degraded, budget, Lane.ADVANCED)
         image = self._entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, budget, image):
             yield event
+
+    async def _gather(
+        self,
+        request: TurnRequest,
+        plan: _TurnPlan,
+        budget: LLMCallBudget,
+        steps: AdvancedSteps,
+    ) -> AsyncIterator[TurnEvent | _Gathered]:
+        """Retrieves lore beside the speculative web search, announcing each step as it goes."""
+        web_task = self._start_web(plan)
+        try:
+            yield _advanced_step(steps.started(RETRIEVE))
+            if web_task is not None:
+                yield _advanced_step(steps.started(WEB))
+            found = await self._retrieve(request, plan, budget)
+            yield _advanced_step(steps.done(RETRIEVE, count=len(found.evidence)))
+            if found.expanded:
+                yield _advanced_step(steps.done(CORRECTIVE))
+            refined_web = web_task is None and self._web is not None and bool(found.web_query)
+            if refined_web:
+                yield _advanced_step(steps.started(WEB))
+            web = await self._join_web(web_task, plan, found, budget)
+            if web_task is not None or refined_web:
+                yield _advanced_step(_web_outcome(steps, web))
+            yield _Gathered(found, web)
+        finally:
+            if web_task is not None and not web_task.done():
+                web_task.cancel()
+
+    async def _retrieve(
+        self, request: TurnRequest, plan: _TurnPlan, budget: LLMCallBudget
+    ) -> AdvancedEvidence:
+        with self._telemetry.step(RETRIEVE_STEP):
+            # The plan goes along only under the flag, so a flag-off call is unchanged.
+            extra = {"plan": plan.understanding} if self._corrective else {}
+            return await self._flow.retrieve(
+                request.message,
+                budget,
+                english=plan.english,
+                subqueries=plan.subqueries,
+                **extra,
+            )
+
+    async def _compose_grounded(
+        self,
+        request: TurnRequest,
+        conversation: _Conversation,
+        found: AdvancedEvidence,
+        web: WebFindings,
+        personal: asyncio.Task[PersonalContext],
+        budget: LLMCallBudget,
+    ) -> ComposedAnswer:
+        if web.texts and not _corpus_is_strong(found):
+            # No lore to ground on: web text may answer a general question, never as canon.
+            return await self._companion(request, conversation, personal, budget, web=web.texts)
+        return await self._compose(request, conversation, found, personal, budget, web=web.texts)
 
     def _start_web(self, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
         if self._web is None or not plan.web_query:
@@ -871,8 +958,8 @@ class AdvancedTurnService:
         lore = tuple(item for item in run.evidence if item.kind not in CONTEXT_KINDS)
         recalled = tuple(item.text for item in run.evidence if item.kind == MEMORY_KIND)
         web = tuple(item.text for item in run.evidence if item.kind == WEB_KIND)
-        for item in lore:
-            yield _evidence_event(item)
+        for event in _evidence_events(lore):
+            yield event
         # Recalled memory is personal context, so it neither grounds nor abstains the lore answer.
         found = AdvancedEvidence(lore, request.message, not lore, False, ())
         # The Composer reads the question that started the loop together with its reply.

@@ -11,6 +11,7 @@ from app.application.chat_turns import (
     EVENT_COMPLETED,
     EVENT_EVIDENCE,
     EVENT_STARTED,
+    EVENT_STEP,
     EVENT_TOKEN,
     AdvancedTurnService,
     ReplyReference,
@@ -175,6 +176,8 @@ async def test_turn_emits_events_in_order_and_stores_the_exchange() -> None:
 
     events = await _events(service, _request())
 
+    # Step events have their own test file; here the stream without them.
+    events = [e for e in events if e.type != EVENT_STEP]
     assert [e.type for e in events] == [
         EVENT_STARTED,
         EVENT_EVIDENCE,
