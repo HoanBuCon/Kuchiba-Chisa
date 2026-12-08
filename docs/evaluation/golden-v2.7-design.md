@@ -51,7 +51,7 @@ Các trường mới đều tuỳ chọn; file 2.6 đọc được nguyên văn.
 | `expected_behavior: process_only` | Không có sự kiện để so; ca đúng khi mọi kiểm tra quá trình đạt. Không được có `expected_facts` hay `relevant_pages` |
 | `web: any / none / required` | Lượt có tìm web không. `none` cũng thất bại nếu có nguồn web trong `citations` |
 | `require_tiers`, `forbid_tiers` | Khi lượt trả lời, phải trích ít nhất một tầng trong `require_tiers`, và không tầng nào trong `forbid_tiers` |
-| `require_hedge` | Câu trả lời phải ghi rõ là giả thuyết, chưa phải canon (`THEORY_LEAD` hoặc câu tương đương) |
+| `require_hedge` | Câu trả lời phải ghi rõ là giả thuyết, chưa phải canon (do Chisa tự viết; server không chèn câu mở đầu) |
 | `introduced_in` | Phiên bản bộ câu đã thêm ca; rỗng với ca cũ |
 
 Tầng hợp lệ: `canon`, `structured`, `dialogue`, `web_official`, `web_wiki`, `community`.

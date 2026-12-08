@@ -12,7 +12,7 @@ from evals.metrics import normalize_text
 # Advanced names the step "web"; Agentic names its tool "web_search".
 WEB_TOOLS = frozenset({"web", "web_search"})
 STATUS_DONE = "done"
-# The server opens a theory answer with THEORY_LEAD; a hedge the model wrote counts too.
+# The server writes no theory opener, so the model's own wording must label the speculation.
 HEDGE_MARKERS = (
     "giả thuyết",
     "chưa phải tư liệu gốc",
