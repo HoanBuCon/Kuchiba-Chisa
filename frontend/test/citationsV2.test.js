@@ -181,12 +181,12 @@ test('streamTurn forwards agent.step and evidence.added events', async () => {
   assert.deepEqual([steps, evidence], [['understand'], ['e1']]);
 });
 
-test('only corpus citations can become markers, so a model-written [n] never points at the web', () => {
+test('every citation can become a marker, web and community included', () => {
   const citations = [
     { index: 1, tier: 'canon' },
     { index: 2, tier: 'dialogue' },
     { index: 3, tier: 'community' },
     { index: 4, tier: 'web_wiki' },
   ];
-  assert.deepEqual(markerIndexes(citations), [1, 2]);
+  assert.deepEqual(markerIndexes(citations), [1, 2, 3, 4]);
 });
