@@ -147,6 +147,16 @@ async def test_a_comparison_missing_one_side_is_not_sufficient() -> None:
     assert result.abstain
 
 
+async def test_a_strong_standalone_search_is_sufficient_when_one_part_is_weak() -> None:
+    flow, _, _ = _flow({"Who heads Chisa's school": [_hit(1, 1)], "Chisa school": [_hit(2, 1)]})
+
+    result = await flow.retrieve(
+        "q", english="Who heads Chisa's school", subqueries=("Chisa school", "Academy head")
+    )
+
+    assert not result.abstain
+
+
 async def test_a_paraphrase_of_the_standalone_question_keeps_the_single_search() -> None:
     flow, index, _ = _flow({"Who is Chisa": [_hit(1, 1)]})
 

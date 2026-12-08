@@ -136,8 +136,8 @@ class AdvancedRetrieval:
             query=query,
             entities=tuple(dict.fromkeys(e for r in results for e in r.entities)),
             degraded=tuple(dict.fromkeys(d for r in results for d in r.degraded)),
-            # Each planned part needs its own evidence; the standalone search only adds recall.
-            strong=all(r.strong for r in results[1:]),
+            # Requiring every part abstained on chains the standalone search already answered.
+            strong=results[0].strong or all(r.strong for r in results[1:]),
             vector=results[0].vector,
         )
 
