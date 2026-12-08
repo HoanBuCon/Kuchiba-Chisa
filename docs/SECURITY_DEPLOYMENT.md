@@ -22,15 +22,13 @@ PostgreSQL, Redis AOF, Qdrant storage, object storage, and backups MUST use encr
 
 Before release, verify that the secret files are provisioned, `QDRANT_API_KEY` is supplied, no data service has a host port, ingress TLS is valid, encrypted storage and backup retention are configured, and logs contain no secret values.
 
-<<<<<<< HEAD
-
 ## Cloudflare (free plan)
 
 Cloudflare can sit in front of Caddy without changing the application. Two things make that safe: Caddy reads the real client address only from trusted proxies (`deploy/caddy/cloudflare_ips.caddy`), and every streamed response sends an SSE comment heartbeat (`SSE_HEARTBEAT_SECONDS`, default 15 s) because the free plan returns 524 after 100 s without a byte.
 
 ### Real client address
 
-Caddy trusts `CF-Connecting-IP` and `X-Forwarded-For` only from the Cloudflare ranges listed in `deploy/caddy/cloudflare_ips.caddy` and from the `cloudflared` container (`172.28.0.20`). It then sends the API a single `X-Forwarded-For` holding the validated address and drops `CF-Connecting-IP`. A client that reaches the origin directly cannot spoof either header: Caddy ignores them from any other peer, so rate limits and quotas key on the real address, with or without Cloudflare. The API still trusts only Caddy (`TRUSTED_PROXY_CIDRS=172.28.0.10/32`). Nothing is downloaded at runtime: when Cloudflare announces new ranges (https://www.cloudflare.com/ips-v4, https://www.cloudflare.com/ips-v6), update the snippet and redeploy `web`.
+Caddy trusts `CF-Connecting-IP` and `X-Forwarded-For` only from the Cloudflare ranges listed in `deploy/caddy/cloudflare_ips.caddy` and from the `cloudflared` container (`172.28.0.20`). It then sends the API a single `X-Forwarded-For` holding the validated address and drops `CF-Connecting-IP`. A client that reaches the origin directly cannot spoof either header: Caddy ignores them from any other peer, so rate limits and quotas key on the real address, with or without Cloudflare. The API still trusts only Caddy (`TRUSTED_PROXY_CIDRS=172.28.0.10/32`). Nothing is downloaded at runtime. When Cloudflare announces new ranges, run `make cloudflare-ips` (add `ARGS="--dry-run"` to preview the diff), review it, commit, and redeploy `web`; `make cloudflare-ips-check` exits non-zero when the file is outdated and writes nothing, so it can back a cron or CI job. The command reads https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, validates every entry as a strict CIDR, keeps the `cloudflared` peer, and refuses to write when a list is empty, invalid, or loses more than half of its entries. `TRUSTED_PROXY_CIDRS` lists only Caddy, so it never needs these ranges.
 
 ### Deploy mode A: Cloudflare Tunnel (recommended)
 
@@ -59,7 +57,7 @@ Keep direct HTTPS (`CHISA_SITE_ADDRESS` empty). Proxy the DNS record, set SSL/TL
 - Zero Trust: put Cloudflare Access in front of observability or any admin surface if it is ever exposed; none is public today.
 - R2 for vision uploads: set `VISION_STORAGE_BACKEND=r2` with the `VISION_S3_*` settings (bucket, endpoint `https://<account_id>.r2.cloudflarestorage.com`, keys), so images do not depend on the VPS disk. Keep the bucket private.
 - Email Routing only receives mail; transactional mail still goes through the SMTP settings.
-=======
+
 ## Bot protection (Cloudflare Turnstile)
 
 Turnstile guards the endpoints bots abuse: register, login, forgot-password, resend-verification, and a guest's first chat turn (`POST /api/v2/chat/turns` with no earlier turn in the thread). It is off by default (`TURNSTILE_ENABLED=false`), so development and tests need no keys.
@@ -76,4 +74,3 @@ How it behaves:
 - The server verifies the token against Cloudflare `siteverify` with the client address from the trusted-proxy logic (`TRUSTED_PROXY_CIDRS`). A missing, invalid, or expired token returns `403` with header `X-Error-Code: human_check_failed`.
 - Policy: **fail closed**. If Cloudflare is unreachable or times out (`TURNSTILE_TIMEOUT_SECONDS`), the request is rejected, because the guarded routes send e-mail or spend LLM budget. Turn the flag off to restore service during a prolonged Cloudflare outage.
 - Logs carry only the outcome (`passed`, `failed`, `verify_unreachable`), never the token or secret. The Caddy CSP allows `https://challenges.cloudflare.com` for scripts, frames, and connections.
->>>>>>> origin/HBC
