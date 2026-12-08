@@ -1,3 +1,5 @@
+import { HUMAN_CHECK_MESSAGE, isHumanCheckFailure, turnstileHeaders } from './turnstile.js';
+
 // Client for /api/v2 chat: SSE turns, server threads and citation links (CH-001, CONV-001).
 
 const MAX_TITLE_CHARS = 22;
@@ -35,16 +37,26 @@ export function newTurnBody(message, threadId) {
 }
 
 // A failed turn resolves with its voice constant, so it reads as Chisa and not as a crash.
-export async function streamTurn({ base, accessToken, body, onStarted, onToken, onStep, onEvidence, fetchImpl = fetch }) {
+// A guest proves it is human once, with its first message; later turns reuse the thread.
+export const needsGuestHumanCheck = (session, threadId, siteKey) =>
+  Boolean(siteKey) && session?.kind === 'anonymous' && !threadId;
+
+export async function streamTurn({ base, accessToken, body, humanToken, onStarted, onToken, onStep, onEvidence, fetchImpl = fetch }) {
   const response = await fetchImpl(`${base}/chat/turns`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       accept: 'text/event-stream',
       authorization: `Bearer ${accessToken}`,
+      ...turnstileHeaders(humanToken),
     },
     body: JSON.stringify(body),
   });
+  if (isHumanCheckFailure(response)) {
+    const error = new Error(HUMAN_CHECK_MESSAGE);
+    error.humanCheck = true;
+    throw error;
+  }
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 
   for await (const chunk of readSseChunks(response.body)) {

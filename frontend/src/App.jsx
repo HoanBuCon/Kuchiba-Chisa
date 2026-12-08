@@ -5,12 +5,14 @@ import ReactMarkdown from 'react-markdown';
 import { AccountStatus, AuthModal } from './AuthPanel.jsx';
 import { GuestTransferPrompt, LoginMethodsModal } from './AccountPanels.jsx';
 import { MemorySettings } from './MemorySettings.jsx';
+import { HUMAN_CHECK_MESSAGE, obtainTurnstileToken } from './turnstile.js';
 import { AnswerBody } from './chat/AnswerBody.jsx';
 import { StepTimeline } from './chat/StepTimeline.jsx';
 import { EMPTY_TIMELINE, timelineReducer } from './chat/steps.js';
 import {
   entityImage,
   isChatV2Enabled,
+  needsGuestHumanCheck,
   newTurnBody,
   streamTurn,
   threadApi,
@@ -558,24 +560,24 @@ export default function App() {
 
   // Each handler resolves to an inline message for the modal, or closes it.
   const authHandlers = {
-    login: async (email, password) => {
+    login: async (email, password, humanToken) => {
       const offerGuestThread = hasGuestThread();
-      applySession(await login(email, password));
+      applySession(await login(email, password, humanToken));
       if (offerGuestThread) setIsGuestOfferOpen(true);
       setIsAuthOpen(false);
       setAuthNotice({ type: 'success', text: 'Đăng nhập thành công.' });
       return null;
     },
-    register: async (email, password) => {
-      await register(email, password);
+    register: async (email, password, humanToken) => {
+      await register(email, password, humanToken);
       return 'Nếu email hợp lệ, Chisa đã gửi thư cho bạn. Hãy mở liên kết trong thư để tiếp tục.';
     },
-    resend: async (email) => {
-      await resendVerification(email);
+    resend: async (email, humanToken) => {
+      await resendVerification(email, humanToken);
       return 'Nếu tài khoản đang chờ xác minh, email mới đã được gửi (tối đa vài lần mỗi ngày).';
     },
-    forgot: async (email) => {
-      await forgotPassword(email);
+    forgot: async (email, humanToken) => {
+      await forgotPassword(email, humanToken);
       return 'Nếu email có tài khoản, Chisa đã gửi liên kết đặt lại mật khẩu (hiệu lực 30 phút).';
     },
     reset: async (newPassword) => {
@@ -616,7 +618,8 @@ export default function App() {
 
   const handleResendVerification = async (email) => {
     try {
-      await resendVerification(email);
+      const siteKey = authCapabilities.turnstile_site_key;
+      await resendVerification(email, siteKey ? await obtainTurnstileToken(siteKey) : undefined);
       setAuthNotice({ type: 'success', text: 'Nếu tài khoản đang chờ xác minh, email mới đã được gửi.' });
     } catch (err) {
       setAuthNotice({ type: 'error', text: err?.message || 'Không thể gửi lại email xác minh.' });
@@ -834,9 +837,10 @@ export default function App() {
   };
 
   // The first turn creates the thread on the server, and the sidebar adopts it from there.
-  const sendTurnV2 = (userText, accessToken) => streamTurn({
+  const sendTurnV2 = (userText, accessToken, humanToken) => streamTurn({
     base: V2_BASE,
     accessToken,
+    humanToken,
     body: newTurnBody(userText, activeSessionId),
     onStarted: (started) => {
       const notice = turnNotice(started);
@@ -883,8 +887,12 @@ export default function App() {
 
     try {
       const session = await ensureSession();
+      const siteKey = authCapabilities.turnstile_site_key;
+      const humanToken = needsGuestHumanCheck(session, activeSessionId, siteKey)
+        ? await obtainTurnstileToken(siteKey)
+        : undefined;
       const res = CHAT_V2
-        ? await sendTurnV2(userText, session.access_token)
+        ? await sendTurnV2(userText, session.access_token, humanToken)
         : await streamChatResponse(
           { message: userText },
           session.access_token,
@@ -913,8 +921,11 @@ export default function App() {
       } else {
         throw new Error('bad response');
       }
-    } catch {
-      setMessages(prev => [...prev, { role: 'chisa', content: '*(Lỗi kết nối)* Xin lỗi Senpai... Em đang gặp sự cố, hãy thử lại sau nhé!' }]);
+    } catch (err) {
+      const content = err?.humanCheck
+        ? `*(Chưa xác minh)* ${HUMAN_CHECK_MESSAGE}`
+        : '*(Lỗi kết nối)* Xin lỗi Senpai... Em đang gặp sự cố, hãy thử lại sau nhé!';
+      setMessages(prev => [...prev, { role: 'chisa', content }]);
     } finally {
       setIsThinkingMode(false);
       setIsLoading(false);

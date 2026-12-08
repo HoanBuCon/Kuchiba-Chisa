@@ -6,6 +6,8 @@
 // - The account refresh secret is an HttpOnly cookie the page cannot read.
 // - Every cookie-bearing auth call sends X-Chisa-Client (CSRF guard enforced by the API).
 
+import { HUMAN_CHECK_MESSAGE, isHumanCheckFailure, turnstileHeaders } from './turnstile.js';
+
 const BASE = import.meta.env?.VITE_API_BASE_URL ?? '/api/v1';
 const ANON_STORAGE_KEY = 'chisa_web_session_v1';
 const CLIENT_HEADERS = { 'X-Chisa-Client': 'web' };
@@ -59,8 +61,10 @@ async function postAuth(path, body, extraHeaders = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
-    const error = new Error(await readError(response));
+    const humanCheck = isHumanCheckFailure(response);
+    const error = new Error(humanCheck ? HUMAN_CHECK_MESSAGE : await readError(response));
     error.status = response.status;
+    error.humanCheck = humanCheck;
     throw error;
   }
   return response.json();
@@ -109,12 +113,17 @@ export async function ensureFreshSession(session) {
   return anonymousSession();
 }
 
-// Login fails with status 403 while the e-mail is not verified yet.
-export const login = (email, password) => accountRequest('login', { email, password });
+// Login fails with status 403 while the e-mail is not verified yet. The Turnstile token is
+// optional: the server only asks for it when the check is enabled.
+export const login = (email, password, humanToken) =>
+  accountRequest('login', { email, password }, turnstileHeaders(humanToken));
 // Registration never signs in: the server always answers 202 and e-mails the address.
-export const register = (email, password) => postAuth('register', { email, password });
-export const resendVerification = (email) => postAuth('verify-email/resend', { email });
-export const forgotPassword = (email) => postAuth('password/forgot', { email });
+export const register = (email, password, humanToken) =>
+  postAuth('register', { email, password }, turnstileHeaders(humanToken));
+export const resendVerification = (email, humanToken) =>
+  postAuth('verify-email/resend', { email }, turnstileHeaders(humanToken));
+export const forgotPassword = (email, humanToken) =>
+  postAuth('password/forgot', { email }, turnstileHeaders(humanToken));
 export const verifyEmail = (token) => postAuth('verify-email', { token });
 export const resetPassword = (token, newPassword) =>
   postAuth('password/reset', { token, new_password: newPassword });
@@ -154,7 +163,13 @@ export async function fetchCapabilities() {
   } catch {
     // capabilities are optional UI hints
   }
-  return { password: true, password_registration: false, google: false, discord: false };
+  return {
+    password: true,
+    password_registration: false,
+    google: false,
+    discord: false,
+    turnstile_site_key: null,
+  };
 }
 
 export const PROVIDERS = [
