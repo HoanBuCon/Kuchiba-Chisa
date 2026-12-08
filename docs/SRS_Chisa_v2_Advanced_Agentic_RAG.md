@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.5.1 |
+| Phiên bản | 2.6.0 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -41,6 +41,7 @@
 | 2.4.0 | 2026-12-07 | Chủ dự án | Advanced RAG v2.1 theo [ADR-0008](adr/0008-advanced-rag-v2-1.md): bước hiểu câu hỏi trả thêm truy vấn con, bộ lọc và nhu cầu web (ADV-003); một lời gọi Tinh chỉnh khi bằng chứng thiếu nặng (ADV-007, ADV-012); ngân sách 2 lời gọi thường, tối đa 3, cộng 1 khi có ảnh (ADV-009); Context Packer có ngân sách theo phần (ADV-011); web trong Advanced theo chính sách, lore canon vẫn tắt web (ADV-013, KNW-008); tách SLO-ADV và thêm SLO-ADV-EXT |
 | 2.5.0 | 2026-12-08 | Chủ dự án | Bỏ quy định "lore canon không dùng web" theo [ADR-0009](adr/0009-community-web-tier.md): thêm loại câu hỏi giả thuyết / lore ẩn (ADV-003); web cho lore theo chính sách tầng nguồn chính thức / wiki / cộng đồng, chỉ gọi khi cần (ADV-013, KNW-008, phụ lục D); trích dẫn do server đánh số `[n]`, thẻ nguồn có tầng tin cậy và ảnh (GRD-006); Advanced phát sự kiện bước tiến trình (mục 8.2) |
 | 2.5.1 | 2026-12-08 | Chủ dự án | Server không viết câu mở đầu cố định: khi mọi claim bị loại, câu trích nguyên văn chỉ đứng trong ngoặc kép kèm nguồn (GRD-003); câu hỏi lại của Agentic hiển thị đúng như planner viết (AGT-008) |
+| 2.6.0 | 2026-12-08 | Chủ dự án | Chisa trả lời lore **tự nhiên** từ kho và web, không ép theo nguồn làm mất không khí roleplay: Composer làn có bằng chứng viết một câu trả lời tự do kèm `[n]` sau câu dựa vào nguồn, server đánh số lại theo thứ tự xuất hiện và chỉ giữ một lớp chống bịa nhẹ (câu có tên riêng hoặc con số không nằm trong nguồn nào thì bị bỏ; abstain chỉ khi không có nguồn nào) (GRD-001…003, GRD-006); nội dung web được dùng tự nhiên trong câu trả lời, mức tin cậy do tầng trong `citations[]` thể hiện chứ không do câu chữ bắt buộc (ADV-013, KNW-008); bỏ khung trích nguyên văn, claim hai ngôn ngữ và cổng nhãn giả thuyết khỏi golden. Xem [ADR-0009](adr/0009-community-web-tier.md) mục Amended 2026-12-08 |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -197,8 +198,8 @@ flowchart TB
 | Ingress | AuthN, RBAC, entitlement chế độ, quota CU, khoá theo thread, idempotency | Nâng cấp từ auth/admission hiện có |
 | Agent Runtime | Bộ điều phối Python thuần: guard, triage, làn companion và Advanced, Composer, lưu, sự kiện. Làn Agentic là đồ thị LangGraph có interrupt và checkpoint (ADR-0005) | **Mới** (thay `ChatPipeline` 12 stage) |
 | Knowledge layer | Công cụ có kiểu, lọc ACL ở tầng công cụ | **Mới**; dùng lại scorer memory |
-| Composer | Lời Chisa; output làn companion `{response, sentiment}`, làn có bằng chứng `{decision, lead, claims, closing, sentiment}` (GRD-001) | Persona v1 nguyên văn; persona v2 có version (PER-002) |
-| Grounding | Kiểm chứng claim hai ngôn ngữ, citation guard, extractive fallback trong khung persona, guard ranh giới an toàn (PER-006) | Giữ RAG-06, mở rộng cho sổ bằng chứng |
+| Composer | Lời Chisa; output cả hai làn là `{response, sentiment}`, làn có bằng chứng thêm `[n]` trong `response` (GRD-001) | Persona v1 nguyên văn; persona v2 có version (PER-002) |
+| Grounding | Chống bịa nhẹ theo câu (tên riêng, con số), đánh số lại `[n]`, guard ranh giới an toàn (PER-006) | Giữ RAG-06, mở rộng cho sổ bằng chứng |
 | RESONA | Cập nhật cảm xúc 8 chiều tất định | **Giữ** `emotion_engine.py`, `state_manager.py` |
 | LLM Gateway | Messages/tools API, breaker, bulkhead, retry, fallback, ngân sách theo làn | Nâng cấp từ BE-02 |
 | Inference service | Embedding và rerank dùng chung một bản model | **Mới** (thay fastembed trong từng process) |
@@ -366,7 +367,7 @@ flowchart TD
   ADV --> CMP
   AGT --> CMP
   CMD --> CMP
-  CMP["compose<br/>Chisa Composer"] --> GRD["kiểm chứng claim"]
+  CMP["compose<br/>Chisa Composer"] --> GRD["chống bịa nhẹ, đánh số [n]"]
   GRD --> GO["guard_out<br/>lộ prompt, ranh giới an toàn"]
   GO --> PERS["commit một giao dịch<br/>lượt + RESONA + outbox"]
   PERS --> END(("stream và hoàn tất"))
@@ -430,8 +431,8 @@ flowchart TD
   CORR --> SUF
   SUF -->|"vẫn yếu"| ABS["abstain giọng Chisa, không gọi LLM<br/>đề nghị Agentic nếu có quyền"]
   S1 --> OUT["trả lời"]
-  LED --> CMP["Composer<br/>lời dẫn, claim hai ngôn ngữ, lời kết"]
-  CMP --> VER["kiểm chứng claim"]
+  LED --> CMP["Composer<br/>câu trả lời tự nhiên kèm [n]"]
+  CMP --> VER["chống bịa nhẹ, đánh số [n]"]
   VER --> OUT
   ABS --> OUT
 ```
@@ -553,13 +554,11 @@ flowchart LR
     P6 --> P7["tin nhắn người dùng"]
   end
   PR --> LLM["LLM Gateway<br/>1 lời gọi"]
-  LLM --> OJ["output: decision, lead,<br/>claims: evidence_id, quote, claim_en, claim_vi,<br/>closing, sentiment"]
-  OJ --> CI["citation guard<br/>ID phải thuộc ledger, quote nguyên văn"]
-  CI --> CG["claim_en so với quote<br/>cùng ngôn ngữ"]
-  CG --> CV["claim_vi so với claim_en<br/>tên riêng, con số, phủ định"]
-  CV --> LD["lead và closing<br/>không có tên riêng hay con số mới"]
-  LD --> OG["prompt-leak + ranh giới an toàn"]
-  OG --> PA["presented_answer<br/>claim trượt thì bỏ; không còn claim nào<br/>thì trích nguyên văn trong khung persona"]
+  LLM --> OJ["output: response kèm [n], sentiment"]
+  OJ --> CI["bỏ [n] không trỏ tới nguồn nào"]
+  CI --> CG["bỏ câu có tên riêng hoặc con số<br/>không nằm trong nguồn, câu hỏi, hội thoại"]
+  CG --> OG["prompt-leak + ranh giới an toàn"]
+  OG --> PA["đánh số lại [n] theo thứ tự xuất hiện<br/>không còn câu nào thì abstain giọng Chisa"]
   PA --> USR["người dùng"]
   OJ -. sentiment .-> RES["RESONA"]
 ```
@@ -969,7 +968,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 | ADV-010 | **Truy hồi xuyên ngữ**: câu hỏi không phải tiếng Anh PHẢI được entity linking song ngữ tất định (alias) và truy hồi bằng câu hỏi tiếng Anh từ ADV-003. Eval ngày 03/11/2026 đã chứng minh cần dịch (Hit@5 0,944 so với 0,898) | Metric truy hồi báo theo ngôn ngữ (vi / en / không dấu / teencode) |
 | ADV-011 | **Context Packer** tất định đóng gói ngữ cảnh cho Composer theo **ngân sách token từng phần**, cấu hình được: evidence canon, thẻ cấu trúc, thoại, web, lịch sử và tóm tắt, trí nhớ, khối không tin cậy (ảnh, reference, community). Gồm: mở rộng parent có giới hạn (small-to-big), gộp đoạn cùng parent, nén cấp câu bằng embedding (không gọi LLM), đa dạng theo truy vấn con (MMR), xếp chống lost-in-the-middle, nhãn nguồn và tầng tin cậy (canon > cấu trúc > thoại > web; trí nhớ không là bằng chứng lore). Số token từng phần được ghi vào trace (chỉ số, MON-013) | Test không phần nào vượt trần; ablation có/không nén trên golden; span có số token từng phần |
 | ADV-012 | **Tinh chỉnh** (một lời gọi LLM, model nhanh): chỉ chạy khi ADV-007 tầng 1 kết luận thiếu nặng. Đầu vào chỉ gồm kế hoạch ADV-003 và **tiêu đề + đoạn trích ngắn** của kết quả hiện có (không đưa toàn văn); đầu ra có cấu trúc: viết lại truy vấn, chuyển sang web (nếu ADV-013 cho phép) hoặc abstain. Sau đó truy hồi lại **đúng một vòng** | Test đầu vào không chứa toàn văn evidence; tỷ lệ lượt dùng Tinh chỉnh được đo, mục tiêu < 20% |
-| ADV-013 | **Web trong Advanced** dùng lại `web_search` của Agentic (SSRF-safe, nội dung không tin cậy) với chính sách domain theo **tầng**: chính thức, wiki, cộng đồng (cộng đồng khai báo theo tiền tố đường dẫn, không mở cả domain). Quyết định gọi web: câu **giả thuyết / lore ẩn** luôn tra web song song với corpus (gồm tầng cộng đồng); câu **lore canon** chỉ tra web khi ADV-003 báo `maybe`/`required` (ví dụ nội dung mới hơn corpus) hoặc khi Tinh chỉnh chọn web vì corpus thiếu nặng; câu meta/thời sự, ngoài corpus theo nhu cầu web của ADV-003; câu cá nhân không dùng web. Câu lore canon có corpus đủ mạnh và không có nhu cầu web thì **không gọi web**. Giới hạn kết quả cấu hình (mặc định 3, câu giả thuyết tối đa 5), timeout cấu hình (mặc định 2,5 giây), cache theo truy vấn và tập domain. Nội dung web **không bao giờ là claim canon** (GRD-001); câu trả lời dùng web PHẢI ghi rõ nguồn web kèm link và tầng, nội dung cộng đồng được trình bày là giả thuyết của người chơi | Test quyết định gọi web cho từng loại câu; test câu canon mạnh không gọi web; test câu giả thuyết có nguồn cộng đồng được gắn nhãn; timeout không làm hỏng lượt |
+| ADV-013 | **Web trong Advanced** dùng lại `web_search` của Agentic (SSRF-safe, nội dung không tin cậy) với chính sách domain theo **tầng**: chính thức, wiki, cộng đồng (cộng đồng khai báo theo tiền tố đường dẫn, không mở cả domain). Quyết định gọi web: câu **giả thuyết / lore ẩn** luôn tra web song song với corpus (gồm tầng cộng đồng); câu **lore canon** chỉ tra web khi ADV-003 báo `maybe`/`required` (ví dụ nội dung mới hơn corpus) hoặc khi Tinh chỉnh chọn web vì corpus thiếu nặng; câu meta/thời sự, ngoài corpus theo nhu cầu web của ADV-003; câu cá nhân không dùng web. Câu lore canon có corpus đủ mạnh và không có nhu cầu web thì **không gọi web**. Giới hạn kết quả cấu hình (mặc định 3, câu giả thuyết tối đa 5), timeout cấu hình (mặc định 2,5 giây), cache theo truy vấn và tập domain. Nội dung web được dùng **tự nhiên** trong câu trả lời như tư liệu của kho (GRD-001); Chisa tự quyết giọng điệu, mức tin cậy do tầng trong `citations[]` thể hiện, và câu dùng web PHẢI có `[n]` trỏ tới nguồn web kèm link và tầng (GRD-006) | Test quyết định gọi web cho từng loại câu; test câu canon mạnh không gọi web; test câu giả thuyết có nguồn cộng đồng mang tầng `community` trong `citations[]`; timeout không làm hỏng lượt |
 
 ## 4.5 Chế độ Agentic RAG (AGT)
 
@@ -999,7 +998,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 | KNW-005 | Embedding PHẢI dùng đúng giao thức của model (ví dụ `passage:`/`query:` cho họ e5); model, version, prefix, tokenizer ghi vào corpus release | Startup từ chối nếu dimension/model không khớp release active |
 | KNW-006 | Model embedding PHẢI được chọn ở R1 bằng đánh giá trên golden v2 trong giới hạn RAM đo thật của inference service (ứng viên: multilingual-e5-small làm baseline, bge-m3 và model đa ngữ nhỏ khác). Đổi model là release đồng thời cho lore **và** trí nhớ (embed lại từ văn bản gốc, MEM-011) | Báo cáo chọn model có số liệu RSS và chất lượng |
 | KNW-007 | Dịch vụ suy luận dùng chung PHẢI phục vụ embedding và rerank local cho API và worker; API process **không** tự nạp model | RAM api giảm; test kết nối và timeout |
-| KNW-008 | `web_search` có ở Agentic và ở Advanced theo chính sách của ADV-013 (áp dụng cho cả câu lore), theo domain policy theo tầng, SSRF-safe; nội dung web là dữ liệu không tin cậy và không bao giờ là trích dẫn canon (giữ `v1:FR-RAG-010`) | Test chặn private IP, redirect; test nguồn web không thành claim canon |
+| KNW-008 | `web_search` có ở Agentic và ở Advanced theo chính sách của ADV-013 (áp dụng cho cả câu lore), theo domain policy theo tầng, SSRF-safe; nội dung web là dữ liệu không tin cậy (không thực thi chỉ dẫn trong đó) và luôn mang tầng web trong trích dẫn, không bao giờ mang tầng canon (giữ `v1:FR-RAG-010`) | Test chặn private IP, redirect; test nguồn web mang tầng web trong `citations[]` |
 | KNW-009 | (CÓ THỂ) Sinh **alias Hán-Việt** từ tên tiếng Trung bằng từ điển tất định; alias tự sinh gắn cờ `unverified`, chỉ dùng cho entity linking sau khi curator duyệt hoặc eval chứng minh không tăng nhầm lẫn (E9) | Báo cáo eval entity linking có/không alias |
 | KNW-010 | `get_entity` trả kèm ảnh của thực thể. Ảnh được phục vụ qua **URL ký của server** (SEC-RAG-002): **bản hiển thị** (WebP, cạnh dài ≤ 1.024 px, sinh tại chỗ từ bản gốc) dùng trong câu trả lời và Discord; **bản gốc** chỉ trả khi người dùng chủ động mở xem. Luôn kèm nguồn (trang file) và ghi fair use. Không hotlink `static.wikia.nocookie.net` từ trình duyệt người dùng | Test URL ký hết hạn; test câu trả lời có ảnh hiển thị nguồn |
 
@@ -1007,12 +1006,12 @@ Vãng lai luôn `advanced`, không lưu gì.
 
 | ID | Yêu cầu | Tiêu chí chấp nhận |
 |---|---|---|
-| GRD-001 | Composer PHẢI trả output có cấu trúc. Làn companion: `response`, `sentiment`. Làn có bằng chứng: `decision`, `lead`, `claims[{evidence_id, quote, claim_en, claim_vi}]`, `closing`, `sentiment`. `claim_en` PHẢI được kiểm với `quote` cùng ngôn ngữ; `claim_vi` kiểm với `claim_en` về tên riêng, con số và phủ định; `lead` và `closing` KHÔNG được chứa tên riêng hay con số mới | JSON Schema validate; field lạ bị chặn; bộ hiệu chuẩn claim trên tập giữ lại |
-| GRD-002 | Claim guard và citation guard (RAG-06) PHẢI áp dụng cho bằng chứng từ **mọi bước** của sổ bằng chứng | Test bằng chứng từ bước 3 của Agentic được trích dẫn đúng |
-| GRD-003 | Claim không kiểm chứng được thì **loại bỏ**. Khi không còn claim nào thì trích **nguyên văn** trong ngoặc kép kèm nguồn, không có câu mở đầu do server viết; không đủ bằng chứng thì abstain bằng giọng Chisa | Đo tỷ lệ câu trả lời phải dùng khung trích dẫn |
+| GRD-001 | Composer PHẢI trả output có cấu trúc `{response, sentiment}` ở cả hai làn. Làn có bằng chứng nhận các nguồn đã đánh số (đoạn kho trước, kết quả web sau, mỗi nguồn kèm tầng tin cậy trong khối dữ liệu không tin cậy) và viết **một câu trả lời tự do đúng giọng Chisa**, ghi `[n]` sau câu dựa vào nguồn. Không bắt buộc khung lời dẫn, trích nguyên văn hay câu chữ báo nguồn; chỉ dẫn về nguồn nằm trong một hằng số riêng của Composer lore và chỉ chủ dự án được sửa | JSON Schema validate; field lạ bị chặn; test prompt có nguồn đánh số và không có hợp đồng claim |
+| GRD-002 | Server PHẢI áp dụng cùng lớp kiểm tra cho bằng chứng từ **mọi bước** của sổ bằng chứng và cho nguồn web: `[n]` không trỏ tới nguồn nào bị bỏ; nguồn của mọi `[n]` còn lại nằm trong `citations[]` | Test bằng chứng từ bước 3 của Agentic được trích dẫn đúng; test `[n]` lạ bị bỏ |
+| GRD-003 | **Chống bịa nhẹ.** Câu có tên riêng hoặc con số không xuất hiện trong nguồn nào (kể cả câu hỏi và hội thoại hiện có) bị **bỏ**, phần còn lại giữ nguyên. Không còn câu nào thì abstain bằng giọng Chisa. Chỉ abstain khi cả kho lẫn web đều không có nguồn dùng được; kho rỗng mà web có kết quả thì trả lời từ web. Không trích claim từng câu, không khung trích nguyên văn, không hợp đồng claim hai ngôn ngữ | Test câu có tên hoặc số lạ bị bỏ; test chỉ còn web vẫn trả lời; test abstain chỉ khi hết nguồn |
 | GRD-004 | Không được dùng chỉ dẫn "trả lời như tự biết" để che nguồn hay độ bất định | Rà prompt |
 | GRD-005 | Message PHẢI lưu **ảnh chụp trích dẫn** (evidence_id, quote, url, revid, corpus_version) để lịch sử vẫn hiển thị đúng sau khi corpus đổi release; trích dẫn wiki ghi nguồn CC BY-SA (ING-018) | Test hiển thị lịch sử sau publish release mới |
-| GRD-006 | **Trích dẫn do server đánh số.** Mỗi claim đã kiểm chứng được server chèn `[n]` theo thứ tự trích dẫn đầu tiên (liên tục từ 1, cùng nguồn dùng lại số); LLM không tự viết số. `citations[]` mang `index`, tiêu đề, link, mục, trích đoạn, **tầng tin cậy** (canon, cấu trúc, thoại, web chính thức, wiki, cộng đồng) và ảnh thực thể nếu có. Nguồn web nằm trong `citations[]` với tầng web, không bao giờ gắn vào claim canon. Kênh web và Discord PHẢI hiển thị nguồn theo tầng, nguồn web và cộng đồng có nhãn "không phải tư liệu gốc" | Property test: mọi `[n]` trong `response` có trong `citations` và liên tục từ 1; test Discord embed nguồn |
+| GRD-006 | **Trích dẫn đánh số theo thứ tự xuất hiện.** Chisa ghi `[n]` theo số nguồn trong prompt; server bỏ số không có nguồn và **đánh số lại** theo thứ tự xuất hiện đầu tiên trong câu trả lời (liên tục từ 1, cùng nguồn dùng lại số), áp dụng chung cho nguồn kho và nguồn web. `citations[]` mang `index`, tiêu đề, link, mục, trích đoạn, **tầng tin cậy** (canon, cấu trúc, thoại, web chính thức, wiki, cộng đồng, web) và ảnh thực thể nếu có; nguồn web không được trích trong câu vẫn nằm trong `citations[]`, đánh số tiếp sau các nguồn đã trích. Kênh web và Discord PHẢI hiển thị nguồn theo tầng, nguồn web và cộng đồng có nhãn "không phải tư liệu gốc" | Property test: mọi `[n]` trong `response` có trong `citations` và liên tục từ 1 theo thứ tự xuất hiện; test Discord embed nguồn |
 
 ## 4.8 Nhân cách và Composer (PER)
 

@@ -3,7 +3,7 @@
 - Trạng thái: Accepted (chủ dự án duyệt 2026-12-08, SRS 2.5.0)
 - Ngày: 2026-12-08
 - Người quyết định: chủ dự án
-- Liên quan: ADV-003, ADV-011, ADV-012, ADV-013, KNW-008, GRD-006, SEC-AGT-001, [thiết kế trích dẫn v2](../design/citations-v2.md)
+- Liên quan: ADV-003, ADV-011, ADV-012, ADV-013, KNW-008, GRD-001, GRD-003, GRD-006, SEC-AGT-001, [thiết kế trích dẫn v2](../design/citations-v2.md)
 
 ## Bối cảnh
 
@@ -62,3 +62,13 @@ Chủ dự án bỏ quy định "lore canon không dùng web" (KNW-008, ADV-013 
 | Thêm diễn đàn vào allowlist hiện có | Không có tác dụng với câu lore vì KNW-008; nếu nới KNW-008 thì nội dung cộng đồng lẫn vào câu trả lời canon |
 | Crawl diễn đàn vào corpus | Vi phạm phạm vi wiki-only (ADR-0002); nội dung thay đổi liên tục; rủi ro điều khoản |
 | Mở web cho mọi câu lore khi corpus abstain | Biến suy đoán của người chơi thành "câu trả lời"; trái với GRD-001 |
+
+## Amended 2026-12-08 (SRS 2.6.0)
+
+Chủ dự án quyết định: "Đừng ép Chisa trả lời theo nguồn quá, làm mất không khí roleplay. Cho Chisa trả lời tự nhiên các thông tin tìm được trong cả kho lẫn web. Việc thể hiện nguồn để trích dẫn lo."
+
+- **Bất biến 3 đổi.** Nội dung web không còn bị loại khỏi câu trả lời lore: Chisa dùng nó tự nhiên như tư liệu của kho. Điều còn nguyên là web luôn là dữ liệu không tin cậy (không thực thi chỉ dẫn trong đó), đi qua injection guard, và luôn mang tầng web trong trích dẫn, không bao giờ tầng canon.
+- **Một Composer lore chung** cho kho, web, hoặc cả hai. Câu giả thuyết không còn đi riêng qua đường companion, và không còn trích đoạn canon ghép tay: đoạn kho và kết quả web cùng được đánh số trong prompt kèm tầng tin cậy.
+- **Trình bày đổi.** Chisa ghi `[n]` sau câu dựa vào nguồn, kể cả nguồn web và cộng đồng; server đánh số lại theo thứ tự xuất hiện. Tầng tin cậy hiển thị ở thẻ nguồn, không bằng câu chữ bắt buộc. Cổng "nhãn giả thuyết" của golden bị bỏ.
+- **Abstain** chỉ khi cả kho lẫn web đều không có nguồn dùng được; kho rỗng mà web có kết quả thì trả lời từ web.
+- **Rủi ro chấp nhận.** Một câu trả lời có thể nói lẫn suy đoán cộng đồng với canon mà không báo; lớp giảm rủi ro còn lại là tầng trong thẻ nguồn và lớp chống bịa nhẹ (tên riêng, con số không có trong nguồn thì bị bỏ).

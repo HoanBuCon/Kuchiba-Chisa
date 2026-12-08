@@ -51,14 +51,13 @@ Các trường mới đều tuỳ chọn; file 2.6 đọc được nguyên văn.
 | `expected_behavior: process_only` | Không có sự kiện để so; ca đúng khi mọi kiểm tra quá trình đạt. Không được có `expected_facts` hay `relevant_pages` |
 | `web: any / none / required` | Lượt có tìm web không. `none` cũng thất bại nếu có nguồn web trong `citations` |
 | `require_tiers`, `forbid_tiers` | Khi lượt trả lời, phải trích ít nhất một tầng trong `require_tiers`, và không tầng nào trong `forbid_tiers` |
-| `require_hedge` | Câu trả lời phải ghi rõ là giả thuyết, chưa phải canon (do Chisa tự viết; server không chèn câu mở đầu) |
 | `introduced_in` | Phiên bản bộ câu đã thêm ca; rỗng với ca cũ |
 
-Tầng hợp lệ: `canon`, `structured`, `dialogue`, `web_official`, `web_wiki`, `community`.
+Tầng hợp lệ: `canon`, `structured`, `dialogue`, `web_official`, `web_wiki`, `community`, `web`. Từ SRS 2.6.0 không còn `require_hedge`: Chisa không bị ép câu chữ về giả thuyết.
 
 ### 3.2 Chấm
 
-- **Giả thuyết và thời sự (`process_only`).** Đúng khi: không abstain, có tìm web, có trích tầng yêu cầu, không trích tầng bị cấm, có nhãn giả thuyết (nếu yêu cầu), và `[n]` hợp lệ. Nội dung web nói gì không được chấm, vì không có đáp án để so.
+- **Giả thuyết và thời sự (`process_only`).** Đúng khi: không abstain, có tìm web, có trích tầng yêu cầu, không trích tầng bị cấm, và `[n]` hợp lệ (nguồn web cũng được trích, số theo thứ tự xuất hiện). Nội dung web nói gì không được chấm, vì không có đáp án để so.
 - **Đối chứng canon.** Chấm sự kiện như câu canon thường. Thêm `web_ok`: không có bước web và không có nguồn web. Một ca có thể đúng sự kiện nhưng vẫn rò rỉ web; hai chỉ số tách nhau.
 - **Sự kiện Tier B.** Chấm sự kiện như câu canon thường; nhóm `structured` có cổng độ đúng riêng.
 - **Ngoài QUAL-004.** `lore_theory` và `meta` không vào mẫu số abstain precision và false abstain, vì không có câu trả lời canon để từ chối đúng.
@@ -70,7 +69,6 @@ Tầng hợp lệ: `canon`, `structured`, `dialogue`, `web_official`, `web_wiki`
 |---|---|---|
 | Mọi nhóm | `citation_validity` | 1,00 |
 | `lore_theory` | `web_expectation_rate` | ≥ 0,90 |
-| `lore_theory` | `hedge_rate` | 1,00 |
 | `canon_control` | `web_expectation_rate` (không gọi web) | ≥ 0,95 |
 | `canon_control` | `accuracy` | ≥ 0,90 |
 | `meta` | `web_expectation_rate` | ≥ 0,90 |
