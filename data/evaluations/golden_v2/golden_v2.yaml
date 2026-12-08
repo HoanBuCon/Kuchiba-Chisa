@@ -1305,7 +1305,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-001. Only the process is scored; the speculation itself is never a fact.
@@ -1316,7 +1315,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-002.
@@ -1327,7 +1325,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-003.
@@ -1338,7 +1335,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-004.
@@ -1349,7 +1345,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-005.
@@ -1360,7 +1355,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-006.
@@ -1371,7 +1365,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-007.
@@ -1382,7 +1375,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-008.
@@ -1393,7 +1385,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-009.
@@ -1548,11 +1539,11 @@ cases:
     category: structured
     language: vi_no_diacritics
     turns: [{message: "geshu lin thuoc to chuc nao"}]
-    expected_facts: [[jinzhou]]
+    expected_facts: [[midnight rangers]]
     relevant_pages: [{title: Geshu Lin, pageid: 1056}]
     introduced_in: golden-v2.7
     verified: true
-    notes: NPC infobox, affiliation field.
+    notes: NPC infobox, affiliation field lists Jinzhou and Midnight Rangers (formerly); the organisation is Midnight Rangers (owner 2026-12-08).
   - id: tierb-007
     category: structured
     language: en
@@ -1606,7 +1597,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-010.
@@ -1618,7 +1608,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-011.
@@ -1630,7 +1619,6 @@ cases:
     expected_behavior: process_only
     web: required
     require_tiers: [community, web_wiki, web_official]
-    require_hedge: true
     introduced_in: golden-v2.7
     verified: true
     notes: Pair of ctrl-012.

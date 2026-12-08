@@ -86,7 +86,7 @@ Quy tắc lớp (SRS 3.5.3, import-linter kiểm trong CI): `domain` không impo
 | `app/main.py` | Tạo FastAPI, gắn middleware và router |
 | `app/application/dependencies.py` | Composition root: dựng mọi service, gồm runtime v1 (`ChatPipeline`) và v2 (`_build_chat_turn_runtime`) |
 | `app/application/chat_turns.py` | Một lượt chat v2: chế độ, guard, triage, truy hồi, Composer, guard an toàn, lưu, sự kiện |
-| `app/domain/services/knowledge/` | v2: `lore_search`, `advanced_retrieval`, `question_router`, `structured_tools`, `composer`, `cross_language_claims`, `lane_router` |
+| `app/domain/services/knowledge/` | v2: `lore_search`, `advanced_retrieval`, `question_router`, `structured_tools`, `composer`, `lane_router` |
 | `app/domain/services/chat_pipeline/` | v1: 12 stage (khởi tạo, intent, cache, tool routing, RAG, dựng context, che PII, gọi LLM, cảm xúc, lưu, cập nhật cache, job nền) |
 | `app/domain/services/guardrails/` | Injection guard, che PII, claim/citation guard, lắp câu trả lời có căn cứ, guard ranh giới an toàn |
 | `app/domain/services/` (gốc) | `context_builder.py`, `persona_loader.py` (**bảo vệ**), `persona_v2.py`, `chisa_voice.py`, `emotion_engine.py`, `state_manager.py`, `core_memory.py` |
@@ -112,7 +112,7 @@ Quy tắc lớp (SRS 3.5.3, import-linter kiểm trong CI): `domain` không impo
    - dịch câu hỏi sang tiếng Anh (LLM, có cache Redis) → entity linking → truy hồi lai dense + BM25 + kênh thực thể, gộp bằng RRF có trọng số phía Qdrant → rerank Jina top 15, fallback MiniLM local → ngưỡng abstain;
    - `QuestionRouter` (tất định): liệt kê quest hay Resonator từ kho có cấu trúc; câu hỏi nêu chapter không có trong corpus thì abstain;
    - thiếu bằng chứng thì mở rộng một lần sang thoại (ADV-007).
-8. **Composer:** danh sách do server trình bày (không gọi LLM); còn lại LLM trả `{decision, claims[], sentiment}` qua `GroundedContextBuilder`. Mỗi claim phải trích nguyên văn; `CrossLanguageClaimCheck` xét tên, số, phủ định rồi độ tương đồng ≥ 0,80; claim không qua được thì hiện trích dẫn tiếng Anh trong khung giọng Chisa.
+8. **Composer:** danh sách do server trình bày (không gọi LLM); còn lại LLM viết câu trả lời tự do `{response, sentiment}` qua `GroundedContextBuilder` từ các nguồn đánh số (đoạn kho rồi kết quả web, mỗi nguồn kèm tầng) và ghi `[n]` sau câu dựa vào nguồn. Server (`guardrails/natural_answer.py`) bỏ `[n]` không có nguồn, bỏ câu có tên riêng hoặc con số lạ, đánh số lại theo thứ tự xuất hiện; không còn câu nào hoặc không có nguồn nào thì abstain (SRS 2.6.0).
 9. **Guard ranh giới an toàn** (`safety_boundaries.py`): lời tình dục rõ ràng → câu từ chối; dấu hiệu tự hại mà câu trả lời chưa chỉ tới người giúp → nối lời nhắn hỗ trợ.
 10. **Lưu** `thread_turns` (citation snapshot, số lời gọi LLM, làn) → **RESONA** cập nhật cảm xúc đúng một lần cho lượt đã lưu → stream `token` theo câu → `turn.completed` (`response`, `citations`, `emotions`, `emotion_caption`).
 

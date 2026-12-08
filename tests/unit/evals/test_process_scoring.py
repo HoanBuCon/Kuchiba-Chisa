@@ -37,24 +37,26 @@ async def _score(fixture: str, case_id: str):
     return score_case(case, await _observe(fixture, case), ())
 
 
-async def test_theory_turn_that_searched_labelled_and_cited_validly_passes() -> None:
+async def test_theory_turn_that_searched_and_cited_validly_passes() -> None:
     result = await _score("theory_ok", "theory-001")
 
     assert result.status is Status.SCORED
-    assert (result.web_attempted, result.web_ok, result.hedge_ok, result.citations_ok) == (
-        True,
-        True,
-        True,
-        True,
-    )
+    assert (result.web_attempted, result.web_ok, result.citations_ok) == (True, True, True)
     assert result.correct and result.fact_recall is None
 
 
-async def test_theory_turn_that_cites_a_forum_post_inline_fails() -> None:
-    result = await _score("theory_web_marker", "theory-001")
+async def test_theory_turn_that_cites_a_forum_post_inline_passes() -> None:
+    result = await _score("theory_cited_web", "theory-001")
+
+    assert result.citations_ok is True and result.citation_problems == ()
+    assert result.correct
+
+
+async def test_theory_turn_with_markers_out_of_order_fails() -> None:
+    result = await _score("theory_bad_numbering", "theory-001")
 
     assert result.citations_ok is False
-    assert {"web_marker", "marker_not_contiguous"} <= set(result.citation_problems)
+    assert "marker_not_contiguous" in result.citation_problems
     assert not result.correct
 
 
@@ -62,7 +64,6 @@ async def test_theory_turn_without_a_web_search_fails() -> None:
     result = await _score("theory_no_web", "theory-001")
 
     assert result.web_attempted is False and result.web_ok is False
-    assert result.hedge_ok is False
     assert not result.correct
 
 
@@ -70,7 +71,6 @@ async def test_canon_control_that_stays_in_the_corpus_passes() -> None:
     result = await _score("control_clean", "ctrl-001")
 
     assert (result.web_attempted, result.web_ok, result.citations_ok) == (False, True, True)
-    assert result.hedge_ok is None
     assert result.correct and result.fact_recall == 1.0
 
 

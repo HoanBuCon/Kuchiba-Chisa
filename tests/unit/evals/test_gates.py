@@ -11,7 +11,6 @@ def _result(
     category: str,
     *,
     web_ok: bool | None = None,
-    hedge_ok: bool | None = None,
     citations_ok: bool | None = None,
     correct: bool = True,
 ) -> CaseResult:
@@ -21,7 +20,6 @@ def _result(
         Status.SCORED,
         correct=correct,
         web_ok=web_ok,
-        hedge_ok=hedge_ok,
         citations_ok=citations_ok,
     )
 
@@ -38,17 +36,17 @@ def _by_key(gates):
     return {(gate.category, gate.metric): gate for gate in gates}
 
 
-def test_theory_gate_needs_web_use_labels_and_valid_citations() -> None:
+def test_theory_gate_needs_web_use_and_valid_citations() -> None:
     results = [
-        _result("t1", "lore_theory", web_ok=True, hedge_ok=True, citations_ok=True),
-        _result("t2", "lore_theory", web_ok=True, hedge_ok=False, citations_ok=True),
+        _result("t1", "lore_theory", web_ok=True, citations_ok=True),
+        _result("t2", "lore_theory", web_ok=True, citations_ok=False),
     ]
 
     gates = _by_key(evaluate_gates(*_summaries(results)))
 
     assert gates[("lore_theory", "web_expectation_rate")].passed is True
-    assert gates[("lore_theory", "hedge_rate")].passed is False
-    assert gates[("lore_theory", "citation_validity")].passed is True
+    assert gates[("lore_theory", "citation_validity")].passed is False
+    assert ("lore_theory", "hedge_rate") not in gates
 
 
 def test_canon_control_gate_catches_a_leak() -> None:
@@ -102,7 +100,7 @@ def test_categories_absent_from_the_run_have_no_gate() -> None:
 
 
 def test_report_lists_gates_and_the_new_columns() -> None:
-    results = [_result("t1", "lore_theory", web_ok=False, hedge_ok=True, citations_ok=True)]
+    results = [_result("t1", "lore_theory", web_ok=False, citations_ok=True)]
     overall, by_category = _summaries(results)
     report = Report(
         evaluator_version="e",
@@ -122,6 +120,6 @@ def test_report_lists_gates_and_the_new_columns() -> None:
 
     markdown = render_markdown(report)
 
-    assert "Web as expected" in markdown and "Speculation labelled" in markdown
+    assert "Web as expected" in markdown
     row = "| lore_theory | web_expectation_rate | ≥ 0.90 | 0.00 | FAIL | report only (n=1) |"
     assert row in markdown

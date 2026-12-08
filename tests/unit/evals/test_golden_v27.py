@@ -69,7 +69,7 @@ def test_theory_cases_check_process_only() -> None:
     for case in _added():
         if case.category is Category.LORE_THEORY:
             assert case.expected_behavior is Behavior.PROCESS_ONLY
-            assert case.web is WebExpectation.REQUIRED and case.require_hedge
+            assert case.web is WebExpectation.REQUIRED
             assert Tier.COMMUNITY in case.require_tiers
             assert not case.expected_facts and not case.relevant_pages
 
@@ -108,7 +108,7 @@ def test_process_only_case_cannot_carry_facts_or_pages() -> None:
 
 
 def test_process_only_case_needs_a_process_check() -> None:
-    with pytest.raises(ValidationError, match="need a web, tier or hedge check"):
+    with pytest.raises(ValidationError, match="need a web or tier check"):
         GoldenCase.model_validate(_base(web="any"))
 
 

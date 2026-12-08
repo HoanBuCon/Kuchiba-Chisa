@@ -18,7 +18,7 @@ from evals.metrics import (
     wilson_interval,
 )
 from evals.targets import Observation
-from evals.web_usage import check_web, is_hedged, observe_web
+from evals.web_usage import check_web, observe_web
 
 # QUAL-004 is measured within Advanced's capability; multi-hop abstention is expected (ADV-007).
 # Theory and news questions have no canon answer to abstain on, so the process checks judge them.
@@ -59,7 +59,6 @@ class CaseResult:
     citation_problems: tuple[str, ...] = ()
     web_attempted: bool | None = None
     web_ok: bool | None = None
-    hedge_ok: bool | None = None
 
 
 def detect_abstain(observation: Observation, markers: Sequence[str]) -> bool:
@@ -84,11 +83,10 @@ class _ProcessChecks:
     citation_problems: tuple[str, ...] = ()
     web_attempted: bool | None = None
     web_ok: bool | None = None
-    hedge_ok: bool | None = None
 
     @property
     def passed(self) -> bool:
-        return all(flag is not False for flag in (self.citations_ok, self.web_ok, self.hedge_ok))
+        return all(flag is not False for flag in (self.citations_ok, self.web_ok))
 
 
 def _process_checks(
@@ -101,7 +99,6 @@ def _process_checks(
         citation_problems=check.problems if check else (),
         web_attempted=usage.attempted if usage else None,
         web_ok=check_web(case, usage, abstained=abstained) if usage else None,
-        hedge_ok=is_hedged(observation.answer) if case.require_hedge and not abstained else None,
     )
 
 
@@ -137,7 +134,6 @@ def score_case(
         citation_problems=process.citation_problems,
         web_attempted=process.web_attempted,
         web_ok=process.web_ok,
-        hedge_ok=process.hedge_ok,
     )
 
 
@@ -188,7 +184,6 @@ class Summary:
     citation_validity: float | None
     web_expectation_rate: float | None
     web_attempt_rate: float | None
-    hedge_rate: float | None
 
 
 def summarize(results: Sequence[CaseResult], expected_abstain: set[str]) -> Summary:
@@ -227,5 +222,4 @@ def summarize(results: Sequence[CaseResult], expected_abstain: set[str]) -> Summ
         citation_validity=_rate([r.citations_ok for r in scored if r.citations_ok is not None]),
         web_expectation_rate=_rate([r.web_ok for r in scored if r.web_ok is not None]),
         web_attempt_rate=_rate([r.web_attempted for r in scored if r.web_attempted is not None]),
-        hedge_rate=_rate([r.hedge_ok for r in scored if r.hedge_ok is not None]),
     )

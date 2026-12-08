@@ -3,8 +3,8 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Ngày | 2026-12-08 |
-| Trạng thái | Đang thực hiện; chính sách web cho lore theo [ADR-0009](../adr/0009-community-web-tier.md) (SRS 2.5.0) |
-| Yêu cầu SRS | GRD-001, GRD-002, GRD-005, ADV-013, KNW-008, KNW-010, mục 8.2, PER-005, MON-013 |
+| Trạng thái | Đang thực hiện; chính sách web cho lore theo [ADR-0009](../adr/0009-community-web-tier.md) (SRS 2.5.0); số `[n]` do Chisa ghi và server đánh số lại từ SRS 2.6.0 (mục 3.4) |
+| Yêu cầu SRS | GRD-001, GRD-002, GRD-003, GRD-005, GRD-006, ADV-013, KNW-008, KNW-010, mục 8.2, PER-005, MON-013 |
 | Tham chiếu | IndexBeast (`Elden-Ring/web/src/components/chat/{CitationPopover,SourceList,answerMedia}`, `backend/app/rag/generator.py`) |
 
 ## 1. Hiện trạng
@@ -24,7 +24,7 @@
 
 | Vấn đề ở IndexBeast | Cách làm ở Chisa v2 |
 |---|---|
-| LLM đánh số, server chỉ kiểm hậu kỳ | **Server đánh số.** Mỗi claim đã kiểm chứng gắn đúng một evidence (GRD-001). Server chèn `[n]` sau câu của claim đó. Số `[n]` không thể bịa. |
+| LLM đánh số, sai thì bỏ cả câu trả lời | **Chisa ghi `[n]` theo số nguồn trong prompt, server sửa.** Số không trỏ tới nguồn nào thì bị bỏ, phần còn lại được đánh số lại theo thứ tự xuất hiện (GRD-006). Câu trả lời không bị bỏ cả khối chỉ vì một số sai. |
 | Số thứ tự theo danh sách evidence, có thể nhảy cóc (`[1] [4]`) | Đánh số theo **thứ tự xuất hiện đầu tiên** trong câu trả lời: luôn `[1]`, `[2]`, … liên tục |
 | Popover chỉ có tiêu đề và trích đoạn | Thẻ nguồn có tiêu đề, mục, trích đoạn, **ảnh thực thể** (ADR-0003), **tầng tin cậy** và link |
 | Nguồn web chỉ có nhãn phụ | Nguồn chia nhóm theo tầng: Tư liệu gốc, Thoại, Web chính thức, Wiki, Cộng đồng. Web và cộng đồng có cảnh báo "không phải tư liệu gốc" (ADV-013) |
@@ -50,15 +50,16 @@
 ```
 
 - **`tier`** nhận một trong các giá trị: `canon`, `structured`, `dialogue`, `web_official`, `web_wiki`, `community`.
-- **`index`** đánh theo thứ tự trích dẫn đầu tiên. Nguồn web không có claim nào trích dẫn vẫn có `index`, đánh tiếp sau các nguồn đã được trích.
+- **`index`** đánh theo thứ tự `[n]` xuất hiện đầu tiên trong câu trả lời, chung cho nguồn kho và nguồn web. Nguồn web không được trích trong câu vẫn có `index`, đánh tiếp sau các nguồn đã được trích.
+- **`tier`** có thêm `web` cho trang không thuộc chính sách tầng (công cụ tìm kiếm của Agentic).
 - **`image`** chỉ có khi trang nguồn là trang thực thể có ảnh (`EntityImageService.for_entity`).
 - **Bản ghi cũ** (không có `index`) được client đánh số theo thứ tự trong mảng.
 
 ### 3.2 Văn bản câu trả lời
 
-- **Chèn số.** Khi bật `CHAT_CITATIONS_V2`, server chèn ` [n]` vào cuối mỗi câu claim, trước dấu câu cuối nếu có. Với câu trả lời trích nguyên văn (extractive), mỗi đoạn trích cũng được đánh số.
+- **Số `[n]`.** Chisa ghi `[n]` sau câu dựa vào nguồn. Khi bật `CHAT_CITATIONS_V2`, server giữ các số hợp lệ (đưa số đứng sau dấu câu cuối lên trước dấu câu), đánh số lại theo thứ tự xuất hiện đầu tiên. Khi tắt cờ, server gỡ mọi `[n]`.
 - **Khớp với stream.** Các delta `token` vẫn ghép lại đúng bằng `response`, vì số được chèn trước khi stream.
-- **Nguồn web.** Không còn nối khối "Nguồn trên mạng" vào văn bản. Nguồn web chuyển thành phần tử của `citations` với `tier` web.
+- **Nguồn web.** Không còn nối khối "Nguồn trên mạng" vào văn bản. Nguồn web chuyển thành phần tử của `citations` với `tier` web. Nguồn web được Chisa trích trong câu mang `[n]` như nguồn kho.
   - Discord và web SPA hiển thị nguồn web từ `citations`. Yêu cầu ghi rõ nguồn web kèm link (ADV-013) được giữ ở cả hai kênh.
   - Khi cờ tắt, hành vi cũ giữ nguyên.
 
@@ -85,7 +86,7 @@
   - Nhóm web và cộng đồng có dòng cảnh báo "không phải tư liệu gốc".
 - **An toàn.**
   - Chỉ nhận link `http(s)` và ảnh từ đường dẫn cùng origin `/api/v2/images/`. Không dùng `dangerouslySetInnerHTML`.
-  - Chỉ biến `[n]` thành nhãn khi `n` có trong `citations`.
+  - Chỉ biến `[n]` thành nhãn khi `n` có trong `citations`; nhãn của nguồn web và cộng đồng cũng bấm được, thẻ xem trước mang tầng và cảnh báo.
 - **Discord.** Giữ `[n]` trong văn bản. Thêm embed "Nguồn" liệt kê `[n] tiêu đề — link`, tối đa 10 dòng, có nhãn tầng web/cộng đồng.
 
 ## 5. Tầng domain web (phần hạ tầng, làm ngay)
@@ -102,13 +103,20 @@
 
 ## 6. Cờ và triển khai
 
-- **`CHAT_CITATIONS_V2`**: mặc định tắt trong code, bật trong `.env` dev. Cờ này điều khiển việc chèn `[n]`, các trường mới trong citation và việc nguồn web chuyển sang dạng có cấu trúc.
+- **`CHAT_CITATIONS_V2`**: mặc định tắt trong code, bật trong `.env` dev. Cờ này điều khiển việc giữ `[n]` trong văn bản, các trường mới trong citation và việc nguồn web chuyển sang dạng có cấu trúc.
 - **Sự kiện bước Advanced** luôn phát, vì là sự kiện bổ sung: client cũ bỏ qua `agent.step`.
 - **Nhãn giọng Chisa mới** nằm trong `chisa_voice.py` và chờ chủ dự án duyệt câu chữ (PER-005).
 - **Kiểm thử:**
   - unit cho việc đánh số;
-  - property: mọi `[n]` trong `response` đều có trong `citations`, và chuỗi số liên tục từ 1;
+  - property: mọi `[n]` trong `response` đều có trong `citations`, và chuỗi số liên tục từ 1 theo thứ tự xuất hiện;
   - test SSE: các delta ghép lại bằng `response`; bước không chứa nội dung;
   - test frontend (vitest) cho parser `[n]` và URL an toàn;
   - test Discord embed;
   - `make openapi-check`.
+
+### 3.4 Composer lore tự nhiên (SRS 2.6.0)
+
+- **Đầu vào.** Đoạn kho được đánh số trước (`[1] [canon: Tiêu đề]`), kết quả web đánh số tiếp (`[k] [web_wiki]`, bài cộng đồng còn nhãn "player speculation, not canon") trong khối dữ liệu không tin cậy. Không có hướng dẫn "nêu nguồn" hay "nói đây là giả thuyết": giọng điệu do Chisa quyết.
+- **Đầu ra.** `{response, sentiment}`, giống làn companion. Server xử lý `response`: bỏ `[n]` không có nguồn, bỏ câu có tên riêng hoặc con số không nằm trong nguồn, câu hỏi hay hội thoại, đánh số lại, rồi dựng `citations[]` theo số mới.
+- **Abstain.** Chỉ khi không có nguồn nào, hoặc không còn câu nào sau khi lọc.
+- **Nguồn web chưa được trích** vẫn được thêm vào `citations[]` sau các nguồn đã trích (ADV-013).

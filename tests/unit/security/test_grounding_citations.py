@@ -12,12 +12,15 @@ from app.domain.models.evidence import (
     EvidenceProvenance,
     EvidenceScore,
 )
-from app.domain.services.chisa_voice import GROUNDED_ABSTENTION, GROUNDED_EXTRACTIVE_FRAME
+from app.domain.services.chisa_voice import GROUNDED_ABSTENTION
 from app.domain.services.context_builder import ContextBuilder
-from app.domain.services.knowledge.composer import ComposedAnswer, GroundedComposer
+from app.domain.services.knowledge.composer import (
+    LORE_TEMPERATURE,
+    ComposedAnswer,
+    GroundedComposer,
+)
 
 MAGISTRATE = "Jinhsi is the magistrate of Jinzhou."
-FRAME = GROUNDED_EXTRACTIVE_FRAME
 
 
 def _evidence(text: str = MAGISTRATE) -> Evidence:
@@ -45,18 +48,8 @@ class _LLM:
         return LLMResponse(raw_content="{}", parsed=self._parsed)
 
 
-def _claim(vi: str, en: str, quote: str, evidence_id: str = "lore:approved") -> dict:
-    return {"evidence_id": evidence_id, "quote": quote, "claim_en": en, "claim_vi": vi}
-
-
-def _answer(*claims: dict) -> dict[str, object]:
-    return {
-        "decision": "answer",
-        "lead": "",
-        "claims": list(claims),
-        "closing": "",
-        "sentiment": {},
-    }
+def _reply(text: str) -> dict[str, object]:
+    return {"response": text, "sentiment": {}}
 
 
 async def _compose(llm: _LLM, evidence: list[Evidence]) -> ComposedAnswer:
@@ -72,25 +65,25 @@ async def _compose(llm: _LLM, evidence: list[Evidence]) -> ComposedAnswer:
 
 
 async def test_valid_server_evidence_citation_reaches_the_answer() -> None:
-    claim = _claim("Jinhsi là quan tri huyện của Jinzhou.", MAGISTRATE, MAGISTRATE)
+    llm = _LLM(_reply("Jinhsi là quan tri huyện của Jinzhou [1]."))
 
-    result = await _compose(_LLM(_answer(claim)), [_evidence()])
+    result = await _compose(llm, [_evidence()])
 
     assert not result.abstained
     assert [c.evidence_id for c in result.citations] == ["lore:approved"]
 
 
-async def test_model_cannot_cite_an_identifier_outside_selected_evidence() -> None:
-    claim = _claim("Câu trả lời không đáng tin.", MAGISTRATE, MAGISTRATE, "lore:attacker")
+async def test_model_cannot_cite_a_number_outside_the_given_sources() -> None:
+    llm = _LLM(_reply("Jinhsi là quan tri huyện của Jinzhou [1] [7]."))
 
-    result = await _compose(_LLM(_answer(claim)), [_evidence()])
+    result = await _compose(llm, [_evidence()])
 
-    assert result.abstained and result.text == GROUNDED_ABSTENTION
-    assert result.citations == ()
+    assert "[7]" not in result.text
+    assert [c.evidence_id for c in result.citations] == ["lore:approved"]
 
 
 async def test_model_cannot_add_citations_when_no_evidence_was_selected() -> None:
-    llm = _LLM(_answer(_claim("Câu trả lời không đáng tin.", MAGISTRATE, MAGISTRATE, "lore:x")))
+    llm = _LLM(_reply("Câu trả lời không đáng tin [1]."))
 
     result = await _compose(llm, [])
 
@@ -107,52 +100,33 @@ async def test_factual_request_without_evidence_abstains_without_calling_the_mod
     assert result.citations == () and llm.calls == 0
 
 
-async def test_grounded_claim_is_accepted_only_when_cited_evidence_supports_it() -> None:
-    llm = _LLM(
-        _answer(
-            _claim(
-                "Jinhsi là quan tri huyện của Jinzhou.",
-                "Jinhsi is magistrate of Jinzhou.",
-                MAGISTRATE,
-            )
-        )
-    )
+async def test_grounded_answer_is_delivered_with_the_lore_prompt_settings() -> None:
+    llm = _LLM(_reply("Jinhsi là magistrate của Jinzhou [1]."))
 
     result = await _compose(llm, [_evidence()])
 
     assert result.status == "answered" and not result.abstained
     assert [c.evidence_id for c in result.citations] == ["lore:approved"]
     assert llm.last_prompt is not None
-    assert llm.last_prompt.temperature == 0.0
-    assert llm.last_prompt.output_contract_name == "submit_grounded_answer"
+    assert llm.last_prompt.temperature == LORE_TEMPERATURE
 
 
 async def test_unsupported_factual_claim_is_removed_before_delivery() -> None:
-    claim = _claim("Jinhsi sống ở Black Shores.", "Jinhsi lives in Black Shores.", MAGISTRATE)
+    reply = "Jinhsi là magistrate của Jinzhou [1]. Cô ấy sống ở Black Shores [1]."
 
-    result = await _compose(_LLM(_answer(claim)), [_evidence()])
+    result = await _compose(_LLM(_reply(reply)), [_evidence()])
 
-    # The unsupported paraphrase is replaced by the verbatim quote.
-    assert FRAME.format(quote=MAGISTRATE) in result.text
     assert "Black Shores" not in result.text
+    assert "magistrate" in result.text
 
 
 async def test_numeric_hallucination_is_removed_before_delivery() -> None:
     quote = "Jinhsi has 1 verified title."
-    claim = _claim("Jinhsi có 2 danh hiệu.", "Jinhsi has 2 verified titles.", quote)
 
-    result = await _compose(_LLM(_answer(claim)), [_evidence(quote)])
+    result = await _compose(
+        _LLM(_reply("Jinhsi có 1 danh hiệu [1]. Cô ấy có 2 danh hiệu khác [1].")),
+        [_evidence(quote)],
+    )
 
     assert "2" not in result.text
-    assert FRAME.format(quote=quote) in result.text
-
-
-async def test_invalid_grounded_quote_returns_safe_abstention() -> None:
-    quote = "Jinhsi rules the Black Shores."
-    claim = _claim("Jinhsi cai trị Black Shores.", quote, quote)
-
-    result = await _compose(_LLM(_answer(claim)), [_evidence()])
-
-    assert result.abstained and result.status == "invalid_output"
-    assert "Black Shores" not in result.text
-    assert result.citations == ()
+    assert "1 danh hiệu" in result.text

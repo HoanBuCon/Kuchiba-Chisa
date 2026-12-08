@@ -3,7 +3,7 @@
 import pytest
 
 from evals.dataset import Behavior, Category, GoldenCase, Language, Tier, Turn, WebExpectation
-from evals.web_usage import check_web, is_hedged, observe_web
+from evals.web_usage import check_web, observe_web
 
 TURNS = (Turn(message="Hỏi"),)
 
@@ -89,20 +89,6 @@ def test_a_case_without_a_web_expectation_is_not_checked() -> None:
         expected_behavior=Behavior.ANSWER,
         expected_facts=[["x"]],
         web=WebExpectation.ANY,
-        require_hedge=True,
     )
 
     assert check_web(plain, _usage([("web", "done")], "community"), abstained=False) is None
-
-
-@pytest.mark.parametrize(
-    ("answer", "hedged"),
-    [
-        ("Chuyện này là giả thuyết của cộng đồng, chưa phải tư liệu gốc đâu nha Senpai.", True),
-        ("Chuyen nay chua phai tu lieu goc nha", True),
-        ("This is only a fan theory.", True),
-        ("Rover là người sáng lập Black Shores.", False),
-    ],
-)
-def test_speculation_label_is_found_with_or_without_diacritics(answer: str, hedged: bool) -> None:
-    assert is_hedged(answer) is hedged

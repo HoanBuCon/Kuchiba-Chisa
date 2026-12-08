@@ -33,6 +33,8 @@ _WHITESPACE = re.compile(r"\s+")
 TIER_WEB_OFFICIAL = "web_official"
 TIER_WEB_WIKI = "web_wiki"
 TIER_COMMUNITY = "community"
+# A page outside the tier policy, such as the Agentic loop's own search.
+TIER_WEB_OTHER = "web"
 # The model reads this tag, so it can tell players' speculation apart from canon in its own words.
 COMMUNITY_TEXT_LABEL = "[community post: player speculation, not canon]"
 

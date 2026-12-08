@@ -72,18 +72,8 @@ class _LLM:
         return LLMResponse(raw_content="{}", parsed=self.parsed)
 
 
-def _claim(vi: str, quote: str, evidence_id: str) -> dict:
-    return {"evidence_id": evidence_id, "quote": quote, "claim_en": quote, "claim_vi": vi}
-
-
-def _answer(*claims: dict) -> dict:
-    return {
-        "decision": "answer",
-        "lead": "",
-        "claims": list(claims),
-        "closing": "",
-        "sentiment": {},
-    }
+def _reply(text: str) -> dict:
+    return {"response": text, "sentiment": {}}
 
 
 async def _compose(llm: _LLM, evidence: list[Evidence]):
@@ -101,20 +91,20 @@ async def _compose(llm: _LLM, evidence: list[Evidence]):
 # ── Grounded lore path ("rover là ai") on the v2 Composer ───────────────
 
 
-async def test_unverifiable_paraphrase_falls_back_to_the_unaltered_quote() -> None:
+async def test_an_invented_name_never_reaches_the_user() -> None:
     quote = "Rover is the main protagonist of Wuthering Waves."
-    llm = _LLM(_answer(_claim("Ragunna là nhân vật chính, mất hết ký ức.", quote, "lore:rover")))
+    reply = "Rover là nhân vật chính đó Senpai [1]. Cậu ấy cùng Ragunna đi khắp nơi [1]."
+    llm = _LLM(_reply(reply))
 
     result = await _compose(llm, [_lore("lore:rover", quote)])
 
-    assert result.text.startswith(f"“{quote}”")  # the quote itself is never altered
-    assert not GENERIC_VOICE.search(result.text)
+    assert "Ragunna" not in result.text
     assert [c.evidence_id for c in result.citations] == ["lore:rover"]
 
 
 async def test_lore_answer_reaches_user_in_chisa_voice_after_all_checks() -> None:
     text = "Rover is a Resonator."
-    llm = _LLM(_answer(_claim("Rover là một Resonator đó Senpai.", text, "lore:a")))
+    llm = _LLM(_reply("Rover là một Resonator đó Senpai [1]."))
 
     result = await _compose(llm, [_lore("lore:a", text)])
 
@@ -141,12 +131,13 @@ async def test_insufficient_evidence_abstains_in_chisa_voice_without_calling_mod
     assert llm.calls == 0 and result.citations == ()
 
 
-async def test_model_abstention_decision_is_kept_and_voiced() -> None:
-    llm = _LLM(_answer() | {"decision": "abstain"})
+async def test_an_answer_with_only_invented_facts_abstains_in_chisa_voice() -> None:
+    llm = _LLM(_reply("Ragunna sinh năm 1999 [1]."))
 
     result = await _compose(llm, [_lore("lore:a", "Rover is a Resonator.")])
 
-    assert result.text == GROUNDED_ABSTENTION and result.status == "no_evidence"
+    assert result.text == GROUNDED_ABSTENTION and result.status == "unsupported_answer"
+    _assert_chisa_voice(result.text)
 
 
 # ── Casual input keeps the model persona reply (companion lane) ─────────

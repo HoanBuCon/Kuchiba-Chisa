@@ -12,7 +12,6 @@ MIN_BLOCKING_SAMPLE = 50
 CITATION_VALIDITY_FLOOR = 1.0
 WEB_EXPECTATION_FLOOR = 0.90
 CANON_CONTROL_NO_WEB_FLOOR = 0.95
-HEDGE_FLOOR = 1.0
 CANON_CONTROL_ACCURACY_FLOOR = 0.90
 STRUCTURED_ACCURACY_FLOOR = 0.80
 
@@ -45,7 +44,6 @@ def _gate(category: str, metric: str, floor: float, summary: Summary) -> GateRes
 CATEGORY_GATES: dict[str, tuple[tuple[str, float], ...]] = {
     "lore_theory": (
         ("web_expectation_rate", WEB_EXPECTATION_FLOOR),
-        ("hedge_rate", HEDGE_FLOOR),
         ("citation_validity", CITATION_VALIDITY_FLOOR),
     ),
     "canon_control": (

@@ -27,9 +27,8 @@ export const tierNote = (tier) => {
   return isNotCanonTier(tier) ? 'không phải tư liệu gốc' : '';
 };
 
-// The server numbers corpus claims only; a [n] pointing at a web source was written by the model.
-export const markerIndexes = (citations) =>
-  citations.filter((citation) => !isNotCanonTier(citation.tier)).map((citation) => citation.index);
+// The model cites corpus and web sources alike and the server numbers them together, so every card can be a marker.
+export const markerIndexes = (citations) => citations.map((citation) => citation.index);
 
 // Credentials in a URL are a phishing vector, so such links are dropped rather than displayed.
 export function safeHref(value) {

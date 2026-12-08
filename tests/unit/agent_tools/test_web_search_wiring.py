@@ -14,9 +14,7 @@ from app.application.chat_turns import (
 from app.domain.interfaces.web_search import WebSearchHit
 from app.domain.models.thread import ChatMode
 from app.domain.services.agent_tools.registry import AgentTool, ToolRegistry
-from app.domain.services.agent_tools.tool_context import current_tool_context
 from app.domain.services.agent_tools.web_tools import web_search_tool
-from app.domain.services.knowledge.composer import ComposedAnswer
 from tests.unit.agent_tools.test_agent_interrupt import ASK_CALL, Store
 from tests.unit.agent_tools.test_agent_runtime import QueryArgs, _call, _evidence, _runtime
 from tests.unit.test_chat_turns import Composer, Flow, Threads
@@ -123,26 +121,19 @@ async def test_web_text_reaches_the_composer_as_its_own_block_and_is_not_cited()
     assert shown == ["l:1"]
 
 
-async def test_web_text_alone_answers_through_the_companion_without_citations() -> None:
-    composer = Composer()
-    asked: list[dict] = []
-
-    async def companion(question, **context):
-        asked.append(context)
-        return ComposedAnswer("Trời nắng nè Senpai.", False, status="companion")
-
-    composer.compose_companion = companion
-    service, _ = _service([[_call("web_search", {"query": "weather"})]], Linker({}), _registry())
-    service._composer = composer
+async def test_web_text_alone_answers_through_the_natural_composer_with_its_source() -> None:
+    script = [[_call("web_search", {"query": "weather"})]]
+    service, composer = _service(script, Linker({}), _registry())
 
     events = await _events(service, _request(WEB_QUESTION))
 
-    assert composer.calls == []
-    assert any(SNIPPET in block for block in asked[0]["web"])
+    _, lore, context = composer.calls[0]
+    assert lore == ()
+    assert any(SNIPPET in block for block in context["web"])
+    (source,) = context["web_sources"]
+    assert (source.url, source.tier) == ("https://example.com/w", "web")
     assert not [event for event in events if event.type == EVENT_EVIDENCE]
-    done = events[-1]
-    assert done.type == EVENT_COMPLETED
-    assert done.data["citations"] == []
+    assert events[-1].type == EVENT_COMPLETED
     assert events[0].data["lane"] == "agentic"
 
 

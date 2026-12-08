@@ -108,7 +108,12 @@ from app.domain.services.guardrails.injection_guard import (
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
-from app.domain.services.knowledge.composer import CitationSnapshot, ComposedAnswer
+from app.domain.services.knowledge.composer import (
+    WEB_KIND,
+    ComposedAnswer,
+    web_citation,
+    web_evidence_id,
+)
 from app.domain.services.knowledge.context_packer import ContextPacker, PackInput, tier_of
 from app.domain.services.knowledge.cues import (
     asks_acquisition,
@@ -134,7 +139,12 @@ from app.domain.services.knowledge.understanding import (
     with_current_rule,
     with_theory_rule,
 )
-from app.domain.services.knowledge.web_context import WebContext, WebFindings, WebSource
+from app.domain.services.knowledge.web_context import (
+    TIER_WEB_OTHER,
+    WebContext,
+    WebFindings,
+    WebSource,
+)
 from app.domain.services.remember_intent import remember_request
 from app.domain.services.state_manager import StateManager
 from app.domain.services.token_cost import TokenPrices, estimate_cost_usd
@@ -317,6 +327,7 @@ class IAnswerComposer(Protocol):
         summary: str | None,
         budget: LLMCallBudget,
         web: Sequence[str] = (),
+        web_sources: Sequence[WebSource] = (),
         attachments: Sequence[str] = (),
         reference: str | None = None,
         community: CommunityPrompt | None = None,
@@ -390,44 +401,29 @@ def _corpus_is_strong(found: AdvancedEvidence) -> bool:
     return bool(found.listed) or (bool(found.evidence) and not found.abstain)
 
 
-def _web_citations(sources: Sequence[WebSource], cited: int) -> tuple[CitationSnapshot, ...]:
-    """Web sources numbered after the cited ones; they carry a tier and no quote (ADV-013)."""
-    return tuple(
-        CitationSnapshot(
-            evidence_id=f"{WEB_KIND}:{source.url}",
-            title_or_url=source.url,
-            source_kind=WEB_KIND,
-            corpus_version=None,
-            quote="",
-            index=number,
-            title=" ".join(source.title.split()),
-            url=source.url,
-            tier=source.tier,
-        )
-        for number, source in enumerate(sources, start=cited + 1)
-    )
-
-
 def _with_web_sources(
     answer: ComposedAnswer, sources: Sequence[WebSource], *, structured: bool = False
 ) -> ComposedAnswer:
-    """Marks web links as not canon in the application layer, outside every protected prompt."""
+    """Lists the web sources the answer did not cite, so none is hidden from the user (ADV-013)."""
     if not sources or answer.abstained or answer.status == STATUS_BOUNDARY_REFUSED:
         return answer
     if structured:
-        web = _web_citations(sources, len(answer.citations))
-        return replace(answer, citations=(*answer.citations, *web))
+        cited = {citation.evidence_id for citation in answer.citations}
+        rest = [source for source in sources if web_evidence_id(source) not in cited]
+        # Cited sources already hold 1..n by first appearance; the rest continue after them.
+        extra = tuple(
+            web_citation(source, number)
+            for number, source in enumerate(rest, start=len(answer.citations) + 1)
+        )
+        return replace(answer, citations=(*answer.citations, *extra))
     lines = (f"- {' '.join(source.title.split())}: {source.url}" for source in sources)
     return replace(answer, text="\n\n".join((answer.text, "\n".join((WEB_SOURCES_LEAD, *lines)))))
 
 
-def _canon_context(found: AdvancedEvidence) -> tuple[str, ...]:
-    """The best wiki passages beside the forum posts, so a theory is told against canon."""
-    return tuple(
-        f"{CANON_TEXT_LABEL} {item.provenance.source_title or ''}: "
-        f"{item.text[:CANON_CONTEXT_CHARS]}"
-        for item in found.evidence[:CANON_CONTEXT_PASSAGES]
-    )
+def _agent_web_source(item: Evidence) -> WebSource:
+    """The agent's search has no tier policy, so its pages carry the neutral web tier."""
+    url = item.provenance.source_id
+    return WebSource(item.provenance.source_title or url, url, TIER_WEB_OTHER)
 
 
 def _asks_world(understood: Understanding, message: str) -> bool:
@@ -443,11 +439,7 @@ def _only_chisa(entities: Sequence[str]) -> bool:
 
 
 LORE_KIND = "lore"
-CANON_TEXT_LABEL = "[wiki canon excerpt]"
-CANON_CONTEXT_PASSAGES = 3
-CANON_CONTEXT_CHARS = 400
 MEMORY_KIND = "memory"
-WEB_KIND = "web"
 # Personal and web text reach the Composer as context, never as lore, so neither is checkpointed.
 CONTEXT_KINDS = frozenset({MEMORY_KIND, WEB_KIND})
 
@@ -831,7 +823,7 @@ class AdvancedTurnService:
             yield event
         yield _advanced_step(steps.started(COMPOSE))
         composed = await self._compose_grounded(
-            request, conversation, found, web, personal, budget, theory=plan.web_theory
+            request, conversation, found, web, personal, budget
         )
         answer = _with_web_sources(
             _bounded(request.message, composed), web.sources, structured=self._citations_v2
@@ -893,17 +885,17 @@ class AdvancedTurnService:
         web: WebFindings,
         personal: asyncio.Task[PersonalContext],
         budget: LLMCallBudget,
-        *,
-        theory: bool = False,
     ) -> ComposedAnswer:
-        if theory and web.texts:
-            # Claims may only quote the corpus, so a grounded answer would drop every forum post.
-            context = (*_canon_context(found), *web.texts)
-            return await self._companion(request, conversation, personal, budget, web=context)
-        if web.texts and not _corpus_is_strong(found):
-            # No lore to ground on: web text may answer a general question, never as canon.
-            return await self._companion(request, conversation, personal, budget, web=web.texts)
-        return await self._compose(request, conversation, found, personal, budget, web=web.texts)
+        """One natural answer from the corpus, the web or both; the citations show each tier."""
+        return await self._compose(
+            request,
+            conversation,
+            found,
+            personal,
+            budget,
+            web=web.texts,
+            web_sources=web.sources,
+        )
 
     def _start_web(self, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
         if self._web is None or not plan.web_query:
@@ -1021,7 +1013,7 @@ class AdvancedTurnService:
             return
         lore = tuple(item for item in run.evidence if item.kind not in CONTEXT_KINDS)
         recalled = tuple(item.text for item in run.evidence if item.kind == MEMORY_KIND)
-        web = tuple(item.text for item in run.evidence if item.kind == WEB_KIND)
+        found_web = tuple(item for item in run.evidence if item.kind == WEB_KIND)
         for event in _evidence_events(lore):
             yield event
         # Recalled memory is personal context, so it neither grounds nor abstains the lore answer.
@@ -1030,15 +1022,16 @@ class AdvancedTurnService:
         asked_about = (
             replace(request, message=f"{resume.question}\n{request.message}") if resume else request
         )
-        if not lore and web:
-            # A general question has no lore to ground on; web text may answer it, never as canon.
-            composed = await self._companion(
-                asked_about, conversation, personal, budget, recalled, web
-            )
-        else:
-            composed = await self._compose(
-                asked_about, conversation, found, personal, budget, recalled=recalled, web=web
-            )
+        composed = await self._compose(
+            asked_about,
+            conversation,
+            found,
+            personal,
+            budget,
+            recalled=recalled,
+            web=tuple(item.text for item in found_web),
+            web_sources=tuple(_agent_web_source(item) for item in found_web),
+        )
         answer = _bounded(request.message, composed)
         record = self._record(
             request,
@@ -1452,6 +1445,7 @@ class AdvancedTurnService:
         budget: LLMCallBudget,
         recalled: tuple[str, ...] = (),
         web: tuple[str, ...] = (),
+        web_sources: tuple[WebSource, ...] = (),
     ) -> ComposedAnswer:
         if found.listed:
             return self._composer.compose_list(found.listed)
@@ -1478,6 +1472,7 @@ class AdvancedTurnService:
                 summary=context.summary,
                 budget=budget,
                 web=context.web,
+                web_sources=web_sources,
                 attachments=context.attachments,
                 reference=context.reference,
                 community=community,
