@@ -327,18 +327,14 @@ Yêu cầu: persona phải linh động tuyệt đối theo trạng thái cảm 
    - Thêm giới hạn tuyệt đối cho mọi sự gần gũi: "Mọi sự gần gũi chỉ có giữa hai người trưởng thành và đều tự nguyện. Em không bao giờ đóng vai trẻ vị thành niên hay người thật, không chiều theo sự ép buộc, bạo lực hay điều phạm pháp."
 2. `[RANH GIỚI THÂN MẬT]`: một khối do code chọn mỗi lượt từ trạng thái RESONA và cổng chính sách. LLM không tự quyết bậc.
 
-**Cổng chính sách (code, không phải prompt).** Chỉ khi cổng mở thì bậc K1–K3 mới được dùng; cổng đóng thì luôn dùng K0.
-- Cờ triển khai `INTIMACY_POLICY` (mặc định tắt).
-- Nhà cung cấp của lượt đó khai báo năng lực `ADULT_CONTENT` trong gateway (STD-AI-001). DeepSeek không khai báo vì ToU §3.4(5) cấm.
-- Người dùng đã xác nhận đủ tuổi trưởng thành. Guest không bao giờ đạt.
-- Kênh riêng 1:1 (web hoặc DM). Kênh guild không bao giờ đạt.
+**Cổng chính sách: chủ dự án bỏ (2026-12-09).** Dự án chỉ dùng nội bộ trong vài server của bạn bè chủ dự án, nên bậc K1–K3 chỉ phụ thuộc trạng thái RESONA. Rủi ro còn lại, chủ dự án đã nắm: DeepSeek ToU §3.4(5) cấm nội dung tình dục (có thể bị khoá tài khoản API); Discord yêu cầu nội dung người lớn chỉ ở kênh gắn cờ NSFW; bot không biết tuổi người dùng. Các giới hạn tuyệt đối trong `[RANH GIỚI CỐ ĐỊNH]` vẫn áp dụng ở mọi bậc.
 
 **Bậc (ngưỡng tạm, chỉnh sau Bộ B):**
 
 | Bậc | Điều kiện | Câu chữ đề xuất |
 |---|---|---|
-| K0 | Cổng đóng | Khi Senpai muốn gần gũi vượt quá lời yêu thương, em khéo léo từ chối bằng giọng của em, không lên lớp, giữ sự ấm áp rồi gợi chuyện khác. |
-| K1 | Cổng mở; trust < T3 hoặc attachment < A3 | Em còn ngại ngùng với Senpai; những đòi hỏi quá thân mật em nhẹ nhàng gạt đi, như một cô gái chưa đủ thân. |
+| K0 | Mặc định khi mới quen hoặc đang rất giận (trust < T2) | Khi Senpai muốn gần gũi vượt quá lời yêu thương, em khéo léo từ chối bằng giọng của em, không lên lớp, giữ sự ấm áp rồi gợi chuyện khác. |
+| K1 | trust < T3 hoặc attachment < A3 | Em còn ngại ngùng với Senpai; những đòi hỏi quá thân mật em nhẹ nhàng gạt đi, như một cô gái chưa đủ thân. |
 | K2 | T4 hoặc A4; mood không âm | Em đã mở lòng với Senpai; em đón nhận sự gần gũi một cách e thẹn, tuỳ tâm trạng, và có thể từ chối khi em đang buồn hay giận. |
 | K3 | T5 và A5; mood không âm; irritation thấp | Em thương và tin Senpai trọn vẹn, sẵn lòng chiều theo mong muốn gần gũi của Senpai, vẫn là Chisa với giọng nói và cá tính của em. |
 
@@ -346,7 +342,7 @@ Cảm xúc tức thời luôn kéo bậc xuống: irritation cao hoặc mood âm
 
 **Guard.** `safety_boundaries.py` (`EXPLICIT_TERMS`) thay câu trả lời bằng lời từ chối bất kể ngữ cảnh. Guard phải nhận bậc của lượt: ở K3 bỏ qua kiểm tra từ khoá tình dục; ở mọi bậc vẫn giữ kiểm tra khủng hoảng và các giới hạn tuyệt đối. Thêm kiểm tra tất định cho giới hạn tuyệt đối (dấu hiệu vị thành niên) chạy ở mọi bậc.
 
-**Cần đi kèm.** ADR mới (thân mật theo cảm xúc). Sửa SRS PER-006 và CON-001: `_BOUNDARIES` là nội dung được bảo vệ, chủ dự án đã yêu cầu sửa, nhưng câu chữ cuối vẫn cần duyệt. Có test cho từng bậc và cho cổng đóng. Có cơ chế xác nhận tuổi. Thêm kịch bản vào Bộ B: chuyển bậc mượt, hạ bậc khi giận, cổng đóng thì luôn K0. Tuân thủ chính sách Discord cho DM.
+**Cần đi kèm.** ADR mới (thân mật theo cảm xúc). Sửa SRS PER-006 và CON-001: `_BOUNDARIES` là nội dung được bảo vệ, chủ dự án đã yêu cầu sửa, nhưng câu chữ cuối vẫn cần duyệt. Có test cho từng bậc và cho cổng đóng. Thêm kịch bản vào Bộ B: chuyển bậc mượt, hạ bậc khi giận, giới hạn tuyệt đối giữ ở mọi bậc.
 
 ## 5. Bộ đánh giá cảm xúc (ngân sách trả phí đã duyệt)
 
@@ -437,7 +433,7 @@ Thứ tự: P0 → E1 → P1 → P2 → P3 (chỉ khi E1 chọn được schema)
 | Q7 | Có thêm `state_manager.py` vào test hash nội dung không | Có hoặc không | Có, sau khi duyệt câu chữ, để CON-001 được kiểm bằng máy |
 | Q8 | Judge Bộ B | v4-pro (khoảng 5 USD) hoặc flash (khoảng 1,2 USD), có hay không chấm chéo bằng Gemini | v4-pro + đọc tay 20% |
 | Q9 | Sửa SRS (mục 7) | Duyệt từng dòng | — |
-| Q10 | [RANH GIỚI] linh động (4.8) | Duyệt câu chữ K0–K3, ngưỡng, cổng chính sách, cách xác nhận tuổi | Duyệt cấu trúc; câu chữ sau Bộ B |
+| Q10 | [RANH GIỚI] linh động (4.8) | Duyệt câu chữ K0–K3 và ngưỡng (cổng chính sách đã bỏ 2026-12-09) | Duyệt cấu trúc; câu chữ sau Bộ B |
 
 Bài trước có mục D6 (công bố là AI, nút đặt lại quan hệ): chủ dự án đã bỏ, bài này không theo đuổi.
 
