@@ -29,7 +29,8 @@ export function traceIdOf(traceparent) {
 export function parseTurnEvents(text) {
   return text
     .split(/\r?\n\r?\n/)
-    .filter((block) => block.trim())
+    // Blocks of only `:` lines are SSE keep-alive comments, not events.
+    .filter((block) => block.split(/\r?\n/).some((line) => line.trim() && !line.startsWith(':')))
     .map((block) => {
       const lines = block.split(/\r?\n/);
       const event = lines.find((line) => line.startsWith('event:'))?.slice(6).trim();

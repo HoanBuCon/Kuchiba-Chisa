@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     # ── SSE Streaming Lifecycle ────────────────────────────────
     SSE_MAX_QUEUE_SIZE: int = 100
     SSE_TIMEOUT: int = 120
+    # Below Cloudflare's 100 s idle limit, so a slow turn never ends in a 524.
+    SSE_HEARTBEAT_SECONDS: float = Field(default=15.0, ge=1.0, le=60.0)
     THINKING_LOOP_TIMEOUT: int = 25
 
     # ── Application ────────────────────────────────────────────
