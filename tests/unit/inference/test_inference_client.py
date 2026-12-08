@@ -5,6 +5,7 @@ import json
 import httpx
 import pytest
 
+from app.domain.interfaces.embedding_provider import EmbeddingUnavailableError
 from app.domain.interfaces.reranker import RerankerFailureKind, RerankerUnavailableError
 from app.infrastructure.embeddings.cached_embedder import CachedEmbeddingProvider
 from app.infrastructure.inference.client import (
@@ -124,3 +125,26 @@ async def test_query_cache_hits_skip_the_service_and_outages_fall_through() -> N
         assert await CachedEmbeddingProvider(inner, FakeCache(fail=True)).embed_text("Chisa") == [
             0.0
         ]
+
+
+def _dropped_connection(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadError("connection reset", request=request)
+
+
+@pytest.mark.asyncio
+async def test_dropped_connection_maps_to_the_domain_errors() -> None:
+    async with _transport(_dropped_connection) as http:
+        with pytest.raises(EmbeddingUnavailableError):
+            await InferenceEmbeddingClient(http, model_name=MODEL, max_batch=8).embed_text("hi")
+        with pytest.raises(RerankerUnavailableError):
+            await InferenceCrossEncoderReranker(http, timeout_seconds=1).rerank("q", ["a"])
+
+
+@pytest.mark.asyncio
+async def test_a_garbled_body_maps_to_the_domain_errors() -> None:
+    async with _transport(lambda request: httpx.Response(200, content=b"<html>")) as http:
+        with pytest.raises(EmbeddingUnavailableError):
+            await InferenceEmbeddingClient(http, model_name=MODEL, max_batch=8).embed_text("hi")
+        with pytest.raises(RerankerUnavailableError) as invalid:
+            await InferenceCrossEncoderReranker(http, timeout_seconds=1).rerank("q", ["a"])
+    assert invalid.value.failure_kind is RerankerFailureKind.INVALID_RESPONSE

@@ -14,6 +14,7 @@ from app.domain.models.evidence import (
     EvidenceScore,
 )
 from app.domain.services.agent_tools.knowledge_tools import (
+    DialogueArguments,
     DialogueSearch,
     build_knowledge_registry,
 )
@@ -28,7 +29,13 @@ from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
 from app.domain.services.knowledge.lore_search import LoreHit, LoreSearchService
 from app.domain.services.knowledge.question_router import QuestionRouter
 from app.domain.services.knowledge.structured_tools import StructuredTools
-from tests.unit.knowledge.test_lore_search import Embedder, Index, Reranker, Translator
+from tests.unit.knowledge.test_lore_search import (
+    DownEmbedder,
+    Embedder,
+    Index,
+    Reranker,
+    Translator,
+)
 
 VERSION = "v1"
 KNOWLEDGE = KnowledgeBase(
@@ -260,3 +267,13 @@ def test_registry_refuses_more_than_twelve_tools_and_duplicates() -> None:
         registry.register(_tool("one_too_many"))
     with pytest.raises(ValueError, match="already registered"):
         ToolRegistry((_tool("a"), _tool("a")))
+
+
+async def test_dialogue_search_goes_sparse_only_when_embedding_is_down() -> None:
+    index = Index([_hit(1)])
+    arguments = DialogueArguments(query="what did she say")
+
+    found = await DialogueSearch(index, DownEmbedder()).search(arguments)
+
+    assert index.vectors == [()]
+    assert len(found) == 1

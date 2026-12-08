@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.domain.interfaces.embedding_provider import EmbeddingUnavailableError
+
 E5_PREFIXES = ("query: ", "passage: ")
 
 
-class EmbeddingGenerationError(Exception):
+class EmbeddingGenerationError(EmbeddingUnavailableError):
     """The embedding backend could not produce vectors."""
 
 
