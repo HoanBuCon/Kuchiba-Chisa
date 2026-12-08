@@ -16,6 +16,15 @@ test('v2 citations become numbered lines with a web tag only for web tiers', () 
   assert.match(lines[2], / · cộng đồng, giả thuyết chưa được xác nhận$/);
 });
 
+test('a cited web source keeps its number and carries the web tag, like the neutral web tier', () => {
+  const lines = formatSourceLines([
+    { index: 1, title: 'Chisa', url: WIKI, tier: 'web' },
+    { index: 2, title: 'Chisa', url: WIKI, tier: 'canon' },
+  ]);
+  assert.match(lines[0], /^\[1\] Chisa — https:.* · web, không phải tư liệu gốc$/);
+  assert.equal(lines[1], `[2] Chisa — ${new URL(WIKI).href}`);
+});
+
 test('legacy citations are numbered by array order and titled from the URL', () => {
   const lines = formatSourceLines([
     { evidence_id: 'e1', title_or_url: WIKI, source_kind: 'web' },
