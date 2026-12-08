@@ -41,14 +41,23 @@
 - `make lint`: đạt (Ruff changed-lines, import-linter 5 hợp đồng).
 - Test mới: theo chính sách (theory luôn gọi web, canon mạnh + none không gọi, canon `required` và `maybe` yếu gọi, personal không gọi, Refine cho lore, công cụ Agentic cho lore), `include_domains` của Tavily, mệnh đề `site:`, khoá cache theo domain, luật từ khoá giả thuyết, mặc định cộng đồng.
 
+## 4b. Sửa sau review (Tech Lead, commit f3a9cb2)
+
+- **Tầng cộng đồng chỉ dùng cho câu giả thuyết.** Các lượt tìm kiếm khác không đọc bài diễn đàn, kể cả câu canon có `maybe` và câu meta.
+- **Câu giả thuyết trả lời qua đường companion.** Ngữ cảnh gồm tối đa 3 trích đoạn canon và các bài cộng đồng. Câu trả lời mở đầu bằng hằng số `THEORY_LEAD`, chờ chủ dự án duyệt câu chữ.
+  - Lý do: claim chỉ được trích corpus, nên nếu dùng đường có căn cứ thì toàn bộ bài diễn đàn bị bỏ.
+- **Tavily trả tối đa 5 kết quả** (`TAVILY_MAX_RESULTS`).
+- **Khoá cache web gồm cả giới hạn kết quả**, để lượt tìm hẹp không trả thiếu kết quả cho lượt tìm rộng hơn cùng câu.
+- **Một quy tắc tầng tin cậy duy nhất** (`context_packer.tier_of`) cho cả chip tiến trình lẫn thẻ nguồn.
+- **Giao diện chỉ biến `[n]` thành nhãn trích dẫn cho nguồn corpus.** Số do model tự viết không bao giờ trỏ sang nguồn web.
+
 ## 5. Chưa kiểm tra
 
 - Chạy thật với Tavily và nguồn Reddit/VS Battles; chất lượng và độ phủ của snippet cộng đồng.
 - `make openapi-check` không chạy được trong worktree (thiếu cấu hình môi trường); thay đổi không đụng schema API.
-- Tavily vẫn trả tối đa 4 kết quả mỗi lần (`max_results` cố định trong provider), nên giới hạn 5 của theory chưa thật sự có hiệu lực.
 
 ## 6. Việc còn lại
 
-- Câu mở đầu giọng Chisa tách phần giả thuyết cộng đồng khỏi phần canon (ADR-0009 mục 3) chưa làm; cần chủ dự án duyệt câu chữ.
+- Duyệt câu chữ `THEORY_LEAD`.
+- Agentic: câu trả lời dùng web chưa kèm nguồn web dạng trích dẫn. Lỗi này có từ trước, nhưng nay nặng hơn vì câu lore đã được gọi web.
 - Golden set: thêm câu giả thuyết và câu canon đối chứng.
-- Cập nhật ADR-0009 và tài liệu thiết kế trích dẫn v2 khi SRS 2.5.0 được duyệt.
