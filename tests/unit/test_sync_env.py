@@ -479,7 +479,10 @@ def test_tidy_second_run_reports_nothing_to_write(root, capsys):
     tidy(root)
     capsys.readouterr()
     tidy(root)
-    assert "Nothing to write" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Nothing to write" in out
+    assert "TIDY: rewrite" not in out
+    assert "already in the layout" in out
 
 
 def test_tidy_activates_an_optional_key_in_place_and_keeps_others_commented(root):
