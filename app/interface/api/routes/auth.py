@@ -83,6 +83,7 @@ from app.infrastructure.security.oauth_transaction import (
     decode_oauth_transaction,
     encode_oauth_transaction,
 )
+from app.interface.api.dependencies.human_check import require_human
 from app.interface.api.dependencies.security import CurrentPrincipal
 from app.interface.api.schemas.auth import (
     AcceptedResponse,
@@ -326,10 +327,16 @@ async def auth_capabilities(dispatcher: EmailDispatcher) -> AuthCapabilitiesResp
         google=settings.google_oauth_enabled,
         discord=settings.discord_oauth_enabled,
         password_registration=dispatcher.enabled,
+        turnstile_site_key=settings.turnstile_site_key,
     )
 
 
-@router.post("/register", response_model=AcceptedResponse, status_code=202)
+@router.post(
+    "/register",
+    response_model=AcceptedResponse,
+    status_code=202,
+    dependencies=[Depends(require_human)],
+)
 async def register(
     body: EmailPasswordRequest,
     request: Request,
@@ -367,7 +374,12 @@ async def verify_email(
     return response
 
 
-@router.post("/verify-email/resend", response_model=AcceptedResponse, status_code=202)
+@router.post(
+    "/verify-email/resend",
+    response_model=AcceptedResponse,
+    status_code=202,
+    dependencies=[Depends(require_human)],
+)
 async def resend_verification(
     body: EmailRequest,
     request: Request,
@@ -384,7 +396,12 @@ async def resend_verification(
     return _accepted(background, dispatcher, outbound)
 
 
-@router.post("/password/forgot", response_model=AcceptedResponse, status_code=202)
+@router.post(
+    "/password/forgot",
+    response_model=AcceptedResponse,
+    status_code=202,
+    dependencies=[Depends(require_human)],
+)
 async def forgot_password(
     body: EmailRequest,
     request: Request,
@@ -443,7 +460,9 @@ async def change_password(
     return _account_session_response(issued, status.HTTP_200_OK)
 
 
-@router.post("/login", response_model=AccountSessionResponse)
+@router.post(
+    "/login", response_model=AccountSessionResponse, dependencies=[Depends(require_human)]
+)
 async def login(
     body: EmailPasswordRequest,
     request: Request,

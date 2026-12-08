@@ -68,6 +68,8 @@ class AuthCapabilitiesResponse(BaseModel):
     password_registration: bool = False
     google: bool
     discord: bool = False
+    # Public Turnstile widget key; null means no human check is enforced.
+    turnstile_site_key: str | None = None
 
 
 class GuestTransferRequest(BaseModel):

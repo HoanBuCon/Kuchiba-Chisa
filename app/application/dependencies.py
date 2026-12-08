@@ -680,6 +680,20 @@ class AppContainer:
         )
 
     @cached_property
+    def human_check(self):
+        """Turnstile verifier while enabled, otherwise a pass-through."""
+        from app.infrastructure.security.turnstile import NoOpHumanCheck, TurnstileHumanCheck
+
+        secret = settings.TURNSTILE_SECRET_KEY
+        if not (settings.TURNSTILE_ENABLED and secret):
+            return NoOpHumanCheck()
+        return TurnstileHumanCheck(
+            secret_key=secret.get_secret_value(),
+            http_client=self.http_client,
+            timeout_seconds=settings.TURNSTILE_TIMEOUT_SECONDS,
+        )
+
+    @cached_property
     def discord_identity_provider(self):
         """Discord OAuth2 adapter, or None when Discord sign-in is not configured."""
         if not settings.discord_oauth_enabled:
@@ -1055,6 +1069,11 @@ def get_google_identity_provider():
 def get_discord_identity_provider():
     """FastAPI dependency for the optional Discord OAuth provider."""
     return container.discord_identity_provider
+
+
+def get_human_check():
+    """FastAPI dependency for the Turnstile human check (no-op while disabled)."""
+    return container.human_check
 
 
 def get_account_email_dispatcher():

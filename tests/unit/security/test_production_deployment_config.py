@@ -213,6 +213,20 @@ def test_caddyfile_blocks_internal_surfaces_and_supports_sse() -> None:
     assert "reverse_proxy app:8000" in caddyfile
 
 
+def test_caddy_csp_allows_only_turnstile_as_a_third_party_script_and_frame() -> None:
+    caddyfile = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+    line = next(row for row in caddyfile.splitlines() if "Content-Security-Policy" in row)
+    directives = {
+        parts[0]: parts[1:]
+        for parts in (part.split() for part in line.split('"')[1].split(";") if part.strip())
+    }
+    turnstile = "https://challenges.cloudflare.com"
+    assert directives["script-src"] == ["'self'", turnstile]
+    assert directives["frame-src"] == [turnstile]
+    assert directives["connect-src"] == ["'self'", turnstile]
+    assert directives["frame-ancestors"] == ["'none'"]
+
+
 def test_caddyfile_routes_only_inside_handle_blocks() -> None:
     # Caddy orders site-level `respond`/`reverse_proxy` after the `handle` group,
     # whose catch-all SPA block always matches, so they would never execute
