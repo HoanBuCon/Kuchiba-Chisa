@@ -69,7 +69,7 @@ Cần Python 3.11, Node.js và Docker. Mọi thao tác đi qua `make` (GNU make;
 
 ```bash
 make install          # cài dependency vào venv và node_modules
-cp .env.example .env  # rồi điền khoá và mật khẩu của bạn
+make env              # tạo/đồng bộ .env từ .env.example (hiện kế hoạch, hỏi trước khi ghi; ARGS="--generate-secrets" sinh bí mật cục bộ)
 make dev-start        # Postgres, Redis, Qdrant + migrate + backend, worker, frontend
 make dev-status       # xem trạng thái hạ tầng, migration và ứng dụng
 make test             # unit test, không cần Docker

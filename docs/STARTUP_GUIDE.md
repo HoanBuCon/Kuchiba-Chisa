@@ -18,7 +18,7 @@
 2. Node.js >= 20: `cd frontend && npm ci` và (nếu dùng bot) `cd discord && npm ci`.
 3. Docker Desktop đang chạy.
 4. Lần chạy đầu cần mạng: tải model embedding ~470 MB vào `.dev/models` (chỉ một lần).
-5. `cp .env.example .env`, rồi điền các biến **bắt buộc** (tên biến, không đặt giá trị mẫu):
+5. `make env` (tạo `.env`, `discord/.env`, `frontend/.env` từ file mẫu; hiện kế hoạch rồi hỏi trước khi ghi; thêm `ARGS="--generate-secrets"` để tự sinh bí mật cục bộ; `ARGS="--tidy"` sắp lại file theo bố cục file mẫu), rồi điền các biến **bắt buộc** (tên biến, không đặt giá trị mẫu):
 
 | Nhóm | Biến |
 | :--- | :--- |
