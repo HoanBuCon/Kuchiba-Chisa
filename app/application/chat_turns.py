@@ -103,6 +103,7 @@ from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
 from app.domain.services.knowledge.understanding import (
     IQuestionUnderstander,
     PriorTurn,
+    Understanding,
     UnderstandingError,
 )
 from app.domain.services.remember_intent import remember_request
@@ -123,6 +124,8 @@ LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 AMBIENT_DIMENSIONS = ("joy", "sadness", "irritation", "shyness", "curiosity", "comfort")
 # The understanding step and the Composer; a turn never spends a third call (ADV-009).
 ADVANCED_MAX_LLM_CALLS = 2
+# Refine is the third call, only under ADV_CORRECTIVE (ADV-009).
+CORRECTIVE_EXTRA_LLM_CALLS = 1
 ADVANCED_DEADLINE_SECONDS = 30.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
@@ -331,6 +334,7 @@ class _TurnPlan:
     english: str | None = None
     degraded: tuple[str, ...] = ()
     subqueries: tuple[str, ...] = ()
+    understanding: Understanding | None = None
 
 
 def _only_chisa(entities: Sequence[str]) -> bool:
@@ -408,8 +412,10 @@ class AdvancedTurnService:
         community_context: ICommunityContext | None = None,
         community_builder: CommunityContextBuilder | None = None,
         context_packer: ContextPacker | None = None,
+        corrective: bool = False,
     ) -> None:
         self._context_packer = context_packer
+        self._corrective = corrective
         self._image_describer = image_describer
         self._community = community_context
         self._community_builder = community_builder or CommunityContextBuilder()
@@ -644,7 +650,9 @@ class AdvancedTurnService:
         if self._runs_agent(decision):
             return self._agent_limits.new_budget()
         return LLMCallBudget.with_deadline(
-            max_calls=ADVANCED_MAX_LLM_CALLS, timeout_seconds=ADVANCED_DEADLINE_SECONDS
+            max_calls=ADVANCED_MAX_LLM_CALLS
+            + (CORRECTIVE_EXTRA_LLM_CALLS if self._corrective else 0),
+            timeout_seconds=ADVANCED_DEADLINE_SECONDS,
         )
 
     async def _answer(
@@ -672,8 +680,14 @@ class AdvancedTurnService:
                 yield event
             return
         with self._telemetry.step(RETRIEVE_STEP):
+            # The plan goes along only under the flag, so a flag-off call is unchanged.
+            extra = {"plan": plan.understanding} if self._corrective else {}
             found = await self._flow.retrieve(
-                request.message, budget, english=plan.english, subqueries=plan.subqueries
+                request.message,
+                budget,
+                english=plan.english,
+                subqueries=plan.subqueries,
+                **extra,
             )
         degraded = (*plan.degraded, *found.degraded)
         for item in found.evidence:
@@ -819,9 +833,7 @@ class AdvancedTurnService:
         assert self._agent is not None
         dimensions = TelemetryDimensions(mode="agentic", lane=Lane.AGENTIC.value)
         with self._telemetry.span(TraceOperation.INVOKE_AGENT, dimensions) as span:
-            run = await self._agent.run(
-                message, budget, progress, resume=resume, can_ask=can_ask
-            )
+            run = await self._agent.run(message, budget, progress, resume=resume, can_ask=can_ask)
             span.set_dimensions(TelemetryDimensions(outcome=run.stop_reason.value))
             span.set_status(_agent_span_status(run.stop_reason))
             return run
@@ -1055,6 +1067,7 @@ class AdvancedTurnService:
             Lane.ADVANCED,
             understood.query or request.message,
             subqueries=understood.subqueries,
+            understanding=understood,
         )
 
     def _count_understanding(self, outcome: str) -> None:

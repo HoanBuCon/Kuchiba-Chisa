@@ -126,6 +126,7 @@ class LoreSearchService:
         budget: LLMCallBudget | None = None,
         *,
         english: str | None = None,
+        relaxed: bool = False,
     ) -> LoreSearchResult:
         original = normalize_text(question)
         degraded: list[str] = []
@@ -134,11 +135,13 @@ class LoreSearchService:
         # Aliases are bilingual, so either wording may be the one that names the entity.
         entities = tuple(dict.fromkeys((*self._linker.link(query), *self._linker.link(original))))
         vector = await self._embedder.embed_text(query, prefix=QUERY_PREFIX)
+        # A relaxed search drops the entity channels, so a wrongly linked name cannot steer it.
+        scoped = bool(entities) and not relaxed
         hits = await self._index.search(
             query,
             vector,
-            own_titles=self._linker.own_pages(entities) if entities else (),
-            mentioned=entities,
+            own_titles=self._linker.own_pages(entities) if scoped else (),
+            mentioned=entities if scoped else (),
             limit=self._settings.candidates,
         )
         ranked, strong = await self._reranked(query, hits, degraded)

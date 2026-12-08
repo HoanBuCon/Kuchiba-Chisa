@@ -5,12 +5,17 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
-from itertools import zip_longest
 
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.interfaces.observability import IOperationalTelemetry, NoopOperationalTelemetry
 from app.domain.models.evidence import Evidence
 from app.domain.observability.steps import StepKind, register_step
+from app.domain.services.knowledge.corrective import (
+    DIALOGUE_LIMIT,
+    CorrectiveRetrieval,
+    FirstRound,
+)
+from app.domain.services.knowledge.evidence_merge import merge_results, unique_evidence
 from app.domain.services.knowledge.lore_search import (
     ILoreIndex,
     LoreSearchResult,
@@ -18,9 +23,10 @@ from app.domain.services.knowledge.lore_search import (
     to_evidence,
 )
 from app.domain.services.knowledge.question_router import QuestionRoute, QuestionRouter
+from app.domain.services.knowledge.refine import IRefiner
 from app.domain.services.knowledge.structured_tools import StructuredTools
+from app.domain.services.knowledge.understanding import Understanding
 
-DIALOGUE_LIMIT = 8
 # The single-query path's evidence size, so planning more searches never grows the prompt.
 MAX_MERGED_EVIDENCE = 6
 # The standalone question plus at most two extra sub-queries (ADV-003 caps the plan at three).
@@ -44,6 +50,8 @@ class AdvancedEvidence:
     listed: tuple[Evidence, ...] = ()
     # The sub-queries actually searched, so the Context Packer can keep one passage for each.
     subqueries: tuple[str, ...] = ()
+    # Set when Refine chose the web for a non-canon question; the web slice consumes it.
+    web_query: str = ""
 
 
 class AdvancedRetrieval:
@@ -56,6 +64,8 @@ class AdvancedRetrieval:
         telemetry: IOperationalTelemetry | None = None,
         *,
         subqueries_enabled: bool = False,
+        corrective_enabled: bool = False,
+        refiner: IRefiner | None = None,
     ) -> None:
         self._subqueries_enabled = subqueries_enabled
         self._search = search
@@ -63,6 +73,11 @@ class AdvancedRetrieval:
         self._router = router
         self._dialogue = dialogue
         self._telemetry = telemetry or NoopOperationalTelemetry()
+        self._corrective = (
+            CorrectiveRetrieval(search, tools, router, dialogue, self._telemetry, refiner)
+            if corrective_enabled
+            else None
+        )
 
     async def retrieve(
         self,
@@ -71,6 +86,7 @@ class AdvancedRetrieval:
         *,
         english: str | None = None,
         subqueries: Sequence[str] = (),
+        plan: Understanding | None = None,
     ) -> AdvancedEvidence:
         searches = self._searches(english, subqueries)
         if len(searches) > 1:
@@ -88,6 +104,9 @@ class AdvancedRetrieval:
             profiles = tuple(
                 item for item in map(self._tools.get_entity, route.profiles) if item is not None
             )
+        if self._corrective is not None:
+            first = FirstRound(question, found, listed, profiles, searches)
+            return await self._corrected(first, budget, plan)
         # A profile card is context, not an answer: a question about a fact the card lacks
         # must still abstain, so only listings and strong search results count as sufficient.
         sufficient = bool(listed) or found.strong
@@ -97,7 +116,7 @@ class AdvancedRetrieval:
             with self._telemetry.step(DIALOGUE_FALLBACK_STEP):
                 extra = await self._dialogue_evidence(found.query, found.vector, found.entities)
             expanded = True
-        evidence = self._unique((*listed, *profiles, *found.evidence, *extra))
+        evidence = unique_evidence((*listed, *profiles, *found.evidence, *extra))
         return AdvancedEvidence(
             evidence=evidence,
             query=found.query,
@@ -106,6 +125,22 @@ class AdvancedRetrieval:
             degraded=found.degraded,
             listed=listed,
             subqueries=searches if len(searches) > 1 else (),
+        )
+
+    async def _corrected(
+        self, first: FirstRound, budget: LLMCallBudget | None, plan: Understanding | None
+    ) -> AdvancedEvidence:
+        assert self._corrective is not None
+        done = await self._corrective.correct(first, budget, plan)
+        return AdvancedEvidence(
+            evidence=done.evidence,
+            query=done.query,
+            abstain=done.abstain,
+            expanded=done.expanded,
+            degraded=done.degraded,
+            listed=first.listed,
+            subqueries=first.searches if len(first.searches) > 1 else (),
+            web_query=done.web_query,
         )
 
     def _searches(self, english: str | None, subqueries: Sequence[str]) -> tuple[str, ...]:
@@ -128,18 +163,8 @@ class AdvancedRetrieval:
         return self._merged(results, searches[0])
 
     def _merged(self, results: Sequence[LoreSearchResult], query: str) -> LoreSearchResult:
-        # Round-robin keeps each sub-query's best passage in, so no entity is crowded out.
-        ranked = (item for group in zip_longest(*(r.evidence for r in results)) for item in group)
-        evidence = self._unique(tuple(item for item in ranked if item is not None))
-        return LoreSearchResult(
-            evidence=evidence[:MAX_MERGED_EVIDENCE],
-            query=query,
-            entities=tuple(dict.fromkeys(e for r in results for e in r.entities)),
-            degraded=tuple(dict.fromkeys(d for r in results for d in r.degraded)),
-            # Each planned part needs its own evidence; the standalone search only adds recall.
-            strong=all(r.strong for r in results[1:]),
-            vector=results[0].vector,
-        )
+        # Each planned part needs its own evidence; the standalone search only adds recall.
+        return merge_results(results, query, MAX_MERGED_EVIDENCE, required_from=1)
 
     def _listed(self, route: QuestionRoute) -> tuple[Evidence, ...]:
         quests = (
@@ -166,7 +191,3 @@ class AdvancedRetrieval:
             query, vector, own_titles=(), mentioned=entities, limit=DIALOGUE_LIMIT
         )
         return tuple(to_evidence(hit, hit.score) for hit in hits)
-
-    @staticmethod
-    def _unique(evidence: tuple[Evidence, ...]) -> tuple[Evidence, ...]:
-        return tuple({item.evidence_id: item for item in reversed(evidence)}.values())[::-1]
