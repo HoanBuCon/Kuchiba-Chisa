@@ -1,5 +1,6 @@
 import { AttachmentBuilder } from 'discord.js';
 import { approvedAttachmentUrl } from '../security/attachmentManifest.js';
+import { buildSourcesEmbed } from './sources.js';
 
 const FENCE_LINE = /^\s{0,3}(```.*)$/;
 const FENCE_CLOSE = '```';
@@ -330,7 +331,7 @@ export async function resolveMentionsInGuild(guild, text) {
   return resolvedText;
 }
 
-export async function replyWithChunks(context, text, emotions, client, attachedImages = []) {
+export async function replyWithChunks(context, text, emotions, client, attachedImages = [], citations = []) {
   const isInteraction = typeof context.editReply === 'function';
   const guild = context.guild || null;
 
@@ -374,21 +375,26 @@ export async function replyWithChunks(context, text, emotions, client, attachedI
     firstMessageOptions.files = files;
   }
 
+  // Sources close the answer, so the embed rides on the last message only.
+  const sourcesEmbed = buildSourcesEmbed(citations);
+  const lastIndex = Math.max(chunks.length - 1, 0);
+  const withSources = (options, i) => (sourcesEmbed && i === lastIndex ? { ...options, embeds: [sourcesEmbed] } : options);
+
   if (isInteraction) {
-    await context.editReply(firstMessageOptions);
+    await context.editReply(withSources(firstMessageOptions, 0));
     for (let i = 1; i < chunks.length; i += 1) {
-      await context.followUp({
+      await context.followUp(withSources({
         content: chunks[i],
         allowedMentions: { parse: ['users'] }
-      });
+      }, i));
     }
   } else {
-    await context.reply(firstMessageOptions);
+    await context.reply(withSources(firstMessageOptions, 0));
     for (let i = 1; i < chunks.length; i += 1) {
-      await context.channel.send({
+      await context.channel.send(withSources({
         content: chunks[i],
         allowedMentions: { parse: ['users'] }
-      });
+      }, i));
     }
   }
 }
