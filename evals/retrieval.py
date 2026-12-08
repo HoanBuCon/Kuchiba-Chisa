@@ -88,8 +88,8 @@ class CaseOutcome:
 
 
 def in_gate(case: GoldenCase) -> bool:
-    """The retrieval gate is defined on dev; holdout has no frozen translations yet."""
-    return bool(case.relevant_pages) and case.split is Split.DEV
+    """Verified dev cases only: holdout has no frozen translations, unconfirmed cases never gate."""
+    return bool(case.relevant_pages) and case.split is Split.DEV and case.verified
 
 
 def load_translations(path: Path) -> dict[str, str]:

@@ -6,11 +6,13 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
+from evals.gates import GateResult
 from evals.runner import Report
 from evals.scoring import Summary
 
 _METRICS = (
     ("accuracy", "Accuracy"),
+    ("accuracy_with_errors", "Accuracy incl. errors"),
     ("mean_fact_recall", "Fact recall"),
     ("hit_at_5", "Hit@5"),
     ("mrr_at_10", "MRR@10"),
@@ -19,6 +21,10 @@ _METRICS = (
     ("multi_hop_abstain_rate", "Multi-hop abstain"),
     ("persona_addressing", "Persona addressing"),
     ("latency_p95_ms", "Latency p95 (ms)"),
+    ("citation_validity", "Citation validity"),
+    ("web_expectation_rate", "Web as expected"),
+    ("web_attempt_rate", "Web attempted"),
+    ("hedge_rate", "Speculation labelled"),
 )
 
 
@@ -38,6 +44,15 @@ def _row(name: str, summary: Summary) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
+def _gate_row(gate: GateResult) -> str:
+    verdict = {None: "n/a", True: "pass", False: "FAIL"}[gate.passed]
+    scope = "blocking" if gate.blocking else f"report only (n={gate.n_scored})"
+    return (
+        f"| {gate.category} | {gate.metric} | ≥ {gate.floor:.2f} | {_cell(gate.value)} "
+        f"| {verdict} | {scope} |"
+    )
+
+
 def render_markdown(report: Report) -> str:
     interval_labels = ["Accuracy 95% CI", "Abstain precision 95% CI"]
     header = ["Category", "Scored"] + [label for _, label in _METRICS] + interval_labels
@@ -52,6 +67,12 @@ def render_markdown(report: Report) -> str:
         _row("**overall**", report.overall),
         *[_row(name, summary) for name, summary in report.by_category.items()],
         *[_row(f"*split: {name}*", summary) for name, summary in report.by_split.items()],
+        "",
+        "## Gates",
+        "",
+        "| Category | Metric | Floor | Value | Verdict | Scope |",
+        "|---|---|---|---|---|---|",
+        *[_gate_row(gate) for gate in report.gates],
         "",
         f"Manual review sample: {', '.join(report.manual_review) or 'none'}.",
         f"Unverified ground truth: {len(report.unverified_cases)} cases.",

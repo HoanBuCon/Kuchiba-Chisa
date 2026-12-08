@@ -19,7 +19,7 @@ import httpx
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
 from app.infrastructure.llm.gateway_factory import build_llm_gateway
-from evals.dataset import load_golden_set
+from evals.dataset import WEB_TIERS, load_golden_set
 from evals.retrieval import GOLDEN_PATH
 
 HTTP_TIMEOUT_SECONDS = 60
@@ -93,9 +93,15 @@ class GroundingSummary:
     serious_statements: int
 
 
+def corpus_citations(case: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Web and community sources carry no quote and never back a claim, so they are not judged."""
+    web_tiers = {tier.value for tier in WEB_TIERS}
+    return [item for item in case.get("citations") or [] if item.get("tier") not in web_tiers]
+
+
 def judgeable(case: Mapping[str, Any]) -> bool:
-    """Only an answer with citations has sources to judge; companion replies have none."""
-    return case["status"] == "scored" and not case["abstained"] and bool(case.get("citations"))
+    """Only an answer with corpus citations has sources to judge; companion replies have none."""
+    return case["status"] == "scored" and not case["abstained"] and bool(corpus_citations(case))
 
 
 def is_uncited_answer(case: Mapping[str, Any]) -> bool:
@@ -105,7 +111,7 @@ def is_uncited_answer(case: Mapping[str, Any]) -> bool:
 def judge_prompt(question: str, case: Mapping[str, Any]) -> StructuredPrompt:
     sources = [
         {"evidence_id": item["evidence_id"], "text": item["quote"][:MAX_QUOTE_CHARS]}
-        for item in case["citations"]
+        for item in corpus_citations(case)
     ]
     audit = {"question": question, "answer": case["answer"], "sources": sources}
     return StructuredPrompt(
@@ -122,7 +128,7 @@ def judge_prompt(question: str, case: Mapping[str, Any]) -> StructuredPrompt:
 
 def parse_verdict(case: Mapping[str, Any], parsed: Mapping[str, Any]) -> Verdict:
     """A citation the judge skipped counts against it, so a lazy verdict cannot raise the score."""
-    cited = {item["evidence_id"] for item in case["citations"]}
+    cited = {item["evidence_id"] for item in corpus_citations(case)}
     supporting = {
         item["evidence_id"]
         for item in parsed["citations"]

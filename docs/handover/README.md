@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-08 | Đánh giá | [Golden v2.7: giả thuyết, đối chứng canon, Tier B, thời sự, chấm trích dẫn v2 (GRD-006, ADV-013)](2026-12-08_golden-v2.7.md) |
 | 2026-12-08 | Web | [Chính sách web cho lore: loại giả thuyết, nguồn cộng đồng (ADV-013, KNW-008)](2026-12-08_lore-web-policy.md) |
 | 2026-12-08 | Trích dẫn | [Trích dẫn v2: phần backend (GRD-001, GRD-005, ADV-013)](2026-12-08_citations-v2-backend.md) |
 | 2026-12-08 | Trích dẫn | [Sự kiện bước tiến trình của lượt Advanced (CH-001, MON-013)](2026-12-08_advanced-step-events.md) |

@@ -1,0 +1,15 @@
+{
+  "events": [
+    ["turn.started", {"thread_id": "th-fixture"}],
+    ["agent.step", {"step": 1, "tool": "retrieve", "status": "started", "message": "m"}],
+    ["evidence.added", {"evidence_id": "wiki:1007:bbbb", "title": "Black Shores", "tier": "canon"}],
+    ["agent.step", {"step": 1, "tool": "retrieve", "status": "done", "message": "m", "count": 3}],
+    ["turn.completed", {
+      "status": "answered",
+      "response": "Rover sáng lập Black Shores nè Senpai [1].",
+      "citations": [
+        {"index": 1, "evidence_id": "wiki:1007:bbbb", "title": "Black Shores", "tier": "canon", "source_kind": "wiki", "quote": "q"}
+      ]
+    }]
+  ]
+}

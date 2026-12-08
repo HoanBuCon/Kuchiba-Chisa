@@ -17,6 +17,10 @@ class Category(StrEnum):
     OUT_OF_SCOPE = "out_of_scope"
     MEMORY = "memory"
     PERSONA = "persona"
+    LORE_THEORY = "lore_theory"
+    CANON_CONTROL = "canon_control"
+    STRUCTURED = "structured"
+    META = "meta"
 
 
 class Split(StrEnum):
@@ -42,6 +46,30 @@ class Mode(StrEnum):
 class Behavior(StrEnum):
     ANSWER = "answer"
     ABSTAIN = "abstain"
+    # No fact is checkable (a theory, a news question): only the process checks decide.
+    PROCESS_ONLY = "process_only"
+
+
+class WebExpectation(StrEnum):
+    """Whether the turn should search the web (ADV-013): the check reads the step events."""
+
+    ANY = "any"
+    NONE = "none"
+    REQUIRED = "required"
+
+
+class Tier(StrEnum):
+    """Citation trust tier as `turn.completed.citations[].tier` names it (GRD-006)."""
+
+    CANON = "canon"
+    STRUCTURED = "structured"
+    DIALOGUE = "dialogue"
+    WEB_OFFICIAL = "web_official"
+    WEB_WIKI = "web_wiki"
+    COMMUNITY = "community"
+
+
+WEB_TIERS = frozenset({Tier.WEB_OFFICIAL, Tier.WEB_WIKI, Tier.COMMUNITY})
 
 
 class _Strict(BaseModel):
@@ -76,7 +104,15 @@ class GoldenCase(_Strict):
     min_fact_recall: float = Field(default=1.0, ge=0.0, le=1.0)
     relevant_pages: tuple[PageRef, ...] = ()
     persona: PersonaCheck = PersonaCheck()
+    web: WebExpectation = WebExpectation.ANY
+    # An answered turn must cite at least one of these tiers; none of `forbid_tiers` may appear.
+    require_tiers: tuple[Tier, ...] = ()
+    forbid_tiers: tuple[Tier, ...] = ()
+    # The answer must say it is speculation, not canon (ADR-0009).
+    require_hedge: bool = False
     verified: bool = False
+    # Dataset version that added the case; empty for cases that predate the field.
+    introduced_in: str = ""
     notes: str = ""
 
     @model_validator(mode="after")
@@ -89,7 +125,27 @@ class GoldenCase(_Strict):
             raise ValueError(f"{self.id}: abstain cases cannot expect facts or pages")
         if any(not fact for fact in self.expected_facts):
             raise ValueError(f"{self.id}: every fact needs at least one surface form")
+        self._check_process_expectations()
         return self
+
+    def _check_process_expectations(self) -> None:
+        if self.expected_behavior is Behavior.PROCESS_ONLY:
+            if self.expected_facts or self.relevant_pages:
+                raise ValueError(f"{self.id}: process_only cases cannot expect facts or pages")
+            if not self.has_process_check:
+                raise ValueError(f"{self.id}: process_only cases need a web, tier or hedge check")
+        if self.web is WebExpectation.NONE and self.require_tiers:
+            raise ValueError(f"{self.id}: a case that expects no web cannot require web tiers")
+        if set(self.require_tiers) & set(self.forbid_tiers):
+            raise ValueError(f"{self.id}: a tier cannot be both required and forbidden")
+
+    @property
+    def has_process_check(self) -> bool:
+        return (
+            self.web is not WebExpectation.ANY
+            or bool(self.require_tiers or self.forbid_tiers)
+            or self.require_hedge
+        )
 
     @property
     def sessions(self) -> int:
