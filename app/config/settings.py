@@ -6,6 +6,10 @@ from typing import Literal, Optional
 from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Served by the auth routes; an empty redirect URI defaults to it under PUBLIC_APP_URL.
+OAUTH_CALLBACK_PATH = "/api/v1/auth/{provider}/callback"
+PROVIDERS = ("google", "discord")
+
 
 class Settings(BaseSettings):
     """
@@ -186,13 +190,13 @@ class Settings(BaseSettings):
     PUBLIC_APP_URL: str = "http://localhost:5173"
     GOOGLE_OAUTH_CLIENT_ID: str | None = None
     GOOGLE_OAUTH_CLIENT_SECRET: SecretStr | None = None
-    # Must exactly match an authorized redirect URI in Google Cloud Console,
-    # e.g. https://chisa.example.com/api/v1/auth/google/callback
+    # Must exactly match an authorized redirect URI in Google Cloud Console; empty means
+    # PUBLIC_APP_URL + /api/v1/auth/google/callback.
     GOOGLE_OAUTH_REDIRECT_URI: str | None = None
     GOOGLE_OAUTH_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0, le=30.0)
     # Discord OAuth2 login/linking (IAM-005/006). The redirect URI must exactly match one
-    # registered in the Discord developer portal, e.g.
-    # https://chisa.example.com/api/v1/auth/discord/callback
+    # registered in the Discord developer portal; empty means
+    # PUBLIC_APP_URL + /api/v1/auth/discord/callback.
     DISCORD_OAUTH_CLIENT_ID: str | None = None
     DISCORD_OAUTH_CLIENT_SECRET: SecretStr | None = None
     DISCORD_OAUTH_REDIRECT_URI: str | None = None
@@ -401,6 +405,17 @@ class Settings(BaseSettings):
         if not v.startswith("postgresql"):
             raise ValueError("DATABASE_URL must be a PostgreSQL connection string")
         return v
+
+    @model_validator(mode="after")
+    def default_oauth_redirects(self) -> Settings:
+        """An empty redirect URI follows the public origin, so a new domain changes one value."""
+        origin = self.PUBLIC_APP_URL.rstrip("/")
+        google, discord = (origin + OAUTH_CALLBACK_PATH.format(provider=name) for name in PROVIDERS)
+        if not (self.GOOGLE_OAUTH_REDIRECT_URI or "").strip():
+            self.GOOGLE_OAUTH_REDIRECT_URI = google
+        if not (self.DISCORD_OAUTH_REDIRECT_URI or "").strip():
+            self.DISCORD_OAUTH_REDIRECT_URI = discord
+        return self
 
     @model_validator(mode="after")
     def validate_summary_trigger_below_window(self) -> Settings:
