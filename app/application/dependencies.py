@@ -728,6 +728,27 @@ def _register_web_search(agent_tools: ToolRegistry) -> None:
     agent_tools.register(web_search_tool(ProviderWebSearch(provider)))
 
 
+def _advanced_web_context() -> Any:
+    """Advanced-turn web search; off without the flag, paid search and a key (ADV-013)."""
+    if not (settings.ADV_WEB and settings.ENABLE_PAID_SEARCH and settings.TAVILY_API_KEY):
+        return None
+    from app.domain.services.knowledge.web_context import WebContext, WebSettings, parse_domains
+    from app.infrastructure.cache.redis.redis_service import redis_service
+    from app.infrastructure.search.providers import TavilySearchProvider
+    from app.infrastructure.search.web_search_adapter import ProviderWebSearch
+
+    return WebContext(
+        ProviderWebSearch(TavilySearchProvider(http_client=container.http_client)),
+        WebSettings(
+            parse_domains(settings.ADV_WEB_ALLOWED_DOMAINS),
+            settings.ADV_WEB_TIMEOUT_SECONDS,
+            settings.ADV_WEB_MAX_RESULTS,
+            settings.ADV_WEB_CACHE_TTL_SECONDS,
+        ),
+        cache=redis_service,
+    )
+
+
 async def _ingest_transient_images(inputs: list[str]) -> list[dict[str, Any]]:
     """Fetches (SSRF-safe) and sanitizes images in memory only; nothing reaches disk (CH-001)."""
     from app.domain.services.image_ingestion import ImageIngestionService
@@ -910,6 +931,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             if settings.ADV_CONTEXT_PACKER
             else None
         ),
+        web=_advanced_web_context(),
         community_context=RedisCommunityContext(
             redis_service,
             container.community_state_store,

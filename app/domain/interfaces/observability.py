@@ -148,6 +148,8 @@ class SpanHandle(Protocol):
 
     def set_section_tokens(self, tokens: Mapping[str, int]) -> None: ...
 
+    def set_web_search(self, results: int, timed_out: bool) -> None: ...
+
 
 class IOperationalTelemetry(Protocol):
     def span(
@@ -197,6 +199,9 @@ class _NoopSpan:
         return None
 
     def set_section_tokens(self, tokens: Mapping[str, int]) -> None:
+        return None
+
+    def set_web_search(self, results: int, timed_out: bool) -> None:
         return None
 
 
