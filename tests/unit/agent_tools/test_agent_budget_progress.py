@@ -129,14 +129,6 @@ async def test_progress_events_carry_fixed_labels_and_nothing_from_the_prompt() 
     assert types.index(EVENT_STEP) < types.index(EVENT_EVIDENCE) < types.index(EVENT_COMPLETED)
 
 
-async def test_advanced_turns_emit_no_progress_events() -> None:
-    service = AdvancedTurnService(Threads(), Flow(), Composer())
-
-    events = await _events(service, _request())
-
-    assert EVENT_STEP not in [event.type for event in events]
-
-
 class _GatedRuntime:
     """Holds an Agentic turn open until released, so a second one meets a full bulkhead."""
 

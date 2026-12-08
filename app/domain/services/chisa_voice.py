@@ -58,5 +58,16 @@ AGENT_TOOL_LABELS = {
     "get_quest": "Em đang đọc kỹ một nhiệm vụ nè Senpai...",
 }
 AGENT_DEFAULT_LABEL = "Em đang tra thêm một chút nè Senpai..."
+# Progress labels of an Advanced turn by step name: fixed text, never built from content (MON-013).
+ADVANCED_STEP_LABELS = {
+    "understand": "Em đang hiểu câu hỏi của Senpai nè...",
+    "retrieve": "Em đang tra tư liệu gốc nè Senpai...",
+    "corrective": "Em đang tìm rộng hơn một chút nè Senpai...",
+    "web": "Em đang xem thêm trên mạng nè...",
+    "compose": "Em đang soạn câu trả lời nè...",
+    "verify": "Em đang kiểm tra lại cho chắc nè...",
+}
+# Shown when a source has no title of its own, so a raw id or URL never stands in as one.
+EVIDENCE_UNTITLED = "Tư liệu gốc"
 # Opens the question the planner asks back; the question itself follows as plain text (AGT-008).
 AGENT_INTERRUPT_PREFIX = "Em cần hỏi lại Senpai một chút nè: "
