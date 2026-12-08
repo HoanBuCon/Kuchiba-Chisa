@@ -5,10 +5,10 @@ export const TIER_ORDER = ['canon', 'structured', 'dialogue', 'web_official', 'w
 
 export const TIER_LABELS = {
   canon: 'Tư liệu gốc',
-  structured: 'Thẻ dữ liệu',
-  dialogue: 'Thoại',
-  web_official: 'Web chính thức',
-  web_wiki: 'Wiki',
+  structured: 'Dữ liệu game',
+  dialogue: 'Lời thoại',
+  web_official: 'Trang chính thức',
+  web_wiki: 'Wiki trực tuyến',
   community: 'Cộng đồng',
   web: 'Web',
 };
@@ -20,6 +20,12 @@ const MAX_QUOTE_CHARS = 600;
 const SKIPPED_TAGS = new Set(['a', 'code', 'pre', 'cite-ref']);
 
 export const isNotCanonTier = (tier) => NOT_CANON_TIERS.has(tier);
+
+// Community posts are guesses, not just off-canon pages, so they get their own warning.
+export const tierNote = (tier) => {
+  if (tier === 'community') return 'giả thuyết của người chơi, chưa được xác nhận';
+  return isNotCanonTier(tier) ? 'không phải tư liệu gốc' : '';
+};
 
 // The server numbers corpus claims only; a [n] pointing at a web source was written by the model.
 export const markerIndexes = (citations) =>

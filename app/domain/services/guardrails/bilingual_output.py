@@ -141,9 +141,8 @@ class BilingualOutputAssembler:
         question: str,
         abstention_answer: str,
         extractive_frame: str,
-        fallback_lead: str,
     ) -> GroundedAnswerEnvelope:
-        """The frame and fallback lead are the server's voice when the model's cannot be used."""
+        """The frame is the server's voice when no paraphrase survives verification (GRD-003)."""
         model = BilingualModelPayload.model_validate(payload)
         if model.decision == "abstain":
             return _abstention(abstention_answer)
@@ -156,7 +155,7 @@ class BilingualOutputAssembler:
         removed = len(model.claims) - len(kept)
         if not kept:
             return self._extractive(bound, len(model.claims), extractive_frame)
-        return self._answer(model, kept, removed, question, fallback_lead)
+        return self._answer(model, kept, removed, question)
 
     def _bind(
         self, claim: BilingualClaimCandidate, evidence: Sequence[Evidence]
@@ -191,16 +190,14 @@ class BilingualOutputAssembler:
         kept: Sequence[_BoundClaim],
         removed: int,
         question: str,
-        fallback_lead: str,
     ) -> GroundedAnswerEnvelope:
         sentences = [_one_line(item.claim.claim_vi) for item in kept]
         # Chisa naming herself and addressing Senpai is voice, not a new fact.
         known = " ".join(
             [SELF_NAME, ADDRESSEE, question, *sentences, *(item.claim.claim_en for item in kept)]
         )
+        # The model's own opening, once vetted; the owner wants no server-written opener.
         lead = _vetted(model.lead, known)
-        if ADDRESSEE not in lead:
-            lead = fallback_lead.strip()
         shown = self._marked(sentences, kept)
         text = " ".join(part for part in (lead, *shown, _vetted(model.closing, known)) if part)
         rebound = sum(item.rebound for item in kept)

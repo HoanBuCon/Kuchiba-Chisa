@@ -18,9 +18,7 @@ from app.domain.models.evidence import Evidence
 from app.domain.services.budget_mode import BudgetMode
 from app.domain.services.chisa_voice import (
     GROUNDED_ABSTENTION,
-    GROUNDED_ANSWER_LEAD,
     GROUNDED_EXTRACTIVE_FRAME,
-    GROUNDED_LIST_LEAD,
     GROUNDED_QUOTE_SOURCES,
     TURN_FAILED,
 )
@@ -201,7 +199,7 @@ class GroundedComposer:
         """An exact lookup needs no LLM: nothing can be invented, and a call is saved."""
         lines = (f"- {item.text.splitlines()[0]}" for item in listed)
         return ComposedAnswer(
-            text="\n".join((GROUNDED_LIST_LEAD, *lines)),
+            text="\n".join(lines),
             abstained=False,
             citations=_snapshots(
                 [item.evidence_id for item in listed], listed, detailed=self._citations_v2
@@ -248,7 +246,6 @@ class GroundedComposer:
                 question=question,
                 abstention_answer=GROUNDED_ABSTENTION,
                 extractive_frame=GROUNDED_EXTRACTIVE_FRAME,
-                fallback_lead=GROUNDED_ANSWER_LEAD,
             )
         except (GroundedOutputValidationError, ValueError):
             return _abstained("invalid_output")
@@ -263,7 +260,8 @@ class GroundedComposer:
             return _abstained("no_evidence")
         sources = (
             _quote_sources(envelope.citations, prompt.retrieved_evidence)
-            if envelope.extractive_claims
+            # Citation cards name the pages, so the inline source line is only for older clients.
+            if envelope.extractive_claims and not self._citations_v2
             else ""
         )
         return ComposedAnswer(

@@ -33,7 +33,8 @@ _WHITESPACE = re.compile(r"\s+")
 TIER_WEB_OFFICIAL = "web_official"
 TIER_WEB_WIKI = "web_wiki"
 TIER_COMMUNITY = "community"
-COMMUNITY_TEXT_LABEL = "[community post, unverified]"
+# The model reads this tag, so it can tell players' speculation apart from canon in its own words.
+COMMUNITY_TEXT_LABEL = "[community post: player speculation, not canon]"
 
 
 @dataclass(frozen=True)

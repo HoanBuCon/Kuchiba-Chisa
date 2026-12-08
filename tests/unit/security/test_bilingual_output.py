@@ -20,7 +20,6 @@ QUOTE = "Jinhsi is the Magistrate of Jinzhou and has served for 3 years."
 CLAIM_EN = "Jinhsi is the Magistrate of Jinzhou."
 CLAIM_VI = "Jinhsi là Magistrate của Jinzhou."
 QUESTION = "Jinhsi là ai?"
-FALLBACK_LEAD = "Em tra được thế này nè Senpai: "
 FRAME = "Em tìm được trong tư liệu gốc nè Senpai: “{quote}”"
 ABSTENTION = "Em chưa có đủ bằng chứng nè Senpai."
 
@@ -59,7 +58,6 @@ def _assemble(payload: dict, evidence=None):
         question=QUESTION,
         abstention_answer=ABSTENTION,
         extractive_frame=FRAME,
-        fallback_lead=FALLBACK_LEAD,
     )
 
 
@@ -90,10 +88,10 @@ def test_a_true_bilingual_claim_is_kept_and_shown_in_vietnamese() -> None:
     assert (result.verified_claims, result.removed_claims) == (1, 0)
 
 
-def test_missing_lead_falls_back_to_the_fixed_lead() -> None:
+def test_missing_lead_leaves_the_claims_alone() -> None:
     result = _assemble(_payload(_claim()))
 
-    assert result.answer == f"{FALLBACK_LEAD.strip()} {CLAIM_VI}"
+    assert result.answer == CLAIM_VI
 
 
 def test_claim_en_not_supported_by_the_quote_is_dropped() -> None:
@@ -137,11 +135,11 @@ def test_a_number_that_is_in_the_quote_is_allowed_in_claim_vi() -> None:
     assert vi in result.answer
 
 
-def test_lead_with_a_new_name_is_replaced_by_the_fallback() -> None:
+def test_lead_with_a_new_name_is_dropped() -> None:
     result = _assemble(_payload(_claim(), lead="Ragunna kể rằng Senpai ơi."))
 
     assert "Ragunna" not in result.answer
-    assert result.answer.startswith(FALLBACK_LEAD.strip())
+    assert result.answer == CLAIM_VI
 
 
 def test_lead_may_reuse_a_name_from_the_question() -> None:
@@ -156,11 +154,10 @@ def test_lead_may_name_chisa_herself() -> None:
     assert result.answer.startswith("Chisa tra được rồi nè Senpai.")
 
 
-def test_lead_that_does_not_address_senpai_is_replaced_by_the_fallback() -> None:
-    result = _assemble(_payload(_claim(), lead="Em tra được rồi nè."))
+def test_a_vetted_lead_is_kept_even_without_addressing_senpai() -> None:
+    result = _assemble(_payload(_claim(), lead="Em tra được rồi."))
 
-    assert result.answer.startswith(FALLBACK_LEAD.strip())
-    assert "Em tra được rồi nè." not in result.answer
+    assert result.answer == f"Em tra được rồi. {CLAIM_VI}"
 
 
 def test_closing_with_a_new_number_is_removed() -> None:

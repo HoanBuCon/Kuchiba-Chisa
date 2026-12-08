@@ -182,8 +182,6 @@ def test_failure_message_keeps_senpai_addressing() -> None:
     "name",
     (
         "GROUNDED_ABSTENTION",
-        "GROUNDED_ANSWER_LEAD",
-        "GROUNDED_LIST_LEAD",
         "INPUT_BLOCKED",
         "TURN_FAILED",
         "TURN_BUSY",

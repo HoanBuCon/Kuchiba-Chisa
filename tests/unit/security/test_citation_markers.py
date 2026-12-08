@@ -22,7 +22,6 @@ TEXT_A = "Jinhsi is the Magistrate of Jinzhou and has served for 3 years."
 TEXT_B = "Jinzhou is a city in Huanglong."
 CLAIM_A = ("Jinhsi is the Magistrate of Jinzhou.", "Jinhsi là Magistrate của Jinzhou.")
 CLAIM_B = ("Jinzhou is a city in Huanglong.", "Jinzhou là một thành phố ở Huanglong.")
-LEAD = "Em tra được thế này nè Senpai: "
 FRAME = "Em tìm được trong tư liệu gốc nè Senpai: “{quote}”"
 MARKER = re.compile(r"\[(\d+)\]")
 
@@ -70,7 +69,6 @@ def _assemble(*claims: dict, numbered: bool = True):
         question="Jinhsi là ai?",
         abstention_answer="Chưa đủ.",
         extractive_frame=FRAME,
-        fallback_lead=LEAD,
     )
 
 
@@ -88,7 +86,7 @@ def test_each_claim_gets_its_source_number_in_order_of_first_citation() -> None:
     result = _assemble(_claim("lore:b", CLAIM_B), _claim("lore:a"), _claim("lore:b", CLAIM_B))
 
     assert result.answer == (
-        f"{LEAD.strip()} Jinzhou là một thành phố ở Huanglong [1]."
+        "Jinzhou là một thành phố ở Huanglong [1]."
         " Jinhsi là Magistrate của Jinzhou [2]."
         " Jinzhou là một thành phố ở Huanglong [1]."
     )

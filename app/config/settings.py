@@ -243,7 +243,7 @@ class Settings(BaseSettings):
         "reddit.com/r/WutheringWaves,vsbattles.com/threads/wuthering-waves-discussion-thread.168352"
     )
     # Citations v2 (GRD-001, ADV-013): server-numbered [n] in answers and structured web sources.
-    CHAT_CITATIONS_V2: bool = False
+    CHAT_CITATIONS_V2: bool = True
     ADV_WEB_TIMEOUT_SECONDS: float = Field(default=2.5, gt=0, le=10.0)
     ADV_WEB_MAX_RESULTS: int = Field(default=3, ge=1, le=5)
     # Theory questions keep more hits so community posts and wiki pages both fit.

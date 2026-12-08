@@ -13,7 +13,7 @@ test('v2 citations become numbered lines with a web tag only for web tiers', () 
   ]);
   assert.equal(lines[0], `[1] Chisa — ${new URL(WIKI).href}`);
   assert.match(lines[1], /^\[2\] Wiki — https:.* · web, không phải tư liệu gốc$/);
-  assert.match(lines[2], /không phải tư liệu gốc$/);
+  assert.match(lines[2], / · cộng đồng, giả thuyết chưa được xác nhận$/);
 });
 
 test('legacy citations are numbered by array order and titled from the URL', () => {

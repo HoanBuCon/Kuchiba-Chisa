@@ -88,7 +88,6 @@ from app.domain.services.chisa_voice import (
     EVIDENCE_UNTITLED,
     INPUT_BLOCKED,
     MEMORY_CONSENT_REQUIRED,
-    THEORY_LEAD,
     WEB_SOURCES_LEAD,
 )
 from app.domain.services.community.ambient_manager import AmbientMoodManager
@@ -420,13 +419,6 @@ def _canon_context(found: AdvancedEvidence) -> tuple[str, ...]:
         f"{item.text[:CANON_CONTEXT_CHARS]}"
         for item in found.evidence[:CANON_CONTEXT_PASSAGES]
     )
-
-
-def _as_theory(answer: ComposedAnswer) -> ComposedAnswer:
-    """A server-written lead marks the whole reply as speculation, whatever the model wrote."""
-    if answer.abstained or not answer.text.strip():
-        return answer
-    return replace(answer, text=f"{THEORY_LEAD} {answer.text}")
 
 
 def _only_chisa(entities: Sequence[str]) -> bool:
@@ -890,8 +882,7 @@ class AdvancedTurnService:
         if theory and web.texts:
             # Claims may only quote the corpus, so a grounded answer would drop every forum post.
             context = (*_canon_context(found), *web.texts)
-            composed = await self._companion(request, conversation, personal, budget, web=context)
-            return _as_theory(composed)
+            return await self._companion(request, conversation, personal, budget, web=context)
         if web.texts and not _corpus_is_strong(found):
             # No lore to ground on: web text may answer a general question, never as canon.
             return await self._companion(request, conversation, personal, budget, web=web.texts)

@@ -1,4 +1,4 @@
-import { TIER_LABELS, isNotCanonTier } from './citations.js';
+import { TIER_LABELS, tierNote } from './citations.js';
 import './chat.css';
 
 export function TierBadge({ tier }) {
@@ -6,5 +6,6 @@ export function TierBadge({ tier }) {
 }
 
 export function NotCanonNote({ tier }) {
-  return isNotCanonTier(tier) ? <span className="not-canon-note">không phải tư liệu gốc</span> : null;
+  const note = tierNote(tier);
+  return note ? <span className="not-canon-note">{note}</span> : null;
 }

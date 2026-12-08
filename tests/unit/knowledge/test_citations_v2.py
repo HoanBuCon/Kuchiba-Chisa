@@ -197,7 +197,7 @@ def test_community_path_prefix_matches_whole_segments_ignoring_case() -> None:
         "https://reddit.com/r/WutheringWaves",
     ]
     assert {s.tier for s in found.sources} == {TIER_COMMUNITY}
-    assert found.texts[0].startswith("[community post, unverified]")
+    assert found.texts[0].startswith("[community post: player speculation, not canon]")
 
 
 def test_a_community_entry_without_a_path_is_ignored() -> None:

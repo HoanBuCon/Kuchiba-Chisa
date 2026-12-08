@@ -13,7 +13,7 @@ from app.application.chat_turns import (
     _with_web_sources,
 )
 from app.domain.interfaces.web_search import WebSearchHit
-from app.domain.services.chisa_voice import THEORY_LEAD, WEB_SOURCES_LEAD
+from app.domain.services.chisa_voice import WEB_SOURCES_LEAD
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import ComposedAnswer
 from app.domain.services.knowledge.lane_router import Lane
@@ -162,7 +162,6 @@ async def test_a_theory_question_always_searches_wide_even_with_a_strong_corpus(
     assert evidence is None
     assert any(text.startswith("[wiki canon excerpt]") for text in context["web"])
     assert sum(not text.startswith("[wiki canon excerpt]") for text in context["web"]) == 2
-    assert _answer(events).startswith(THEORY_LEAD)
     assert WEB_SOURCES_LEAD in _answer(events)
 
 

@@ -44,7 +44,8 @@
 ## 4b. Sửa sau review (Tech Lead, commit f3a9cb2)
 
 - **Tầng cộng đồng chỉ dùng cho câu giả thuyết.** Các lượt tìm kiếm khác không đọc bài diễn đàn, kể cả câu canon có `maybe` và câu meta.
-- **Câu giả thuyết trả lời qua đường companion.** Ngữ cảnh gồm tối đa 3 trích đoạn canon và các bài cộng đồng. Câu trả lời mở đầu bằng hằng số `THEORY_LEAD`, chờ chủ dự án duyệt câu chữ.
+- **Câu giả thuyết trả lời qua đường companion.** Ngữ cảnh gồm tối đa 3 trích đoạn canon và các bài cộng đồng. Bài cộng đồng gắn nhãn `[community post: player speculation, not canon]` để Chisa tự nói rõ đây là giả thuyết.
+  - Không có câu mở đầu cố định: chủ dự án quyết định ngày 08/12 bỏ mọi câu mở đầu do server viết.
   - Lý do: claim chỉ được trích corpus, nên nếu dùng đường có căn cứ thì toàn bộ bài diễn đàn bị bỏ.
 - **Tavily trả tối đa 5 kết quả** (`TAVILY_MAX_RESULTS`).
 - **Khoá cache web gồm cả giới hạn kết quả**, để lượt tìm hẹp không trả thiếu kết quả cho lượt tìm rộng hơn cùng câu.
@@ -58,6 +59,5 @@
 
 ## 6. Việc còn lại
 
-- Duyệt câu chữ `THEORY_LEAD`.
 - Agentic: câu trả lời dùng web chưa kèm nguồn web dạng trích dẫn. Lỗi này có từ trước, nhưng nay nặng hơn vì câu lore đã được gọi web.
 - Golden set: thêm câu giả thuyết và câu canon đối chứng.

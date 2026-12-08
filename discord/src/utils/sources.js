@@ -8,6 +8,7 @@ const EMBED_COLOR = '#ffb6c1';
 const EMBED_TITLE = 'Nguồn';
 const NOT_CANON_TIERS = new Set(['web_official', 'web_wiki', 'community']);
 const NOT_CANON_TAG = ' · web, không phải tư liệu gốc';
+const COMMUNITY_TAG = ' · cộng đồng, giả thuyết chưa được xác nhận';
 const MARKDOWN_SPECIALS = /[\\`*_~|>[\]()]/g;
 
 // Credentials in a URL are a phishing vector, so such links are dropped rather than shown.
@@ -33,6 +34,12 @@ function titleOf(citation, url, index) {
   return url ? pageName(url) : `Nguồn ${index}`;
 }
 
+// Community posts are guesses, not just off-canon pages, so they get their own warning.
+function tagOf(citation) {
+  if (citation.tier === 'community') return COMMUNITY_TAG;
+  return isNotCanon(citation) ? NOT_CANON_TAG : '';
+}
+
 function isNotCanon(citation) {
   return NOT_CANON_TIERS.has(citation.tier) || (!citation.tier && citation.source_kind === 'web');
 }
@@ -41,7 +48,7 @@ function describe(citation, position) {
   const index = Number.isInteger(citation.index) && citation.index > 0 ? citation.index : position + 1;
   const url = safeUrl(citation.url) ?? safeUrl(citation.title_or_url);
   const title = titleOf(citation, url, index).slice(0, MAX_TITLE_CHARS).replace(MARKDOWN_SPECIALS, '\\$&');
-  return { index, line: `[${index}] ${title}${url ? ` — ${url}` : ''}${isNotCanon(citation) ? NOT_CANON_TAG : ''}` };
+  return { index, line: `[${index}] ${title}${url ? ` — ${url}` : ''}${tagOf(citation)}` };
 }
 
 export function formatSourceLines(citations) {

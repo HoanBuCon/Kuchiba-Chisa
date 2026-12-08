@@ -1,4 +1,5 @@
-import { groupByTier, isNotCanonTier } from './citations.js';
+import { groupByTier } from './citations.js';
+import { NotCanonNote } from './TierBadge.jsx';
 import './chat.css';
 
 function SourceCard({ citation, onOpen }) {
@@ -26,7 +27,7 @@ export function SourceGrid({ citations, onOpen }) {
         <div key={group.tier} className="source-group">
           <h4>
             {group.label}
-            {isNotCanonTier(group.tier) && <span className="not-canon-note">không phải tư liệu gốc</span>}
+            <NotCanonNote tier={group.tier} />
           </h4>
           <ul>
             {group.items.map((citation) => <SourceCard key={citation.index} citation={citation} onOpen={onOpen} />)}
