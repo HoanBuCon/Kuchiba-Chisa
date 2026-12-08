@@ -1,4 +1,4 @@
-"""ADV-013 / KNW-008: speculative web search in an Advanced turn (slice S5)."""
+"""ADV-013: speculative web search in an Advanced turn (slice S5)."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ class Search:
         self.error = error
         self.calls: list[tuple[str, int]] = []
 
-    async def search(self, query, limit):
+    async def search(self, query, limit, domains=()):
         self.calls.append((query, limit))
         await asyncio.sleep(self.delay)
         if self.error:
@@ -103,10 +103,8 @@ def _service(understander, web, *, abstain=False, telemetry=None):
     return service, composer
 
 
-async def _run(service):
-    request = TurnRequest(
-        owner="user-1", channel="web", message="Bản mới nhất là gì?", turn_id=uuid4()
-    )
+async def _run(service, message="Bản mới nhất là gì?"):
+    request = TurnRequest(owner="user-1", channel="web", message=message, turn_id=uuid4())
     return [event async for event in service.run(request)]
 
 
@@ -114,7 +112,18 @@ def _answer(events) -> str:
     return events[-1].data["response"]
 
 
-async def test_lore_canon_never_calls_the_web_even_when_the_plan_requires_it() -> None:
+async def test_strong_lore_canon_with_no_web_need_makes_no_web_call() -> None:
+    search = Search([_hit(1)])
+    service, composer = _service(Understander(QuestionType.LORE_CANON, WebNeed.NONE), _web(search))
+
+    events = await _run(service)
+
+    assert search.calls == []
+    assert composer.calls[0][2]["web"] == ()
+    assert WEB_SOURCES_LEAD not in _answer(events)
+
+
+async def test_lore_canon_with_a_required_need_searches_the_web() -> None:
     search = Search([_hit(1)])
     service, composer = _service(
         Understander(QuestionType.LORE_CANON, WebNeed.REQUIRED), _web(search)
@@ -122,9 +131,65 @@ async def test_lore_canon_never_calls_the_web_even_when_the_plan_requires_it() -
 
     events = await _run(service)
 
+    assert search.calls == [("current version", 9)]
+    (_, evidence, context) = composer.calls[0]
+    assert all(item.kind != "web" for item in evidence)
+    assert len(context["web"]) == 1
+    assert WEB_SOURCES_LEAD in _answer(events)
+
+
+async def test_lore_canon_with_a_maybe_need_uses_the_web_when_the_corpus_is_weak() -> None:
+    search = Search([_hit(1)])
+    service, composer = _service(
+        Understander(QuestionType.LORE_CANON, WebNeed.MAYBE), _web(search), abstain=True
+    )
+
+    await _run(service)
+
+    assert len(search.calls) == 1
+    assert len(composer.calls[0][2]["web"]) == 1
+
+
+async def test_a_theory_question_always_searches_wide_even_with_a_strong_corpus() -> None:
+    search = Search([_hit(1), _hit(2)], delay=0.05)
+    service, composer = _service(Understander(QuestionType.LORE_THEORY, WebNeed.NONE), _web(search))
+
+    events = await _run(service)
+
+    assert search.calls == [("current version", 15)]
+    (_, evidence, context) = composer.calls[0]
+    assert all(item.kind != "web" for item in evidence)
+    assert len(context["web"]) == 2
+    assert WEB_SOURCES_LEAD in _answer(events)
+
+
+async def test_theory_wording_searches_the_web_without_an_understanding() -> None:
+    search = Search([_hit(1)])
+    service, composer = _service(None, _web(search), abstain=True)
+
+    await _run(service, "Có giả thuyết nào về Rover không?")
+
+    assert search.calls == [("Có giả thuyết nào về Rover không?", 15)]
+
+
+async def test_theory_wording_overrides_a_canon_guess_by_rule() -> None:
+    search = Search([_hit(1)])
+    service, _ = _service(Understander(QuestionType.LORE_CANON, WebNeed.NONE), _web(search))
+
+    await _run(service, "Cộng đồng nghĩ gì về lore ẩn của Tacet?")
+
+    assert len(search.calls) == 1
+
+
+async def test_a_personal_question_never_calls_the_web() -> None:
+    search = Search([_hit(1)])
+    service, _ = _service(
+        Understander(QuestionType.PERSONAL, WebNeed.REQUIRED), _web(search), abstain=True
+    )
+
+    await _run(service, "Giả thuyết về cuộc đời tôi?")
+
     assert search.calls == []
-    assert composer.calls[0][2]["web"] == ()
-    assert WEB_SOURCES_LEAD not in _answer(events)
 
 
 async def test_an_unclassified_question_never_calls_the_web() -> None:

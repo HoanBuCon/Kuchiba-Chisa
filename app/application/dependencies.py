@@ -761,6 +761,7 @@ def _web_settings() -> Any:
         settings.ADV_WEB_TIMEOUT_SECONDS,
         settings.ADV_WEB_MAX_RESULTS,
         settings.ADV_WEB_CACHE_TTL_SECONDS,
+        theory_max_results=settings.ADV_WEB_THEORY_MAX_RESULTS,
         official_domains=parse_domains(settings.ADV_WEB_OFFICIAL_DOMAINS),
         wiki_domains=() if legacy else parse_domains(settings.ADV_WEB_WIKI_DOMAINS),
         community_sources=parse_community_sources(settings.ADV_WEB_COMMUNITY_SOURCES),

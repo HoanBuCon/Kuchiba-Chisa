@@ -65,5 +65,5 @@ def refine_hits(evidence: Sequence[Evidence]) -> tuple[RefineHit, ...]:
 
 
 def web_allowed(question_type: QuestionType | None) -> bool:
-    """Lore canon stays on the wiki (KNW-008); an unknown type is treated as canon."""
-    return question_type is not None and question_type is not QuestionType.LORE_CANON
+    """Refine may pick the web for anything but a personal question (ADV-013)."""
+    return question_type is not QuestionType.PERSONAL

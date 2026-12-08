@@ -34,7 +34,6 @@ class ToolErrorKind(str, Enum):
     FAILED = "failed"
     UNKNOWN_EVIDENCE = "unknown_evidence"
     NOT_EXPANDABLE = "not_expandable"
-    DISABLED_FOR_LORE = "disabled_for_lore"
 
 
 @dataclass(frozen=True)

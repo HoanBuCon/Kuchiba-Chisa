@@ -16,8 +16,6 @@ class TurnScope:
 
     memory_owner: str
     is_guest: bool
-    # Set by the turn when the question is about the game world; web tools refuse then (KNW-008).
-    lore_question: bool = False
 
 
 @dataclass(frozen=True)

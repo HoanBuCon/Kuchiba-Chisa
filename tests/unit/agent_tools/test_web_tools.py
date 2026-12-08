@@ -1,4 +1,4 @@
-"""`web_search`: lore refusal, bounds, untrusted marking, URL policy (KNW-008, STD-AI-009)."""
+"""`web_search`: lore allowed, bounds, untrusted marking, URL policy (ADV-013, STD-AI-009)."""
 
 import pytest
 
@@ -22,7 +22,9 @@ class FakeSearch:
         self.hits = hits
         self.calls: list[tuple[str, int]] = []
 
-    async def search(self, query: str, limit: int) -> tuple[WebSearchHit, ...]:
+    async def search(
+        self, query: str, limit: int, domains: tuple[str, ...] = ()
+    ) -> tuple[WebSearchHit, ...]:
         self.calls.append((query, limit))
         return self.hits
 
@@ -32,8 +34,10 @@ class FakeProvider:
 
     def __init__(self, result: SearchResult | None) -> None:
         self.result = result
+        self.domains: tuple[str, ...] = ()
 
-    async def search(self, query: str) -> SearchResult | None:
+    async def search(self, query: str, domains: tuple[str, ...] = ()) -> SearchResult | None:
+        self.domains = domains
         return self.result
 
 
@@ -64,16 +68,24 @@ async def test_web_results_are_marked_web_untrusted_and_carry_the_url() -> None:
     assert entry.tool == "web_search"
 
 
-async def test_a_lore_question_is_refused_before_any_search() -> None:
+async def test_a_lore_turn_may_search_too() -> None:
     search = FakeSearch((_hit(),))
-    result = await _run(search, TurnScope("u", False, lore_question=True))
 
-    assert result.error is not None
-    assert result.error.kind is ToolErrorKind.DISABLED_FOR_LORE
-    assert search.calls == []
+    result = await _run(search, TurnScope("u", False))
+
+    assert result.error is None
+    assert len(search.calls) == 1
 
 
-async def test_a_non_lore_turn_and_a_scopeless_call_may_search() -> None:
+async def test_the_adapter_forwards_the_domain_restriction() -> None:
+    provider = FakeProvider(None)
+
+    await ProviderWebSearch(provider).search("q", 4, ("reddit.com",))
+
+    assert provider.domains == ("reddit.com",)
+
+
+async def test_any_turn_and_a_scopeless_call_may_search() -> None:
     assert (await _run(FakeSearch((_hit(),)))).error is None
     assert (await _run(FakeSearch((_hit(),)), TurnScope("u", True))).error is None
 
