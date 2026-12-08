@@ -316,6 +316,8 @@ class GroundedComposer:
             return _abstained("unsupported_answer")
         by_number = {source.number: source for source in sources}
         cited = [by_number[number] for number in guarded.cited]
+        # No marker survived: the prompt passages still show as uncited cards, never vanish.
+        cited = cited or [source for source in sources if source.evidence is not None]
         return ComposedAnswer(
             text=guarded.text if self._citations_v2 else strip_markers(guarded.text),
             abstained=False,

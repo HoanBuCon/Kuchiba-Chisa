@@ -2,6 +2,7 @@
 
 from uuid import uuid4
 
+from app.application.chat_turns import _with_web_sources
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMPurpose, LLMResponse
 from app.domain.models.evidence import (
@@ -146,11 +147,29 @@ async def test_an_answer_with_nothing_left_abstains() -> None:
     assert result.citations == ()
 
 
-async def test_an_answer_without_markers_is_kept_with_no_citation() -> None:
+async def test_an_answer_without_markers_lists_the_prompt_passages_as_cards() -> None:
     result = await _compose(FakeLLM(_reply("Chisa học ở Startorch Academy đó Senpai.")))
 
     assert not result.abstained
-    assert result.citations == ()
+    assert [(c.evidence_id, c.index) for c in result.citations] == [("wiki:1:a", 1)]
+
+
+async def test_a_markerless_answer_cards_are_corpus_only_when_the_flag_is_off() -> None:
+    result = await _compose(FakeLLM(_reply("Chisa học ở Startorch Academy đó Senpai.")), v2=False)
+
+    assert [(c.evidence_id, c.index) for c in result.citations] == [("wiki:1:a", None)]
+
+
+async def test_a_markerless_answer_leaves_web_cards_to_the_application() -> None:
+    result = await _compose(
+        FakeLLM(_reply("Chisa học ở Startorch Academy đó Senpai.")),
+        web=[FORUM_TEXT],
+        web_sources=[FORUM],
+    )
+
+    assert [c.source_kind for c in result.citations] == ["canon"]
+    shown = _with_web_sources(result, [FORUM], structured=True)
+    assert [(c.index, c.source_kind) for c in shown.citations] == [(1, "canon"), (2, "web")]
 
 
 async def test_prompt_numbers_sources_and_asks_for_a_plain_reply() -> None:
