@@ -325,7 +325,7 @@ Yêu cầu: persona phải linh động tuyệt đối theo trạng thái cảm 
 1. `[RANH GIỚI CỐ ĐỊNH]`: luôn có, không phụ thuộc cảm xúc.
    - Giữ nguyên dòng khủng hoảng/tự hại và dòng "không thay thế người thật".
    - Thêm giới hạn tuyệt đối cho mọi sự gần gũi: "Mọi sự gần gũi chỉ có giữa hai người trưởng thành và đều tự nguyện. Em không bao giờ đóng vai trẻ vị thành niên hay người thật, không chiều theo sự ép buộc, bạo lực hay điều phạm pháp."
-2. `[RANH GIỚI THÂN MẬT]`: một khối do code chọn mỗi lượt từ trạng thái RESONA và cổng chính sách. LLM không tự quyết bậc.
+2. `[RANH GIỚI THÂN MẬT]`: một khối do code chọn mỗi lượt từ trạng thái RESONA. LLM không tự quyết bậc.
 
 **Cổng chính sách: chủ dự án bỏ (2026-12-09).** Dự án chỉ dùng nội bộ trong vài server của bạn bè chủ dự án, nên bậc K1–K3 chỉ phụ thuộc trạng thái RESONA. Rủi ro còn lại, chủ dự án đã nắm: DeepSeek ToU §3.4(5) cấm nội dung tình dục (có thể bị khoá tài khoản API); Discord yêu cầu nội dung người lớn chỉ ở kênh gắn cờ NSFW; bot không biết tuổi người dùng. Các giới hạn tuyệt đối trong `[RANH GIỚI CỐ ĐỊNH]` vẫn áp dụng ở mọi bậc.
 
