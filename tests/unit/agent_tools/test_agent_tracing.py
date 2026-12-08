@@ -99,6 +99,46 @@ async def test_invoke_agent_is_a_child_of_the_chat_turn_span() -> None:
     assert invoke.parent.span_id == root.context.span_id
 
 
+def _ancestor_names(span: ReadableSpan, spans: list[ReadableSpan]) -> list[str]:
+    by_id = {s.context.span_id: s for s in spans}
+    chain: list[str] = []
+    while span.parent is not None and span.parent.span_id in by_id:
+        span = by_id[span.parent.span_id]
+        chain.append(span.name)
+    return chain
+
+
+async def test_an_agentic_turn_is_one_trace_rooted_at_chat_turn() -> None:
+    capture = OtelCapture()
+    runtime, limits = _traced_runtime([[_rag(CANARY)]], capture)
+    service = AdvancedTurnService(
+        Threads(),
+        Flow(),
+        Composer(),
+        agent=runtime,
+        agent_limits=limits,
+        telemetry=capture.telemetry,
+    )
+    request = TurnRequest(
+        owner="u",
+        channel="web",
+        message=f"Tacet Field là gì? {CANARY}",
+        turn_id=uuid4(),
+        mode_override=ChatMode.AGENTIC,
+        can_use_agentic=True,
+    )
+
+    _ = [event async for event in service.run(request)]
+
+    spans = capture.spans()
+    (root,) = capture.spans_named("chat.turn")
+    assert {s.context.trace_id for s in spans} == {root.context.trace_id}
+    (tool,) = capture.spans_named("execute_tool")
+    assert _ancestor_names(tool, spans) == ["agent.node", "invoke_agent", "chat.turn"]
+    assert all(s.parent is not None for s in spans if s is not root)
+    assert CANARY not in capture.attribute_text()
+
+
 async def test_a_failing_tool_marks_its_span_without_leaking_its_error() -> None:
     capture = OtelCapture()
 
