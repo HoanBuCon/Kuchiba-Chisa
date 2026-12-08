@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.4.0 |
+| Phiên bản | 2.5.0 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -39,6 +39,7 @@
 | 2.3.2 | 2026-12-03 | Chủ dự án | Trí nhớ dài hạn **bật mặc định cho member** (opt-out, lưu mặc định 365 ngày); vãng lai luôn tắt; tắt là xoá trí nhớ dài hạn. Công tắc trên web và lệnh `/memory on|off|status` trên Discord (đồng ý theo từng guild). Cập nhật MEM-001, MEM-008 |
 | 2.3.3 | 2026-12-07 | Chủ dự án (uỷ quyền chọn phương án) | Thêm CONV-006: một kho tin nhắn duy nhất cho hội thoại, theo [ADR-0006](adr/0006-thread-turns-single-message-store.md); không đổi yêu cầu nào khác |
 | 2.4.0 | 2026-12-07 | Chủ dự án | Advanced RAG v2.1 theo [ADR-0008](adr/0008-advanced-rag-v2-1.md): bước hiểu câu hỏi trả thêm truy vấn con, bộ lọc và nhu cầu web (ADV-003); một lời gọi Tinh chỉnh khi bằng chứng thiếu nặng (ADV-007, ADV-012); ngân sách 2 lời gọi thường, tối đa 3, cộng 1 khi có ảnh (ADV-009); Context Packer có ngân sách theo phần (ADV-011); web trong Advanced theo chính sách, lore canon vẫn tắt web (ADV-013, KNW-008); tách SLO-ADV và thêm SLO-ADV-EXT |
+| 2.5.0 | 2026-12-08 | Chủ dự án | Bỏ quy định "lore canon không dùng web" theo [ADR-0009](adr/0009-community-web-tier.md): thêm loại câu hỏi giả thuyết / lore ẩn (ADV-003); web cho lore theo chính sách tầng nguồn chính thức / wiki / cộng đồng, chỉ gọi khi cần (ADV-013, KNW-008, phụ lục D); trích dẫn do server đánh số `[n]`, thẻ nguồn có tầng tin cậy và ảnh (GRD-006); Advanced phát sự kiện bước tiến trình (mục 8.2) |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -957,7 +958,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 |---|---|---|
 | ADV-001 | Advanced RAG PHẢI là **luồng cố định** (DAG): hiểu câu hỏi → truy hồi lai (song song theo truy vấn con, kèm web khi ADV-013 cho phép) → hậu xử lý → sửa sai (tất định, rồi Tinh chỉnh ADV-012 nếu cần) → đóng gói ngữ cảnh (ADV-011) → Composer → kiểm chứng. Hiện thực bằng Python thuần (ADR-0005). Các nhánh chỉ rẽ theo luật hoặc theo trường có cấu trúc của bước hiểu câu hỏi, không có bước do LLM tự chọn công cụ | Thứ tự bước cố định trong mã; không có vòng lặp do LLM điều khiển |
 | ADV-002 | Hiểu câu hỏi gồm hai phần. Phần tất định, luôn chạy: chuẩn hoá tiếng Việt, **entity linking + mở rộng alias** (registry theo corpus release), định tuyến liệt kê và phát hiện thứ corpus không có. Phần LLM (ADV-003) chỉ chạy khi luật tất định chưa đủ chắc | Unit test phần tất định trên tập câu hỏi mẫu, không gọi LLM |
-| ADV-003 | Bước hiểu câu hỏi bằng LLM: **tối đa 1 lời gọi**, trả có cấu trúc: **làn**, **câu hỏi độc lập bằng tiếng Anh** viết lại từ tin nhắn cùng 1–2 lượt trước (giải đồng tham chiếu), **1–3 truy vấn con** cho câu so sánh hoặc nhiều thực thể, **bộ lọc metadata** (thực thể, loại, chương), **loại câu hỏi** (lore canon, meta/thời sự, ngoài corpus, cá nhân) và **nhu cầu web** (`none`/`maybe`/`required`) kèm truy vấn web. Kết quả PHẢI được cache; luật tất định đã chắc thì bỏ qua lời gọi. Trường sai định dạng thì bỏ qua trường đó, không làm hỏng lượt | Kịch bản lore nhiều lượt và câu so sánh trong golden; đo tỷ lệ bỏ qua và cache-hit; không vượt ADV-009 |
+| ADV-003 | Bước hiểu câu hỏi bằng LLM: **tối đa 1 lời gọi**, trả có cấu trúc: **làn**, **câu hỏi độc lập bằng tiếng Anh** viết lại từ tin nhắn cùng 1–2 lượt trước (giải đồng tham chiếu), **1–3 truy vấn con** cho câu so sánh hoặc nhiều thực thể, **bộ lọc metadata** (thực thể, loại, chương), **loại câu hỏi** (lore canon, giả thuyết / lore ẩn, meta/thời sự, ngoài corpus, cá nhân) và **nhu cầu web** (`none`/`maybe`/`required`) kèm truy vấn web. Kết quả PHẢI được cache; luật tất định đã chắc thì bỏ qua lời gọi. Trường sai định dạng thì bỏ qua trường đó, không làm hỏng lượt | Kịch bản lore nhiều lượt và câu so sánh trong golden; đo tỷ lệ bỏ qua và cache-hit; không vượt ADV-009 |
 | ADV-004 | Truy hồi PHẢI **lai dense + BM25** trên `lore_canon` (Qdrant 1.20, fusion phía server), **RRF có trọng số cấu hình được**, lọc ACL và metadata trong truy vấn DB. Câu hỏi thuộc tính/quest PHẢI tra thêm kho có cấu trúc (`get_entity`, thẻ quest) | Ablation dense / BM25 / hybrid / hybrid+rerank trên golden v2 |
 | ADV-005 | Mặc định **không** tìm `lore_dialogue` (thoại chiếm ~68% token corpus, mật độ dữ kiện thấp) | Truy vết cho thấy không có truy vấn dialogue ở lượt bình thường |
 | ADV-006 | Hậu xử lý PHẢI gồm rerank cross-encoder (remote + fallback local), khử trùng, mở rộng parent/cảnh, nén ngữ cảnh cấp câu, sắp xếp chống lost-in-the-middle | Có metric riêng cho rerank fallback |
@@ -967,7 +968,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 | ADV-010 | **Truy hồi xuyên ngữ**: câu hỏi không phải tiếng Anh PHẢI được entity linking song ngữ tất định (alias) và truy hồi bằng câu hỏi tiếng Anh từ ADV-003. Eval ngày 03/11/2026 đã chứng minh cần dịch (Hit@5 0,944 so với 0,898) | Metric truy hồi báo theo ngôn ngữ (vi / en / không dấu / teencode) |
 | ADV-011 | **Context Packer** tất định đóng gói ngữ cảnh cho Composer theo **ngân sách token từng phần**, cấu hình được: evidence canon, thẻ cấu trúc, thoại, web, lịch sử và tóm tắt, trí nhớ, khối không tin cậy (ảnh, reference, community). Gồm: mở rộng parent có giới hạn (small-to-big), gộp đoạn cùng parent, nén cấp câu bằng embedding (không gọi LLM), đa dạng theo truy vấn con (MMR), xếp chống lost-in-the-middle, nhãn nguồn và tầng tin cậy (canon > cấu trúc > thoại > web; trí nhớ không là bằng chứng lore). Số token từng phần được ghi vào trace (chỉ số, MON-013) | Test không phần nào vượt trần; ablation có/không nén trên golden; span có số token từng phần |
 | ADV-012 | **Tinh chỉnh** (một lời gọi LLM, model nhanh): chỉ chạy khi ADV-007 tầng 1 kết luận thiếu nặng. Đầu vào chỉ gồm kế hoạch ADV-003 và **tiêu đề + đoạn trích ngắn** của kết quả hiện có (không đưa toàn văn); đầu ra có cấu trúc: viết lại truy vấn, chuyển sang web (nếu ADV-013 cho phép) hoặc abstain. Sau đó truy hồi lại **đúng một vòng** | Test đầu vào không chứa toàn văn evidence; tỷ lệ lượt dùng Tinh chỉnh được đo, mục tiêu < 20% |
-| ADV-013 | **Web trong Advanced** dùng lại `web_search` của Agentic (SSRF-safe, domain policy, nội dung không tin cậy) với allowlist domain riêng cho Advanced. Chỉ chạy khi câu hỏi là meta/thời sự hoặc ngoài corpus, hoặc khi Tinh chỉnh chọn web cho câu **không phải lore canon**. **Lore canon không dùng web.** Tối đa 3 kết quả, timeout cấu hình (mặc định 2,5 giây), cache theo truy vấn; chạy song song với truy hồi corpus khi ADV-003 báo `required`/`maybe`. Câu trả lời dùng web PHẢI ghi rõ nguồn web kèm link và không được trình bày như canon | Test chặn web cho câu lore; test câu meta có nguồn web được ghi rõ; timeout không làm hỏng lượt |
+| ADV-013 | **Web trong Advanced** dùng lại `web_search` của Agentic (SSRF-safe, nội dung không tin cậy) với chính sách domain theo **tầng**: chính thức, wiki, cộng đồng (cộng đồng khai báo theo tiền tố đường dẫn, không mở cả domain). Quyết định gọi web: câu **giả thuyết / lore ẩn** luôn tra web song song với corpus (gồm tầng cộng đồng); câu **lore canon** chỉ tra web khi ADV-003 báo `maybe`/`required` (ví dụ nội dung mới hơn corpus) hoặc khi Tinh chỉnh chọn web vì corpus thiếu nặng; câu meta/thời sự, ngoài corpus theo nhu cầu web của ADV-003; câu cá nhân không dùng web. Câu lore canon có corpus đủ mạnh và không có nhu cầu web thì **không gọi web**. Giới hạn kết quả cấu hình (mặc định 3, câu giả thuyết tối đa 5), timeout cấu hình (mặc định 2,5 giây), cache theo truy vấn và tập domain. Nội dung web **không bao giờ là claim canon** (GRD-001); câu trả lời dùng web PHẢI ghi rõ nguồn web kèm link và tầng, nội dung cộng đồng được trình bày là giả thuyết của người chơi | Test quyết định gọi web cho từng loại câu; test câu canon mạnh không gọi web; test câu giả thuyết có nguồn cộng đồng được gắn nhãn; timeout không làm hỏng lượt |
 
 ## 4.5 Chế độ Agentic RAG (AGT)
 
@@ -997,7 +998,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 | KNW-005 | Embedding PHẢI dùng đúng giao thức của model (ví dụ `passage:`/`query:` cho họ e5); model, version, prefix, tokenizer ghi vào corpus release | Startup từ chối nếu dimension/model không khớp release active |
 | KNW-006 | Model embedding PHẢI được chọn ở R1 bằng đánh giá trên golden v2 trong giới hạn RAM đo thật của inference service (ứng viên: multilingual-e5-small làm baseline, bge-m3 và model đa ngữ nhỏ khác). Đổi model là release đồng thời cho lore **và** trí nhớ (embed lại từ văn bản gốc, MEM-011) | Báo cáo chọn model có số liệu RSS và chất lượng |
 | KNW-007 | Dịch vụ suy luận dùng chung PHẢI phục vụ embedding và rerank local cho API và worker; API process **không** tự nạp model | RAM api giảm; test kết nối và timeout |
-| KNW-008 | `web_search` có ở Agentic và ở Advanced theo ADV-013; **tắt cho câu hỏi lore canon** ở cả hai chế độ, theo domain policy, SSRF-safe, nội dung web là dữ liệu không tin cậy và không bao giờ là trích dẫn canon (giữ `v1:FR-RAG-010`) | Test chặn private IP, redirect; test câu lore không gọi web |
+| KNW-008 | `web_search` có ở Agentic và ở Advanced theo chính sách của ADV-013 (áp dụng cho cả câu lore), theo domain policy theo tầng, SSRF-safe; nội dung web là dữ liệu không tin cậy và không bao giờ là trích dẫn canon (giữ `v1:FR-RAG-010`) | Test chặn private IP, redirect; test nguồn web không thành claim canon |
 | KNW-009 | (CÓ THỂ) Sinh **alias Hán-Việt** từ tên tiếng Trung bằng từ điển tất định; alias tự sinh gắn cờ `unverified`, chỉ dùng cho entity linking sau khi curator duyệt hoặc eval chứng minh không tăng nhầm lẫn (E9) | Báo cáo eval entity linking có/không alias |
 | KNW-010 | `get_entity` trả kèm ảnh của thực thể. Ảnh được phục vụ qua **URL ký của server** (SEC-RAG-002): **bản hiển thị** (WebP, cạnh dài ≤ 1.024 px, sinh tại chỗ từ bản gốc) dùng trong câu trả lời và Discord; **bản gốc** chỉ trả khi người dùng chủ động mở xem. Luôn kèm nguồn (trang file) và ghi fair use. Không hotlink `static.wikia.nocookie.net` từ trình duyệt người dùng | Test URL ký hết hạn; test câu trả lời có ảnh hiển thị nguồn |
 
@@ -1010,6 +1011,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 | GRD-003 | Claim không kiểm chứng được thì **loại bỏ**. Khi không còn claim nào thì trích nguyên văn trong **khung persona** (hằng số server); không đủ bằng chứng thì abstain bằng giọng Chisa | Đo tỷ lệ câu trả lời phải dùng khung trích dẫn |
 | GRD-004 | Không được dùng chỉ dẫn "trả lời như tự biết" để che nguồn hay độ bất định | Rà prompt |
 | GRD-005 | Message PHẢI lưu **ảnh chụp trích dẫn** (evidence_id, quote, url, revid, corpus_version) để lịch sử vẫn hiển thị đúng sau khi corpus đổi release; trích dẫn wiki ghi nguồn CC BY-SA (ING-018) | Test hiển thị lịch sử sau publish release mới |
+| GRD-006 | **Trích dẫn do server đánh số.** Mỗi claim đã kiểm chứng được server chèn `[n]` theo thứ tự trích dẫn đầu tiên (liên tục từ 1, cùng nguồn dùng lại số); LLM không tự viết số. `citations[]` mang `index`, tiêu đề, link, mục, trích đoạn, **tầng tin cậy** (canon, cấu trúc, thoại, web chính thức, wiki, cộng đồng) và ảnh thực thể nếu có. Nguồn web nằm trong `citations[]` với tầng web, không bao giờ gắn vào claim canon. Kênh web và Discord PHẢI hiển thị nguồn theo tầng, nguồn web và cộng đồng có nhãn "không phải tư liệu gốc" | Property test: mọi `[n]` trong `response` có trong `citations` và liên tục từ 1; test Discord embed nguồn |
 
 ## 4.8 Nhân cách và Composer (PER)
 
@@ -1312,8 +1314,8 @@ Xem SEC-DATA-003.
 | Sự kiện | Dữ liệu |
 |---|---|
 | `turn.started` | turn_id, thread_id, mode_effective, lane, downgrade_reason? |
-| `agent.step` | step, tool (tên rút gọn), status, message (hằng số giọng Chisa) |
-| `evidence.added` | evidence_id, source_kind, title (không có nội dung thô) |
+| `agent.step` | step (giữ nguyên từ started tới done), tool (tên rút gọn), status (`started`/`running`/`done`/`skipped`), message (hằng số giọng Chisa), count?, elapsed_ms?. Agentic phát theo vòng lặp; Advanced phát các bước cố định: hiểu câu hỏi, truy hồi, sửa sai, web, soạn, kiểm chứng. Không chứa nội dung (MON-013) |
+| `evidence.added` | evidence_id, source_kind, title, url?, tier (không có nội dung thô; không phát cho trí nhớ) |
 | `interrupt` | prompt (hằng số giọng Chisa), options, expires_at |
 | `token` | delta văn bản đã qua output guard theo đoạn; các delta ghép lại PHẢI khớp đúng `response` |
 | `turn.completed` | response, citations, emotions, emotion_caption, usage (CU) |
@@ -1973,5 +1975,5 @@ Chi tiết: [WuWa_Wiki_Source_Survey.md](../reports/WuWa_Wiki_Source_Survey.md),
 | `expand_context` | agentic | evidence_id, window | Evidence[] |
 | `recall_memory` | agentic (companion/advanced dùng `recall_lite` nội bộ) | query, kind? | Evidence[] (memory) |
 | `recall_image` | cả hai | query | Evidence[] (image, attachment ID) |
-| `web_search` | agentic, tắt cho lore | query | Evidence[] (web) |
+| `web_search` | agentic, theo chính sách ADV-013 | query | Evidence[] (web) |
 | `emotion_report` | cả hai | — | Mô tả trạng thái (không phải bằng chứng lore) |

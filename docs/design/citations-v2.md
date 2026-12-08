@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Ngày | 2026-12-08 |
-| Trạng thái | Đang thực hiện; phần diễn đàn cộng đồng chờ chủ dự án duyệt ([ADR-0009](../adr/0009-community-web-tier.md)) |
+| Trạng thái | Đang thực hiện; chính sách web cho lore theo [ADR-0009](../adr/0009-community-web-tier.md) (SRS 2.5.0) |
 | Yêu cầu SRS | GRD-001, GRD-002, GRD-005, ADV-013, KNW-008, KNW-010, mục 8.2, PER-005, MON-013 |
 | Tham chiếu | IndexBeast (`Elden-Ring/web/src/components/chat/{CitationPopover,SourceList,answerMedia}`, `backend/app/rag/generator.py`) |
 
@@ -98,7 +98,7 @@
 - **Nguồn cộng đồng khai báo theo tiền tố đường dẫn**, ví dụ `reddit.com/r/WutheringWaves`. Lý do là cho phép cả `reddit.com` thì quá rộng.
   - Truy vấn gửi provider vẫn theo host; kết quả được lọc lại theo tiền tố.
 - **Nhãn tầng đi cùng mỗi `WebSource`.** Context Packer đặt nội dung cộng đồng vào khối không tin cậy riêng (ADV-011).
-- **Chính sách dùng nguồn cộng đồng cho câu lore chưa bật**, vì đang mâu thuẫn với KNW-008 và ADV-013. Xem ADR-0009.
+- **Chính sách gọi web cho câu lore** (kể cả tầng cộng đồng) theo ADR-0009, SRS 2.5.0.
 
 ## 6. Cờ và triển khai
 

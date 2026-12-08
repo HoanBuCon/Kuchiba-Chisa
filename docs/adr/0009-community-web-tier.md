@@ -1,9 +1,9 @@
-# ADR-0009: Tầng nguồn cộng đồng cho web trong Advanced
+# ADR-0009: Web cho câu hỏi lore, theo tầng nguồn chính thức / wiki / cộng đồng
 
-- Trạng thái: Proposed
+- Trạng thái: Accepted (chủ dự án duyệt 2026-12-08, SRS 2.5.0)
 - Ngày: 2026-12-08
 - Người quyết định: chủ dự án
-- Liên quan: ADV-011, ADV-013, KNW-008, SEC-AGT-001, [thiết kế trích dẫn v2](../design/citations-v2.md)
+- Liên quan: ADV-003, ADV-011, ADV-012, ADV-013, KNW-008, GRD-006, SEC-AGT-001, [thiết kế trích dẫn v2](../design/citations-v2.md)
 
 ## Bối cảnh
 
@@ -24,29 +24,36 @@
 | Kênh lore trên Discord chính thức | Có thể cao nhất | Không tìm kiếm được qua web; không dùng |
 | Trang Notion cá nhân | Thay đổi được, không có kiểm duyệt | Không nên mở cả `notion.site` |
 
-## Quyết định đề xuất
+## Quyết định
 
-1. **Thêm tầng `community`**, khai báo theo tiền tố đường dẫn. Mặc định rỗng.
-   - Đề xuất bật trước: `reddit.com/r/WutheringWaves` và `vsbattles.com/threads/wuthering-waves`.
-2. **Thêm loại câu hỏi "giả thuyết / lore ẩn"** vào bước hiểu câu hỏi (ADV-003). Ví dụ: "giả thuyết", "lore ẩn", "cộng đồng nghĩ gì", "có ai giải thích".
-   - Chỉ loại câu này được gọi web tầng cộng đồng.
-   - Câu lore canon thông thường vẫn không dùng web (giữ KNW-008).
-3. **Trình bày tách bạch:**
-   - Phần trả lời canon (nếu có) đi trước, kèm trích dẫn `[n]`.
-   - Phần cộng đồng đi sau, mở đầu bằng câu cố định giọng Chisa nói rõ đây là giả thuyết của người chơi, chưa phải tư liệu gốc.
-   - Nguồn cộng đồng có nhãn tầng "Cộng đồng" và không bao giờ được Composer dùng làm claim canon.
-4. **An toàn:**
-   - Nội dung cộng đồng vào khối không tin cậy của Context Packer (ADV-011).
-   - Áp dụng injection guard như mọi nội dung web; chỉ dùng snippet ngắn của provider; không fetch trang.
+Chủ dự án bỏ quy định "lore canon không dùng web" (KNW-008, ADV-013 bản 2.4.0). Thay bằng chính sách gọi web theo nhu cầu:
+
+| Loại câu hỏi (ADV-003) | Gọi web khi nào |
+|---|---|
+| Giả thuyết / lore ẩn (loại mới) | Luôn tra song song với corpus, gồm tầng cộng đồng; tối đa 5 kết quả |
+| Lore canon | Chỉ khi bước hiểu câu hỏi báo `maybe`/`required` (ví dụ nội dung mới hơn corpus), hoặc khi Tinh chỉnh chọn web vì corpus thiếu nặng |
+| Meta/thời sự, ngoài corpus | Theo nhu cầu web của bước hiểu câu hỏi (như trước) |
+| Cá nhân | Không bao giờ |
+
+1. **Tầng nguồn:**
+   - chính thức: `wutheringwaves.kurogames.com`;
+   - wiki: `wutheringwaves.fandom.com`;
+   - cộng đồng, khai báo theo tiền tố đường dẫn: `reddit.com/r/WutheringWaves` và chuỗi thảo luận Wuthering Waves trên VS Battles.
+2. **Lọc domain ngay ở provider** (`include_domains` / `site:`), rồi lọc lại theo tầng. Lý do: chỉ lọc sau khi nhận kết quả thì kết quả cộng đồng gần như không bao giờ lọt vào top.
+3. **Bất biến giữ nguyên:**
+   - Nội dung web không bao giờ là claim canon (GRD-001).
+   - Nội dung web là dữ liệu không tin cậy, đi qua injection guard, chỉ dùng snippet và không fetch trang.
+   - Câu canon có corpus mạnh và không có nhu cầu web thì không gọi web, để giữ chi phí và độ trễ.
+4. **Trình bày:** mọi nguồn web nằm trong `citations[]`, có tầng (GRD-006). Nguồn cộng đồng có nhãn "Cộng đồng" và được trình bày là giả thuyết của người chơi.
 
 ## Hệ quả
 
-- **Cần sửa SRS:** KNW-008, ADV-013 và ADV-003 (thêm loại câu). Phần này chờ chủ dự án duyệt.
-- **Làm ngay được, không sửa SRS:**
-  - Hạ tầng tầng domain (mục 5 trong thiết kế trích dẫn v2).
-  - Nhãn tầng trong trích dẫn.
-  - Tầng cộng đồng để rỗng nên không đổi hành vi.
-- **Golden set** cần thêm câu "giả thuyết" và câu lore canon đối chứng, để chứng minh câu canon không bị nội dung cộng đồng làm lệch.
+- SRS lên 2.5.0: sửa ADV-003, ADV-013, KNW-008, phụ lục D; thêm GRD-006; cập nhật mục 8.2.
+- **Rủi ro:** suy đoán của cộng đồng có thể lẫn vào câu trả lời lore. Cách giảm rủi ro:
+  - tầng tin cậy trong Context Packer;
+  - claim canon chỉ được trích corpus;
+  - giao diện gắn nhãn rõ cho nguồn cộng đồng.
+- **Golden set** cần thêm câu giả thuyết và câu lore canon đối chứng, để đo việc nội dung cộng đồng có làm lệch câu canon không. Việc đo cần tìm kiếm trả phí, nên cần chủ dự án duyệt.
 
 ## Phương án đã cân nhắc
 

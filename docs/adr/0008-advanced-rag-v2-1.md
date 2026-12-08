@@ -22,7 +22,7 @@ Chủ dự án yêu cầu một pipeline đầy đủ hơn, có web, nhưng gi�
 2. **Truy hồi song song** theo truy vấn con; web chạy đầu cơ song song khi nhu cầu là `required` hoặc `maybe`.
 3. **Sửa sai hai tầng (ADV-007):** tầng 1 tất định; tầng 2 là **Tinh chỉnh** (ADV-012), một lời gọi model nhanh chỉ thấy tiêu đề và đoạn trích ngắn, rồi truy hồi lại đúng một vòng.
 4. **Context Packer (ADV-011)** tất định, ngân sách token theo phần. Mặc định khởi điểm, chỉnh sau khi đo: canon 3000, cấu trúc 600, thoại 500, web 900, lịch sử 1500 + tóm tắt 300, trí nhớ 400, khối không tin cậy 400.
-5. **Web (ADV-013, KNW-008):** dùng lại `web_search` của Agentic với allowlist riêng. **Lore canon không bao giờ dùng web.** Câu trả lời có web ghi rõ nguồn và không trình bày như canon.
+5. **Web (ADV-013, KNW-008):** dùng lại `web_search` của Agentic với allowlist riêng. **Lore canon không bao giờ dùng web** (quy định này đã được thay bởi [ADR-0009](0009-community-web-tier.md), SRS 2.5.0). Câu trả lời có web ghi rõ nguồn và không trình bày như canon.
 6. **Ngân sách (ADV-009):** 2 lời gọi ở lượt thường, tối đa 3 khi có Tinh chỉnh, cộng 1 lời gọi vision khi có ảnh (tối đa 4). Companion vẫn 1.
 7. **SLO:** SLO-ADV ≤ 3,5 giây cho lượt không có web, Tinh chỉnh hay ảnh; SLO-ADV-EXT ≤ 7 giây cho các lượt còn lại.
 8. Mỗi phần mới nằm sau một cờ (`ADV_SUBQUERIES`, `ADV_PARENT_EXPANSION`, `ADV_CONTEXT_PACKER`, `ADV_CORRECTIVE`, `ADV_WEB`), mặc định tắt cho đến khi qua đo. Vẫn là Python thuần theo ADR-0005, không có vòng lặp do LLM điều khiển.
