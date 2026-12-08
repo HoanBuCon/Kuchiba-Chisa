@@ -254,7 +254,7 @@ Cập nhật 07/12/2026.
 - **Reranker local (code đã có 03/12/2026, chưa đo):** dùng L12 (`Xenova/ms-marco-MiniLM-L-12-v2`) qua adapter FastEmbed có sẵn làm dự phòng khi Jina hết tiền hoặc quá hạn: Jina → L12 → RRF. Chưa đo trên Chisa. Chi tiết: `docs/research/elden-ring-agentic-lessons.md` mục 9.
 - **Backlog công cụ (sau R4):** `set_conditions` và khuôn bảng so sánh cho Composer, đi cùng BL-001/002; `run_python` chỉ khi có ADR sandbox. Mục 10 của báo cáo trên.
 - **R5 (đã merge #128):** nền tảng trí nhớ (văn bản ở Postgres, Qdrant dựng lại được), fact có thời hạn hiệu lực, API và cài đặt web, `/memory` Discord, mặc định bật cho thành viên, reflection hằng tuần, Tier B vào corpus `2026.12.04-1`. Chưa làm hoặc chưa đo: KNW-009, golden v2 cho quest, NPC, echo, weapon, retrieval trên corpus mới. Chủ dự án chưa quyết có bật `MEMORY_REFLECTION_ENABLED` ở môi trường thật.
-- **R6 (đang làm):** xong P1–P5, R6-01…R6-04, che PII ở gateway, `/clear` guild v2, xoá thread khách quá 30 ngày (SEC-DATA-003). ADR-0006/CONV-006: `thread_turns` là kho tin nhắn duy nhất, `messages`/`conversations` v1 sẽ bị xoá ở R6-12 (chỉ lùi bằng restore). Còn R6-05a…R6-14 theo [`design/r6-v1-removal-plan.md`](design/r6-v1-removal-plan.md). Nợ: vision thật qua gateway chưa chạy, `/clear` guild lớn có thể quá 60 s, KNW-009 cần eval E9 trước khi bật.
+- **R6 (đang làm):** xong P1–P5, R6-01…R6-04, che PII ở gateway, `/clear` guild v2, xoá thread khách quá 30 ngày (SEC-DATA-003). ADR-0006/CONV-006: `thread_turns` là kho tin nhắn duy nhất, `messages`/`conversations` v1 sẽ bị xoá ở R6-12 (chỉ lùi bằng restore). Còn R6-05a…R6-14 theo [`design/r6-v1-removal-plan.md`](design/r6-v1-removal-plan.md). Nợ: vision thật qua gateway chưa chạy, KNW-009 cần eval E9 trước khi bật.
 
 ## 18. Thuật ngữ
 

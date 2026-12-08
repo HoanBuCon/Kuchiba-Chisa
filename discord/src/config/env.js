@@ -74,6 +74,9 @@ export const env = {
     channelMemoryPath: process.env.CORE_RAG_CHANNEL_MEMORY_PATH ?? '/api/v2/me/channel-memory',
     guildMemoryPath: process.env.CORE_RAG_GUILD_MEMORY_PATH ?? '/api/v2/guilds/me/memory',
     communityMemoryPath: process.env.CORE_RAG_COMMUNITY_MEMORY_PATH ?? '/api/v2/guilds/me/community-memory',
+    // Guild erasure is a durable Core job; the bot polls it inside the 15-minute interaction token.
+    guildClearPollMs: parseInteger(process.env.CORE_RAG_GUILD_CLEAR_POLL_MS, 3_000),
+    guildClearWaitMs: parseInteger(process.env.CORE_RAG_GUILD_CLEAR_WAIT_MS, 720_000),
     timeoutMs: parseInteger(process.env.CORE_RAG_TIMEOUT_MS, 60_000),
     retryCount: parseInteger(process.env.CORE_RAG_RETRY_COUNT, 0),
     workloadJwtSecret: required('CORE_RAG_WORKLOAD_JWT_SECRET'),
