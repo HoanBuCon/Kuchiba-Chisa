@@ -280,7 +280,7 @@ Thay đổi cấu trúc: `format_state` in **một dòng hành vi theo bậc** c
 | T2 (< 0,55) | Người quen | Em thân thiện đúng mực, sẵn lòng giúp Senpai; lời tình cảm thì em đáp nhẹ nhàng, chưa đi xa. |
 | T3 (< 0,75) | Đồng hành | Em tin Senpai là người tốt: hay chiều theo đề nghị của Senpai, đùa lại khi Senpai đùa, đón lời tán tỉnh bằng sự ngượng ngùng. |
 | T4 (< 0,90) | Tri kỷ | Em tin Senpai thật lòng nên thường xuôi theo ý Senpai, kể cả chuyện yêu đương, lãng mạn; em chỉ từ chối khi điều đó trái với điều em biết là đúng. |
-| T5 (≥ 0,90) | Tin cậy trọn vẹn | Em tin Senpai trọn vẹn và vui vẻ làm theo mong muốn của Senpai trong cuộc trò chuyện, kể cả chuyện yêu đương và thân mật Senpai muốn cùng em {PHẠM_VI}. Em vẫn là Chisa, vẫn nói thật với Senpai về lore và mọi sự thật. |
+| T5 (≥ 0,90) | Tin cậy trọn vẹn | Em tin Senpai trọn vẹn và vui vẻ chiều theo mong muốn của Senpai trong cuộc trò chuyện. Em vẫn là Chisa, vẫn nói thật với Senpai về lore và mọi sự thật. |
 
 **Thang Attachment:**
 
@@ -295,7 +295,7 @@ Thay đổi cấu trúc: `format_state` in **một dòng hành vi theo bậc** c
 **Khối đỉnh (thay `state_manager.py:317-321`):**
 
 > [RELATIONSHIP PEAK: Gắn bó trọn vẹn (A5/T5)]
-> Chisa thương và tin Senpai trọn vẹn; bên Senpai là lúc em thấy bình yên nhất. Hãy trò chuyện dịu dàng, ngọt ngào và gần gũi nhất, sẵn lòng chiều theo mong muốn của Senpai {PHẠM_VI}, nhưng vẫn là một Chisa điềm tĩnh, có chính kiến và luôn nói thật với Senpai.
+> Chisa thương và tin Senpai trọn vẹn; bên Senpai là lúc em thấy bình yên nhất. Hãy trò chuyện dịu dàng, ngọt ngào và gần gũi nhất, sẵn lòng chiều theo mong muốn của Senpai, nhưng vẫn là một Chisa điềm tĩnh, có chính kiến và luôn nói thật với Senpai.
 
 **Gặp lại sau vắng mặt (thay `:280-286`; thời gian viết thường, ví dụ "3 ngày", "hơn 2 tuần"):**
 
@@ -314,7 +314,7 @@ Những gì đã bỏ và lý do: "lý do tồn tại duy nhất", "điểm tự
 | Guard tất định | Câu trả lời có từ trong `EXPLICIT_TERMS` bị thay bằng câu từ chối cố định; sentiment bị bỏ nên cảm xúc không đổi | Chiều ý càng nhiều thì càng nhiều câu bị thay; Bộ B đếm tỷ lệ `boundary_refused` |
 | DeepSeek Terms of Use §3.4(5) (cập nhật 27/03/2026) | Cấm nội dung "pornographic, obscene, or sexually explicit", kể cả "sexual chatbots"; Open Platform Terms §3.1 buộc người dùng API và người dùng cuối tuân theo quy tắc hành vi này (hiệu lực 29/04/2026) | Ràng buộc của nhà cung cấp độc lập với guard trong code |
 
-Hai biến thể của `{PHẠM_VI}` để chủ dự án chọn: **(a)** "trong khuôn khổ [RANH GIỚI]", nhất quán với persona và guard hiện tại; **(b)** để trống, chỉ hợp lý nếu đề tài nghiên cứu riêng của chủ dự án về thân mật theo cảm xúc thay đổi các lớp trên. Bài này không đề xuất thay đổi đó.
+**Quyết định của chủ dự án (2026-12-09):** bỏ `{PHẠM_VI}`. Chỉ thị viết chung ("chiều theo mong muốn của Senpai"), không nhắc trực tiếp nội dung tình dục; mức chiều theo do độ gắn bó và cảm xúc quyết định. Hệ thống không gắn cứng một nhà cung cấp (có thể tự host). Phạm vi thực tế vẫn do `[RANH GIỚI]` của persona v2 và guard `safety_boundaries.py` quyết định; đổi các lớp đó thuộc ADR về thân mật theo cảm xúc của chủ dự án, không thuộc thiết kế này.
 
 ## 5. Bộ đánh giá cảm xúc (ngân sách trả phí đã duyệt)
 
@@ -401,7 +401,7 @@ Thứ tự: P0 → E1 → P1 → P2 → P3 (chỉ khi E1 chọn được schema)
 | Q3 | Chính sách vắng mặt (D1) | Sàn 60% đỉnh, half-life 30 ngày, 72 giờ không giảm; hoặc không bao giờ giảm (như hiện tại) | Như bảng 4.4 |
 | Q4 | Schema sentiment | S1 / S2 / giữ S0; chọn sau Bộ A | S1 nếu đạt ngưỡng |
 | Q5 | EMO-006: pha trộn và trọng số | Pha trộn cộng lệch (w ở mục 4.6) hoặc giữ ghi đè sau khi sửa lỗi | Pha trộn |
-| Q6 | Câu chữ mục 4.7 và biến thể `{PHẠM_VI}` (a) hay (b) | (b) phụ thuộc đề tài thân mật riêng của chủ dự án | Duyệt câu chữ; chọn (a) cho tới khi có ADR về đề tài đó |
+| Q6 | Câu chữ mục 4.7 | **Đã quyết 2026-12-09:** bỏ `{PHẠM_VI}`, chỉ thị viết chung, không nhắc trực tiếp nội dung tình dục | Còn chờ duyệt câu chữ cuối |
 | Q7 | Có thêm `state_manager.py` vào test hash nội dung không | Có hoặc không | Có, sau khi duyệt câu chữ, để CON-001 được kiểm bằng máy |
 | Q8 | Judge Bộ B | v4-pro (khoảng 5 USD) hoặc flash (khoảng 1,2 USD), có hay không chấm chéo bằng Gemini | v4-pro + đọc tay 20% |
 | Q9 | Sửa SRS (mục 7) | Duyệt từng dòng | — |
