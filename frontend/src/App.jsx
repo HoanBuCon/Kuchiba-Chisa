@@ -4,8 +4,10 @@ import { Send, MessageSquare, Trash2, Zap, Heart, Smile, Frown, Shield, Plus, X,
 import ReactMarkdown from 'react-markdown';
 import { AccountStatus, AuthModal } from './AuthPanel.jsx';
 import { MemorySettings } from './MemorySettings.jsx';
+import { AnswerBody } from './chat/AnswerBody.jsx';
+import { StepTimeline } from './chat/StepTimeline.jsx';
+import { EMPTY_TIMELINE, timelineReducer } from './chat/steps.js';
 import {
-  citationLinks,
   entityImage,
   isChatV2Enabled,
   newTurnBody,
@@ -248,19 +250,6 @@ function getEmotionStatusSummary(emotions = {}) {
 }
 
 // ── Message Component ───────────────────────────────────────────────────
-function MessageSources({ citations }) {
-  const links = citationLinks(citations);
-  if (!links.length) return null;
-  return (
-    <div className="chisa-msg-sources">
-      <span>Nguồn: </span>
-      {links.map((link) => (
-        <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
-      ))}
-    </div>
-  );
-}
-
 // Fixed aspect-ratio box reserves the space, so a late-loading picture never shifts the chat.
 function MessageImage({ image }) {
   const view = entityImage(image, V2_BASE);
@@ -314,16 +303,14 @@ function Message({ msg }) {
       <div className="msg-chisa">
         <img src="/dance_chisa.gif" className="chisa-avatar-img" alt="Chisa" />
         <div className="chisa-bubble">
-          <div className="chisa-content">
-            <ReactMarkdown>{msg.content}</ReactMarkdown>
-          </div>
-          {msg.caption && (
-            <div className="chisa-msg-caption">
-              <span>{msg.caption}</span>
-            </div>
-          )}
-          <MessageImage image={msg.image} />
-          <MessageSources citations={msg.citations} />
+          <AnswerBody msg={msg} apiBase={V2_BASE}>
+            {msg.caption && (
+              <div className="chisa-msg-caption">
+                <span>{msg.caption}</span>
+              </div>
+            )}
+            <MessageImage image={msg.image} />
+          </AnswerBody>
         </div>
       </div>
     </div>
@@ -473,6 +460,15 @@ export default function App() {
   const [isLoading, setIsLoading]           = useState(false);
   const [isThinkingMode, setIsThinkingMode] = useState(false);
   const [streamedText, setStreamedText]     = useState('');
+  const [liveTimeline, setLiveTimeline]     = useState(EMPTY_TIMELINE);
+  const timelineRef = useRef(EMPTY_TIMELINE);
+  const turnStartedAtRef = useRef(0);
+
+  // The ref keeps the final timeline readable after the stream ends, past stale closures.
+  const dispatchTimeline = (action) => {
+    timelineRef.current = timelineReducer(timelineRef.current, action);
+    setLiveTimeline(timelineRef.current);
+  };
   const [emotions, setEmotions]             = useState({ joy: 0.5, sadness: 0.0, trust: 0.5, irritation: 0.0, attachment: 0.0 });
   const [emotionCaption, setEmotionCaption] = useState('');
   const [isHistoryLoading, setIsHistoryLoading] = useState(true);
@@ -805,6 +801,8 @@ export default function App() {
       threadApi(V2_BASE, accessToken).rename(threadId, title).catch(console.error);
     },
     onToken: (delta) => setStreamedText(prev => prev + delta),
+    onStep: (event) => dispatchTimeline({ type: 'step', event }),
+    onEvidence: (event) => dispatchTimeline({ type: 'evidence', event }),
   });
 
   // Send message
@@ -831,6 +829,8 @@ export default function App() {
     setIsLoading(true);
     setIsThinkingMode(false);
     setStreamedText('');
+    dispatchTimeline({ type: 'reset' });
+    turnStartedAtRef.current = Date.now();
 
     try {
       const session = await ensureSession();
@@ -852,7 +852,11 @@ export default function App() {
 
       if (res?.response) {
         const caption = res.emotion_caption || '';
-        setMessages(prev => [...prev, { role: 'chisa', content: res.response, caption, citations: res.citations, image: res.image }]);
+        const { steps, evidence } = timelineRef.current;
+        const timeline = steps.length || evidence.length
+          ? { steps, evidence, elapsedMs: Date.now() - turnStartedAtRef.current }
+          : null;
+        setMessages(prev => [...prev, { role: 'chisa', content: res.response, caption, citations: res.citations, image: res.image, timeline }]);
         if (res.emotions) {
           setEmotions(res.emotions);
           if (caption) setEmotionCaption(caption);
@@ -866,6 +870,7 @@ export default function App() {
       setIsThinkingMode(false);
       setIsLoading(false);
       setStreamedText('');
+      dispatchTimeline({ type: 'reset' });
     }
   };
 
@@ -961,6 +966,9 @@ export default function App() {
 
           {isLoading && (
             <div className="msg-row">
+              {liveTimeline.steps.length > 0 && (
+                <div className="msg-chisa live-timeline-row"><StepTimeline timeline={liveTimeline} /></div>
+              )}
               <div className="msg-chisa">
                 <img src="/pet_chisa_gif.gif" className="chisa-avatar-img" alt="Chisa" />
                 {streamedText ? (
