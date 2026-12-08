@@ -518,14 +518,10 @@ class AppContainer:
         from app.infrastructure.database.repositories.guild_clear_jobs import (
             PostgresGuildClearJobs,
         )
-        from app.infrastructure.database.repositories.user_repository import (
-            SqlAlchemyUserRepository,
-        )
 
         return RequestGuildClearUseCase(
             queue=self.background_job_queue,
             jobs_factory=PostgresGuildClearJobs,
-            user_repo_factory=SqlAlchemyUserRepository,
         )
 
 
@@ -1035,11 +1031,6 @@ def get_manage_personal_memory_use_case():
 def get_clear_community_memory_use_case():
     """FastAPI Dependency for injecting ClearCommunityMemoryUseCase."""
     return container.clear_community_memory_use_case
-
-
-def get_clear_guild_memory_use_case():
-    """FastAPI dependency for the Discord admin guild erasure."""
-    return container.clear_guild_memory_use_case
 
 
 def get_request_guild_clear_use_case():

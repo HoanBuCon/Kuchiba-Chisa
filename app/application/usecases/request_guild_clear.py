@@ -14,7 +14,6 @@ from app.domain.interfaces.guild_clear_jobs import (
     GuildClearJobView,
     IGuildClearJobs,
 )
-from app.domain.interfaces.repositories import IUserRepository
 from app.domain.models.background_job import (
     BackgroundJobSubmission,
     BackgroundJobType,
@@ -44,11 +43,9 @@ class RequestGuildClearUseCase:
         self,
         queue: IDurableBackgroundJobQueue,
         jobs_factory: Callable[[AsyncSession], IGuildClearJobs],
-        user_repo_factory: Callable[[AsyncSession], IUserRepository],
     ) -> None:
         self.queue = queue
         self.jobs_factory = jobs_factory
-        self.user_repo_factory = user_repo_factory
 
     async def execute(self, session: AsyncSession, guild_id: str, mode: str) -> GuildClearTicket:
         jobs = self.jobs_factory(session)
@@ -58,7 +55,7 @@ class RequestGuildClearUseCase:
             return GuildClearTicket(active, already_queued=True)
 
         principal_id = guild_clear_principal(guild_id)
-        await self.user_repo_factory(session).get_or_create_user(principal_id)
+        await jobs.ensure_owner(principal_id)
         job_id = await self.queue.enqueue(
             session,
             BackgroundJobSubmission(

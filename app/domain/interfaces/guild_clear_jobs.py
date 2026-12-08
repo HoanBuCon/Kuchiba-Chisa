@@ -26,6 +26,10 @@ class IGuildClearJobs(Protocol):
         """Serialise concurrent requests for one guild and mode until the transaction ends."""
         ...
 
+    async def ensure_owner(self, principal_id: uuid.UUID) -> None:
+        """Create the inactive owner row the job table needs; member sweeps skip inactive users."""
+        ...
+
     async def find_active(self, guild_id: str, mode: str) -> GuildClearJobView | None:
         """The queued or running job for this guild and mode, if any."""
         ...

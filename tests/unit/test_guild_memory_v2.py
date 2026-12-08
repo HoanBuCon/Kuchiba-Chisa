@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.dialects import postgresql
 
 from app.application.dependencies import (
     get_clear_community_memory_use_case,
@@ -497,6 +498,10 @@ class FakeJobs:
     def __init__(self, active: GuildClearJobView | None = None) -> None:
         self.active = active
         self.locked: list[tuple[str, str]] = []
+        self.owners: list[uuid.UUID] = []
+
+    async def ensure_owner(self, principal_id):
+        self.owners.append(principal_id)
 
     async def lock(self, guild_id, mode):
         self.locked.append((guild_id, mode))
@@ -508,16 +513,16 @@ class FakeJobs:
         return self.active
 
 
-def _request_use_case(jobs: FakeJobs, queue, users):
-    return RequestGuildClearUseCase(queue, lambda session: jobs, lambda session: users)
+def _request_use_case(jobs: FakeJobs, queue):
+    return RequestGuildClearUseCase(queue, lambda session: jobs)
 
 
 @pytest.mark.asyncio
 async def test_a_new_request_queues_one_job_owned_by_a_synthetic_principal() -> None:
-    queue, users, jobs = AsyncMock(), AsyncMock(), FakeJobs()
+    queue, jobs = AsyncMock(), FakeJobs()
     queue.enqueue.return_value = uuid.uuid4()
 
-    ticket = await _request_use_case(jobs, queue, users).execute(None, GUILD, "all")
+    ticket = await _request_use_case(jobs, queue).execute(None, GUILD, "all")
 
     submission = queue.enqueue.await_args.args[1]
     assert (ticket.already_queued, ticket.job.job_id) == (False, queue.enqueue.return_value)
@@ -527,7 +532,7 @@ async def test_a_new_request_queues_one_job_owned_by_a_synthetic_principal() -> 
     assert submission.payload == {"guild_id": GUILD, "mode": "all"}
     assert submission.principal_id == guild_clear_principal(GUILD)
     assert submission.max_attempts == GUILD_CLEAR_MAX_ATTEMPTS
-    users.get_or_create_user.assert_awaited_once_with(guild_clear_principal(GUILD))
+    assert jobs.owners == [guild_clear_principal(GUILD)]
 
 
 def test_the_job_owner_is_never_a_member_memory_key() -> None:
@@ -540,20 +545,20 @@ def test_the_job_owner_is_never_a_member_memory_key() -> None:
 @pytest.mark.asyncio
 async def test_a_request_while_one_is_in_flight_returns_that_job() -> None:
     running = GuildClearJobView(uuid.uuid4(), "all", GuildClearJobState.RUNNING)
-    queue, users = AsyncMock(), AsyncMock()
+    queue, jobs = AsyncMock(), FakeJobs(running)
 
-    ticket = await _request_use_case(FakeJobs(running), queue, users).execute(None, GUILD, "all")
+    ticket = await _request_use_case(jobs, queue).execute(None, GUILD, "all")
 
     assert ticket == GuildClearTicket(running, already_queued=True)
     queue.enqueue.assert_not_awaited()
-    users.get_or_create_user.assert_not_awaited()
+    assert jobs.owners == []
 
 
 @pytest.mark.asyncio
 async def test_status_is_read_through_the_guild_scoped_lookup() -> None:
     job = GuildClearJobView(uuid.uuid4(), "private", GuildClearJobState.FAILED)
 
-    found = await _request_use_case(FakeJobs(job), AsyncMock(), AsyncMock()).status(
+    found = await _request_use_case(FakeJobs(job), AsyncMock()).status(
         None, GUILD, job.job_id
     )
 
@@ -581,6 +586,23 @@ async def test_job_queries_are_scoped_to_the_guild_and_type() -> None:
         compiled = statement.compile()
         assert "tenant_id" in str(compiled) and "job_type" in str(compiled)
         assert GUILD in compiled.params.values()
+
+
+@pytest.mark.asyncio
+async def test_the_job_owner_row_is_inactive_so_member_sweeps_skip_it() -> None:
+    statements: list = []
+
+    class Session:
+        async def execute(self, statement, params=None):
+            statements.append(statement)
+
+    owner = guild_clear_principal(GUILD)
+    await PostgresGuildClearJobs(Session()).ensure_owner(owner)
+
+    compiled = statements[0].compile(dialect=postgresql.dialect())
+    assert "ON CONFLICT (id) DO NOTHING" in str(compiled)
+    assert compiled.params["is_active"] is False
+    assert compiled.params["id"] == owner
 
 
 # --- caller's own community footprint --------------------------------------------------------

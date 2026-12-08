@@ -22,7 +22,7 @@
 - Giữ `DELETE` và đường dẫn cũ (đổi `200` thành `202` có `job_id`), thêm một `GET` trạng thái thay vì đường dẫn mới cho thao tác xoá; một luồng duy nhất cho mọi quy mô guild.
 - Kết quả đếm (số thành viên, bị bỏ qua, còn chờ) không còn trả về cho bot vì bảng job không có cột lưu; chỉ ghi log không chứa nội dung (MON-013), không có ID người dùng hay guild.
 - Bot chỉ xoá ánh xạ `discord_users` khi job `completed`, vì Core đọc danh sách thành viên từ chính bảng đó lúc job chạy. Nếu bot khởi động lại giữa chừng, ánh xạ còn nguyên và chạy lại `/clear` là an toàn.
-- Dòng `users` tổng hợp của guild tồn tại sau lần `/clear` đầu tiên; nhỏ và không chứa dữ liệu.
+- Dòng `users` tổng hợp của guild (`username = system:guild-clear`, `is_active = false`) tồn tại sau lần `/clear` đầu tiên, không chứa dữ liệu. Vì không hoạt động nên job suy ngẫm ký ức hằng tuần và các vòng quét thành viên khác bỏ qua nó (sửa sau review).
 
 ## 3. Kiểm tra
 
