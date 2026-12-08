@@ -397,16 +397,25 @@ def test_local_secret_list_matches_the_long_random_fields_in_settings():
     assert long_strings <= sync_env.LOCAL_SECRET_KEYS
 
 
-def test_real_examples_parse_and_cover_the_secrets_the_script_can_generate(tmp_path):
+def _assert_secrets_are_placeholders(example):
+    for key in sync_env.LOCAL_SECRET_KEYS & set(example.lines):
+        assert sync_env.is_placeholder(sync_env.example_value(example, key))
+
+
+def test_the_real_root_example_covers_the_secrets_the_script_can_generate():
     root_example = sync_env.parse_example((REPO_ROOT / ".env.example").read_text(encoding="utf-8"))
     assert {"SECRET_KEY", "JWT_SECRET", "DISCORD_WORKLOAD_JWT_SECRET"} <= set(root_example.lines)
-    bot_example = sync_env.parse_example(
-        (REPO_ROOT / "discord/.env.example").read_text(encoding="utf-8")
-    )
+    _assert_secrets_are_placeholders(root_example)
+
+
+def test_the_real_bot_example_covers_the_shared_workload_secret():
+    # The isolated test image ships the Core only, without the bot package.
+    path = REPO_ROOT / "discord/.env.example"
+    if not path.exists():
+        pytest.skip("discord/ is not part of this checkout")
+    bot_example = sync_env.parse_example(path.read_text(encoding="utf-8"))
     assert "CORE_RAG_WORKLOAD_JWT_SECRET" in bot_example.lines
-    for example in (root_example, bot_example):
-        for key in sync_env.LOCAL_SECRET_KEYS & set(example.lines):
-            assert sync_env.is_placeholder(sync_env.example_value(example, key))
+    _assert_secrets_are_placeholders(bot_example)
 
 
 def test_the_real_example_is_in_sync_with_itself(tmp_path, capsys):
