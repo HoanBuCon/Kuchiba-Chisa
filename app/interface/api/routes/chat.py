@@ -41,6 +41,7 @@ from app.interface.api.schemas.chat import (
     MemoryConsentRequest,
     MemoryConsentResponse,
 )
+from app.interface.api.sse import with_heartbeat
 from app.interface.middlewares.observability import mark_stream_first_token
 
 log = get_logger(__name__)
@@ -447,7 +448,7 @@ async def chat_stream_endpoint(
                     await task
 
     return StreamingResponse(
-        event_generator(),
+        with_heartbeat(event_generator(), settings.SSE_HEARTBEAT_SECONDS),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

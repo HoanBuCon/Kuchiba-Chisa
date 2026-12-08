@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-08 | Triển khai | [Cloudflare edge: IP thật, heartbeat SSE, Tunnel tùy chọn](2026-12-08_cloudflare-edge.md) |
 | 2026-12-08 | Web | [Cloudflare Turnstile chống bot (IAM-004, IAM-007)](2026-12-08_turnstile.md) |
 | 2026-12-08 | Công cụ | [`make env`: đồng bộ và sắp xếp file .env (STD-SEC-002)](2026-12-08_make-env.md) |
 | 2026-12-08 | Đánh giá | [Golden v2.7: giả thuyết, đối chứng canon, Tier B, thời sự, chấm trích dẫn v2 (GRD-006, ADV-013)](2026-12-08_golden-v2.7.md) |

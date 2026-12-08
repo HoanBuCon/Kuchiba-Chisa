@@ -52,6 +52,7 @@ from app.interface.api.dependencies.chat_admission import (
 )
 from app.interface.api.dependencies.human_check import HumanCheck, enforce_human_check
 from app.interface.api.dependencies.security import require_permission, require_scope
+from app.interface.api.sse import with_heartbeat
 from app.interface.middlewares.observability import mark_stream_first_token
 
 CHANNEL_ADMIN_SCOPE = "channel:mode:admin"
@@ -388,7 +389,11 @@ async def create_turn(
             await charge.refund_unless_kept()
             raise
 
-    return StreamingResponse(events(), media_type="text/event-stream", headers=STREAM_HEADERS)
+    return StreamingResponse(
+        with_heartbeat(events(), settings.SSE_HEARTBEAT_SECONDS),
+        media_type="text/event-stream",
+        headers=STREAM_HEADERS,
+    )
 
 
 @router.put("/me/channel-mode", dependencies=[Depends(_enabled)])

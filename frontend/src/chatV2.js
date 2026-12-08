@@ -17,6 +17,9 @@ export function parseSseChunk(chunk) {
   return { event, data: dataLines.length ? JSON.parse(dataLines.join('\n')) : {} };
 }
 
+// A block of only `:` lines is a keep-alive comment (SSE heartbeat), not an event.
+const isCommentOnly = (chunk) => chunk.split('\n').every((line) => !line.trim() || line.startsWith(':'));
+
 async function* readSseChunks(body) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -27,7 +30,7 @@ async function* readSseChunks(body) {
     buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
     const parts = buffer.split('\n\n');
     buffer = parts.pop();
-    yield* parts.filter((part) => part.trim());
+    yield* parts.filter((part) => part.trim() && !isCommentOnly(part));
   }
 }
 

@@ -44,6 +44,12 @@ test('turn events are parsed across LF and CRLF', () => {
   assert.deepEqual(events.map((item) => item.event), ['token', 'turn.completed']);
 });
 
+test('SSE heartbeat comments are not turn events', () => {
+  const events = parseTurnEvents(`: ping\n\nevent: token\ndata: {"delta":"a"}\n\n: ping\r\n\r\n${COMPLETED}`);
+
+  assert.deepEqual(events.map((item) => item.event), ['token', 'turn.completed']);
+});
+
 test('with the flag on, a plain message goes to v2 and returns the final reply', async (t) => {
   const { client, calls, restore } = clientWith(COMPLETED);
   t.after(restore);
