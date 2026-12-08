@@ -19,6 +19,9 @@ export function DiscordMark({ size = 18 }) {
   );
 }
 
+const MARKS = { google: GoogleMark, discord: DiscordMark };
+
 export function ProviderMark({ id, size }) {
-  return id === 'google' ? <GoogleMark size={size} /> : <DiscordMark size={size} />;
+  const Mark = MARKS[id];
+  return Mark ? <Mark size={size} /> : null;
 }

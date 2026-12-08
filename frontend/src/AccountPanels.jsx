@@ -11,6 +11,16 @@ export function LoginMethodsModal({ open, account, capabilities, onClose, onLink
   if (!open || !account) return null;
   const { providers, password } = loginMethods(account, capabilities);
 
+  // Errors stay inside the dialog, where the person is looking.
+  const startLink = async (id) => {
+    setError('');
+    try {
+      await onLink(id);
+    } catch (err) {
+      setError(err?.message || 'Không thể bắt đầu liên kết.');
+    }
+  };
+
   const confirmUnlink = async (id) => {
     setBusy(true);
     setError('');
@@ -48,7 +58,7 @@ export function LoginMethodsModal({ open, account, capabilities, onClose, onLink
                     className="method-action"
                     disabled={!method.canLink}
                     title={method.canLink ? `Liên kết ${method.label}` : `${method.label} chưa được bật trên máy chủ`}
-                    onClick={() => onLink(method.id)}
+                    onClick={() => startLink(method.id)}
                   >
                     Liên kết
                   </button>

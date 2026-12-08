@@ -491,6 +491,7 @@ export default function App() {
   const [isGuestOfferOpen, setIsGuestOfferOpen] = useState(false);
   const [isGuestTransferring, setIsGuestTransferring] = useState(false);
   const sessionRef = useRef(null);
+  const pendingGuestOfferRef = useRef(false);
 
   const messagesEndRef = useRef(null);
   const textareaRef    = useRef(null);
@@ -521,8 +522,8 @@ export default function App() {
     let active = true;
     const notice = consumeOAuthRedirect();
     if (notice) setAuthNotice(notice);
-    // The flag is always cleared; the question is asked only after a successful sign-in.
-    if (takeGuestOffer() && notice?.type === 'success') setIsGuestOfferOpen(true);
+    // The flag is always cleared; the question waits for the account session it needs.
+    if (takeGuestOffer() && notice?.type === 'success') pendingGuestOfferRef.current = true;
     const fragment = consumeAuthFragment();
     if (fragment?.action === 'verify-email') {
       verifyEmail(fragment.token)
@@ -541,7 +542,10 @@ export default function App() {
     fetchCapabilities().then(caps => { if (active) setAuthCapabilities(caps); });
     bootstrapSession()
       .then(session => {
-        if (active) applySession(session);
+        if (!active) return;
+        applySession(session);
+        if (pendingGuestOfferRef.current && session?.kind === 'account') setIsGuestOfferOpen(true);
+        pendingGuestOfferRef.current = false;
       })
       .catch(console.error);
     return () => { active = false; };
@@ -624,11 +628,15 @@ export default function App() {
     setAuthNotice({ type: 'success', text: 'Đã đăng xuất.' });
   };
 
+  const startProviderSignIn = async (provider, intent) => {
+    const session = intent === 'link' ? await ensureSession() : null;
+    if (intent === 'login' && hasGuestThread()) markGuestOffer();
+    await startOAuth(provider, intent, session?.access_token);
+  };
+
   const handleOAuth = async (provider, intent = 'login') => {
     try {
-      const session = intent === 'link' ? await ensureSession() : null;
-      if (intent === 'login' && hasGuestThread()) markGuestOffer();
-      await startOAuth(provider, intent, session?.access_token);
+      await startProviderSignIn(provider, intent);
     } catch (err) {
       setAuthNotice({ type: 'error', text: err?.message || 'Không thể bắt đầu đăng nhập.' });
     }
@@ -957,7 +965,7 @@ export default function App() {
         account={webSession?.kind === 'account' ? webSession.account : null}
         capabilities={authCapabilities}
         onClose={() => setIsMethodsOpen(false)}
-        onLink={(provider) => handleOAuth(provider, 'link')}
+        onLink={(provider) => startProviderSignIn(provider, 'link')}
         onUnlink={handleUnlink}
         onChangePassword={() => { setIsMethodsOpen(false); openAuth('change'); }}
       />
