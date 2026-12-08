@@ -17,10 +17,13 @@ def _card(page_id: int, title: str, **fields: str) -> Entity:
 
 KNOWLEDGE = KnowledgeBase(
     entities=(
-        _card(6066, "Goldenback Frog", type="Medicinal Material", source2="Sold by Huayu"),
+        _card(6066, "Goldenback Frog", type="Medicinal Material", source1="Sold by Huayu"),
         _card(4431, "Pecok Flower", source1="Sold by Koko", source2="Taoyuan Vale"),
         _card(1014, "The Grand Library", location="Jinzhou (Area) - Jinzhou - Huanglong"),
         _card(77, "Rest", type="Furniture"),
+        _card(78, "The Black Shores", map="Solaris-3"),
+        _card(79, "Information Broker", name="Information Broker", type="Original"),
+        _card(80, "The Old", source1="x"),
     ),
     aliases=(Alias("Grand Library", "The Grand Library", "redirect", "high"),),
     glossary=(),
@@ -80,3 +83,36 @@ async def test_strong_search_leaves_evidence_alone_unless_asked_where_to_get_it(
 
     assert plain.evidence == ()
     assert "Sold by Koko" in where.evidence[0].text
+
+
+def test_pages_without_an_item_or_place_field_and_all_common_words_are_not_named() -> None:
+    assert ROUTER.route(("What does the Information Broker do?",), ()).named_cards == ()
+    assert ROUTER.route(("the old way",), ()).named_cards == ()
+
+
+class _NoDialogue:
+    async def search(self, *args, **kwargs):
+        return []
+
+
+async def test_card_beside_another_entity_is_context_not_an_answer() -> None:
+    class Found(_Search):
+        async def search(self, question, budget=None, *, english=None, relaxed=False):
+            return LoreSearchResult((), question, ("Jiyan",), (), False)
+
+    flow = AdvancedRetrieval(
+        Found(False),  # type: ignore[arg-type]
+        StructuredTools(KNOWLEDGE, "v1"),
+        ROUTER,
+        _NoDialogue(),  # type: ignore[arg-type]
+    )
+
+    found = await flow.retrieve("Why did Jiyan go to The Black Shores?")
+
+    assert found.abstain
+
+
+async def test_card_beside_another_entity_still_answers_an_acquisition_question() -> None:
+    found = await _flow(strong=False).retrieve("Where can I get Pecok Flower?")
+
+    assert not found.abstain

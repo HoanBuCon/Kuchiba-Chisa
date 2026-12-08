@@ -13,7 +13,7 @@ from app.domain.services.knowledge.cues import (
     asks_for_theory,
     search_ready,
 )
-from app.domain.services.knowledge.lane_router import Lane
+from app.domain.services.knowledge.lane_router import CHISA, Lane
 
 
 class UnderstandingError(RuntimeError):
@@ -37,7 +37,6 @@ class QuestionType(StrEnum):
 
 # Only these may be reclassified: a personal or news question that says "theory" is still that.
 _THEORY_OVERRIDES = (None, QuestionType.LORE_CANON, QuestionType.OUT_OF_CORPUS)
-
 
 
 class WebNeed(StrEnum):
@@ -66,16 +65,31 @@ class Understanding:
     web_query: str = ""
 
 
-def with_theory_rule(understood: Understanding, message: str) -> Understanding:
+def _names_entity(understood: Understanding, entities: Sequence[str]) -> bool:
+    planned = understood.filters.entities if understood.filters else ()
+    return any(name != CHISA for name in (*entities, *planned))
+
+
+def with_theory_rule(
+    understood: Understanding, message: str, entities: Sequence[str] = ()
+) -> Understanding:
     """Obvious theory wording decides the type by rule, whatever the LLM guessed."""
-    if understood.question_type not in _THEORY_OVERRIDES or not asks_for_theory(message):
+    anchored = _names_entity(understood, entities)
+    if understood.question_type not in _THEORY_OVERRIDES:
+        return understood
+    if not asks_for_theory(message, has_entity=anchored):
         return understood
     return replace(understood, question_type=QuestionType.LORE_THEORY)
 
 
 def with_current_rule(understood: Understanding, message: str) -> Understanding:
     """News wording decides the type by rule, so a slang or accent-free message reaches the web."""
-    if understood.question_type not in _THEORY_OVERRIDES or not asks_current(message):
+    kind = understood.question_type
+    # A lore question may say "event"; the LLM must already have asked for the web to change it.
+    rewritable = kind is None or kind is QuestionType.OUT_OF_CORPUS
+    if kind is QuestionType.LORE_CANON:
+        rewritable = understood.web_need is not WebNeed.NONE
+    if not rewritable or not asks_current(message):
         return understood
     return replace(
         understood,

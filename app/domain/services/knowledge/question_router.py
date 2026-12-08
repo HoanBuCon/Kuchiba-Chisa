@@ -10,6 +10,7 @@ from app.domain.ingestion.entity_linking import fold_for_matching
 from app.domain.ingestion.knowledge import (
     STRUCTURED_ONLY,
     AliasKind,
+    Entity,
     KnowledgeBase,
 )
 
@@ -35,6 +36,11 @@ PERSON_TYPES = frozenset({RESONATOR_TYPE, "faction"})
 HIGH_CONFIDENCE = "high"
 # A card is context only; more than this many named cards would crowd the passages out.
 MAX_NAMED_CARDS = 3
+# Infobox fields that mark a page as an item (where to get it) or a place (where it is).
+PLACE_FIELDS = frozenset({"map", "location", "area", "region", "packCategory"})
+COMMON_WORDS = frozenset(
+    {"the", "of", "a", "an", "and", "in", "on", "to", "for", "with", "from", "new", "old", "all"}
+)
 
 
 @dataclass(frozen=True)
@@ -56,6 +62,14 @@ class QuestionRoute:
 
 def _word_in(needle: str, text: str) -> bool:
     return re.search(rf"\b{re.escape(needle)}\b", text) is not None
+
+
+def _is_item_or_place(entity: Entity) -> bool:
+    return any(key.startswith("source") or key in PLACE_FIELDS for key in entity.fields)
+
+
+def _only_common_words(title: str) -> bool:
+    return all(word.casefold() in COMMON_WORDS for word in title.split())
 
 
 def _as_roman(numeral: str) -> str:
@@ -103,10 +117,15 @@ class QuestionRouter:
     def _card_names(knowledge: KnowledgeBase) -> Mapping[str, str]:
         """Folded title or trusted alias -> title, for pages only the structured store holds.
 
-        A single word is left out: "Havoc" or "Night" names an attribute or a time of day in chat.
+        Only pages whose infobox says where to get them or where they are count; skills, tracks
+        and character cards share the type with no such field. A single word is left out.
         """
         titles = {
-            entity.title for entity in knowledge.entities if entity.entity_type == STRUCTURED_ONLY
+            entity.title
+            for entity in knowledge.entities
+            if entity.entity_type == STRUCTURED_ONLY
+            and _is_item_or_place(entity)
+            and not _only_common_words(entity.title)
         }
         names = {title: title for title in titles}
         for alias in knowledge.aliases:

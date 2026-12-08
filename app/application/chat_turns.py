@@ -111,12 +111,13 @@ from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import CitationSnapshot, ComposedAnswer
 from app.domain.services.knowledge.context_packer import ContextPacker, PackInput, tier_of
 from app.domain.services.knowledge.cues import (
+    asks_acquisition,
     asks_current,
     asks_for_theory,
     search_ready,
     theory_web_query,
 )
-from app.domain.services.knowledge.lane_router import CHISA, Lane, asks_acquisition, choose_lane
+from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
 from app.domain.services.knowledge.turn_budget import (
     Extension,
     narrow_to_companion,
@@ -1322,16 +1323,18 @@ class AdvancedTurnService:
             if lane is Lane.COMPANION:
                 self._count_understanding("skipped_rules")
                 narrow_to_companion(budget)
-            return self._rule_plan(lane, request.message)
+            return self._rule_plan(lane, request.message, entities=entities)
         recent = history[-UNDERSTANDING_TURNS:]
         previous = [PriorTurn(turn.question, turn.answer) for turn in recent]
         try:
             understood = await self._understander.understand(request.message, previous, budget)
         except UnderstandingError:
             # The message itself is the query, so retrieval does not spend a second call.
-            return self._rule_plan(lane, request.message, (DEGRADED_UNDERSTANDING,))
+            return self._rule_plan(
+                lane, request.message, (DEGRADED_UNDERSTANDING,), entities
+            )
         understood = with_current_rule(
-            with_theory_rule(understood, request.message), request.message
+            with_theory_rule(understood, request.message, entities), request.message
         )
         if (
             understood.lane is Lane.COMPANION
@@ -1355,9 +1358,15 @@ class AdvancedTurnService:
         )
 
     @staticmethod
-    def _rule_plan(lane: Lane, message: str, degraded: tuple[str, ...] = ()) -> _TurnPlan:
+    def _rule_plan(
+        lane: Lane,
+        message: str,
+        degraded: tuple[str, ...] = (),
+        entities: Sequence[str] = (),
+    ) -> _TurnPlan:
         """Without an understanding, theory wording alone still sends the message to the web."""
-        theory = lane is Lane.ADVANCED and asks_for_theory(message)
+        anchored = any(entity != CHISA for entity in entities)
+        theory = lane is Lane.ADVANCED and asks_for_theory(message, has_entity=anchored)
         current = lane is Lane.ADVANCED and not theory and asks_current(message)
         web_query = search_ready(message)
         return _TurnPlan(

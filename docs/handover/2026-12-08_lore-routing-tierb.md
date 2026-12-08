@@ -28,6 +28,15 @@ Các cue nằm trong module mới `app/domain/services/knowledge/cues.py` (domai
 
 Không. Dữ liệu đã có đủ: `Goldenback Frog`, `Pecok Flower`, `The Grand Library` nằm trong `knowledge.json` với trường `type`, `source1..3`, `location`. Chỉ thiếu đường truy cập, nay đã có trong mã.
 
+## Sửa sau review
+
+- Tin tức: bỏ các từ thời gian chung (khi nào, bao giờ, kết thúc, now, next, coming); "sự kiện" chỉ tính khi đi với từ thời gian mạnh. Luật chỉ ghi đè None/OUT_OF_CORPUS, và LORE_CANON khi LLM đã đặt `web_need` khác none.
+- Giả thuyết: "đoán/đồn", dạng không dấu và "fan/người chơi ... nói/nghĩ" cần mỏ neo lore (thực thể khác Chisa, hoặc lore/cốt truyện/story/wuwa/game). Cue cụ thể (giả thuyết, theory, headcanon, speculat, giải mã, tin đồn) vẫn tự đủ.
+- Nơi lấy: động từ tiếng Việt khớp trên văn bản giữ dấu; dạng không dấu chỉ khi có cặp "o dau"; "vị trí" cần "của"; tiếng Anh loại tân ngữ là người (Chisa, her, me...).
+- Thẻ có tên chỉ đủ để trả lời khi câu hỏi là nơi lấy hoặc thẻ là chủ thể duy nhất (không có thực thể khác Chisa); ngược lại chỉ là ngữ cảnh.
+- Router thẻ: dữ liệu không có trường loại phân biệt được item/địa điểm, nên dùng trường infobox (`source*`, `map`, `location`, `area`, `region`, `packCategory`) cộng bộ lọc tên chỉ gồm từ thông dụng.
+- `search_ready` bỏ qua khi truy vấn đã có "Wuthering Waves".
+
 ## Câu hỏi mở
 
 - theory-001/004: web được gọi nhưng không có nguồn lọt qua bộ lọc tầng. Chưa chứng minh được nguyên nhân (timeout 2,5 giây ở chế độ rộng, provider không trả bài reddit, hay snippet bị guard chặn) vì không gọi web trả phí. Cần một lượt đo có log `web_timeout`/số kết quả.

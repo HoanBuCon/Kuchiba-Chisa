@@ -10,7 +10,7 @@ import re
 from enum import StrEnum
 
 from app.domain.ingestion.entity_linking import fold_for_matching
-from app.domain.services.knowledge.cues import asks_current, asks_for_theory
+from app.domain.services.knowledge.cues import asks_acquisition, asks_current, asks_for_theory
 
 CHISA = "Chisa"
 # Matched with diacritics kept: folded, "mẹ" reads as "me", "tổ" as "to" and "bàn" as "ban".
@@ -37,29 +37,11 @@ _ASKS = re.compile(
 )
 
 
-# Where to get, buy or find something is a question about the game world even when it says "I".
-_ASKS_ACQUISITION = re.compile(
-    r"\bwhere\W+(?:\w+\W+){0,3}?"
-    r"(?:get|buy|find|obtain|acquire|farm|purchase|locate|unlock|craft|drops?|sold|sell)\b"
-    r"|\bhow\W+(?:do|can|could|to|should)\W+(?:\w+\W+){0,2}?"
-    r"(?:get|obtain|acquire|unlock|farm|craft)\b"
-    r"|\b(?:location|locations|whereabouts)\W+(?:of|for)\b"
-    r"|\b(?:mua|lay|kiem|farm|tim|nhat|hai|cau|dao|nhan|sam|thu thap|mo khoa|drop)\b"
-    r"(?:\W+\w+){0,3}\W+dau\b"
-    r"|\bcach\W+(?:de\W+)?(?:lay|kiem|co|mo khoa|nhan|farm|mua|tim)\b"
-    r"|\bvi tri\b"
-)
-
-
 class Lane(StrEnum):
     COMPANION = "companion"
     ADVANCED = "advanced"
     # Never chosen by triage: the mode decision sends a turn here (MODE-006).
     AGENTIC = "agentic"
-
-
-def asks_acquisition(question: str) -> bool:
-    return _ASKS_ACQUISITION.search(fold_for_matching(question)) is not None
 
 
 def choose_lane(question: str, entities: tuple[str, ...]) -> Lane:
@@ -68,7 +50,7 @@ def choose_lane(question: str, entities: tuple[str, ...]) -> Lane:
         return Lane.ADVANCED
     folded = fold_for_matching(question)
     # "sắp tới" folds to "sap toi", which the addressing check would read as "tôi".
-    if _ASKS_FACTS.search(folded) or _ASKS_ACQUISITION.search(folded):
+    if _ASKS_FACTS.search(folded) or asks_acquisition(question):
         return Lane.ADVANCED
     if asks_current(question) or asks_for_theory(question):
         return Lane.ADVANCED
