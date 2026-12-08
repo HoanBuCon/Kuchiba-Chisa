@@ -66,6 +66,30 @@ def test_production_settings_reject_unsafe_account_configuration() -> None:
     assert ok.google_oauth_enabled
 
 
+def test_an_empty_redirect_uri_follows_the_public_origin() -> None:
+    settings = _production(
+        PUBLIC_APP_URL="https://chisa.example.com/",
+        GOOGLE_OAUTH_CLIENT_ID="id.apps.googleusercontent.com",
+        GOOGLE_OAUTH_CLIENT_SECRET="real-looking-secret-value",
+        GOOGLE_OAUTH_REDIRECT_URI="",
+        DISCORD_OAUTH_CLIENT_ID="discord-client",
+        DISCORD_OAUTH_CLIENT_SECRET="another-real-looking-secret",
+    )
+    assert settings.GOOGLE_OAUTH_REDIRECT_URI == "https://chisa.example.com/api/v1/auth/google/callback"
+    assert settings.DISCORD_OAUTH_REDIRECT_URI == "https://chisa.example.com/api/v1/auth/discord/callback"
+    assert settings.google_oauth_enabled and settings.discord_oauth_enabled
+
+
+def test_an_explicit_redirect_uri_overrides_the_default() -> None:
+    custom = "https://auth.example.com/api/v1/auth/google/callback"
+    settings = _production(
+        PUBLIC_APP_URL="https://chisa.example.com",
+        GOOGLE_OAUTH_REDIRECT_URI=custom,
+    )
+    assert custom == settings.GOOGLE_OAUTH_REDIRECT_URI
+    assert not settings.google_oauth_enabled  # the redirect alone never turns a provider on
+
+
 def test_compose_resources_fit_a_4_cpu_8_gb_vps() -> None:
     services = _compose()["services"]
     limits = {
