@@ -95,7 +95,10 @@ class InferenceEmbeddingClient:
             raise EmbeddingGenerationError(
                 f"inference {path} failed: {type(error).__name__}"
             ) from error
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError as error:
+            raise EmbeddingGenerationError(f"inference {path} returned invalid JSON") from error
         if not isinstance(payload, dict):
             raise EmbeddingGenerationError(f"inference {path} returned a non-object")
         return payload
@@ -127,7 +130,13 @@ class InferenceCrossEncoderReranker:
             ) from error
         except httpx.HTTPError as error:
             raise RerankerUnavailableError("local reranking is unavailable") from error
-        scores = response.json().get("scores")
+        try:
+            scores = response.json().get("scores")
+        except (ValueError, AttributeError) as error:
+            raise RerankerUnavailableError(
+                "local reranker returned an unreadable body",
+                failure_kind=RerankerFailureKind.INVALID_RESPONSE,
+            ) from error
         if (
             not isinstance(scores, list)
             or len(scores) != len(documents)

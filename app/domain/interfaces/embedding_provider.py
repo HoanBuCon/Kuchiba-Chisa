@@ -1,4 +1,8 @@
-from typing import Protocol, List
+from typing import Protocol
+
+
+class EmbeddingUnavailableError(RuntimeError):
+    """The embedding backend cannot produce vectors now; callers degrade instead of failing."""
 
 
 class IEmbeddingProvider(Protocol):
@@ -22,13 +26,13 @@ class IEmbeddingProvider(Protocol):
         """The current version of this embedding implementation."""
         ...
 
-    async def embed_text(self, text: str, prefix: str = "query: ") -> List[float]:
+    async def embed_text(self, text: str, prefix: str = "query: ") -> list[float]:
         """
         Embed a single string text into a vector of floats with optional E5 prefix ('query: ' or 'passage: ').
         """
         ...
 
-    async def embed_batch(self, texts: List[str], prefix: str = "query: ") -> List[List[float]]:
+    async def embed_batch(self, texts: list[str], prefix: str = "query: ") -> list[list[float]]:
         """
         Embed a batch of strings into a list of vectors with optional E5 prefix ('query: ' or 'passage: ').
         """
