@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from typing import cast
 
 import redis.asyncio as aioredis
@@ -14,6 +14,7 @@ from app.domain.models.community_state import (
     CommunityStateSnapshot,
     CommunityTurn,
 )
+from app.domain.services.community.ambient_manager import AmbientMoodManager
 
 
 class RedisCommunityStateStore(ICommunityStateStore):
@@ -46,27 +47,29 @@ class RedisCommunityStateStore(ICommunityStateStore):
     redis.call('SET', KEYS[4], cjson.encode(channels), 'EX', tonumber(ARGV[5]))
 
     local delta = cjson.decode(ARGV[7])
-    local ambient = {
-        joy=0.15, sadness=0.0, irritation=0.0, shyness=0.0,
-        curiosity=0.10, comfort=0.50
-    }
+    local baseline = cjson.decode(ARGV[9])
+    local half_life = tonumber(ARGV[10])
+    local redis_time = redis.call('TIME')
+    local now = tonumber(redis_time[1]) + tonumber(redis_time[2]) / 1000000
+    local ambient = {}
     local ambient_revision = 0
+    local decay_factor = 1
     local raw_ambient = redis.call('GET', KEYS[3])
     if raw_ambient then
         ambient = cjson.decode(raw_ambient)
         ambient_revision = tonumber(ambient['state_revision'] or '0')
+        local elapsed = math.max(0, now - tonumber(ambient['last_updated_at'] or now))
+        decay_factor = math.pow(0.5, elapsed / half_life)
     end
-    for _, name in ipairs({'joy','sadness','irritation','shyness','curiosity','comfort'}) do
-        local raw_name = 'raw_' .. name
-        local current_raw = tonumber(ambient[raw_name] or ambient[name])
-        local change = tonumber(delta[name] or '0')
-        local new_raw = current_raw + change
-        ambient[raw_name] = new_raw
-        ambient[name] = math.max(0, math.min(1, new_raw))
+    for name, base in pairs(baseline) do
+        local stored = tonumber(ambient[name] or base)
+        local decayed = base + (stored - base) * decay_factor
+        local value = decayed + tonumber(delta[name] or '0')
+        ambient[name] = math.max(0, math.min(1, value))
+        ambient['raw_' .. name] = nil
     end
     ambient['state_revision'] = ambient_revision + 1
-    local redis_time = redis.call('TIME')
-    ambient['last_updated_at'] = tonumber(redis_time[1])
+    ambient['last_updated_at'] = now
     redis.call('SET', KEYS[3], cjson.encode(ambient), 'EX', tonumber(ARGV[8]))
     return {1, count}
     """
@@ -88,7 +91,11 @@ class RedisCommunityStateStore(ICommunityStateStore):
         ttl_seconds: int = 7 * 24 * 3600,
         ambient_ttl_seconds: int = 2 * 3600,
         max_messages: int = 60,
+        ambient_baseline: Mapping[str, float] | None = None,
+        ambient_half_life_seconds: float = AmbientMoodManager.HALF_LIFE_SECONDS,
     ) -> None:
+        self._ambient_baseline = dict(ambient_baseline or AmbientMoodManager.KUUDERE_BASELINE)
+        self._ambient_half_life = ambient_half_life_seconds
         self._client = client
         self._ttl_seconds = ttl_seconds
         self._ambient_ttl_seconds = ambient_ttl_seconds
@@ -120,6 +127,8 @@ class RedisCommunityStateStore(ICommunityStateStore):
                 str(self._max_messages),
                 json.dumps(turn.ambient_delta),
                 str(self._ambient_ttl_seconds),
+                json.dumps(self._ambient_baseline),
+                str(self._ambient_half_life),
             ),
         )
         applied, count = int(result[0]), int(result[1])

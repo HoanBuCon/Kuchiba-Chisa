@@ -34,16 +34,16 @@ def test_ambient_mood_manager_exponential_decay():
     assert decay_0["joy"] == 0.90
 
     # At t = 1800s (1 half-life = 30 minutes), mood should be halfway to Kuudere baseline
-    # Sadness baseline is 0.10. Initial was 0.80. Halfway is 0.10 + (0.80 - 0.10) * 0.5 = 0.45
+    # Sadness baseline is 0.0. Initial was 0.80. Halfway is 0.80 * 0.5 = 0.40
     decay_30min = AmbientMoodManager.calculate_decay(initial_stored, current_time=now + 1800.0)
-    assert pytest.approx(decay_30min["sadness"], abs=0.01) == 0.45
+    assert pytest.approx(decay_30min["sadness"], abs=0.01) == 0.40
     # Comfort baseline is 0.50. Initial was 0.10. Halfway is 0.50 + (0.10 - 0.50) * 0.5 = 0.30
     assert pytest.approx(decay_30min["comfort"], abs=0.01) == 0.30
 
     # At t = 18000s (~5 hours), mood should have returned 99% to Kuudere baseline
     decay_long = AmbientMoodManager.calculate_decay(initial_stored, current_time=now + 18000.0)
-    assert pytest.approx(decay_long["sadness"], abs=0.01) == 0.10
-    assert pytest.approx(decay_long["joy"], abs=0.01) == 0.40
+    assert pytest.approx(decay_long["sadness"], abs=0.01) == 0.0
+    assert pytest.approx(decay_long["joy"], abs=0.01) == 0.15
     assert pytest.approx(decay_long["comfort"], abs=0.01) == 0.50
 
 
