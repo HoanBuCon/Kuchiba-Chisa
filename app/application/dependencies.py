@@ -30,6 +30,20 @@ from app.infrastructure.ingestion.entity_image_store import FileImageVault
 from app.infrastructure.vector.qdrant.qdrant_service import qdrant_service
 
 
+def _ambient_blend_weights() -> dict[str, float] | None:
+    """Per-channel weights of the room mood in the speaker's prompt; None keeps the overwrite."""
+    if not settings.RESONA_V3_AMBIENT_BLEND:
+        return None
+    return {
+        "joy": settings.RESONA_AMBIENT_WEIGHT_JOY,
+        "sadness": settings.RESONA_AMBIENT_WEIGHT_SADNESS,
+        "irritation": settings.RESONA_AMBIENT_WEIGHT_IRRITATION,
+        "shyness": settings.RESONA_AMBIENT_WEIGHT_SHYNESS,
+        "curiosity": settings.RESONA_AMBIENT_WEIGHT_CURIOSITY,
+        "comfort": settings.RESONA_AMBIENT_WEIGHT_COMFORT,
+    }
+
+
 def _require_async_session(session: IDbSession) -> AsyncSession:
     """Validate the infrastructure session at the composition boundary."""
     if not isinstance(session, AsyncSession):
@@ -992,6 +1006,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         ),
         web=advanced_web,
         citations_v2=settings.CHAT_CITATIONS_V2,
+        ambient_blend_weights=_ambient_blend_weights(),
         community_context=RedisCommunityContext(
             redis_service,
             container.community_state_store,

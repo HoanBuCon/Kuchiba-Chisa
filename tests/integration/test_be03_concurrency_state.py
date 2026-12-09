@@ -20,6 +20,7 @@ from app.domain.models.background_job import (
     UserStateCachePayload,
 )
 from app.domain.models.community_state import CommunityTurn
+from app.domain.services.community.ambient_manager import AmbientMoodManager
 from app.infrastructure.background.job_handlers import UserStateCacheJobHandler
 from app.infrastructure.cache.redis.community_state_store import RedisCommunityStateStore
 from app.infrastructure.cache.redis.redis_service import RedisService
@@ -116,7 +117,8 @@ async def test_concurrent_replicas_do_not_lose_or_replay_shared_turns() -> None:
         assert snapshot.state_revision == 25
         assert len(snapshot.messages) == 50
         assert ambient["state_revision"] == 25
-        assert ambient["raw_joy"] == pytest.approx(0.40)
+        assert ambient["joy"] == pytest.approx(0.40, abs=1e-3)
+        assert "raw_joy" not in ambient
 
         replay = await stores[1].apply_turn(
             guild_id=guild_id,
@@ -167,7 +169,7 @@ async def test_unrelated_channels_have_independent_versions_and_shared_atomic_am
         assert snapshot_a.message_count == 10
         assert snapshot_b.message_count == 10
         assert ambient["state_revision"] == 20
-        assert ambient["raw_joy"] == pytest.approx(0.25)
+        assert ambient["joy"] == pytest.approx(0.25, abs=1e-3)
     finally:
         await client.delete(
             f"chisa:guild:{guild_id}:ambient_mood",
@@ -183,6 +185,84 @@ async def test_unrelated_channels_have_independent_versions_and_shared_atomic_am
                 f"{prefix}:processed_events",
             )
         await client.aclose()
+
+
+async def _seed_ambient(
+    client: aioredis.Redis, guild_id: str, stored: dict, age_seconds: float
+) -> None:
+    """Writes a room mood last updated `age_seconds` ago on the Redis clock."""
+    seconds, micros = await client.time()
+    now = seconds + micros / 1_000_000
+    await client.set(
+        f"chisa:guild:{guild_id}:ambient_mood",
+        json.dumps({**stored, "last_updated_at": now - age_seconds, "state_revision": 1}),
+        ex=120,
+    )
+
+
+async def _apply_ambient(guild_id: str, delta: dict[str, float]) -> tuple[dict, aioredis.Redis]:
+    client = _new_redis_client()
+    store = RedisCommunityStateStore(client, ttl_seconds=120, ambient_ttl_seconds=120)
+    turn = CommunityTurn(
+        event_id=f"event-{uuid.uuid4()}",
+        user_message={"content": "u", "is_bot": False},
+        assistant_message={"content": "a", "is_bot": True},
+        ambient_delta=delta,
+    )
+    await store.apply_turn(guild_id=guild_id, channel_id="c", turn=turn)
+    return json.loads(await client.get(f"chisa:guild:{guild_id}:ambient_mood")), client
+
+
+async def _drop_guild(client: aioredis.Redis, guild_id: str) -> None:
+    prefix = RedisCommunityStateStore._prefix(guild_id, "c")
+    await client.delete(
+        f"chisa:guild:{guild_id}:ambient_mood",
+        f"chisa:guild:{guild_id}:community_channels",
+        *(f"{prefix}:{part}" for part in ("rolling_buffer", "msg_count", "processed_events")),
+    )
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_ambient_decays_between_writes_before_the_new_stimulus_is_added() -> None:
+    guild_id = f"be03-guild-{uuid.uuid4()}"
+    seeder = _new_redis_client()
+    await _seed_ambient(seeder, guild_id, {"joy": 0.95}, age_seconds=1800)
+    await seeder.aclose()
+    ambient, client = await _apply_ambient(guild_id, {"joy": 0.02})
+    try:
+        # One half-life from 0.95 towards the 0.15 baseline is 0.55, then +0.02.
+        assert ambient["joy"] == pytest.approx(0.57, abs=0.01)
+    finally:
+        await _drop_guild(client, guild_id)
+
+
+@pytest.mark.asyncio
+async def test_ambient_is_clamped_and_never_accumulates_beyond_the_range() -> None:
+    guild_id = f"be03-guild-{uuid.uuid4()}"
+    seeder = _new_redis_client()
+    await _seed_ambient(seeder, guild_id, {"joy": 0.98, "raw_joy": 3.15}, age_seconds=0)
+    await seeder.aclose()
+    saturated, client = await _apply_ambient(guild_id, {"joy": 0.15})
+    try:
+        assert saturated["joy"] == 1.0
+        assert "raw_joy" not in saturated
+        lowered, client_two = await _apply_ambient(guild_id, {"joy": -0.15})
+        await client_two.aclose()
+        assert lowered["joy"] == pytest.approx(0.85, abs=0.01)
+    finally:
+        await _drop_guild(client, guild_id)
+
+
+@pytest.mark.asyncio
+async def test_a_fresh_room_starts_from_the_shared_baseline() -> None:
+    guild_id = f"be03-guild-{uuid.uuid4()}"
+    ambient, client = await _apply_ambient(guild_id, {})
+    try:
+        for name, base in AmbientMoodManager.KUUDERE_BASELINE.items():
+            assert ambient[name] == pytest.approx(base)
+    finally:
+        await _drop_guild(client, guild_id)
 
 
 @pytest.mark.asyncio

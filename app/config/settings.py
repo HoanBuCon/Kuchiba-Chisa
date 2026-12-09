@@ -242,6 +242,15 @@ class Settings(BaseSettings):
     ADV_PARENT_EXPANSION: bool = False
     # Advanced RAG v2.1 slice S4 (ADV-007, ADV-012): a deterministic widening, then one Refine call.
     ADV_CORRECTIVE: bool = False
+    # RESONA v3 ambient (EMO-006): prompt mood = baseline + personal deviation + weight * room
+    # deviation; off keeps the room mood overwriting the speaker's channels.
+    RESONA_V3_AMBIENT_BLEND: bool = False
+    RESONA_AMBIENT_WEIGHT_JOY: float = Field(default=0.5, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_SADNESS: float = Field(default=0.4, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_IRRITATION: float = Field(default=0.3, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_SHYNESS: float = Field(default=0.2, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_CURIOSITY: float = Field(default=0.5, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_COMFORT: float = Field(default=0.5, ge=0.0, le=1.0)
     # Advanced RAG v2.1 S5 (ADV-013): web snippets as untrusted context, never canon; theory
     # questions always search, canon ones only on a stated need. Needs ENABLE_PAID_SEARCH and a
     # search key; hosts outside the tier lists are dropped.

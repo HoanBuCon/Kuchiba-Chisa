@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.6.0 |
+| Phiên bản | 2.6.1 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -42,6 +42,7 @@
 | 2.5.0 | 2026-12-08 | Chủ dự án | Bỏ quy định "lore canon không dùng web" theo [ADR-0009](adr/0009-community-web-tier.md): thêm loại câu hỏi giả thuyết / lore ẩn (ADV-003); web cho lore theo chính sách tầng nguồn chính thức / wiki / cộng đồng, chỉ gọi khi cần (ADV-013, KNW-008, phụ lục D); trích dẫn do server đánh số `[n]`, thẻ nguồn có tầng tin cậy và ảnh (GRD-006); Advanced phát sự kiện bước tiến trình (mục 8.2) |
 | 2.5.1 | 2026-12-08 | Chủ dự án | Server không viết câu mở đầu cố định: khi mọi claim bị loại, câu trích nguyên văn chỉ đứng trong ngoặc kép kèm nguồn (GRD-003); câu hỏi lại của Agentic hiển thị đúng như planner viết (AGT-008) |
 | 2.6.0 | 2026-12-08 | Chủ dự án | Chisa trả lời lore **tự nhiên** từ kho và web, không ép theo nguồn làm mất không khí roleplay: Composer làn có bằng chứng viết một câu trả lời tự do kèm `[n]` sau câu dựa vào nguồn, server đánh số lại theo thứ tự xuất hiện và chỉ giữ một lớp chống bịa nhẹ (câu có tên riêng hoặc con số không nằm trong nguồn nào thì bị bỏ; abstain chỉ khi không có nguồn nào) (GRD-001…003, GRD-006); nội dung web được dùng tự nhiên trong câu trả lời, mức tin cậy do tầng trong `citations[]` thể hiện chứ không do câu chữ bắt buộc (ADV-013, KNW-008); bỏ khung trích nguyên văn, claim hai ngôn ngữ và cổng nhãn giả thuyết khỏi golden. Xem [ADR-0009](adr/0009-community-web-tier.md) mục Amended 2026-12-08 |
+| 2.6.1 | 2026-12-09 | Chủ dự án | EMO-006 theo [thiết kế RESONA v2](research/resona-v2-design.md) mục 4.6 (duyệt Q5, Q9): ambient chỉ nhận phần kích thích, một mức nền chung, decay trước khi cộng, pha trộn cộng lệch thay cho ghi đè |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -1049,7 +1050,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 | EMO-003 | Cập nhật cảm xúc **một lần mỗi lượt**, trong cùng giao dịch với lưu message; lượt lỗi hoặc huỷ không cập nhật | Test idempotency theo `turn_id` |
 | EMO-004 | Planner **không** nhận trạng thái cảm xúc. Directive cảm xúc chỉ vào Composer | Rà prompt |
 | EMO-005 | Đổi chế độ, hạ chế độ, hết ngân sách **không** tác động cảm xúc | Test |
-| EMO-006 | Ambient mood guild giữ như hiện tại | Hồi quy cộng đồng |
+| EMO-006 | Ambient mood guild là trạng thái chung theo guild của 6 kênh tức thời (Redis, có TTL). Ambient decay về **cùng mức nền** với RESONA cá nhân, kể cả giữa các lần ghi; mỗi lượt chỉ đóng góp **phần kích thích** của lượt đó, đã kẹp biên, không lưu giá trị ngoài [0,1]. Khi dựng prompt cho người nói: giá trị kênh = mức nền + lệch cá nhân + w_kênh × lệch ambient (w cấu hình được, sau cờ `RESONA_V3_AMBIENT_BLEND`); trust và attachment luôn là của riêng người nói | Hồi quy cộng đồng; test Lua: decay giữa hai lần ghi, kẹp biên, mức nền chung; test pha trộn: người nói thân thiện không nhận chỉ thị phòng thủ do người khác gây ra |
 | EMO-007 | (Chờ phê duyệt) Khi cảm xúc tiêu cực vượt ngưỡng, triage CÓ THỂ giảm ngân sách Agentic | Chỉ bật sau khi chủ dự án duyệt |
 
 ## 4.11 Ingestion (ING)

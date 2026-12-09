@@ -490,3 +490,65 @@ async def test_no_summary_is_queued_between_intervals_or_for_a_replayed_turn() -
 
 async def test_a_queue_failure_does_not_break_the_turn() -> None:
     await _record(_context(store=FakeStore(30), queue=FakeQueue(broken=True)))
+
+
+# Ambient mood (EMO-006): the room gets only the turn's stimulus; it may blend, not overwrite.
+
+BLEND_WEIGHTS = {
+    "joy": 0.5, "sadness": 0.4, "irritation": 0.3, "shyness": 0.2, "curiosity": 0.5, "comfort": 0.5
+}
+
+
+class RecordingComposer(GroundedComposer):
+    """Keeps the emotion each companion prompt was built from."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.emotions = []
+
+    async def compose_companion(self, question, **kwargs):
+        self.emotions.append(kwargs["emotion"])
+        return await super().compose_companion(question, **kwargs)
+
+
+class RoomEmotion(Personal):
+    def __init__(self, **channels) -> None:
+        super().__init__()
+        self.emotion = replace(self.emotion, **channels)
+
+
+def _service_with(community: Community, **options):
+    composer = RecordingComposer(
+        Llm(), GroundedContextBuilder(), companion_builder=CompanionContextBuilder()
+    )
+    service = AdvancedTurnService(
+        Threads(), NoFlow(), composer, personal=Personal(), community_context=community, **options
+    )
+    return service, composer
+
+
+async def test_the_room_receives_no_personal_decay_from_the_speaker() -> None:
+    community = Community()
+    service, _, _ = _service(community)
+    stale = int(datetime.now(UTC).timestamp() * 1000) - 3 * 3600 * 1000
+    service._personal.emotion = replace(
+        service._personal.emotion, irritation=0.95, updated_at=stale
+    )
+
+    await _run(service, _request(_community()))
+
+    assert community.recorded[0]["ambient_delta"]["irritation"] > -0.1
+
+
+async def test_the_flag_off_room_mood_overwrites_and_the_flag_on_blends() -> None:
+    angry_room = ChannelState(TOPIC, {"irritation": 0.95})
+    off_service, off_composer = _service_with(Community(angry_room))
+    on_service, on_composer = _service_with(
+        Community(angry_room), ambient_blend_weights=BLEND_WEIGHTS
+    )
+
+    await _run(off_service, _request(_community()))
+    await _run(on_service, _request(_community()))
+
+    assert off_composer.emotions[0].irritation == 0.95
+    assert on_composer.emotions[0].irritation == pytest.approx(0.285)
