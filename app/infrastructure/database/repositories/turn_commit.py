@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation
 from app.domain.interfaces.observability import IOperationalTelemetry, NoopOperationalTelemetry
 from app.domain.models.background_job import (
     BackgroundJobSubmission,
@@ -16,6 +15,7 @@ from app.domain.models.background_job import (
 )
 from app.domain.models.thread import TurnRecord
 from app.domain.services.emotion_engine import EmotionEngine
+from app.domain.services.resona.turn_update import build_mutation
 from app.domain.services.sentiment_telemetry import record_sentiment_labels
 from app.infrastructure.database.repositories.emotion_repository import (
     SqlAlchemyEmotionRepository,
@@ -52,7 +52,11 @@ class PostgresTurnCommit:
         queue: Any = None,
         engine: EmotionEngine | None = None,
         telemetry: IOperationalTelemetry | None = None,
+        relationship: bool = False,
+        mood: bool = False,
     ) -> None:
+        self._relationship = relationship
+        self._mood = mood
         self._sessions = session_factory
         self._queue = queue
         self._engine = engine or EmotionEngine()
@@ -100,6 +104,11 @@ class PostgresTurnCommit:
         user_id = normalize_user_id(owner)
         repository = SqlAlchemyEmotionRepository(session)
         emotion = await repository.get_emotion_state(user_id)
-        delta = self._engine.update(emotion, sentiment_analysis=dict(sentiment))
-        mutation = EmotionMutation(**{name: getattr(delta, name) for name in EMOTION_DIMENSIONS})
+        mutation = build_mutation(
+            self._engine,
+            emotion,
+            sentiment,
+            relationship_on=self._relationship,
+            mood_on=self._mood,
+        )
         await repository.apply_mutation(user_id, mutation, updated_at=emotion.updated_at)
