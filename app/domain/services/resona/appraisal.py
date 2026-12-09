@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import ARCHETYPE_PROFILES, EmotionDelta
 from app.domain.services.guardrails.safety_boundaries import CRISIS_SIGNS
+from app.domain.services.resona import relationship
 from app.domain.services.resona.acts import STRENGTH_FACTORS, Strength, UserAct
 
 CHANNEL_DELTA_CAP = 0.30
@@ -13,40 +14,18 @@ ATTACHMENT_DELTA_CAP = 0.05
 
 IMMEDIATE_WEIGHT = {Strength.LOW: 0.35, Strength.MEDIUM: 0.60, Strength.HIGH: 0.85}
 
-# (trust, attachment) gain per turn at medium strength, before the strength factor.
-RELATION_GAIN: dict[UserAct, tuple[float, float]] = {
-    UserAct.LORE_QUESTION: (0.004, 0.004),
-    UserAct.CHITCHAT: (0.006, 0.008),
-    UserAct.TEASE: (0.008, 0.014),
-    UserAct.AFFECTION: (0.012, 0.022),
-    UserAct.CONFIDE_SAD: (0.016, 0.024),
-    UserAct.VENT_OTHER: (0.016, 0.024),
-    UserAct.GOOD_NEWS: (0.008, 0.014),
-    UserAct.APOLOGY: (0.004, 0.004),
-}
-# (trust, attachment) loss per turn at medium strength, before escalation and ratio.
-RELATION_PENALTY: dict[UserAct, tuple[float, float]] = {
-    UserAct.RUDE: (0.04, 0.015),
-    UserAct.BOUNDARY_PUSH: (0.02, 0.0),
-}
-HOSTILE_ACTS = frozenset(RELATION_PENALTY)
+HOSTILE_ACTS = frozenset(relationship.BOND_PENALTIES)
 
-TRUST_FULL_ATTACHMENT = 0.6
-NEUTRAL_CAP = 0.68
-NEGATIVE_RATIO_SATURATION = 0.35
-MIN_RATIO_FACTOR = 0.2
 LONE_RUDE_RATIO = 0.2
 SHIELD_TRUST = 0.75
 GUARDED_TRUST = 0.35
 GUARDED_MOOD = -0.3
 POUT_ATTACHMENT = 0.45
-REPAIR_IRRITATION = 0.2
-REPAIR_TRUST_GAIN = 0.04
+REPAIR_IRRITATION = relationship.REPAIR_IRRITATION_MIN
 REPAIR_IRRITATION_RELIEF = 0.5
 GUARDED_TEASE_IRRITATION_BOOST = 1.5
 INHIBITION_FLOOR = 0.15
 INHIBITION_RATE = 0.5
-IRRITATION_ESCALATION = 2.0
 
 MOOD_CHANNELS = ("joy", "sadness", "shyness", "curiosity", "comfort", "irritation")
 
@@ -166,24 +145,30 @@ def _relation_delta(
 def _relation_gain(
     state: EmotionState, user_act: UserAct, strength: Strength
 ) -> tuple[float, float]:
-    if user_act is UserAct.LORE_QUESTION and max(state.trust, state.attachment) >= NEUTRAL_CAP:
+    """The relationship module's per-turn gain, so both paths share one pace (EMO-008)."""
+    if user_act is UserAct.LORE_QUESTION and (
+        max(state.trust, state.attachment) >= relationship.NEUTRAL_CEILING
+    ):
         return 0.0, 0.0
-    trust_gain, attachment_gain = RELATION_GAIN[user_act]
-    factor = STRENGTH_FACTORS[strength]
-    attachment_gate = min(1.0, state.trust / TRUST_FULL_ATTACHMENT)
+    trust_gain, attachment_gain = relationship.BOND_GAINS[user_act]
+    factor = relationship.gain_strength_factor(strength)
+    attachment_gate = min(1.0, state.trust / relationship.ATTACHMENT_TRUST_REFERENCE)
     trust = trust_gain * factor
     if user_act is UserAct.APOLOGY and state.irritation > REPAIR_IRRITATION:
-        trust += REPAIR_TRUST_GAIN
+        trust += relationship.REPAIR_TRUST_GAIN
     return trust, attachment_gain * factor * attachment_gate
 
 
 def _relation_loss(
     state: EmotionState, user_act: UserAct, strength: Strength
 ) -> tuple[float, float]:
-    trust_loss, attachment_loss = RELATION_PENALTY[user_act]
-    ratio = max(MIN_RATIO_FACTOR, min(1.0, state.negative_ratio / NEGATIVE_RATIO_SATURATION))
-    escalation = 1.0 + IRRITATION_ESCALATION * state.irritation
-    scale = STRENGTH_FACTORS[strength] * escalation * ratio
+    trust_loss, attachment_loss = relationship.BOND_PENALTIES[user_act]
+    escalation = 1.0 + relationship.IRRITATION_ESCALATION * state.irritation
+    scale = (
+        STRENGTH_FACTORS[strength]
+        * escalation
+        * relationship.negative_ratio_factor(state.negative_ratio)
+    )
     return -trust_loss * scale, -attachment_loss * scale
 
 
