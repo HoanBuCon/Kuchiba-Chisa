@@ -13,7 +13,7 @@ import pytest
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
-from app.domain.services.resona import acts, mood
+from app.domain.services.resona import acts, mood, relationship
 from app.domain.services.resona.turn_update import build_mutation, hold_for_read, pick_directive
 from tests.sim.resona_sim import DAY_MS, NEVER, START_MS, TURN_GAP_MS
 from tests.sim.resona_v3_sim import (
@@ -34,6 +34,9 @@ RETURN_HORIZON_DAYS = 20
 RETURN_TURNS_PER_SESSION = 15
 A4_MIN_ATTACHMENT = 0.70
 LIGHT_DAYS = frozenset({0, 2, 4})
+WARM_TURNS_PER_DAY = (40, 50, 60)
+SPAM_TURNS_PER_DAY = 60
+UNLIMITED_BUCKET = 1e9
 
 
 def _within(measured: dict[str, int], expected: dict[str, tuple[int, int]]) -> None:
@@ -55,23 +58,44 @@ def test_rough_talker_gets_there_a_little_later() -> None:
     _within(rough, {"T5": (7, 10), "A5": (7, 10)})
 
 
-def test_heavy_user_cannot_farm_the_bond_in_one_day() -> None:
+def test_a_warm_user_bonds_much_faster_than_an_average_one() -> None:
+    average = median_milestones("average", 30)
+    for turns_per_day in WARM_TURNS_PER_DAY:
+        warm = median_milestones("warm", turns_per_day)
+        _within(warm, {"T5": (2, 3), "A5": (2, 3)})
+        assert warm["A5"] * 2 <= average["A5"]
+
+
+def test_quality_beats_volume() -> None:
+    faint = median_milestones("chitchat_low", 50)
+    heartfelt = median_milestones("chitchat_high", 50)
+    assert faint["A5"] >= 2 * heartfelt["A5"]
+    assert faint["A5"] > median_milestones("average", 30)["A5"]
+
+
+def test_a_day_of_one_act_spam_is_damped(monkeypatch) -> None:
+    damped = run_journey("affection_spam", SPAM_TURNS_PER_DAY, days=1)
+    monkeypatch.setattr(relationship, "BUCKET_CAPACITY_TRUST", UNLIMITED_BUCKET)
+    monkeypatch.setattr(relationship, "BUCKET_CAPACITY_ATTACHMENT", UNLIMITED_BUCKET)
+    free = run_journey("affection_spam", SPAM_TURNS_PER_DAY, days=1)
+    assert damped.state.attachment < 0.6 * free.state.attachment
+
+
+def test_heavy_volume_is_not_capped_but_the_bond_is_not_instant() -> None:
     measured = median_milestones("average", 150, sessions=6)
-    assert measured["T5"] >= 4
-    assert measured["A5"] >= 4
-    assert measured["T5"] <= 10
+    _within(measured, {"T5": (2, 3), "A5": (2, 3)})
 
 
-def test_light_user_takes_weeks() -> None:
+def test_light_user_takes_over_a_month() -> None:
     measured = median_milestones("average", 8, active_days=LIGHT_DAYS)
-    _within(measured, {"T5": (18, 28), "A5": (25, 36)})
+    _within(measured, {"T5": (35, 55), "A5": (40, 60)})
 
 
 def test_lore_only_user_stops_at_t3_and_a3() -> None:
     journey = run_journey("lore_only", 30)
     assert journey.state.trust < T4_MIN_TRUST
     assert journey.state.attachment < A4_MIN_ATTACHMENT
-    assert journey.first_day.get("A3", NEVER) <= 8
+    assert journey.first_day.get("A3", NEVER) <= 12
     assert "T4" not in journey.first_day and "A4" not in journey.first_day
 
 
@@ -139,7 +163,7 @@ def _turns_to_regain_peak(days_away: int, seed: int) -> int:
     return count
 
 
-@pytest.mark.parametrize(("days_away", "turns"), [(30, (8, 20)), (90, (25, 60)), (180, (35, 70))])
+@pytest.mark.parametrize(("days_away", "turns"), [(30, (15, 40)), (90, (45, 90)), (180, (55, 110))])
 def test_returning_user_regains_the_peak_in_dozens_of_turns(days_away, turns) -> None:
     count = _turns_to_regain_peak(days_away, seed=3)
     assert turns[0] <= count <= turns[1]
