@@ -35,6 +35,7 @@ from app.domain.observability.steps import (
 )
 from app.domain.services.knowledge.context_packer import PackSection
 from app.domain.services.knowledge.lane_router import Lane
+from app.domain.services.sentiment_telemetry import LABEL_VALUES_BY_FIELD
 
 _MAX_VALUES_PER_DIMENSION = 128
 _ROUTES = frozenset(
@@ -140,6 +141,8 @@ _ALLOWED_VALUES: dict[str, frozenset[str]] = {
     ),
 }
 _STATIC_ALLOWLISTS: dict[str, frozenset[str]] = {
+    "field": frozenset(LABEL_VALUES_BY_FIELD),
+    "value": frozenset().union(*LABEL_VALUES_BY_FIELD.values()),
     "route": _ROUTES,
     "stage": _STAGES,
     "model_profile": _MODEL_PROFILES,

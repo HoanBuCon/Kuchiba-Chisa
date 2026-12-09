@@ -16,6 +16,7 @@ from app.domain.models.background_job import (
 )
 from app.domain.models.thread import TurnRecord
 from app.domain.services.emotion_engine import EmotionEngine
+from app.domain.services.sentiment_telemetry import record_sentiment_labels
 from app.infrastructure.database.repositories.emotion_repository import (
     SqlAlchemyEmotionRepository,
 )
@@ -70,6 +71,7 @@ class PostgresTurnCommit:
             stored = bool((await session.execute(turn_insert(record))).rowcount)
             # A retry that lost the race must not move emotion or queue the job again.
             if stored and sentiment:
+                record_sentiment_labels(self._telemetry, sentiment)
                 await self._move_emotion(session, owner, sentiment)
             if stored and self._queue is not None:
                 await self._enqueue_jobs(session, record, owner, remember, summary_version)
