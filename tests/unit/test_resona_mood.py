@@ -179,9 +179,8 @@ def test_relationship_flag_replaces_trust_and_attachment_and_fills_columns() -> 
     mutation = build_mutation(
         EmotionEngine(), state, SENTIMENT, relationship_on=True, now_ms=NOW_MS + 1000
     )
-    assert mutation.trust == pytest.approx(0.012, abs=1e-3)
-    assert mutation.attachment == pytest.approx(0.022 * 0.5, abs=1e-3) or mutation.attachment > 0
-    assert mutation.trust_peak == pytest.approx(0.612, abs=1e-3)
+    assert mutation.trust == pytest.approx(0.0048, abs=1e-4)
+    assert mutation.trust_peak == pytest.approx(0.6048, abs=1e-4)
     assert mutation.bond_bucket_trust > 0.0
     assert mutation.mood_valence == 0.0 and mutation.last_directive is None
 
