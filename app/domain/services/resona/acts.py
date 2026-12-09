@@ -40,7 +40,7 @@ BOUNDARY_PUSH = UserAct.BOUNDARY_PUSH
 
 NEGATIVE_ACTS = frozenset({RUDE, BOUNDARY_PUSH})
 
-STRENGTH_FACTORS = {Strength.LOW: 0.6, Strength.MEDIUM: 1.0, Strength.HIGH: 1.3}
+STRENGTH_FACTORS: dict[str, float] = {Strength.LOW: 0.6, Strength.MEDIUM: 1.0, Strength.HIGH: 1.3}
 DEFAULT_STRENGTH = Strength.MEDIUM
 
 # The current schema has no behaviour label, so a stance maps to the closest act. A neutral
