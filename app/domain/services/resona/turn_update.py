@@ -10,7 +10,7 @@ from typing import Any
 
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
-from app.domain.services.resona import acts, mood, relationship
+from app.domain.services.resona import acts, appraisal, mood, relationship
 from app.domain.services.resona.intimacy import intimacy_tier
 from app.domain.services.state_manager import StateManager
 
@@ -62,6 +62,33 @@ def _directive_after(stored: EmotionState, moved: EmotionState, fields: Mapping[
     return mood.directive_key(pick_directive(held))
 
 
+def _engine_deltas(
+    engine: EmotionEngine, state: EmotionState, sentiment: Mapping[str, Any], now: int
+) -> dict[str, Any]:
+    delta = engine.update(state, sentiment_analysis=dict(sentiment), now_ms=now)
+    return {name: getattr(delta, name) for name in EMOTION_DIMENSIONS}
+
+
+def _appraised_deltas(
+    engine: EmotionEngine,
+    state: EmotionState,
+    labels: tuple[acts.UserAct, acts.Strength] | None,
+    now: int,
+    message: str | None,
+) -> dict[str, Any]:
+    """Decay to now, then add the appraised stimulus; unreadable labels only decay (EMO-002)."""
+    relaxed = engine.decayed(state, now)
+    stimulus = appraisal.appraise(relaxed, *labels, message=message) if labels else None
+    deltas: dict[str, Any] = {}
+    for name in EMOTION_DIMENSIONS:
+        added = getattr(stimulus, name) if stimulus else 0.0
+        moved = _clamped(getattr(relaxed, name) + added)
+        deltas[name] = moved - getattr(state, name)
+        setattr(state, name, moved)
+    state.updated_at = now
+    return deltas
+
+
 def build_mutation(
     engine: EmotionEngine,
     state: EmotionState,
@@ -69,19 +96,28 @@ def build_mutation(
     *,
     relationship_on: bool = False,
     mood_on: bool = False,
+    appraisal_on: bool = False,
+    message: str | None = None,
     now_ms: int | None = None,
 ) -> EmotionMutation:
     """Apply a turn to state in place and return the mutation to persist.
 
-    With both flags off this is the legacy mutation: the engine's eight deltas and nothing else.
+    With every flag off this is the legacy mutation: the engine's eight deltas and nothing else.
+    With appraisal on, the model's `user_act` and strength drive the deltas; the message is only
+    matched for crisis wording and never stored.
     """
     now = int(time.time() * _MS_PER_SECOND) if now_ms is None else now_ms
     stored = replace(state)
-    delta = engine.update(state, sentiment_analysis=dict(sentiment), now_ms=now)
-    fields: dict[str, Any] = {name: getattr(delta, name) for name in EMOTION_DIMENSIONS}
+    if appraisal_on:
+        labels = acts.appraisal_labels(sentiment)
+        fields = _appraised_deltas(engine, state, labels, now, message)
+        act: str | None = labels[0] if labels else None
+        strength: str = labels[1] if labels else acts.DEFAULT_STRENGTH
+    else:
+        fields = _engine_deltas(engine, state, sentiment, now)
+        act, strength = acts.act_and_strength(sentiment)
     if not (relationship_on or mood_on):
         return EmotionMutation(**fields)
-    act, strength = acts.act_and_strength(sentiment)
     elapsed_sec = relationship.elapsed_seconds(stored.updated_at, now)
     if relationship_on:
         irritation = engine.decayed(stored, now).irritation

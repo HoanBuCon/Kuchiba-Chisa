@@ -845,7 +845,12 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.domain.services.knowledge.lore_search import LoreSearchService, LoreSearchSettings
     from app.domain.services.knowledge.question_router import QuestionRouter
     from app.domain.services.knowledge.structured_tools import StructuredTools
-    from app.domain.services.persona_v2 import CompanionContextBuilder, GroundedContextBuilder
+    from app.domain.services.persona_v2 import (
+        CompanionContextBuilder,
+        GroundedContextBuilder,
+        UserActCompanionContextBuilder,
+        UserActGroundedContextBuilder,
+    )
     from app.domain.services.rag.retriever_memory import MemoryRetriever
     from app.domain.services.token_cost import TokenPrices
     from app.infrastructure.agent.langgraph_runtime import LangGraphAgentRuntime
@@ -905,10 +910,13 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         refiner=LlmRefiner(container.llm) if settings.ADV_CORRECTIVE else None,
         web_available=advanced_web is not None,
     )
+    appraisal = settings.RESONA_V3_APPRAISAL
     composer = GroundedComposer(
         container.llm,
-        GroundedContextBuilder(),
-        companion_builder=CompanionContextBuilder(),
+        UserActGroundedContextBuilder() if appraisal else GroundedContextBuilder(),
+        companion_builder=(
+            UserActCompanionContextBuilder() if appraisal else CompanionContextBuilder()
+        ),
         citations_v2=settings.CHAT_CITATIONS_V2,
     )
     threads = PostgresThreadStore(AsyncSessionFactory)
@@ -921,6 +929,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         decay_on_read=settings.RESONA_V3_DECAY_ON_READ,
         relationship=settings.RESONA_V3_RELATIONSHIP,
         mood=settings.RESONA_V3_MOOD,
+        appraisal=appraisal,
     )
     agent_tools = build_knowledge_registry(
         retrieval=flow,
@@ -972,6 +981,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             telemetry=operational_telemetry,
             relationship=settings.RESONA_V3_RELATIONSHIP,
             mood=settings.RESONA_V3_MOOD,
+            appraisal=appraisal,
         ),
         explicit_memory=PostgresExplicitMemoryWriter(
             AsyncSessionFactory, container.memory_extractor
