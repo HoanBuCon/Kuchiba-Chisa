@@ -71,12 +71,14 @@ class PostgresTurnCommit:
             stored = bool((await session.execute(turn_insert(record))).rowcount)
             # A retry that lost the race must not move emotion or queue the job again.
             if stored and sentiment:
-                record_sentiment_labels(self._telemetry, sentiment)
                 await self._move_emotion(session, owner, sentiment)
             if stored and self._queue is not None:
                 await self._enqueue_jobs(session, record, owner, remember, summary_version)
             await session.commit()
-            return stored
+        # Counted only once the turn is durable, so a rolled-back retry is not counted twice.
+        if stored and sentiment:
+            record_sentiment_labels(self._telemetry, sentiment)
+        return stored
 
     async def _enqueue_jobs(
         self,

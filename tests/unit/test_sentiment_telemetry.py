@@ -79,6 +79,12 @@ def test_exported_attributes_only_carry_allowlisted_label_values() -> None:
     assert attributes == {"chisa.field": "reaction", "chisa.value": "other"}
 
 
+def test_invalid_numeric_fields_keep_their_name_when_exported() -> None:
+    attributes = _DimensionLimiter().attributes(TelemetryDimensions(field="intensity"))
+
+    assert attributes == {"chisa.field": "intensity"}
+
+
 @pytest.mark.asyncio
 async def test_commit_counts_labels_once_for_a_stored_turn_and_not_for_a_lost_race(
     monkeypatch: pytest.MonkeyPatch,
