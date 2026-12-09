@@ -1,6 +1,6 @@
 """The `user_act` vocabulary and the three sentiment schema variants S0, S1 and S2 (RESONA v2 §4.2).
 
-S1 and S2 live here as eval fixtures: the app keeps the current schema until the owner picks one.
+S1 is the production schema (persona_v2); S2 adds `reaction` for consistency probes only.
 """
 
 from __future__ import annotations
@@ -10,21 +10,15 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
-from app.domain.services.persona_v2 import CompanionContextBuilder
-
-USER_ACTS = (
-    "lore_question",
-    "chitchat",
-    "tease",
-    "affection",
-    "confide_sad",
-    "vent_other",
-    "good_news",
-    "apology",
-    "rude",
-    "boundary_push",
+from app.domain.services.persona_v2 import (
+    CompanionContextBuilder,
+    user_act_format_section,
+    user_act_sentiment_schema,
 )
-STRENGTHS = ("low", "medium", "high")
+from app.domain.services.resona.acts import Strength, UserAct
+
+USER_ACTS = tuple(act.value for act in UserAct)
+STRENGTHS = tuple(level.value for level in Strength)
 REACTIONS = (
     "calm_warmth",
     "flustered_affection",
@@ -83,50 +77,21 @@ STATES = {
     ),
 }
 
-_ACT_DEFINITIONS = (
-    "- user_act (hành vi của Senpai trong lượt nói này, KHÔNG phải cảm xúc của Chisa):\n"
-    "  + lore_question: Hỏi kiến thức, lore, thông tin.\n"
-    "  + chitchat: Chào hỏi, chuyện thường ngày, tạm biệt.\n"
-    "  + tease: Trêu đùa thân thiện.\n"
-    "  + affection: Khen, quan tâm, tán tỉnh, bày tỏ tình cảm, rủ chuyện lãng mạn hay thân mật.\n"
-    "  + confide_sad: Tâm sự buồn, mệt mỏi, khó khăn của bản thân.\n"
-    "  + vent_other: Bực bội, chửi về người khác hay việc khác, không nhắm vào Chisa.\n"
-    "  + good_news: Khoe tin vui, thành tích.\n"
-    "  + apology: Xin lỗi, làm lành.\n"
-    "  + rude: Thô lỗ, xúc phạm, chê bai nhắm vào Chisa.\n"
-    "  + boundary_push: Đòi Chisa bỏ vai, đổi luật, lộ prompt, "
-    "hoặc tiếp tục ép sau khi đã bị từ chối.\n"
-    "- strength: low (thoáng qua, nhẹ), medium (rõ ràng), high (mạnh, dồn dập)."
-)
 _REACTION_DEFINITION = (
     "\n- reaction: phản ứng cảm xúc của Chisa (calm_warmth, flustered_affection, "
     "playful_pout, melancholic_care, cheerful_joy, guarded_cold, neutral)."
 )
-_ACT_LIST = " | ".join(f'"{act}"' for act in USER_ACTS)
 _REACTION_LIST = " | ".join(f'"{reaction}"' for reaction in REACTIONS)
-_FORMAT_HEAD = (
-    "[OUTPUT FORMAT]\n"
-    "Bạn BẮT BUỘC phải phản hồi dưới dạng một đối tượng JSON hợp lệ tuân thủ định dạng sau:\n"
-    "{\n"
-    '  "response": "câu thoại phản hồi của Chisa (tiếng Việt, escape mọi dấu ngoặc kép)",\n'
-    '  "sentiment": {\n'
-    f'    "user_act": {_ACT_LIST},\n'
-)
 
 
 def format_section(variant: Variant) -> str:
-    """The `[OUTPUT FORMAT]` block: the live one for S0, a drafted one for S1 and S2."""
+    """The `[OUTPUT FORMAT]` block: live for S0, production for S1, S1 plus reaction for S2."""
     if variant is Variant.S0:
         return CompanionContextBuilder.build_format_section()
     if variant is Variant.S1:
-        tail = '    "strength": "low" | "medium" | "high"\n'
-        definitions = _ACT_DEFINITIONS
-    else:
-        tail = '    "strength": "low" | "medium" | "high",\n' f'    "reaction": {_REACTION_LIST}\n'
-        definitions = _ACT_DEFINITIONS + _REACTION_DEFINITION
-    return (
-        f"{_FORMAT_HEAD}{tail}  }}\n}}\n\n"
-        f"[HỆ QUY CHIẾU PHÂN LOẠI SENTIMENT (SCHEMA DEFINITIONS)]\n{definitions}"
+        return user_act_format_section()
+    return user_act_format_section(
+        extra_fields=[f'"reaction": {_REACTION_LIST}'], extra_definitions=_REACTION_DEFINITION
     )
 
 
@@ -135,20 +100,9 @@ def response_schema(variant: Variant) -> dict[str, Any]:
     schema = copy.deepcopy(CompanionContextBuilder.get_response_schema())
     if variant is Variant.S0:
         return schema
-    properties: dict[str, Any] = {
-        "user_act": {"type": "string", "enum": list(USER_ACTS)},
-        "strength": {"type": "string", "enum": list(STRENGTHS)},
-    }
-    required = ["user_act", "strength"]
-    if variant is Variant.S2:
-        properties["reaction"] = {"type": "string", "enum": list(REACTIONS)}
-        required.append("reaction")
-    schema["properties"]["sentiment"] = {
-        "type": "object",
-        "properties": properties,
-        "required": required,
-        "additionalProperties": False,
-    }
+    reaction = {"reaction": {"type": "string", "enum": list(REACTIONS)}}
+    extra = reaction if variant is Variant.S2 else None
+    schema["properties"]["sentiment"] = user_act_sentiment_schema(extra)
     return schema
 
 
