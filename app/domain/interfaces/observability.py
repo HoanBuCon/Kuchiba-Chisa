@@ -77,6 +77,8 @@ class CounterSignal(StrEnum):
     AGENT_BULKHEAD_REJECTIONS = "chisa.agent.bulkhead.rejections"
     AGENT_INTERRUPTS = "chisa.agent.interrupts"
     ADVANCED_CORRECTIVE_RUNS = "chisa.advanced.corrective_runs"
+    RESONA_SENTIMENT_LABEL = "chisa.resona.sentiment.label"
+    RESONA_SENTIMENT_INVALID = "chisa.resona.sentiment.invalid"
 
 
 class HistogramSignal(StrEnum):
@@ -135,6 +137,8 @@ class TelemetryDimensions:
     node: str | None = None
     kind: str | None = None
     extended: str | None = None
+    field: str | None = None
+    value: str | None = None
 
 
 class SpanHandle(Protocol):

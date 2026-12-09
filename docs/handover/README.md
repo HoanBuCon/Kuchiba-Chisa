@@ -28,6 +28,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
 | 2026-12-09 | RESONA | [P0: đồng hồ tiêm được, property test, hồi quy quỹ đạo, decay khi đọc (EMO-001, EMO-009)](2026-12-09_resona-p0-core.md) |
+| 2026-12-09 | RESONA | [Nền tảng RESONA v2: cột quan hệ, counter nhãn, số hữu hạn, SRS 2.7.0 (EMO-001/002/008/009, PER-006)](2026-12-09_resona-foundations.md) |
 | 2026-12-08 | Triển khai | [Cloudflare edge: IP thật, heartbeat SSE, Tunnel tùy chọn](2026-12-08_cloudflare-edge.md) |
 | 2026-12-08 | Web | [Cloudflare Turnstile chống bot (IAM-004, IAM-007)](2026-12-08_turnstile.md) |
 | 2026-12-08 | Công cụ | [`make env`: đồng bộ và sắp xếp file .env (STD-SEC-002)](2026-12-08_make-env.md) |

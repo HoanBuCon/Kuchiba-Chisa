@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from typing import Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +11,44 @@ from app.domain.entities.emotion import EmotionMutation
 from app.domain.entities.emotion import EmotionState as EmotionStateEntity
 from app.domain.interfaces.repositories import IEmotionRepository
 from app.infrastructure.database.models.emotion_state import EmotionState as EmotionStateModel
+
+
+def _clamped_add(column: Any, delta: float, low: float, high: float) -> Any:
+    return func.least(high, func.greatest(low, column + delta))
+
+
+def _relationship_values(mutation: EmotionMutation) -> dict[str, Any]:
+    """SQL assignments for the RESONA v2 columns; peaks only ever rise (EMO-008)."""
+    model = EmotionStateModel
+    values: dict[str, Any] = {
+        "bond_bucket_trust": _clamped_add(
+            model.bond_bucket_trust, mutation.bond_bucket_trust, 0.0, 1.0
+        ),
+        "bond_bucket_attachment": _clamped_add(
+            model.bond_bucket_attachment, mutation.bond_bucket_attachment, 0.0, 1.0
+        ),
+        "negative_ratio": _clamped_add(model.negative_ratio, mutation.negative_ratio, 0.0, 1.0),
+        "mood_valence": _clamped_add(model.mood_valence, mutation.mood_valence, -1.0, 1.0),
+    }
+    if mutation.trust_peak is not None:
+        values["trust_peak"] = func.greatest(model.trust_peak, mutation.trust_peak)
+    if mutation.attachment_peak is not None:
+        values["attachment_peak"] = func.greatest(model.attachment_peak, mutation.attachment_peak)
+    if mutation.last_directive is not None:
+        values["last_directive"] = mutation.last_directive
+    return values
+
+
+def _relationship_fields(row: Any) -> dict[str, Any]:
+    return {
+        "trust_peak": float(row.trust_peak),
+        "attachment_peak": float(row.attachment_peak),
+        "bond_bucket_trust": float(row.bond_bucket_trust),
+        "bond_bucket_attachment": float(row.bond_bucket_attachment),
+        "negative_ratio": float(row.negative_ratio),
+        "mood_valence": float(row.mood_valence),
+        "last_directive": row.last_directive,
+    }
 
 
 class SqlAlchemyEmotionRepository(IEmotionRepository):
@@ -56,6 +95,7 @@ class SqlAlchemyEmotionRepository(IEmotionRepository):
                 )
         return EmotionStateEntity(
             user_id=state_db.user_id,
+            **_relationship_fields(state_db),
             joy=float(state_db.joy) if getattr(state_db, "joy", None) is not None else 0.15,
             sadness=float(state_db.sadness) if getattr(state_db, "sadness", None) is not None else 0.00,
             trust=float(state_db.trust) if getattr(state_db, "trust", None) is not None else 0.50,
@@ -124,6 +164,7 @@ class SqlAlchemyEmotionRepository(IEmotionRepository):
             )
             for name in dimensions
         }
+        values.update(_relationship_values(mutation))
         values["updated_at"] = func.greatest(EmotionStateModel.updated_at, updated_at)
         row = (
             await self.session.execute(
@@ -144,6 +185,7 @@ class SqlAlchemyEmotionRepository(IEmotionRepository):
             curiosity=float(row.curiosity),
             comfort=float(row.comfort),
             updated_at=row.updated_at,
+            **_relationship_fields(row),
         )
 
     async def delete_all_for_user(self, user_id: uuid.UUID) -> None:

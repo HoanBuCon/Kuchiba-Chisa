@@ -25,6 +25,13 @@ class EmotionState:
     curiosity: float = 0.10
     comfort: float = 0.50
     updated_at: int = 0
+    trust_peak: float = 0.50
+    attachment_peak: float = 0.00
+    bond_bucket_trust: float = 0.00
+    bond_bucket_attachment: float = 0.00
+    negative_ratio: float = 0.00
+    mood_valence: float = 0.00
+    last_directive: str | None = None
 
     def values(self) -> dict[str, float]:
         """The eight RESONA dimensions by name."""
@@ -43,3 +50,12 @@ class EmotionMutation:
     shyness: float = 0.0
     curiosity: float = 0.0
     comfort: float = 0.0
+    # Peaks are candidates kept only when higher than the stored peak (EMO-008).
+    trust_peak: float | None = None
+    attachment_peak: float | None = None
+    # Bucket, ratio and mood are additive deltas, clamped to their ranges when stored.
+    bond_bucket_trust: float = 0.0
+    bond_bucket_attachment: float = 0.0
+    negative_ratio: float = 0.0
+    mood_valence: float = 0.0
+    last_directive: str | None = None
