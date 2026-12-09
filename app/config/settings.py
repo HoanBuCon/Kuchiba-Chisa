@@ -235,6 +235,13 @@ class Settings(BaseSettings):
     # v2 chat is the default path (R6-05a); CHAT_V2_ENABLED=false is the rollback to v1 and needs
     # KNOWLEDGE_CORPUS_VERSION when on.
     CHAT_V2_ENABLED: bool = True
+    # RESONA v3 (EMO-009): prompt and caption show emotion decayed to now; the DB row is untouched.
+    RESONA_V3_DECAY_ON_READ: bool = False
+    # RESONA v3 (EMO-001, EMO-008): trust and attachment follow behaviour-act buckets, a negative
+    # ratio and a peak-based absence floor; off keeps the legacy engine deltas.
+    RESONA_V3_RELATIONSHIP: bool = False
+    # RESONA v3 mood (EMO-001): a valence axis computed in code and directive hysteresis.
+    RESONA_V3_MOOD: bool = False
     # Advanced RAG v2.1 S1+S2: the understanding call also plans sub-queries, searched in parallel.
     ADV_SUBQUERIES: bool = False
     # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.
@@ -242,6 +249,15 @@ class Settings(BaseSettings):
     ADV_PARENT_EXPANSION: bool = False
     # Advanced RAG v2.1 slice S4 (ADV-007, ADV-012): a deterministic widening, then one Refine call.
     ADV_CORRECTIVE: bool = False
+    # RESONA v3 ambient (EMO-006): prompt mood = baseline + personal deviation + weight * room
+    # deviation; off keeps the room mood overwriting the speaker's channels.
+    RESONA_V3_AMBIENT_BLEND: bool = False
+    RESONA_AMBIENT_WEIGHT_JOY: float = Field(default=0.5, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_SADNESS: float = Field(default=0.4, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_IRRITATION: float = Field(default=0.3, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_SHYNESS: float = Field(default=0.2, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_CURIOSITY: float = Field(default=0.5, ge=0.0, le=1.0)
+    RESONA_AMBIENT_WEIGHT_COMFORT: float = Field(default=0.5, ge=0.0, le=1.0)
     # Advanced RAG v2.1 S5 (ADV-013): web snippets as untrusted context, never canon; theory
     # questions always search, canon ones only on a stated need. Needs ENABLE_PAID_SEARCH and a
     # search key; hosts outside the tier lists are dropped.

@@ -3,6 +3,8 @@
 
 # ── Testing ──────────────────────────────────────────────────────────
 coverage==7.13.4
+hypothesis==6.170.35
+sortedcontainers==2.4.0
 iniconfig==2.3.0
 pluggy==1.6.0
 pytest==8.3.4

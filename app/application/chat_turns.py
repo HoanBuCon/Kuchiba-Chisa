@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -99,7 +99,6 @@ from app.domain.services.conversation_window import (
     turn_tokens,
     window_turns,
 )
-from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.guardrails.injection_guard import (
     ContentSource,
     GuardAction,
@@ -161,7 +160,6 @@ WEB_SEARCH_STEP = register_step("web_search", StepKind.RETRIEVE)
 PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
-AMBIENT_DIMENSIONS = ("joy", "sadness", "irritation", "shyness", "curiosity", "comfort")
 ADVANCED_DEADLINE_SECONDS = 30.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
@@ -500,7 +498,7 @@ def _web_outcome(steps: AdvancedSteps, web: WebFindings) -> dict[str, Any]:
 
 def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
     """A refused reply keeps no sentiment, so it cannot move Chisa's emotions (EMO-002)."""
-    check = apply_boundaries(message, answer.text)
+    check = apply_boundaries(message, answer.text, answer.intimacy)
     if check.replaced:
         return ComposedAnswer(check.text, abstained=False, status=STATUS_BOUNDARY_REFUSED)
     return replace(answer, text=check.text)
@@ -542,7 +540,9 @@ class AdvancedTurnService:
         corrective: bool = False,
         web: WebContext | None = None,
         citations_v2: bool = False,
+        ambient_blend_weights: Mapping[str, float] | None = None,
     ) -> None:
+        self._ambient_blend_weights = ambient_blend_weights
         self._citations_v2 = citations_v2
         self._web = web
         self._context_packer = context_packer
@@ -1215,10 +1215,7 @@ class AdvancedTurnService:
             return
         ambient_delta: dict[str, float] = {}
         if before is not None:
-            delta = EmotionEngine().update(
-                replace(before), sentiment_analysis=dict(answer.sentiment)
-            )
-            ambient_delta = {name: getattr(delta, name) for name in AMBIENT_DIMENSIONS}
+            ambient_delta = AmbientMoodManager.stimulus_delta(before, answer.sentiment)
         await self._community.record_turn(
             guild_id=channel.guild_id,
             channel_id=channel.channel_id,
@@ -1523,7 +1520,7 @@ class AdvancedTurnService:
             else ChannelState()
         )
         blended = replace(emotion)
-        AmbientMoodManager.synthesize_ambient_into_emotion(blended, state.ambient or {})
+        self._blend_ambient(blended, state.ambient or {})
         prompt = self._community_builder.prompt(
             channel.lines,
             speaker_name=channel.speaker_name,
@@ -1533,6 +1530,14 @@ class AdvancedTurnService:
             ambient=AmbientMoodManager.describe_ambient_mood(state.ambient),
         )
         return prompt, blended
+
+    def _blend_ambient(self, emotion: EmotionState, ambient: Mapping[str, float]) -> None:
+        if self._ambient_blend_weights is None:
+            AmbientMoodManager.synthesize_ambient_into_emotion(emotion, dict(ambient))
+            return
+        AmbientMoodManager.blend_ambient_into_emotion(
+            emotion, ambient, self._ambient_blend_weights
+        )
 
     async def _personal_context(self, request: TurnRequest) -> PersonalContext:
         if self._personal is None:

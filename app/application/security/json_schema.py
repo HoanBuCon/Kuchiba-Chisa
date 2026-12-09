@@ -6,6 +6,7 @@ payload before it crosses the infrastructure/application boundary.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -73,6 +74,9 @@ def _validate_string(value: str, schema: Mapping[str, Any], path: str) -> None:
 
 
 def _validate_number(value: int | float, schema: Mapping[str, Any], path: str) -> None:
+    # json.loads accepts NaN and Infinity literals, and NaN passes every range comparison.
+    if not math.isfinite(value):
+        raise StructuredOutputValidationError(f"{path}: number is not finite")
     minimum = schema.get("minimum")
     if minimum is not None and value < minimum:
         raise StructuredOutputValidationError(f"{path}: number is below the minimum")

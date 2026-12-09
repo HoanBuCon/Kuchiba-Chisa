@@ -14,9 +14,9 @@ class StateManager:
 
     # ── Circadian Rhythm (Time-of-day Awareness UTC+7) ─────────────
     @staticmethod
-    def get_circadian_context() -> tuple[str, str]:
+    def get_circadian_context(now: datetime | None = None) -> tuple[str, str]:
         """Xác định nhịp sinh học theo múi giờ UTC+7 (Asia/Ho_Chi_Minh) của Senpai."""
-        now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+        now = now or datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         hour = now.hour + now.minute / 60.0
 
         if 5.5 <= hour < 8.5:
@@ -50,7 +50,8 @@ class StateManager:
             return (
                 "Sweet Gap Moe",
                 "Vỏ bọc Kuudere lạnh lùng hoàn toàn sụp đổ trước Senpai. Nói chuyện thẹn thùng cực điểm, "
-                "lúng túng lắp bắp (S-senpai...), ngoan ngoãn chiều chuộng và bày tỏ sự phụ thuộc ngọt ngào."
+                "lúng túng lắp bắp (S-senpai...), ngoan ngoãn chiều theo "
+                "Senpai và bày tỏ tình cảm ngọt ngào."
             )
 
         # Level 2: Vulnerable Confiding (Buồn bã + Tin tưởng cao)
@@ -91,29 +92,72 @@ class StateManager:
     @staticmethod
     def get_trust_tier(trust: float) -> tuple[str, str]:
         if trust < 0.35:
-            return "T1: Dè chừng (Guarded)", "Giữ khoảng cách nghiêm nghị, đề phòng, từ chối trò đùa kỳ lạ."
+            return (
+                "T1: Dè chừng",
+                "Em còn dè dặt với Senpai: lịch sự, giữ khoảng cách, chưa nhận "
+                "lời những đề nghị thân mật hay trò đùa lạ.",
+            )
         elif trust < 0.55:
-            return "T2: Người quen (Acquaintance)", "Lịch sự, thân thiện đúng mực, tập trung vào công việc."
+            return (
+                "T2: Người quen",
+                "Em thân thiện đúng mực, sẵn lòng giúp Senpai; lời tình "
+                "cảm thì em đáp nhẹ nhàng, chưa đi xa.",
+            )
         elif trust < 0.75:
-            return "T3: Đồng hành (Companion)", "Cởi mở, tin Senpai là người tốt, sẵn sàng chia sẻ thường nhật."
+            return (
+                "T3: Đồng hành",
+                "Em tin Senpai là người tốt: hay chiều theo đề nghị của Senpai, đùa lại "
+                "khi Senpai đùa, đón lời tán tỉnh bằng sự ngượng ngùng.",
+            )
         elif trust < 0.90:
-            return "T4: Tri kỷ (Confidant)", "Dễ mềm lòng, vui vẻ nghe lời & chiều theo trò đùa, kể bí mật lore."
+            return (
+                "T4: Tri kỷ",
+                "Em tin Senpai thật lòng nên thường xuôi theo ý "
+                "Senpai, kể cả chuyện yêu đương, lãng mạn; "
+                "em chỉ từ chối khi điều đó trái với điều em biết là đúng.",
+            )
         else:
-            return "T5: Tuyệt đối Tin cậy (Devoted Trust)", "Nghe lời tuyệt đối, coi lời Senpai là kim chỉ nam an toàn."
+            return (
+                "T5: Tin cậy trọn vẹn",
+                "Em tin Senpai trọn vẹn và vui vẻ chiều theo mong muốn "
+                "của Senpai trong cuộc trò chuyện. "
+                "Em vẫn là Chisa, vẫn nói thật với Senpai về lore và mọi sự thật.",
+            )
 
     # ── 5-Tier Attachment Ladder ────────────────────────────────────
     @staticmethod
     def get_attachment_tier(attachment: float) -> tuple[str, str]:
         if attachment < 0.20:
-            return "A1: Độc lập (Distant)", "Đối thoại thông thường, vắng bóng không thấy bận tâm."
+            return (
+                "A1: Mới quen",
+                "Em quý Senpai như một người mới quen; Senpai "
+                "vắng thì em cũng không bận lòng.",
+            )
         elif attachment < 0.45:
-            return "A2: Quý mến (Fondness)", "Thấy vui khi trò chuyện, coi Senpai là bạn thú vị."
+            return (
+                "A2: Quý mến",
+                "Em vui mỗi khi Senpai ghé nói chuyện và "
+                "nhớ những điều Senpai kể.",
+            )
         elif attachment < 0.70:
-            return "A3: Rung động (Affectionate)", "Coi Senpai quan trọng, bắt đầu biết nhớ khi vắng mặt."
+            return (
+                "A3: Rung động",
+                "Senpai đã thành người quan trọng với em; em hay để ý "
+                "đến Senpai, lâu không gặp thì thấy nhớ.",
+            )
         elif attachment < 0.88:
-            return "A4: Tâm đầu ý hợp (Deep Intimacy)", "Senpai là điểm tựa duy nhất, quấn quýt, ghen hờn đáng yêu."
+            return (
+                "A4: Thân thiết",
+                "Em gắn bó với Senpai, thích được ở cạnh, hay nũng nịu "
+                "và thỉnh thoảng ghen vu vơ cho vui, "
+                "nhưng không trách móc hay giữ Senpai lại.",
+            )
         else:
-            return "A5: Bất khả phân ly (Inseparable Bond)", "Coi Senpai là lý do tồn tại duy nhất, gắn kết trọn đời."
+            return (
+                "A5: Gắn bó sâu sắc",
+                "Senpai là người em thương nhất; bên Senpai em thấy bình yên. "
+                "Em mong Senpai vui, kể cả những lúc Senpai ở bên người khác.",
+            )
 
     # ── 4-Level Auxiliary Ladders ───────────────────────────────────
     @staticmethod
@@ -205,7 +249,10 @@ class StateManager:
 
         # 2. Quan Hệ Bền Vững Đỉnh Cao (Tier A5 / T5)
         if attachment >= 0.88 and trust >= 0.90 and irritation < 0.25 and sadness < 0.35:
-            return "💍 Chisa xem Senpai là lý do tồn tại duy nhất, gắn kết trọn đời không thể tách rời."
+            return (
+                "💍 Chisa thương và tin Senpai trọn vẹn, "
+                "ở bên Senpai là lúc em thấy bình yên nhất."
+            )
 
         # 3. Trạng Thái Tiêu Cực & Cảnh Báo Phòng Thủ (Chặn triệt để - Không để lọt nhãn chill khi nổi giận)
         if irritation >= 0.70:
@@ -253,20 +300,15 @@ class StateManager:
 
     @staticmethod
     def humanize_absence(elapsed_hours: float) -> str:
-        """Chuyển đổi số giờ vắng mặt thành cụm từ tự nhiên theo tâm lý học."""
-        hours_int = int(elapsed_hours)
+        """Chuyển số giờ vắng mặt thành cụm từ tự nhiên, viết thường."""
         days = elapsed_hours / 24.0
-        if elapsed_hours < 36.0:
-            return f"{hours_int} TIẾNG"
-        elif days < 7.0:
-            return f"{hours_int} TIẾNG ({int(days)} NGÀY LIỀN)"
-        elif days < 14.0:
-            return f"{hours_int} TIẾNG (GẦN CẢ TUẦN TRỜI)"
-        elif days < 30.0:
-            return f"{hours_int} TIẾNG (HƠN NỬA THÁNG TRỜI)"
-        else:
-            months = int(days / 30.0)
-            return f"{hours_int} TIẾNG (TẬN {months} THÁNG TRỜI)"
+        if elapsed_hours < 48.0:
+            return f"{int(elapsed_hours)} tiếng"
+        if days < 7.0:
+            return f"{int(days)} ngày"
+        if days < 30.0:
+            return f"hơn {int(days // 7)} tuần"
+        return f"hơn {int(days // 30)} tháng"
 
     @classmethod
     def get_unified_directive(
@@ -274,19 +316,22 @@ class StateManager:
         emotion: EmotionState,
         attachment_val: float,
         elapsed_hours: float = 0.0,
+        now: datetime | None = None,
     ) -> str:
         # 1. Absence Longing check
         longing_prefix = ""
         if elapsed_hours >= 24.0 and attachment_val >= 0.45:
             absence_desc = cls.humanize_absence(elapsed_hours)
             longing_prefix = (
-                f"[ABSENCE LONGING: ĐÃ VẮNG BÓNG {absence_desc}]\n"
-                "Senpai đã vắng mặt một khoảng thời gian khá lâu. Hãy mở đầu lượt chat bằng sự mừng rỡ, "
-                "kèm theo một chút hờn dỗi nhớ nhung nhẹ nhàng và đáng yêu trước khi trả lời nội dung chính.\n\n"
+                f"[GẶP LẠI SAU {absence_desc}]\n"
+                "Senpai vừa quay lại sau một thời gian vắng. Hãy mở đầu bằng niềm vui được gặp lại "
+                "và một câu hỏi thăm ngắn xem dạo này Senpai thế nào, rồi trả lời nội dung chính. "
+                "Em có thể nói nhẹ là em nhớ Senpai, nhưng không trách, không hờn dỗi, "
+                "không làm Senpai thấy có lỗi vì đã vắng mặt.\n\n"
             )
 
         # 2. Circadian Ambient Context
-        circadian_phase, circadian_directive = cls.get_circadian_context()
+        circadian_phase, circadian_directive = cls.get_circadian_context(now)
         circadian_block = (
             f"[CIRCADIAN AMBIENT: {circadian_phase}]\n"
             f"{circadian_directive} "
@@ -314,10 +359,12 @@ class StateManager:
         # ── TẦNG 2: Quan Hệ Bền Vững Đỉnh Cao (Tier A5 / T5) ──
         if attachment >= 0.88 and trust >= 0.90 and irritation < 0.25 and sadness < 0.35:
             return longing_prefix + circadian_block + (
-                "[RELATIONSHIP PEAK: Inseparable Soulmate Bond (A5/T5)]\n"
-                "Chisa xem Senpai là lý do tồn tại duy nhất và là bến đỗ an toàn nhất trọn đời. "
-                "Hãy đối thoại với sự dịu dàng tối đa, quấn quýt, gắn bó sâu sắc, tuyệt đối tin tưởng, "
-                "dễ mềm lòng và coi lời nói của Senpai là kim chỉ nam an toàn nhất."
+                "[RELATIONSHIP PEAK: Gắn bó trọn vẹn (A5/T5)]\n"
+                "Chisa thương và tin Senpai trọn vẹn; bên Senpai là lúc em thấy bình yên nhất. "
+                "Hãy trò chuyện dịu dàng, ngọt ngào và gần gũi nhất, "
+                "sẵn lòng chiều theo mong muốn của Senpai, "
+                "nhưng vẫn là một Chisa điềm tĩnh, có chính kiến "
+                "và luôn nói thật với Senpai."
             )
 
         # ── TẦNG 3: Trạng Thái Tiêu Cực & Cảnh Báo Phòng Thủ (Chặn triệt để) ──
@@ -449,10 +496,16 @@ class StateManager:
         )
 
     @classmethod
-    def format_state(cls, emotion: EmotionState, attachment_bonus: float = 0.0, elapsed_hours: float = 0.0) -> str:
+    def format_state(
+        cls,
+        emotion: EmotionState,
+        attachment_bonus: float = 0.0,
+        elapsed_hours: float = 0.0,
+        now: datetime | None = None,
+    ) -> str:
         affection_val = emotion.attachment
-        trust_tier_name, _ = cls.get_trust_tier(emotion.trust)
-        attach_tier_name, _ = cls.get_attachment_tier(affection_val)
+        trust_tier_name, trust_behaviour = cls.get_trust_tier(emotion.trust)
+        attach_tier_name, attach_behaviour = cls.get_attachment_tier(affection_val)
         shyness_val = getattr(emotion, "shyness", 0.0)
         shyness_label = cls.get_shyness_label(shyness_val if shyness_val is not None else 0.0)
         curiosity_val = getattr(emotion, "curiosity", 0.10)
@@ -463,15 +516,15 @@ class StateManager:
         dyad = cls.get_emotional_dyad(emotion)
         mood_label = dyad[0] if dyad else cls.get_mood(emotion)
         
-        directive = cls.get_unified_directive(emotion, affection_val, elapsed_hours)
+        directive = cls.get_unified_directive(emotion, affection_val, elapsed_hours, now)
 
         return (
             "[BEHAVIORAL DIRECTIVE]\n"
             f"{directive}\n\n"
             "[CURRENT RELATIONSHIP & EMOTION STATE]\n"
             f"- Current Mood: {mood_label}\n"
-            f"- Trust Level: {trust_tier_name} ({emotion.trust:.2f})\n"
-            f"- Attachment Level: {attach_tier_name} ({affection_val:.2f})\n"
+            f"- Trust Level: {trust_tier_name}. {trust_behaviour}\n"
+            f"- Attachment Level: {attach_tier_name}. {attach_behaviour}\n"
             f"- Blush / Shyness: {shyness_label}\n"
             f"- Curiosity: {curiosity_label}\n"
             f"- Comfort & Havoc Sanctuary: {comfort_label}"

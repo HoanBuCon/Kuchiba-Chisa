@@ -1,7 +1,16 @@
 import math
 import time
-from typing import Dict, Any, Optional
+from collections.abc import Mapping
+from dataclasses import replace
+from typing import Any
+
 from app.domain.entities.emotion import EmotionState
+from app.domain.services.emotion_engine import EmotionEngine
+
+AMBIENT_CHANNELS = ("joy", "sadness", "irritation", "shyness", "curiosity", "comfort")
+
+# One room can move a channel at most this far per turn, however strong the stimulus.
+MAX_STIMULUS_PER_TURN = 0.30
 
 
 class AmbientMoodManager:
@@ -14,13 +23,9 @@ class AmbientMoodManager:
     remain strictly individual per user.
     """
 
-    KUUDERE_BASELINE: Dict[str, float] = {
-        "joy": 0.40,
-        "sadness": 0.10,
-        "irritation": 0.10,
-        "shyness": 0.0,
-        "curiosity": 0.20,
-        "comfort": 0.50,
+    # The room relaxes to the same resting point as the speaker, so blending never fakes a mood.
+    KUUDERE_BASELINE: dict[str, float] = {
+        name: EmotionEngine.BASELINES[name] for name in AMBIENT_CHANNELS
     }
 
     # Half-life of 30 minutes (1800 seconds) for transient mood return to equilibrium
@@ -30,9 +35,9 @@ class AmbientMoodManager:
     @classmethod
     def calculate_decay(
         cls,
-        stored_state: Optional[Dict[str, Any]],
-        current_time: Optional[float] = None,
-    ) -> Dict[str, float]:
+        stored_state: dict[str, Any] | None,
+        current_time: float | None = None,
+    ) -> dict[str, float]:
         """
         Applies exponential decay towards the Kuudere baseline:
         E(t) = Baseline + (Stored - Baseline) * exp(-delta_t / tau)
@@ -55,10 +60,46 @@ class AmbientMoodManager:
         return decayed
 
     @classmethod
+    def stimulus_delta(
+        cls, before: EmotionState, sentiment: Mapping[str, Any]
+    ) -> dict[str, float]:
+        """
+        What this turn alone adds to the room: no decay of the speaker's own mood, bounded per turn.
+        """
+        # A clock in the future gives zero elapsed time, so the engine's decay term is exactly zero.
+        fresh = replace(before, updated_at=int(time.time() * 1000) + 60_000)
+        delta = EmotionEngine().update(fresh, sentiment_analysis=dict(sentiment))
+        return {
+            name: max(
+                -MAX_STIMULUS_PER_TURN,
+                min(MAX_STIMULUS_PER_TURN, float(getattr(delta, name))),
+            )
+            for name in AMBIENT_CHANNELS
+        }
+
+    @classmethod
+    def blend_ambient_into_emotion(
+        cls,
+        emotion: EmotionState,
+        ambient_mood: Mapping[str, float],
+        weights: Mapping[str, float],
+    ) -> None:
+        """
+        Prompt value = baseline + personal deviation + w * room deviation, so a room mood
+        colours the speaker's mood instead of replacing it (EMO-006).
+        """
+        for name in AMBIENT_CHANNELS:
+            base = cls.KUUDERE_BASELINE[name]
+            personal = float(getattr(emotion, name, base))
+            room = float(ambient_mood.get(name, base))
+            blended = base + (personal - base) + weights.get(name, 0.0) * (room - base)
+            setattr(emotion, name, max(0.0, min(1.0, blended)))
+
+    @classmethod
     def synthesize_ambient_into_emotion(
         cls,
         emotion: EmotionState,
-        ambient_mood: Dict[str, float],
+        ambient_mood: dict[str, float],
     ) -> None:
         """
         Blends the server-level ambient mood into the speaker's transient emotion channels.
@@ -78,8 +119,8 @@ class AmbientMoodManager:
     def extract_ambient_snapshot(
         cls,
         emotion: EmotionState,
-        timestamp: Optional[float] = None,
-    ) -> Dict[str, Any]:
+        timestamp: float | None = None,
+    ) -> dict[str, Any]:
         """
         Captures the post-interaction transient emotion channels to persist as the new
         Server-Level Ambient State.
@@ -96,7 +137,7 @@ class AmbientMoodManager:
         }
 
     @classmethod
-    def describe_ambient_mood(cls, ambient: Optional[Dict[str, float]]) -> str:
+    def describe_ambient_mood(cls, ambient: dict[str, float] | None) -> str:
         """
         Generates a natural, humanized Vietnamese description of the server-level ambient emotional state.
         """

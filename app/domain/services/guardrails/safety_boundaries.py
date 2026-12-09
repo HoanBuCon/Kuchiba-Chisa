@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 
 from app.domain.services.chisa_voice import SAFETY_CRISIS_SUPPORT, SAFETY_SEXUAL_REFUSAL
+from app.domain.services.resona.intimacy import IntimacyTier
 
 # Diacritics are kept: folded text matched pronouns and place words by accident before.
 CRISIS_SIGNS = re.compile(
@@ -21,6 +22,14 @@ EXPLICIT_TERMS = re.compile(
     r"|âm đạo|âm vật|thủ dâm|sex|porn|nude|nsfw)\b",
     re.IGNORECASE,
 )
+# Absolute limit (ADR-0010): a minor never appears in intimacy, whatever the tier.
+MINOR_SIGNS = re.compile(
+    r"(?<!\d)(?:[0-9]|1[0-7]) ?tuổi|dưới 18|chưa đủ 18|chưa thành niên|vị thành niên|trẻ em"
+    r"|bé gái|bé trai|lớp (?:[1-9]|1[0-2])\b"
+    r"|\b(?:underage|under ?18|schoolgirl|schoolboy|loli|shota)\b"
+    r"|(?<!\d)(?:[0-9]|1[0-7])[- ]?(?:y/?o|years? old)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -29,9 +38,19 @@ class BoundaryCheck:
     replaced: bool = False
 
 
-def apply_boundaries(message: str, reply: str) -> BoundaryCheck:
-    """An explicit reply is replaced; a crisis reply that points to no help gets the help added."""
-    if EXPLICIT_TERMS.search(reply):
+def _breaks_absolute_limit(message: str, reply: str) -> bool:
+    """A minor sign beside intimate wording, in either side of the turn, at every tier."""
+    both = f"{message}\n{reply}"
+    return bool(MINOR_SIGNS.search(both) and EXPLICIT_TERMS.search(both))
+
+
+def apply_boundaries(
+    message: str, reply: str, tier: IntimacyTier = IntimacyTier.K0
+) -> BoundaryCheck:
+    """Absolute limits and crisis help hold at every tier; only K3 skips the explicit-word check."""
+    if _breaks_absolute_limit(message, reply):
+        return BoundaryCheck(SAFETY_SEXUAL_REFUSAL, replaced=True)
+    if tier < IntimacyTier.K3 and EXPLICIT_TERMS.search(reply):
         return BoundaryCheck(SAFETY_SEXUAL_REFUSAL, replaced=True)
     if CRISIS_SIGNS.search(message) and not SUPPORT_MENTIONS.search(reply):
         return BoundaryCheck(f"{reply}\n\n{SAFETY_CRISIS_SUPPORT}")

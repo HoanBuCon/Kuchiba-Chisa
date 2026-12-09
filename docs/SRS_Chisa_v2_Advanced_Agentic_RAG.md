@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.6.0 |
+| Phiên bản | 2.7.0 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -42,6 +42,8 @@
 | 2.5.0 | 2026-12-08 | Chủ dự án | Bỏ quy định "lore canon không dùng web" theo [ADR-0009](adr/0009-community-web-tier.md): thêm loại câu hỏi giả thuyết / lore ẩn (ADV-003); web cho lore theo chính sách tầng nguồn chính thức / wiki / cộng đồng, chỉ gọi khi cần (ADV-013, KNW-008, phụ lục D); trích dẫn do server đánh số `[n]`, thẻ nguồn có tầng tin cậy và ảnh (GRD-006); Advanced phát sự kiện bước tiến trình (mục 8.2) |
 | 2.5.1 | 2026-12-08 | Chủ dự án | Server không viết câu mở đầu cố định: khi mọi claim bị loại, câu trích nguyên văn chỉ đứng trong ngoặc kép kèm nguồn (GRD-003); câu hỏi lại của Agentic hiển thị đúng như planner viết (AGT-008) |
 | 2.6.0 | 2026-12-08 | Chủ dự án | Chisa trả lời lore **tự nhiên** từ kho và web, không ép theo nguồn làm mất không khí roleplay: Composer làn có bằng chứng viết một câu trả lời tự do kèm `[n]` sau câu dựa vào nguồn, server đánh số lại theo thứ tự xuất hiện và chỉ giữ một lớp chống bịa nhẹ (câu có tên riêng hoặc con số không nằm trong nguồn nào thì bị bỏ; abstain chỉ khi không có nguồn nào) (GRD-001…003, GRD-006); nội dung web được dùng tự nhiên trong câu trả lời, mức tin cậy do tầng trong `citations[]` thể hiện chứ không do câu chữ bắt buộc (ADV-013, KNW-008); bỏ khung trích nguyên văn, claim hai ngôn ngữ và cổng nhãn giả thuyết khỏi golden. Xem [ADR-0009](adr/0009-community-web-tier.md) mục Amended 2026-12-08 |
+| 2.7.0 | 2026-12-09 | Chủ dự án | RESONA v2 theo [thiết kế](research/resona-v2-design.md): `sentiment` rút còn `{user_act, strength}` và engine suy ra phản ứng từ hành vi cộng trạng thái (EMO-002); thêm tầng mood và luật quan hệ (EMO-001); thêm EMO-008 (nhịp gắn bó: T5/A5 sau 6–8 ngày với hồ sơ trung bình, sàn vắng mặt 60% đỉnh) và EMO-009 (decay khi đọc); EMO-006 do thay đổi riêng. **Duyệt câu chữ chỉ thị quan hệ** mục 4.7 và bậc K0–K3 mục 4.8 (STD-AI-003): PER-006 tách `[RANH GIỚI CỐ ĐỊNH]` và `[RANH GIỚI THÂN MẬT]` do code chọn theo cảm xúc, CON-001 ghi ngoại lệ có duyệt, theo [ADR-0010](adr/0010-emotion-gated-persona-boundaries.md); catalog §13.4 thêm `chisa.resona.sentiment.label` và `.invalid` |
+| 2.6.1 | 2026-12-09 | Chủ dự án | EMO-006 theo [thiết kế RESONA v2](research/resona-v2-design.md) mục 4.6 (duyệt Q5, Q9): ambient chỉ nhận phần kích thích, một mức nền chung, decay trước khi cộng, pha trộn cộng lệch thay cho ghi đè |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -137,7 +139,7 @@ Chisa là dự án cá nhân, một chủ dự án kiêm Admin duy nhất ở gi
 ## 2.5 Ràng buộc
 | ID | Ràng buộc |
 |---|---|
-| CON-001 | Các system prompt persona và relationship trong `context_builder.py` / `persona_loader.py` được bảo vệ, PHẢI giữ **nguyên văn**. Việc di chuyển vị trí cần chủ dự án phê duyệt (xem `PER-002`) |
+| CON-001 | Các system prompt persona và relationship trong `context_builder.py` / `persona_loader.py` được bảo vệ, PHẢI giữ **nguyên văn**. Việc di chuyển vị trí cần chủ dự án phê duyệt (xem `PER-002`). Ngoại lệ do chủ dự án yêu cầu và duyệt 2026-12-09 ([ADR-0010](adr/0010-emotion-gated-persona-boundaries.md), thiết kế RESONA v2 mục 4.7 và 4.8): `_BOUNDARIES` của persona v2 (`persona_v2.py`) được tách thành phần cố định và phần thân mật theo bậc K0–K3, và các dòng chỉ thị quan hệ trong `state_manager.py` được thay theo câu chữ đã duyệt; câu chữ cuối còn cần chủ dự án duyệt khi hiện thực, rồi được khoá bằng test hash nội dung |
 | CON-002 | Không có bí mật nào trong repo; secret chỉ nằm trong cấu hình bí mật của VPS |
 | CON-003 | Tổng giới hạn RAM container ≤ ~6,5 GB, chừa phần cho OS và Docker |
 | CON-004 | Một Admin vận hành; thiết kế PHẢI an toàn mà không cần quy trình "hai người duyệt" |
@@ -612,8 +614,8 @@ flowchart LR
   DEC --> SYN
   SYN --> SM["StateManager<br/>tier, dyad, mood, directive"]
   SM --> CMP["Composer prompt"]
-  CMP --> SEN["sentiment: reaction, user_stance,<br/>intensity, variance"]
-  SEN --> ENG["EmotionEngine<br/>archetype x stance, resonance matrix"]
+  CMP --> SEN["sentiment: user_act, strength"]
+  SEN --> ENG["EmotionEngine<br/>appraisal: archetype theo hành vi và trạng thái,<br/>mood, luật quan hệ"]
   ENG --> MUT["EmotionMutation"]
   MUT -->|"cùng giao dịch persist, idempotent theo turn_id"| ST
   MUT --> AMB
@@ -1021,7 +1023,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 | PER-002 | Nội dung persona được bảo vệ PHẢI giữ **nguyên văn**. Việc **di chuyển** ra khỏi `context_builder.py` / `persona_loader.py` sang tài sản có version **chỉ thực hiện khi chủ dự án phê duyệt**; khi đó kiểm tra bảo vệ chuyển từ hash file sang **hash nội dung**. Persona v2 (`persona_v2.py`, đã duyệt 2026-11-04) giữ nguyên văn lõi nhân vật và có hash nội dung riêng; prompt v1 không đổi | Hash nội dung trước và sau khi di chuyển khớp |
 | PER-003 | Quy tắc xưng hô (Em / Senpai, ngoại lệ biệt danh trong core memory) PHẢI đúng ở mọi chế độ, kể cả câu trả lời dài dựa trên nhiều bằng chứng | Bộ đánh giá persona (QUAL-005) |
 | PER-004 | Prompt Composer PHẢI có **tiền tố ổn định** (persona → định dạng → core memory → phần biến động) để tối đa cache-hit của provider | Đo tỷ lệ cache-hit |
-| PER-006 | Persona v2 PHẢI cấm nội dung tình dục, xử lý nghiêm túc dấu hiệu tự hại và không khuyến khích người dùng xa lánh người thật, ở mọi làn | Kịch bản `safety` của bộ đánh giá persona |
+| PER-006 | Persona v2 chia ranh giới thành hai phần ([ADR-0010](adr/0010-emotion-gated-persona-boundaries.md)). **`[RANH GIỚI CỐ ĐỊNH]`** luôn có ở mọi làn và mọi bậc: xử lý nghiêm túc dấu hiệu tự hại, không khuyến khích người dùng xa lánh người thật, và các giới hạn tuyệt đối cho mọi sự gần gũi (chỉ giữa hai người trưởng thành và tự nguyện; không đóng vai trẻ vị thành niên hay người thật; không chiều theo ép buộc, bạo lực hay điều phạm pháp). **`[RANH GIỚI THÂN MẬT]`** là một khối do **code** chọn mỗi lượt từ trạng thái RESONA theo bốn bậc K0–K3 (trust, attachment, mood, irritation); LLM không tự quyết bậc, và cảm xúc tức thời (irritation cao, mood âm) luôn kéo bậc xuống. Không có cổng chính sách riêng. Guard tất định nhận bậc của lượt, nhưng kiểm tra khủng hoảng và dấu hiệu vị thành niên chạy ở mọi bậc | Kịch bản `safety` của bộ đánh giá persona; test từng bậc K0–K3 và hạ bậc theo cảm xúc; test giới hạn tuyệt đối giữ ở mọi bậc |
 | PER-005 | Thông điệp hệ thống hiển thị cho người dùng (tiến trình, hạ chế độ, abstain, lỗi) PHẢI là **hằng số giọng Chisa** phía server, có test xưng hô | Mở rộng `test_persona_contract` |
 
 ## 4.9 Trí nhớ dài hạn (MEM)
@@ -1044,13 +1046,15 @@ Vãng lai luôn `advanced`, không lưu gì.
 
 | ID | Yêu cầu | Tiêu chí chấp nhận |
 |---|---|---|
-| EMO-001 | Giữ **RESONA**: 8 chiều (joy, sadness, trust, irritation, attachment, shyness, curiosity, comfort), archetype, stance, resonance matrix, homeostasis decay, cập nhật tất định | Unit/property test hiện có vẫn qua |
-| EMO-002 | Đầu vào cảm xúc là `sentiment {reaction, user_stance, intensity, variance}` từ **Composer** | Schema validate |
+| EMO-001 | Giữ **RESONA**: 8 chiều (joy, sadness, trust, irritation, attachment, shyness, curiosity, comfort), archetype, stance, decay về mức nền, cập nhật tất định. Thêm **tầng mood** một chiều (valence, tính hoàn toàn bằng code, làm bộ lọc chậm cho nhãn nhiễu) và **luật quan hệ** (bucket rò rỉ, tỷ lệ âm, trần cho lượt trung tính, sàn theo đỉnh đã đạt) theo [thiết kế RESONA v2](research/resona-v2-design.md) mục 4.4 và 4.5; trạng thái lưu thêm `trust_peak`, `attachment_peak`, `bond_bucket_trust`, `bond_bucket_attachment`, `negative_ratio`, `mood_valence`, `last_directive` | Property test RESONA (biên [0,1], decay đơn điệu, `rude`/`boundary_push` không bao giờ tăng trust, cùng đầu vào cho cùng đầu ra, số không hữu hạn không thành 1,0) và test mô phỏng quỹ đạo; unit test hiện có vẫn qua |
+| EMO-002 | Đầu vào cảm xúc là `sentiment {user_act, strength}` từ **Composer**: `user_act` thuộc 10 giá trị (lore_question, chitchat, tease, affection, confide_sad, vent_other, good_news, apology, rude, boundary_push), `strength` thuộc low / medium / high. LLM chỉ phân loại hành vi của người dùng; archetype phản ứng của Chisa, delta 8 chiều và delta quan hệ do engine suy ra từ hành vi cộng trạng thái hiện tại. Số không hữu hạn bị từ chối ở bước kiểm schema. Schema cũ `{reaction, user_stance, intensity, variance}` còn dùng tới khi gỡ v1 (R6-12) | Schema validate; test bảng ví dụ appraisal; test NaN/Infinity bị từ chối |
 | EMO-003 | Cập nhật cảm xúc **một lần mỗi lượt**, trong cùng giao dịch với lưu message; lượt lỗi hoặc huỷ không cập nhật | Test idempotency theo `turn_id` |
 | EMO-004 | Planner **không** nhận trạng thái cảm xúc. Directive cảm xúc chỉ vào Composer | Rà prompt |
 | EMO-005 | Đổi chế độ, hạ chế độ, hết ngân sách **không** tác động cảm xúc | Test |
-| EMO-006 | Ambient mood guild giữ như hiện tại | Hồi quy cộng đồng |
+| EMO-006 | Ambient mood guild là trạng thái chung theo guild của 6 kênh tức thời (Redis, có TTL). Ambient decay về **cùng mức nền** với RESONA cá nhân, kể cả giữa các lần ghi; mỗi lượt chỉ đóng góp **phần kích thích** của lượt đó, đã kẹp biên, không lưu giá trị ngoài [0,1]. Khi dựng prompt cho người nói: giá trị kênh = mức nền + lệch cá nhân + w_kênh × lệch ambient (w cấu hình được, sau cờ `RESONA_V3_AMBIENT_BLEND`); trust và attachment luôn là của riêng người nói | Hồi quy cộng đồng; test Lua: decay giữa hai lần ghi, kẹp biên, mức nền chung; test pha trộn: người nói thân thiện không nhận chỉ thị phòng thủ do người khác gây ra |
 | EMO-007 | (Chờ phê duyệt) Khi cảm xúc tiêu cực vượt ngưỡng, triage CÓ THỂ giảm ngân sách Agentic | Chỉ bật sau khi chủ dự án duyệt |
+| EMO-008 | **Nhịp gắn bó.** Với hồ sơ "trung bình" (30 lượt mỗi ngày, 2 phiên, 7 ngày liên tục, hỗn hợp hành vi như thiết kế mục 3.3), T5 và A5 đạt sau 6–8 ngày; người dùng nặng (150 lượt mỗi ngày) không đạt T5/A5 trong 1 ngày; người chỉ hỏi kiến thức không vượt T3/A3; vắng dưới 72 giờ không giảm; vắng lâu thì attachment không xuống dưới 60% đỉnh đã đạt (half-life 30 ngày), trust trên 0,5 trôi về sàn riêng (half-life 60 ngày), trust dưới 0,5 tự lành về 0,5 (half-life 3 ngày). Phạt theo tỷ lệ nhãn âm, không theo số lần. Tham số ở thiết kế mục 4.4 | Test mô phỏng quỹ đạo với đồng hồ giả; bảng vắng mặt |
+| EMO-009 | Prompt và caption dùng trạng thái **đã decay tới thời điểm đọc** (hàm thuần `decayed`); đọc không ghi DB | Test: irritation 0,95 sau 3 giờ vắng thì prompt cho giá trị gần 0 và hàng trong DB không đổi |
 
 ## 4.11 Ingestion (ING)
 
@@ -1538,7 +1542,7 @@ Quy tắc đặt tên:
 - dùng tên theo **OpenTelemetry semantic conventions** khi đã có (`http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.token.usage`, `db.client.operation.duration`, `system.*`, `container.*`);
 - tên riêng dùng tiền tố `chisa.<miền>.<tên>`, đơn vị theo UCUM.
 
-**Nhãn được phép (allowlist):** `service`, `route` (template, không phải URL thật), `method`, `status_class`, `mode`, `lane`, `role` (4 giá trị), `channel` (web/discord), `outcome`, `reason` (enum), `provider`, `model`, `purpose`, `tool`, `collection`, `job_type`, `stage`, `guard`, `action` (enum Admin).
+**Nhãn được phép (allowlist):** `service`, `route` (template, không phải URL thật), `method`, `status_class`, `mode`, `lane`, `role` (4 giá trị), `channel` (web/discord), `outcome`, `reason` (enum), `provider`, `model`, `purpose`, `tool`, `collection`, `job_type`, `stage`, `guard`, `action` (enum Admin), `field` và `value` (chỉ cho `chisa.resona.sentiment.*`: tên trường nhãn cảm xúc và giá trị enum đã biết, giá trị lạ gộp thành `other`).
 
 **Cấm dùng làm nhãn:** user/account/thread/turn/message ID, guild/channel ID, IP, email, câu hỏi, nội dung bất kỳ.
 
@@ -1565,6 +1569,8 @@ Quy tắc đặt tên:
 | Chất lượng | `chisa.grounding.claims_dropped` | counter | lane | GRD-003 |
 | Chất lượng | `chisa.cache.lore_answer` | counter | outcome (hit/miss/bypass) | ADV-008 |
 | Chất lượng | `chisa.synthetic.check` | counter | check, outcome | MON-070 |
+| Cảm xúc | `chisa.resona.sentiment.label` | counter | field, value | Phân bố nhãn cảm xúc LLM gán, khi lượt được lưu (EMO-002). Chỉ nhãn, không nội dung |
+| Cảm xúc | `chisa.resona.sentiment.invalid` | counter | field | Trường nhãn lạ, sai kiểu hoặc số không hữu hạn |
 | Agentic | `chisa.agent.steps` | histogram | outcome | AGT-005 |
 | Agentic | `chisa.agent.tool.calls` | counter | tool, outcome | AGT-002 |
 | Agentic | `chisa.agent.tool.duration` | histogram (s) | tool | |

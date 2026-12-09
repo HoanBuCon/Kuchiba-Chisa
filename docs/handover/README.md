@@ -27,6 +27,12 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-09 | RESONA | [P0: đồng hồ tiêm được, property test, hồi quy quỹ đạo, decay khi đọc (EMO-001, EMO-009)](2026-12-09_resona-p0-core.md) |
+| 2026-12-09 | RESONA | [Nền tảng RESONA v2: cột quan hệ, counter nhãn, số hữu hạn, SRS 2.7.0 (EMO-001/002/008/009, PER-006)](2026-12-09_resona-foundations.md) |
+| 2026-12-09 | RESONA | [P2.2/P2.3: quan hệ theo hành vi, vắng mặt theo đỉnh, mood và vùng trễ chỉ thị (EMO-001, EMO-008)](2026-12-09_resona-p2-relationship.md) |
+| 2026-12-09 | RESONA | [Sửa ambient guild và pha trộn cộng lệch (EMO-006)](2026-12-09_resona-ambient-blend.md) |
+| 2026-12-09 | RESONA | [P3.2: thẩm định `user_act`/`strength` thành delta cảm xúc (EMO-001, EMO-002)](2026-12-09_resona-p3-appraisal.md) |
+| 2026-12-09 | RESONA | [Chỉ thị quan hệ mới và ranh giới thân mật K0-K3](2026-12-09_resona-p4-boundaries.md) |
 | 2026-12-08 | Triển khai | [Cloudflare edge: IP thật, heartbeat SSE, Tunnel tùy chọn](2026-12-08_cloudflare-edge.md) |
 | 2026-12-08 | Web | [Cloudflare Turnstile chống bot (IAM-004, IAM-007)](2026-12-08_turnstile.md) |
 | 2026-12-08 | Công cụ | [`make env`: đồng bộ và sắp xếp file .env (STD-SEC-002)](2026-12-08_make-env.md) |
@@ -124,3 +130,4 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-09 | Tracing | [Span Agentic nằm trọn dưới `chat.turn` (ADR-0007)](2026-12-09_tracing-agent-nesting.md) |
 | 2026-12-09 | Deploy | [Email ACME tuỳ chọn ở chế độ Tunnel](2026-12-09_caddy-acme-tunnel.md) |
 | 2026-12-09 | Deploy | [Lệnh làm mới dải IP Cloudflare](2026-12-09_cloudflare-ips-refresh.md) |
+| 2026-12-09 | Đánh giá | [Bộ đánh giá cảm xúc RESONA v2: nhãn hành vi và 36 kịch bản (E1, E2)](2026-12-09_resona-eval-suites.md) |

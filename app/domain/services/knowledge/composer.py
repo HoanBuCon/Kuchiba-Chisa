@@ -28,6 +28,7 @@ from app.domain.services.knowledge.context_packer import (
     without_source_label,
 )
 from app.domain.services.knowledge.web_context import WebSource
+from app.domain.services.resona.intimacy import IntimacyTier, intimacy_tier
 
 INTENT_NAME = "lore"
 COMPANION_INTENT = "conversational"
@@ -82,6 +83,8 @@ class ComposedAnswer:
     # Machine-readable outcome: answered, listed, no_evidence, invalid_output,
     # unsupported_answer or output_leakage.
     status: str = "answered"
+    # The tier the prompt was built with; the boundary guard reads it, and K0 is the strict default.
+    intimacy: IntimacyTier = IntimacyTier.K0
 
 
 def web_evidence_id(source: WebSource) -> str:
@@ -324,6 +327,7 @@ class GroundedComposer:
             abstained=False,
             citations=self._citations(cited),
             sentiment=response.parsed.get("sentiment", {}),
+            intimacy=intimacy_tier(emotion),
         )
 
     def _citations(self, cited: Sequence[_Source]) -> tuple[CitationSnapshot, ...]:
@@ -385,6 +389,7 @@ class GroundedComposer:
             abstained=False,
             sentiment=response.parsed.get("sentiment", {}),
             status="companion",
+            intimacy=intimacy_tier(emotion),
         )
 
     def _prompt(

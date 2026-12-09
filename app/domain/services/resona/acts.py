@@ -1,0 +1,81 @@
+"""Behaviour labels the relationship and mood layers read from a turn's sentiment (EMO-001)."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from enum import StrEnum
+from typing import Any
+
+
+class UserAct(StrEnum):
+    LORE_QUESTION = "lore_question"
+    CHITCHAT = "chitchat"
+    TEASE = "tease"
+    AFFECTION = "affection"
+    CONFIDE_SAD = "confide_sad"
+    VENT_OTHER = "vent_other"
+    GOOD_NEWS = "good_news"
+    APOLOGY = "apology"
+    RUDE = "rude"
+    BOUNDARY_PUSH = "boundary_push"
+
+
+class Strength(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+LORE_QUESTION = UserAct.LORE_QUESTION
+CHITCHAT = UserAct.CHITCHAT
+TEASE = UserAct.TEASE
+AFFECTION = UserAct.AFFECTION
+CONFIDE_SAD = UserAct.CONFIDE_SAD
+VENT_OTHER = UserAct.VENT_OTHER
+GOOD_NEWS = UserAct.GOOD_NEWS
+APOLOGY = UserAct.APOLOGY
+RUDE = UserAct.RUDE
+BOUNDARY_PUSH = UserAct.BOUNDARY_PUSH
+
+NEGATIVE_ACTS = frozenset({RUDE, BOUNDARY_PUSH})
+
+STRENGTH_FACTORS: dict[str, float] = {Strength.LOW: 0.6, Strength.MEDIUM: 1.0, Strength.HIGH: 1.3}
+DEFAULT_STRENGTH = Strength.MEDIUM
+
+# The current schema has no behaviour label, so a stance maps to the closest act. A neutral
+# turn is read as a lore question: the cautious choice, because that act is capped at T3/A3.
+ACT_BY_STANCE = {
+    "neutral": LORE_QUESTION,
+    "playful": TEASE,
+    "loving": AFFECTION,
+    "vulnerable": CONFIDE_SAD,
+    "hostile": RUDE,
+}
+LOW_INTENSITY_MAX = 0.4
+HIGH_INTENSITY_MIN = 0.75
+
+
+def strength_factor(strength: str) -> float:
+    return STRENGTH_FACTORS.get(strength, STRENGTH_FACTORS[DEFAULT_STRENGTH])
+
+
+def _strength_from_intensity(raw_intensity: Any) -> str:
+    try:
+        intensity = float(raw_intensity)
+    except (TypeError, ValueError):
+        return DEFAULT_STRENGTH
+    if not math.isfinite(intensity):
+        return DEFAULT_STRENGTH
+    if intensity <= LOW_INTENSITY_MAX:
+        return "low"
+    return "high" if intensity >= HIGH_INTENSITY_MIN else DEFAULT_STRENGTH
+
+
+def act_and_strength(sentiment: Mapping[str, Any]) -> tuple[str | None, str]:
+    """The behaviour act (None when unreadable) and strength of a sentiment mapping."""
+    act = sentiment.get("user_act") or ACT_BY_STANCE.get(str(sentiment.get("user_stance")))
+    strength = sentiment.get("strength")
+    if strength not in STRENGTH_FACTORS:
+        strength = _strength_from_intensity(sentiment.get("intensity"))
+    return (act if isinstance(act, str) else None), str(strength)
