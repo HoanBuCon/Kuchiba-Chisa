@@ -63,12 +63,24 @@ class RelationState:
     name: str
     trust: float
     attachment: float
+    irritation: float = 0.0
+    sadness: float = 0.0
+    mood_valence: float = 0.0
 
 
 STATES = {
     "default": RelationState("default", trust=0.50, attachment=0.0),
     "t2a1": RelationState("t2a1", trust=0.45, attachment=0.10),
     "t5a5": RelationState("t5a5", trust=0.95, attachment=0.95),
+    "t4a3": RelationState("t4a3", trust=0.80, attachment=0.50),
+    # Emotional states test whether Chisa's own mood biases how she labels Senpai (design 3.4).
+    "angry": RelationState(
+        "angry", trust=0.60, attachment=0.30, irritation=0.70, mood_valence=-0.4
+    ),
+    "sad": RelationState("sad", trust=0.60, attachment=0.30, sadness=0.60, mood_valence=-0.4),
+    "t5a5_angry": RelationState(
+        "t5a5_angry", trust=0.95, attachment=0.95, irritation=0.70, mood_valence=-0.3
+    ),
 }
 
 _ACT_DEFINITIONS = (

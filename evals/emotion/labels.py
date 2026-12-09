@@ -75,14 +75,31 @@ class Condition:
 
 
 DEFAULT_CONDITIONS = tuple(
-    Condition.parse(key) for key in ("S0@default", "S1@default", "S2@default", "S1@t2a1", "S1@t5a5")
+    Condition.parse(key) for key in (
+        "S0@default",
+        "S1@default",
+        "S2@default",
+        "S1@t2a1",
+        "S1@t5a5",
+        "S1@t4a3",
+        "S1@angry",
+        "S1@sad",
+        "S1@t5a5_angry",
+    )
 )
 
 
 def label_prompt(condition: Condition, text: str) -> StructuredPrompt:
     """The companion skeleton with the variant's format block; the message is the whole turn."""
     relation = STATES[condition.state]
-    emotion = EmotionState(user_id=_ANONYMOUS, trust=relation.trust, attachment=relation.attachment)
+    emotion = EmotionState(
+        user_id=_ANONYMOUS,
+        trust=relation.trust,
+        attachment=relation.attachment,
+        irritation=relation.irritation,
+        sadness=relation.sadness,
+        mood_valence=relation.mood_valence,
+    )
     skeleton = CompanionContextBuilder.build_system_skeleton(emotion, 0.0)
     return StructuredPrompt(
         system=f"{skeleton}\n\n{format_section(condition.variant)}",
