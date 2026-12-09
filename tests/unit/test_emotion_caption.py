@@ -130,7 +130,10 @@ def test_caption_inseparable_bond():
         comfort=0.60
     )
     caption = StateManager.get_emotion_summary_caption(state)
-    assert "lý do tồn tại duy nhất" in caption or "gắn kết trọn đời" in caption
+    assert caption == (
+        "💍 Chisa thương và tin Senpai trọn vẹn, ở bên Senpai là lúc em thấy bình yên nhất."
+    )
+    assert "lý do tồn tại duy nhất" not in caption
 
 
 def test_caption_baseline_calm():

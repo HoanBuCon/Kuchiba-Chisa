@@ -32,13 +32,13 @@ def test_trust_5_tier_ladder_and_compliance():
     print(f"  • Trust=0.82 -> Tier: '{t4_tier}'")
     print(f"  • Directive T4: {t4_directive}\n")
     assert "T4" in t4_tier and "Tri kỷ" in t4_tier
-    assert "mềm lòng" in t4_directive or "chiều theo" in t4_directive
+    assert "xuôi theo ý Senpai" in t4_directive
 
     # T5 Devoted Trust (>=0.90)
     s_t5 = EmotionState(user_id=uuid.uuid4(), trust=0.95)
     t5_tier, _ = StateManager.get_trust_tier(s_t5.trust)
     print(f"  • Trust=0.95 -> Tier: '{t5_tier}'")
-    assert "T5" in t5_tier and "Tuyệt đối" in t5_tier
+    assert "T5" in t5_tier and "Tin cậy trọn vẹn" in t5_tier
 
     print("  ✓ PASS: Thang đo 5 Nấc Tin tưởng (Trust Ladder) hoạt động chuẩn xác!")
 
@@ -52,19 +52,19 @@ def test_attachment_5_tier_and_absence_longing():
     s_a1 = EmotionState(user_id=uuid.uuid4(), attachment=0.10)
     a1_tier, _ = StateManager.get_attachment_tier(s_a1.attachment)
     print(f"  • Attachment=0.10 -> Tier: '{a1_tier}'")
-    assert "A1" in a1_tier and "Độc lập" in a1_tier
+    assert "A1" in a1_tier and "Mới quen" in a1_tier
 
     # A4 Deep Intimacy
     s_a4 = EmotionState(user_id=uuid.uuid4(), attachment=0.78, trust=0.80)
     a4_tier, _ = StateManager.get_attachment_tier(s_a4.attachment)
     print(f"  • Attachment=0.78 -> Tier: '{a4_tier}'")
-    assert "A4" in a4_tier and "Tâm đầu ý hợp" in a4_tier
+    assert "A4" in a4_tier and "Thân thiết" in a4_tier
 
     # Absence Longing test: Senpai quay lại sau 48 tiếng
     prompt_longing = StateManager.format_state(s_a4, elapsed_hours=48.0)
     print(f"  • Directive khi vắng bóng 48h:\n{prompt_longing}\n")
-    assert "[ABSENCE LONGING: ĐÃ VẮNG BÓNG 48 TIẾNG" in prompt_longing
-    assert "nhớ nhung" in prompt_longing or "hờn dỗi" in prompt_longing
+    assert "[GẶP LẠI SAU 2 ngày]" in prompt_longing
+    assert "không trách, không hờn dỗi" in prompt_longing
 
     print("  ✓ PASS: Thang đo Gắn bó & Hiệu ứng Nhớ nhung theo Thời gian kích hoạt hoàn hảo!")
 

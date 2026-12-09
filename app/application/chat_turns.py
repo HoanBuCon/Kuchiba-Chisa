@@ -498,7 +498,7 @@ def _web_outcome(steps: AdvancedSteps, web: WebFindings) -> dict[str, Any]:
 
 def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
     """A refused reply keeps no sentiment, so it cannot move Chisa's emotions (EMO-002)."""
-    check = apply_boundaries(message, answer.text)
+    check = apply_boundaries(message, answer.text, answer.intimacy)
     if check.replaced:
         return ComposedAnswer(check.text, abstained=False, status=STATUS_BOUNDARY_REFUSED)
     return replace(answer, text=check.text)

@@ -116,7 +116,7 @@ def test_the_prompt_carries_the_relationship_state_and_the_message_alone() -> No
     assert prompt.user_message == "Chào Chisa"
     assert prompt.history == []
     assert prompt.temperature == labels.LABEL_TEMPERATURE
-    assert "0.95" in prompt.system
+    assert "T5: Tin cậy trọn vẹn" in prompt.system
     assert STATES["t2a1"].trust == 0.45
 
 
