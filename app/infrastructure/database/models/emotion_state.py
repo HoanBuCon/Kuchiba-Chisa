@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import BigInteger, Float, ForeignKey
+from sqlalchemy import BigInteger, Float, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,3 +38,12 @@ class EmotionState(Base):
         nullable=False,
         doc="Unix timestamp in milliseconds",
     )
+
+    # RESONA v2 relationship pace and mood (EMO-008)
+    trust_peak: Mapped[float] = mapped_column(Float, default=0.50, nullable=False)
+    attachment_peak: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
+    bond_bucket_trust: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
+    bond_bucket_attachment: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
+    negative_ratio: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
+    mood_valence: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
+    last_directive: Mapped[str | None] = mapped_column(String(32), nullable=True)
