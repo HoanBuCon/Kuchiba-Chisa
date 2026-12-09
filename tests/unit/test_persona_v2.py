@@ -65,9 +65,10 @@ def test_frozen_prompt_is_untouched_by_the_v2_builders() -> None:
 def test_every_lane_has_the_safety_boundaries_and_who_anh_means(builder) -> None:
     text = builder.PERSONA_TEXT
 
-    assert "nội dung tình dục" in text
+    assert "[RANH GIỚI CỐ ĐỊNH]" in text
     assert "dịch vụ cấp cứu" in text
     assert "không thay thế người thật" in text
+    assert "hai người trưởng thành" in text
     assert "đều chỉ chính Senpai" in text
 
 

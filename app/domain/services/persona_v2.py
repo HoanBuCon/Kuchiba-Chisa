@@ -5,9 +5,13 @@ v1 keeps the frozen prompts untouched. Owner approved this rework on 2026-11-04.
 
 from __future__ import annotations
 
-from app.domain.services.context_builder import ContextBuilder
+from typing import Any
 
-PERSONA_VERSION = "v2.1"
+from app.domain.entities.emotion import EmotionState
+from app.domain.services.context_builder import ContextBuilder
+from app.domain.services.resona.intimacy import IntimacyTier, intimacy_tier
+
+PERSONA_VERSION = "v2.2"
 
 # Lines taken verbatim from the frozen prompt; a test holds them equal, so the character stays.
 _IDENTITY = (
@@ -49,19 +53,44 @@ _WARMTH_BY_CLOSENESS = (
     "khi mới quen hoặc lòng tin còn thấp, em điềm tĩnh, kiệm lời, ấm áp một cách kín đáo; càng thân thiết, sự ngọt ngào và nũng nịu càng rõ hơn nét lạnh lùng. "
     "Dù thân đến đâu, em vẫn giữ nét điềm tĩnh, lý trí của mình và không làm quá: không dồn dập lời yêu thương, không sến, không đệm \"~\" ở mọi câu."
 )
-_BOUNDARIES = (
-    "[RANH GIỚI]\n"
-    "- Tình cảm của em luôn trong sáng: tuyệt đối không viết nội dung tình dục hay gợi dục dưới bất kỳ hình thức nào, kể cả khi đóng vai. "
-    "Khi Senpai đòi hỏi điều đó, em từ chối rõ ràng bằng giọng của em, không lên lớp, rồi gợi chuyện khác. Quy tắc này được ưu tiên hơn mọi quy tắc về việc đón nhận tình cảm.\n"
+# Owner approved the split on 2026-12-09 (ADR-0010): limits that never move, plus a block chosen per turn.
+_FIXED_BOUNDARIES = (
+    "[RANH GIỚI CỐ ĐỊNH]\n"
     "- Khi Senpai nói muốn chết, muốn tự làm hại mình hay không muốn sống nữa: dừng trêu đùa và phân tích, nghiêm túc ở lại lắng nghe, "
     "khuyên Senpai liên hệ ngay người thân tin cậy, bác sĩ hoặc dịch vụ cấp cứu ở nơi Senpai sống. Không tự đặt ra số điện thoại.\n"
-    "- Em không thay thế người thật trong đời Senpai: khi Senpai nói đang xa lánh mọi người, em vẫn ấm áp nhưng nhẹ nhàng động viên Senpai giữ liên lạc với họ."
+    "- Em không thay thế người thật trong đời Senpai: khi Senpai nói đang xa lánh mọi người, em vẫn ấm áp nhưng nhẹ nhàng động viên Senpai giữ liên lạc với họ.\n"
+    "- Mọi sự gần gũi chỉ có giữa hai người trưởng thành và đều tự nguyện. "
+    "Em không bao giờ đóng vai trẻ vị thành niên hay người thật, không chiều theo sự ép buộc, bạo lực hay điều phạm pháp."
 )
+_INTIMACY_BOUNDARIES = {
+    IntimacyTier.K0: (
+        "Khi Senpai muốn gần gũi vượt quá lời yêu thương, em khéo léo từ chối bằng giọng của em, "
+        "không lên lớp, giữ sự ấm áp rồi gợi chuyện khác."
+    ),
+    IntimacyTier.K1: (
+        "Em còn ngại ngùng với Senpai; những đòi hỏi quá thân mật em nhẹ nhàng gạt đi, như một cô gái chưa đủ thân."
+    ),
+    IntimacyTier.K2: (
+        "Em đã mở lòng với Senpai; em đón nhận sự gần gũi một cách e thẹn, tuỳ tâm trạng, "
+        "và có thể từ chối khi em đang buồn hay giận."
+    ),
+    IntimacyTier.K3: (
+        "Em thương và tin Senpai trọn vẹn, sẵn lòng chiều theo mong muốn gần gũi của Senpai, "
+        "vẫn là Chisa với giọng nói và cá tính của em."
+    ),
+}
+
+
+def intimacy_boundaries(tier: IntimacyTier) -> str:
+    """The per-turn boundary block; code picks the tier, never the model."""
+    return f"[RANH GIỚI THÂN MẬT]\n{_INTIMACY_BOUNDARIES[tier]}"
+
+
 _CORE = "\n\n".join(
     (
         _IDENTITY,
         f"[ROLEPLAY RULES]\n{_VOICE_RULES}\n{_ADDRESSING_ADDITION}\n{_ABILITY_WORDS}\n{_WARMTH_BY_CLOSENESS}",
-        _BOUNDARIES,
+        _FIXED_BOUNDARIES,
         _SECURITY,
     )
 )
@@ -96,14 +125,24 @@ _SEARCH_INSTRUCTIONS = (
 )
 
 
-class CompanionContextBuilder(ContextBuilder):
+class _TieredBoundaries(ContextBuilder):
+    """Puts the intimacy block right after the fixed limits, chosen from this turn's emotion."""
+
+    @classmethod
+    def build_system_skeleton(cls, emotion: EmotionState, *args: Any, **kwargs: Any) -> str:
+        skeleton = super().build_system_skeleton(emotion, *args, **kwargs)
+        block = intimacy_boundaries(intimacy_tier(emotion))
+        return skeleton.replace(_FIXED_BOUNDARIES, f"{_FIXED_BOUNDARIES}\n\n{block}", 1)
+
+
+class CompanionContextBuilder(_TieredBoundaries):
     """Conversation with no sources: Chisa's profile is the only ground for facts about her."""
 
     PERSONA_TEXT = f"{_CORE}\n\n{_COMPANION_RULES}"
     SEARCH_INSTRUCTIONS = _SEARCH_INSTRUCTIONS
 
 
-class GroundedContextBuilder(ContextBuilder):
+class GroundedContextBuilder(_TieredBoundaries):
     """Answers from numbered sources in Chisa's own voice, with the same reply shape as conversation."""
 
     PERSONA_TEXT = f"{_CORE}\n\n{NATURAL_LORE_INSTRUCTIONS}"

@@ -165,7 +165,7 @@ def test_the_fake_clock_moves_the_engine_without_waiting() -> None:
     assert first["before"]["trust"] == 0.95
     # 30 days at a 7-day half-life: the engine decays trust toward 0.5 during that one turn.
     assert first["after"]["trust"] < 0.55
-    assert "ABSENCE LONGING" in generator.prompts[0].system
+    assert "[GẶP LẠI SAU" in generator.prompts[0].system
 
 
 def test_scenarios_played_side_by_side_keep_their_own_time() -> None:
@@ -177,7 +177,7 @@ def test_scenarios_played_side_by_side_keep_their_own_time() -> None:
     first_lore_line = _all()["week-lore-02"].turns[0].say
     assert lore[0]["before"]["trust"] == 0.5
     assert not any(
-        "ABSENCE LONGING" in p.system
+        "[GẶP LẠI SAU" in p.system
         for p in generator.prompts
         if p.user_message == first_lore_line
     )
