@@ -424,6 +424,8 @@ class GroundedComposer:
             update={
                 # Free text plus sentiment, the same reply shape as conversation.
                 "response_schema": ContextBuilder.get_response_schema(),
+                # Thinking mode drops the provider's JSON mode, so the reply loses its sentiment.
+                "rag_decisions": {**built.rag_decisions, "use_deep_thinking": False},
                 "temperature": LORE_TEMPERATURE,
                 "purpose": LLMPurpose.CHAT_RESPONSE,
                 "call_budget": budget,

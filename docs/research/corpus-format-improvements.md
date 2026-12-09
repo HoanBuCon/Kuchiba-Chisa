@@ -11,7 +11,7 @@ Nhãn: **[SỰ THẬT]** đọc trực tiếp từ file/nguồn có dẫn kèm; 
 
 ## 1. Tóm tắt
 
-1. **[ĐỀ XUẤT]** Làm trước các bước **offline, không LLM** (pha G3-1..G3-3): bỏ `mail`, gắn cờ `developer_archive`, đổi nhãn voicelines thành lời nhân vật, chặn bảng gameplay và bảng mạng xã hội, gộp trang nhỏ thành một chunk, đưa **thẻ quest tất định** (Description + Steps + lời dẫn `dt`) vào `lore_canon`. Ước tính giảm chunk vụn canon từ 4.835 xuống khoảng 1.236 (mục 3.2).
+1. **[ĐỀ XUẤT]** Làm trước các bước **offline, không LLM** (pha G3-1..G3-3): bỏ `mail`, gắn cờ `developer_archive`, giữ voicelines là canon (quyết định của Sếp 2026-12-09), chặn bảng gameplay và bảng mạng xã hội, gộp trang nhỏ thành một chunk, đưa **thẻ quest tất định** (Description + Steps + lời dẫn `dt`) vào `lore_canon`. Ước tính giảm chunk vụn canon từ 4.835 xuống khoảng 1.236 (mục 3.2).
 2. **[ĐỀ XUẤT]** Thay "contextual retrieval bằng LLM" [N1] bằng **header ngữ cảnh tất định** trước (family, quest/chương, bước, người nói, quốc gia lấy từ kho cấu trúc). Chỉ dùng LLM nếu đo thấy chưa đủ.
 3. **[ĐỀ XUẤT]** Tóm tắt cốt truyện bằng LLM (cảnh → quest/chương, kiểu RAPTOR hai tầng [N2]) là pha riêng **cần chủ dự án duyệt**: chi phí ước tính khoảng 0,7–1,4 USD một lần với DeepSeek Flash [N9], nhưng cần sửa SRS (tầng tin cậy mới "suy diễn", ADV-011/KNW-003) và giữ provenance tới evidence id.
 4. **[ĐỀ XUẤT]** Bật small-to-big đã có trong SRS (ADV-011) bằng `parent_id` thật và gom theo trang (Qdrant `group_by` [N7]) thay vì tạo chunk lớn hơn.
@@ -32,7 +32,7 @@ Nhãn: **[SỰ THẬT]** đọc trực tiếp từ file/nguồn có dẫn kèm; 
 | event_story | 1.260 / 59 | 288 | 101 | dialogue 89% | |
 | resonator_backstory | 1.193 / 57 | 300 | 51 | story 58% | |
 | region | 514 / 57 | 73 | 244 | list 55% | `Areas`, `Quests`, `Notable Features > ...` |
-| voicelines | 403 / 58 | 307 | 0 | story 100% | vào `lore_canon` dù là lời nhân vật |
+| voicelines | 403 / 58 | 307 | 0 | story 100% | đúng: voiceline là canon, giữ `lore_canon` (Sếp, 2026-12-09) |
 | developer_archive | 46 / 13 | 295 | 2 | prose, story | `*/Archive` của 13 nhân vật bản đầu (Aalto, Baizhi, ..., Rover) |
 | mail | 19 / 19 | 150 | 0 | story | "Dear Rovers, ... gifts ..." |
 
@@ -95,7 +95,7 @@ Nhãn: **[SỰ THẬT]** đọc trực tiếp từ file/nguồn có dẫn kèm; 
 
 - **[ĐỀ XUẤT]** A cho `mail`; B + C cho `developer_archive`. Tầng trích dẫn ghi rõ "tư liệu bản thử nghiệm".
 
-### 3.5 Voicelines bị xếp là `story` canon (vấn đề 5)
+### 3.5 Voicelines xếp là `story` canon (vấn đề 5: đã quyết giữ nguyên)
 
 | Phương án | Ưu | Nhược | Chi phí | Nguồn |
 |---|---|---|---|---|
@@ -103,7 +103,7 @@ Nhãn: **[SỰ THẬT]** đọc trực tiếp từ file/nguồn có dẫn kèm; 
 | B. **Giữ `lore_canon`, đổi `kind=voiceline`, packer xếp tầng theo `kind`** (nhãn "nhân vật nói", như thoại) | Vẫn tìm được; Composer không coi là sự thật khách quan | Sửa `tier_of()` (đang theo collection) và test | Offline | `context_packer.py`, ADV-011 |
 | C. Giữ nguyên | Không tốn | Lời tự nhận của nhân vật bị coi là canon | — | |
 
-- **[ĐỀ XUẤT]** B. Giữ `variant` giới tính Rover (E5). Áp dụng cùng luật cho `kind=quote` (85 chunk ở resonator).
+- **[ĐÃ QUYẾT — Sếp, 2026-12-09]** C. Voiceline là một dạng canon; giữ `lore_canon`, không đổi nhãn và không xếp chung với hội thoại. Phương án A/B bị loại. Giữ `variant` giới tính Rover (E5).
 
 ### 3.6 Định dạng chung và model embedding (vấn đề 6)
 
@@ -127,7 +127,7 @@ Mỗi pha là một release Gold riêng (`assembler_version` tăng), đo bằng 
 | Pha | Việc | File / cấu hình | ID SRS | Đo | Ca golden bị ảnh hưởng |
 |---|---|---|---|---|---|
 | G3-0 | Baseline gold-2; thêm **fact-hit@k mức chunk** (khớp `expected_facts` trong text top-k) vào báo cáo | `evals/retrieval.py`, `evals/metrics.py` | QUAL-*, ING-008 | Hit@5, MRR, fact-hit@5 theo category | tất cả |
-| G3-1 | Lọc nhiễu: bỏ `mail`; `canon_status` cho `developer_archive` + lọc mặc định; `kind=voiceline`; luật bảng gameplay/boilerplate | `families.yaml`, `cleaning.yaml`, `html_cleaner.py`, `units.py`, `context_packer.py` (`tier_of`), `gold.yaml` | ING-003, E4, KNW-003, ADV-011 | Hit@5/MRR không tụt; số chunk bảng gameplay = 0 | `lore_single_hop`, `canon_control`, `structured` |
+| G3-1 | Lọc nhiễu: bỏ `mail`; `canon_status` cho `developer_archive` + lọc mặc định; luật bảng gameplay/boilerplate | `families.yaml`, `cleaning.yaml`, `html_cleaner.py`, `units.py`, `context_packer.py` (`tier_of`), `gold.yaml` | ING-003, E4, KNW-003, ADV-011 | Hit@5/MRR không tụt; số chunk bảng gameplay = 0 | `lore_single_hop`, `canon_control`, `structured` |
 | G3-2 | Gộp trang ≤ 450 token; gộp láng giềng dưới `min_tokens`; header tất định (family, quest, bước, speakers) | `chunking.py`, `units.py`, `gold.yaml` (`page_merge_max_tokens`, `header_max_tokens`) | ING-004 (**cần sửa**), KNW-005 | Tỷ lệ chunk < 60 token (cổng dữ liệu); Hit@5/MRR; fact-hit@5 | `lore_single_hop`, `dialogue_detail`, `enumeration` |
 | G3-3 | Thẻ quest tất định vào `lore_canon`; `parent_id` trong payload; thử bật `ADV_PARENT_EXPANSION`; `group_by: page_id` | `units.py` (hoặc stage riêng từ `knowledge.json`), `vector_stage`, adapter Qdrant, `.env.example` | ING-005, KNW-003, KNW-004, ADV-005 (E6), ADV-011 | Hit@5/MRR các ca quest; ablation có/không parent expansion (ADV-011 yêu cầu) | `multi_hop`, `dialogue_detail`, ca quest trong `lore_single_hop` |
 
@@ -148,7 +148,9 @@ Mỗi pha là một release Gold riêng (`assembler_version` tăng), đo bằng 
 | Q3 | Duyệt chi phí sinh (≤ ~1,5 USD cho G3-4) và chi phí cổng sinh câu khi đo | Theo quy tắc đo trả phí |
 | Q4 | `mail` bỏ hẳn hay `structured_only` | Đề xuất `structured_only` để vẫn tra được tên thư |
 | Q5 | `developer_archive` lọc mặc định | Câu hỏi "bản beta" vẫn mở được bằng từ khoá |
-| Q6 | Voicelines: nhãn "nhân vật nói" có đổi giọng trả lời của Chisa không | Câu chữ hiển thị tầng nguồn là hằng số (STD-AI-004); không đụng prompt persona (CON-001) |
+| Q6 | **Đã quyết (2026-12-09):** voiceline là canon; giữ `lore_canon`, không đổi nhãn "nhân vật nói", không xếp chung với hội thoại. Bỏ phương án A/B ở mục voicelines | Câu chữ hiển thị tầng nguồn là hằng số (STD-AI-004); không đụng prompt persona (CON-001) |
+
+**Quyết định của Sếp (2026-12-09):** Q1–Q5 duyệt theo đề xuất. Q1 sửa ING-004 (kèm ánh xạ evidence-id); Q2 có điều kiện, làm sau G3-0..G3-3; Q3 chưa chi; Q4 `mail` → `structured_only`; Q5 lọc `developer_archive` mặc định.
 
 - **[GIẢ ĐỊNH]** Gộp trang đổi evidence id (ING-015) của khoảng 5.700 chunk: trích dẫn cũ trong trí nhớ/thread trỏ tới id không còn; cần kiểm luồng giải id cũ.
 - **[GIẢ ĐỊNH]** Hit@5 tính theo trang nên G3-2/G3-3 có thể không đổi số dù chunk tốt hơn; vì vậy G3-0 thêm fact-hit@k. `dialogue_detail` chỉ có 11 ca: khác biệt 1–2 ca nằm trong nhiễu (khoảng tin cậy Wilson đã có trong báo cáo).

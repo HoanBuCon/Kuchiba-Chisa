@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 from app.application.chat_turns import _with_web_sources
+from app.config.settings import settings
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMPurpose, LLMResponse
 from app.domain.models.evidence import (
@@ -185,6 +186,15 @@ async def test_prompt_numbers_sources_and_asks_for_a_plain_reply() -> None:
     assert prompt.purpose is LLMPurpose.CHAT_RESPONSE
     assert prompt.temperature == LORE_TEMPERATURE
     assert prompt.call_budget.max_calls == 2
+
+
+async def test_the_lore_prompt_keeps_json_mode_when_deep_thinking_is_on(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "DEEP_THINKING", True)
+    llm = FakeLLM(_reply(ANSWER))
+
+    await _compose(llm)
+
+    assert llm.prompts[0].rag_decisions["use_deep_thinking"] is False
 
 
 async def test_the_lore_prompt_uses_the_natural_instructions_not_the_claim_contract() -> None:
