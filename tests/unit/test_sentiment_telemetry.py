@@ -118,3 +118,26 @@ async def test_commit_counts_labels_once_for_a_stored_turn_and_not_for_a_lost_ra
     await commit.commit(object(), "owner", sentiment)  # type: ignore[arg-type]
 
     assert len(telemetry.counted) == 2
+
+
+def test_v2_act_and_strength_labels_are_counted_and_allowlisted() -> None:
+    counted = _record({"user_act": "vent_other", "strength": "medium"})
+    limiter = _DimensionLimiter()
+
+    assert counted == [
+        (_LABEL, TelemetryDimensions(field="user_act", value="vent_other")),
+        (_LABEL, TelemetryDimensions(field="strength", value="medium")),
+    ]
+    assert [limiter.attributes(dimensions)["chisa.value"] for _, dimensions in counted] == [
+        "vent_other",
+        "medium",
+    ]
+
+
+def test_unknown_v2_labels_count_as_invalid_without_the_value() -> None:
+    counted = _record({"user_act": "flirt", "strength": 3})
+
+    assert counted == [
+        (_INVALID, TelemetryDimensions(field="user_act")),
+        (_INVALID, TelemetryDimensions(field="strength")),
+    ]
