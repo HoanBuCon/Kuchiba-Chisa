@@ -4,23 +4,44 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from enum import StrEnum
 from typing import Any
 
-LORE_QUESTION = "lore_question"
-CHITCHAT = "chitchat"
-TEASE = "tease"
-AFFECTION = "affection"
-CONFIDE_SAD = "confide_sad"
-VENT_OTHER = "vent_other"
-GOOD_NEWS = "good_news"
-APOLOGY = "apology"
-RUDE = "rude"
-BOUNDARY_PUSH = "boundary_push"
+
+class UserAct(StrEnum):
+    LORE_QUESTION = "lore_question"
+    CHITCHAT = "chitchat"
+    TEASE = "tease"
+    AFFECTION = "affection"
+    CONFIDE_SAD = "confide_sad"
+    VENT_OTHER = "vent_other"
+    GOOD_NEWS = "good_news"
+    APOLOGY = "apology"
+    RUDE = "rude"
+    BOUNDARY_PUSH = "boundary_push"
+
+
+class Strength(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+LORE_QUESTION = UserAct.LORE_QUESTION
+CHITCHAT = UserAct.CHITCHAT
+TEASE = UserAct.TEASE
+AFFECTION = UserAct.AFFECTION
+CONFIDE_SAD = UserAct.CONFIDE_SAD
+VENT_OTHER = UserAct.VENT_OTHER
+GOOD_NEWS = UserAct.GOOD_NEWS
+APOLOGY = UserAct.APOLOGY
+RUDE = UserAct.RUDE
+BOUNDARY_PUSH = UserAct.BOUNDARY_PUSH
 
 NEGATIVE_ACTS = frozenset({RUDE, BOUNDARY_PUSH})
 
-STRENGTH_FACTORS = {"low": 0.6, "medium": 1.0, "high": 1.3}
-DEFAULT_STRENGTH = "medium"
+STRENGTH_FACTORS = {Strength.LOW: 0.6, Strength.MEDIUM: 1.0, Strength.HIGH: 1.3}
+DEFAULT_STRENGTH = Strength.MEDIUM
 
 # The current schema has no behaviour label, so a stance maps to the closest act. A neutral
 # turn is read as a lore question: the cautious choice, because that act is capped at T3/A3.

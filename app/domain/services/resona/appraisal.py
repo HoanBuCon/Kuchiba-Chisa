@@ -2,38 +2,16 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
-
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import ARCHETYPE_PROFILES, EmotionDelta
 from app.domain.services.guardrails.safety_boundaries import CRISIS_SIGNS
-
-
-class UserAct(StrEnum):
-    LORE_QUESTION = "lore_question"
-    CHITCHAT = "chitchat"
-    TEASE = "tease"
-    AFFECTION = "affection"
-    CONFIDE_SAD = "confide_sad"
-    VENT_OTHER = "vent_other"
-    GOOD_NEWS = "good_news"
-    APOLOGY = "apology"
-    RUDE = "rude"
-    BOUNDARY_PUSH = "boundary_push"
-
-
-class Strength(StrEnum):
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
-
+from app.domain.services.resona.acts import STRENGTH_FACTORS, Strength, UserAct
 
 CHANNEL_DELTA_CAP = 0.30
 TRUST_DELTA_CAP = 0.12
 ATTACHMENT_DELTA_CAP = 0.05
 
 IMMEDIATE_WEIGHT = {Strength.LOW: 0.35, Strength.MEDIUM: 0.60, Strength.HIGH: 0.85}
-RELATION_FACTOR = {Strength.LOW: 0.6, Strength.MEDIUM: 1.0, Strength.HIGH: 1.3}
 
 # (trust, attachment) gain per turn at medium strength, before the strength factor.
 RELATION_GAIN: dict[UserAct, tuple[float, float]] = {
@@ -191,7 +169,7 @@ def _relation_gain(
     if user_act is UserAct.LORE_QUESTION and max(state.trust, state.attachment) >= NEUTRAL_CAP:
         return 0.0, 0.0
     trust_gain, attachment_gain = RELATION_GAIN[user_act]
-    factor = RELATION_FACTOR[strength]
+    factor = STRENGTH_FACTORS[strength]
     attachment_gate = min(1.0, state.trust / TRUST_FULL_ATTACHMENT)
     trust = trust_gain * factor
     if user_act is UserAct.APOLOGY and state.irritation > REPAIR_IRRITATION:
@@ -205,7 +183,7 @@ def _relation_loss(
     trust_loss, attachment_loss = RELATION_PENALTY[user_act]
     ratio = max(MIN_RATIO_FACTOR, min(1.0, state.negative_ratio / NEGATIVE_RATIO_SATURATION))
     escalation = 1.0 + IRRITATION_ESCALATION * state.irritation
-    scale = RELATION_FACTOR[strength] * escalation * ratio
+    scale = STRENGTH_FACTORS[strength] * escalation * ratio
     return -trust_loss * scale, -attachment_loss * scale
 
 
