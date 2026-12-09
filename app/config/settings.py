@@ -235,6 +235,8 @@ class Settings(BaseSettings):
     # v2 chat is the default path (R6-05a); CHAT_V2_ENABLED=false is the rollback to v1 and needs
     # KNOWLEDGE_CORPUS_VERSION when on.
     CHAT_V2_ENABLED: bool = True
+    # RESONA v3 (EMO-009): prompt and caption show emotion decayed to now; the DB row is untouched.
+    RESONA_V3_DECAY_ON_READ: bool = False
     # Advanced RAG v2.1 S1+S2: the understanding call also plans sub-queries, searched in parallel.
     ADV_SUBQUERIES: bool = False
     # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.

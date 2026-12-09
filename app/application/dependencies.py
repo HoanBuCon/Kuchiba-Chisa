@@ -904,6 +904,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         MemoryRetriever(vector_store=qdrant_service),
         container.embedder,
         core_memory,
+        decay_on_read=settings.RESONA_V3_DECAY_ON_READ,
     )
     agent_tools = build_knowledge_registry(
         retrieval=flow,

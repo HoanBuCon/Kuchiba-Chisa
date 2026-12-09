@@ -11,10 +11,12 @@ Design principles:
 """
 
 from __future__ import annotations
+
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Dict, Optional
+
 from app.shared.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -189,9 +191,45 @@ class EmotionEngine:
     CAP = 1.0
     FLOOR = 0.0
 
+    HALF_LIVES_SEC = {
+        "joy": 2700.0,  # 45 minutes
+        "sadness": 10800.0,  # 3 hours
+        "trust": 604800.0,  # 7 days
+        "irritation": 900.0,  # 15 minutes
+        "attachment": float("inf"),  # the long-term bond has no passive decay
+        "shyness": 900.0,  # 15 minutes
+        "curiosity": 1800.0,  # 30 minutes
+        "comfort": 7200.0,  # 2 hours
+    }
+    LN2 = 0.69314718056
+
     @staticmethod
     def _clamp(value: float, min_val: float = 0.0, max_val: float = 1.0) -> float:
         return max(min_val, min(max_val, value))
+
+    @classmethod
+    def _decay_factors(cls, elapsed_sec: float) -> dict[str, float]:
+        return {
+            name: 1.0 if half_life == float("inf") else math.exp(-cls.LN2 / half_life * elapsed_sec)
+            for name, half_life in cls.HALF_LIVES_SEC.items()
+        }
+
+    @staticmethod
+    def _elapsed_sec(state: EmotionState, now_ms: int) -> float:
+        if not state.updated_at or state.updated_at <= 0:
+            return 0.0
+        return max(0.0, (now_ms - state.updated_at) / 1000.0)
+
+    @classmethod
+    def decayed(cls, state: EmotionState, now_ms: int | None = None) -> EmotionState:
+        """Return a copy decayed to now_ms; the input and its updated_at stay untouched."""
+        now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+        factors = cls._decay_factors(cls._elapsed_sec(state, now_ms))
+        relaxed = {
+            name: cls.BASELINES[name] + (getattr(state, name) - cls.BASELINES[name]) * factor
+            for name, factor in factors.items()
+        }
+        return replace(state, **relaxed)
 
     def update(
         self,
@@ -211,6 +249,7 @@ class EmotionEngine:
         chisa_happy: bool = False,
         chisa_annoyed: bool = False,
         chisa_flustered: bool = False,
+        now_ms: int | None = None,
     ) -> EmotionDelta:
         """
         Apply emotion deltas based on RESONA ENGINE 3.0 Dual-Flag Matrix (reaction, user_stance, intensity, variance)
@@ -334,30 +373,10 @@ class EmotionEngine:
         )
 
         # 2. Time-Aware Psychological Homeostasis (Exponential Decay toward Baseline)
-        current_time_ms = int(time.time() * 1000)
-        elapsed_sec = 0.0
-        if state.updated_at and state.updated_at > 0:
-            elapsed_sec = max(0.0, (current_time_ms - state.updated_at) / 1000.0)
+        current_time_ms = int(time.time() * 1000) if now_ms is None else now_ms
+        elapsed_sec = self._elapsed_sec(state, current_time_ms)
         state.updated_at = current_time_ms
-
-        HALF_LIVES = {
-            "joy": 2700.0,          # 45 minutes
-            "sadness": 10800.0,      # 3 hours
-            "trust": 604800.0,       # 7 days
-            "irritation": 900.0,     # 15 minutes
-            "attachment": float("inf"), # Attachment preserves long-term bond, no passive decay
-            "shyness": 900.0,        # 15 minutes
-            "curiosity": 1800.0,     # 30 minutes
-            "comfort": 7200.0,       # 2 hours
-        }
-
-        decay_factor = {}
-        for emotion, half_life in HALF_LIVES.items():
-            if half_life == float("inf"):
-                decay_factor[emotion] = 1.0
-            else:
-                decay_constant = 0.69314718056 / half_life
-                decay_factor[emotion] = math.exp(-decay_constant * elapsed_sec)
+        decay_factor = self._decay_factors(elapsed_sec)
 
         delta.joy = (self.BASELINES["joy"] + (state.joy - self.BASELINES["joy"]) * decay_factor["joy"]) - state.joy
         delta.sadness = (self.BASELINES["sadness"] + (state.sadness - self.BASELINES["sadness"]) * decay_factor["sadness"]) - state.sadness

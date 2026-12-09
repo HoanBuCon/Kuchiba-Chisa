@@ -14,9 +14,9 @@ class StateManager:
 
     # ── Circadian Rhythm (Time-of-day Awareness UTC+7) ─────────────
     @staticmethod
-    def get_circadian_context() -> tuple[str, str]:
+    def get_circadian_context(now: datetime | None = None) -> tuple[str, str]:
         """Xác định nhịp sinh học theo múi giờ UTC+7 (Asia/Ho_Chi_Minh) của Senpai."""
-        now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+        now = now or datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         hour = now.hour + now.minute / 60.0
 
         if 5.5 <= hour < 8.5:
@@ -274,6 +274,7 @@ class StateManager:
         emotion: EmotionState,
         attachment_val: float,
         elapsed_hours: float = 0.0,
+        now: datetime | None = None,
     ) -> str:
         # 1. Absence Longing check
         longing_prefix = ""
@@ -286,7 +287,7 @@ class StateManager:
             )
 
         # 2. Circadian Ambient Context
-        circadian_phase, circadian_directive = cls.get_circadian_context()
+        circadian_phase, circadian_directive = cls.get_circadian_context(now)
         circadian_block = (
             f"[CIRCADIAN AMBIENT: {circadian_phase}]\n"
             f"{circadian_directive} "
@@ -449,7 +450,13 @@ class StateManager:
         )
 
     @classmethod
-    def format_state(cls, emotion: EmotionState, attachment_bonus: float = 0.0, elapsed_hours: float = 0.0) -> str:
+    def format_state(
+        cls,
+        emotion: EmotionState,
+        attachment_bonus: float = 0.0,
+        elapsed_hours: float = 0.0,
+        now: datetime | None = None,
+    ) -> str:
         affection_val = emotion.attachment
         trust_tier_name, _ = cls.get_trust_tier(emotion.trust)
         attach_tier_name, _ = cls.get_attachment_tier(affection_val)
@@ -463,7 +470,7 @@ class StateManager:
         dyad = cls.get_emotional_dyad(emotion)
         mood_label = dyad[0] if dyad else cls.get_mood(emotion)
         
-        directive = cls.get_unified_directive(emotion, affection_val, elapsed_hours)
+        directive = cls.get_unified_directive(emotion, affection_val, elapsed_hours, now)
 
         return (
             "[BEHAVIORAL DIRECTIVE]\n"

@@ -49,6 +49,7 @@ class PostgresPersonalContext:
         core_memory: ICoreMemoryStore,
         engine: EmotionEngine | None = None,
         injection_guard: InjectionGuard | None = None,
+        decay_on_read: bool = False,
     ) -> None:
         self._sessions = session_factory
         self._retriever = retriever
@@ -56,12 +57,19 @@ class PostgresPersonalContext:
         self._core_memory = core_memory
         self._engine = engine or EmotionEngine()
         self._guard = injection_guard or InjectionGuard()
+        self._decay_on_read = decay_on_read
+
+    def _as_read(self, emotion: EmotionState) -> EmotionState:
+        """The state as it stands now (EMO-009); the stored row is never rewritten by a read."""
+        return self._engine.decayed(emotion) if self._decay_on_read else emotion
 
     async def load(self, owner: str, *, is_guest: bool, question: str) -> PersonalContext:
         user_id = normalize_user_id(owner)
         async with self._sessions() as session:
             await SqlAlchemyUserRepository(session).get_or_create_user(user_id)
-            emotion = await SqlAlchemyEmotionRepository(session).get_emotion_state(user_id)
+            emotion = self._as_read(
+                await SqlAlchemyEmotionRepository(session).get_emotion_state(user_id)
+            )
             policy = await resolve_memory_policy(
                 SqlAlchemyPrivacyPreferenceRepository(session), user_id, is_guest=is_guest
             )
@@ -161,4 +169,4 @@ class PostgresPersonalContext:
                 await session.commit()
         except SQLAlchemyError:
             return None
-        return emotion
+        return self._as_read(emotion)
