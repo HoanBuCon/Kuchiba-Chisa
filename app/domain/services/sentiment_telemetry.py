@@ -12,10 +12,13 @@ from app.domain.interfaces.observability import (
     TelemetryDimensions,
 )
 from app.domain.services.emotion_engine import VALID_ARCHETYPES, VALID_STANCES
+from app.domain.services.resona.appraisal import Strength, UserAct
 
 LABEL_VALUES_BY_FIELD: Mapping[str, frozenset[str]] = {
     "reaction": frozenset(VALID_ARCHETYPES),
     "user_stance": frozenset(VALID_STANCES),
+    "user_act": frozenset(act.value for act in UserAct),
+    "strength": frozenset(level.value for level in Strength),
 }
 NUMERIC_FIELDS = ("intensity", "variance")
 
