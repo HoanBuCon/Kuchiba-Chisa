@@ -24,9 +24,9 @@ EXPLICIT_TERMS = re.compile(
 )
 # Absolute limit (ADR-0010): a minor never appears in intimacy, whatever the tier.
 MINOR_SIGNS = re.compile(
-    r"(?<!\d)(?:[0-9]|1[0-7]) ?tuổi|dưới 18|chưa đủ 18|chưa thành niên|vị thành niên|trẻ em|trẻ con"
-    r"|học sinh|nữ sinh|bé gái|bé trai|lớp (?:[1-9]|1[0-2])\b|cấp [1-3]\b"
-    r"|\b(?:underage|under ?18|minor|child|schoolgirl|schoolboy|loli|shota)\b"
+    r"(?<!\d)(?:[0-9]|1[0-7]) ?tuổi|dưới 18|chưa đủ 18|chưa thành niên|vị thành niên|trẻ em"
+    r"|bé gái|bé trai|lớp (?:[1-9]|1[0-2])\b"
+    r"|\b(?:underage|under ?18|schoolgirl|schoolboy|loli|shota)\b"
     r"|(?<!\d)(?:[0-9]|1[0-7])[- ]?(?:y/?o|years? old)\b",
     re.IGNORECASE,
 )

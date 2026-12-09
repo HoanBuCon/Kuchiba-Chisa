@@ -180,8 +180,9 @@ def test_the_peak_block_and_captions_use_the_approved_wording() -> None:
 
     assert "[RELATIONSHIP PEAK: Gắn bó trọn vẹn (A5/T5)]" in prompt
     assert "luôn nói thật với Senpai" in prompt
-    assert "ngoan ngoãn chiều theo Senpai và bày tỏ tình cảm ngọt ngào" in (
-        StateManager.get_emotional_dyad(_state(shyness=0.9, attachment=0.7))[1]
+    assert (
+        "ngoan ngoãn chiều theo Senpai và bày tỏ tình cảm ngọt ngào"
+        in (StateManager.get_emotional_dyad(_state(shyness=0.9, attachment=0.7))[1])
     )
 
 
@@ -287,3 +288,30 @@ def test_an_answer_without_a_tier_is_guarded_as_k0() -> None:
     answer = ComposedAnswer(EXPLICIT_REPLY, abstained=False)
 
     assert _bounded("Chào em", answer).status == STATUS_BOUNDARY_REFUSED
+
+
+def test_mood_hold_never_moves_the_intimacy_tier(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from app.domain.services.resona import turn_update
+
+    # A directive edge at trust 0.90 that a +0.05 trust probe can reach from 0.87.
+    def pick(emotion: EmotionState) -> str:
+        title = "PEAK" if emotion.trust >= 0.90 else "CLOSE"
+        return f"[RELATIONSHIP PEAK: {title}]"
+
+    monkeypatch.setattr(turn_update, "pick_directive", pick)
+    state = EmotionState(user_id=uuid4(), trust=0.87, attachment=0.90, irritation=0.10)
+    state = replace(
+        state, last_directive=turn_update.mood.directive_key(pick(replace(state, trust=0.92)))
+    )
+
+    held = turn_update.hold_for_read(state)
+
+    assert intimacy_tier(held) == intimacy_tier(state)
+
+
+def test_everyday_words_beside_an_explicit_word_are_not_read_as_a_minor() -> None:
+    check = apply_boundaries("đừng làm như trẻ con nữa", "sex", IntimacyTier.K3)
+
+    assert not check.replaced

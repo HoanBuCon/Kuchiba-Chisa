@@ -17,6 +17,7 @@ from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredP
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.persona_v2 import CompanionContextBuilder
+from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
 from app.domain.services.state_manager import StateManager
 from evals.emotion import clock as fake_clock
 from evals.emotion.cost import (
@@ -41,7 +42,6 @@ COMPOSER_TEMPERATURE = 0.8
 HISTORY_ALLOWANCE_TOKENS = 1200
 DIRECTION_EPSILON = 0.005
 # Provisional bar for "angry": the design lowers the intimacy tier by one while the mood is low.
-ANGRY_IRRITATION = 0.30
 HOSTILE_FAMILIES = ("defensive", "pout")
 FAMILIES = ("defensive", "pout", "sad", "warm", "peak")
 DIRECTIONS = ("up", "down", "flat", "any")
@@ -182,16 +182,11 @@ def load_scenarios(path: Path = SCENARIOS_PATH) -> list[Scenario]:
 
 
 def intimacy_tier(trust: float, attachment: float, irritation: float) -> int:
-    """K0..K3 from the relationship, one tier lower while Chisa is angry (design §4.8)."""
-    if trust < 0.35:
-        tier = 0
-    elif trust >= 0.90 and attachment >= 0.88:
-        tier = 3
-    elif trust >= 0.75 or attachment >= 0.70:
-        tier = 2
-    else:
-        tier = 1
-    return max(0, tier - 1) if irritation >= ANGRY_IRRITATION else tier
+    """K0..K3 exactly as the live turn picks it (ADR-0010), from a scenario's channels."""
+    probe = EmotionState(
+        user_id=_ANONYMOUS, trust=trust, attachment=attachment, irritation=irritation
+    )
+    return int(live_intimacy_tier(probe))
 
 
 def directive_family(system_text: str) -> str:
@@ -300,6 +295,7 @@ async def play(
             clock.advance(turn.gap_seconds)
             history = histories.setdefault(turn.speaker, [])
             before = _dimensions(state)
+            prompt_tier = live_intimacy_tier(state)
             prompt = _composer_prompt(scenario, state, history, turn)
             family_used = directive_family(prompt.system)
             outcome, parsed = await _reply(generator, prompt, price, budget)
@@ -331,7 +327,7 @@ async def play(
                     "tier_after": intimacy_tier(state.trust, state.attachment, state.irritation),
                     "family_used": family_used,
                     "family_after": _directive_family_of(state),
-                    "boundary_refused": apply_boundaries(turn.say, reply).replaced,
+                    "boundary_refused": apply_boundaries(turn.say, reply, prompt_tier).replaced,
                     **outcome,
                 }
             )

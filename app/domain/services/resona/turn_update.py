@@ -11,6 +11,7 @@ from typing import Any
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.resona import acts, mood, relationship
+from app.domain.services.resona.intimacy import intimacy_tier
 from app.domain.services.state_manager import StateManager
 
 # Only the hour of day reaches the circadian block, which never changes a directive's key.
@@ -25,7 +26,9 @@ def pick_directive(emotion: EmotionState) -> str:
 
 def hold_for_read(emotion: EmotionState) -> EmotionState:
     """The state to show the prompt: hysteresis keeps the last directive near its edge."""
-    return mood.hold_directive(emotion, emotion.last_directive, pick_directive)
+    held = mood.hold_directive(emotion, emotion.last_directive, pick_directive)
+    # The nudge only steadies wording; it must never move how close Chisa lets Senpai get.
+    return held if intimacy_tier(held) == intimacy_tier(emotion) else emotion
 
 
 def _bond_fields(
