@@ -54,7 +54,9 @@ class PostgresTurnCommit:
         telemetry: IOperationalTelemetry | None = None,
         relationship: bool = False,
         mood: bool = False,
+        appraisal: bool = False,
     ) -> None:
+        self._appraisal = appraisal
         self._relationship = relationship
         self._mood = mood
         self._sessions = session_factory
@@ -75,7 +77,7 @@ class PostgresTurnCommit:
             stored = bool((await session.execute(turn_insert(record))).rowcount)
             # A retry that lost the race must not move emotion or queue the job again.
             if stored and sentiment:
-                await self._move_emotion(session, owner, sentiment)
+                await self._move_emotion(session, owner, sentiment, record.question)
             if stored and self._queue is not None:
                 await self._enqueue_jobs(session, record, owner, remember, summary_version)
             await session.commit()
@@ -100,7 +102,9 @@ class PostgresTurnCommit:
             job = summary_job(record, owner, summary_version)
             await self._queue.enqueue(session, with_trace_link(job, traceparent))
 
-    async def _move_emotion(self, session: Any, owner: str, sentiment: Mapping[str, Any]) -> None:
+    async def _move_emotion(
+        self, session: Any, owner: str, sentiment: Mapping[str, Any], message: str
+    ) -> None:
         user_id = normalize_user_id(owner)
         repository = SqlAlchemyEmotionRepository(session)
         emotion = await repository.get_emotion_state(user_id)
@@ -110,5 +114,7 @@ class PostgresTurnCommit:
             sentiment,
             relationship_on=self._relationship,
             mood_on=self._mood,
+            appraisal_on=self._appraisal,
+            message=message,
         )
         await repository.apply_mutation(user_id, mutation, updated_at=emotion.updated_at)

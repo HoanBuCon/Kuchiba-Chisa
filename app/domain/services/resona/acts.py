@@ -38,6 +38,7 @@ APOLOGY = UserAct.APOLOGY
 RUDE = UserAct.RUDE
 BOUNDARY_PUSH = UserAct.BOUNDARY_PUSH
 
+ACT_VALUES = frozenset(act.value for act in UserAct)
 NEGATIVE_ACTS = frozenset({RUDE, BOUNDARY_PUSH})
 
 STRENGTH_FACTORS: dict[str, float] = {Strength.LOW: 0.6, Strength.MEDIUM: 1.0, Strength.HIGH: 1.3}
@@ -79,3 +80,13 @@ def act_and_strength(sentiment: Mapping[str, Any]) -> tuple[str | None, str]:
     if strength not in STRENGTH_FACTORS:
         strength = _strength_from_intensity(sentiment.get("intensity"))
     return (act if isinstance(act, str) else None), str(strength)
+
+
+def appraisal_labels(sentiment: Mapping[str, Any]) -> tuple[UserAct, Strength] | None:
+    """The model's `user_act` and strength, or None when the act is missing or unknown."""
+    raw = sentiment.get("user_act")
+    if not isinstance(raw, str) or raw not in ACT_VALUES:
+        return None
+    act = UserAct(raw)
+    _, strength = act_and_strength(sentiment)
+    return act, Strength(strength)
