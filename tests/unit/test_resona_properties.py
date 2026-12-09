@@ -6,7 +6,6 @@ import math
 from dataclasses import astuple, replace
 from uuid import UUID
 
-import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -96,7 +95,6 @@ def test_same_input_gives_same_output(state, sentiment, gap_ms) -> None:
     assert delta_a == delta_b
 
 
-@pytest.mark.xfail(reason="P1.3 validator", strict=False)
 def test_nan_intensity_never_becomes_full_strength() -> None:
     state = EmotionState(user_id=USER, updated_at=NOW_MS)
     delta = EmotionEngine().update(

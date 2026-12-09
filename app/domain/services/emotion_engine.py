@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import TYPE_CHECKING, Any
 
 from app.shared.utils.logger import get_logger
 
@@ -45,7 +45,7 @@ VALID_STANCES = {
 
 
 # ── 1. Base Profiles for 7 Archetypes (6 Mood Dimensions) ───────
-ARCHETYPE_PROFILES: Dict[str, Dict[str, float]] = {
+ARCHETYPE_PROFILES: dict[str, dict[str, float]] = {
     "flustered_affection": {"shyness": 0.40, "joy": 0.15, "comfort": 0.20, "sadness": 0.00, "irritation": 0.00, "curiosity": 0.05},
     "playful_pout":        {"shyness": 0.20, "joy": 0.05, "comfort": 0.05, "sadness": 0.00, "irritation": 0.25, "curiosity": 0.10},
     "melancholic_care":    {"shyness": 0.05, "joy": -0.20, "comfort": 0.25, "sadness": 0.35, "irritation": 0.00, "curiosity": 0.10},
@@ -57,7 +57,7 @@ ARCHETYPE_PROFILES: Dict[str, Dict[str, float]] = {
 
 
 # ── 2. Relational Base Deltas according to user_stance ──────────
-STANCE_RELATION_DELTAS: Dict[str, Dict[str, float]] = {
+STANCE_RELATION_DELTAS: dict[str, dict[str, float]] = {
     "loving":     {"trust_gain": +0.04, "attachment_gain": +0.03},
     "playful":    {"trust_gain": +0.015, "attachment_gain": +0.015},
     "vulnerable": {"trust_gain": +0.05, "attachment_gain": +0.02}, # Cùng chia sẻ tâm sự -> Trust tăng mạnh
@@ -67,7 +67,7 @@ STANCE_RELATION_DELTAS: Dict[str, Dict[str, float]] = {
 
 
 # ── 3. Relational Resonance Matrix (Synergy Modifiers) ──────────
-RESONANCE_MATRIX: Dict[tuple[str, str], Dict[str, Any]] = {
+RESONANCE_MATRIX: dict[tuple[str, str], dict[str, Any]] = {
     # 1. Nhóm Tình Cảm & Thả Thính (Loving)
     ("loving", "flustered_affection"): {
         "shyness_mult": 1.5, "attachment_mult": 1.6, "trust_mult": 1.3,
@@ -154,6 +154,15 @@ class EmotionDelta:
     variance: float = 0.0
     primary_emotion: str = "calm_warmth"  # Backward-compatible alias
     valence: float = 0.0                 # Backward-compatible alias
+
+
+def _finite_or(value: object, default: float) -> float:
+    """Read a model number; NaN, infinities and junk fall back so they never clamp to an extreme."""
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    return number if math.isfinite(number) else default
 
 
 class EmotionEngine:
@@ -328,15 +337,9 @@ class EmotionEngine:
                 raw_stance = "neutral"
 
         # Defaults and Sanitization
-        try:
-            eff_intensity = self._clamp(float(raw_intensity if raw_intensity is not None else 0.5), 0.0, 1.0)
-        except (ValueError, TypeError):
-            eff_intensity = 0.5
+        eff_intensity = self._clamp(_finite_or(raw_intensity, 0.5), 0.0, 1.0)
 
-        try:
-            eff_variance = self._clamp(float(raw_variance if raw_variance is not None else 0.0), -1.0, 1.0)
-        except (ValueError, TypeError):
-            eff_variance = 0.0
+        eff_variance = self._clamp(_finite_or(raw_variance, 0.0), -1.0, 1.0)
 
         eff_reaction = str(raw_reaction or "calm_warmth").lower().strip()
         if eff_reaction not in VALID_ARCHETYPES:
