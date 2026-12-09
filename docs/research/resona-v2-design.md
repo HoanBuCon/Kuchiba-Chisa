@@ -422,6 +422,8 @@ Thứ tự: P0 → E1 → P1 → P2 → P3 (chỉ khi E1 chọn được schema)
 
 ## 8. Quyết định còn lại của chủ dự án
 
+**Chủ dự án duyệt toàn bộ Q1–Q10 theo khuyến nghị (2026-12-09), kể cả câu chữ mục 4.7 và K0–K3 mục 4.8.**
+
 | # | Quyết định | Phương án | Khuyến nghị |
 |---|---|---|---|
 | Q1 | Định nghĩa "chat trung bình" | 30 lượt/ngày, 2 phiên, mỗi ngày (bài này) hoặc con số khác | Dùng 30 cho tới khi có counter thật (P0.4) |
