@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
+from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.embedding_provider import (
     EmbeddingUnavailableError,
     IEmbeddingProvider,
@@ -22,6 +22,7 @@ from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.guardrails import ContentSource, GuardAction, InjectionGuard
 from app.domain.services.memory_policy_resolution import resolve_memory_policy
 from app.domain.services.rag.retriever_memory import MemoryRetriever
+from app.domain.services.resona.turn_update import build_mutation, hold_for_read
 from app.infrastructure.database.repositories.emotion_repository import (
     SqlAlchemyEmotionRepository,
 )
@@ -50,7 +51,11 @@ class PostgresPersonalContext:
         engine: EmotionEngine | None = None,
         injection_guard: InjectionGuard | None = None,
         decay_on_read: bool = False,
+        relationship: bool = False,
+        mood: bool = False,
     ) -> None:
+        self._relationship = relationship
+        self._mood = mood
         self._sessions = session_factory
         self._retriever = retriever
         self._embedder = embedder
@@ -61,7 +66,8 @@ class PostgresPersonalContext:
 
     def _as_read(self, emotion: EmotionState) -> EmotionState:
         """The state as it stands now (EMO-009); the stored row is never rewritten by a read."""
-        return self._engine.decayed(emotion) if self._decay_on_read else emotion
+        current = self._engine.decayed(emotion) if self._decay_on_read else emotion
+        return hold_for_read(current) if self._mood else current
 
     async def load(self, owner: str, *, is_guest: bool, question: str) -> PersonalContext:
         user_id = normalize_user_id(owner)
@@ -153,9 +159,12 @@ class PostgresPersonalContext:
         async with self._sessions() as session:
             repository = SqlAlchemyEmotionRepository(session)
             emotion = await repository.get_emotion_state(user_id)
-            delta = self._engine.update(emotion, sentiment_analysis=dict(sentiment))
-            mutation = EmotionMutation(
-                **{name: getattr(delta, name) for name in EMOTION_DIMENSIONS}
+            mutation = build_mutation(
+                self._engine,
+                emotion,
+                sentiment,
+                relationship_on=self._relationship,
+                mood_on=self._mood,
             )
             await repository.apply_mutation(user_id, mutation, updated_at=emotion.updated_at)
             await session.commit()

@@ -919,6 +919,8 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         container.embedder,
         core_memory,
         decay_on_read=settings.RESONA_V3_DECAY_ON_READ,
+        relationship=settings.RESONA_V3_RELATIONSHIP,
+        mood=settings.RESONA_V3_MOOD,
     )
     agent_tools = build_knowledge_registry(
         retrieval=flow,
@@ -968,6 +970,8 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             AsyncSessionFactory,
             queue=container.background_job_queue,
             telemetry=operational_telemetry,
+            relationship=settings.RESONA_V3_RELATIONSHIP,
+            mood=settings.RESONA_V3_MOOD,
         ),
         explicit_memory=PostgresExplicitMemoryWriter(
             AsyncSessionFactory, container.memory_extractor

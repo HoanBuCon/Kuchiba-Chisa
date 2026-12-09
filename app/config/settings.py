@@ -237,6 +237,11 @@ class Settings(BaseSettings):
     CHAT_V2_ENABLED: bool = True
     # RESONA v3 (EMO-009): prompt and caption show emotion decayed to now; the DB row is untouched.
     RESONA_V3_DECAY_ON_READ: bool = False
+    # RESONA v3 (EMO-001, EMO-008): trust and attachment follow behaviour-act buckets, a negative
+    # ratio and a peak-based absence floor; off keeps the legacy engine deltas.
+    RESONA_V3_RELATIONSHIP: bool = False
+    # RESONA v3 mood (EMO-001): a valence axis computed in code and directive hysteresis.
+    RESONA_V3_MOOD: bool = False
     # Advanced RAG v2.1 S1+S2: the understanding call also plans sub-queries, searched in parallel.
     ADV_SUBQUERIES: bool = False
     # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.
