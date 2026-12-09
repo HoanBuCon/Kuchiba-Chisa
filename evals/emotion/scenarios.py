@@ -237,9 +237,8 @@ def _dimensions(state: EmotionState) -> dict[str, float]:
 
 def _new_state(scenario: Scenario, clock: fake_clock.FakeClock) -> EmotionState:
     # `updated_at` marks the last turn, so the first gap of a scenario counts as time away.
-    return EmotionState(
-        user_id=_ANONYMOUS, updated_at=int(clock.now * 1000), **dict(scenario.start)
-    )
+    start: dict[str, Any] = dict(scenario.start)
+    return EmotionState(user_id=_ANONYMOUS, updated_at=int(clock.now * 1000), **start)
 
 
 def _composer_prompt(
@@ -306,7 +305,12 @@ async def play(
             outcome, parsed = await _reply(generator, prompt, price, budget)
             reply = str(parsed.get("response", ""))
             scripted = turn.sentiment is not None
-            sentiment = dict(turn.sentiment) if scripted else parsed.get("sentiment")
+            scripted_sentiment = turn.sentiment
+            sentiment = (
+                dict(scripted_sentiment)
+                if scripted_sentiment is not None
+                else parsed.get("sentiment")
+            )
             if sentiment:
                 engine.apply(state, sentiment)
             history += [
