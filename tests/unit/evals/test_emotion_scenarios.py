@@ -1,12 +1,14 @@
 """Suite B: scenario files, the fake clock, the engine on it, state metrics and the spend cap."""
 
 import asyncio
+import json
 from collections.abc import Callable
 from functools import cache
 from typing import Any
 
 import pytest
 
+from app.application.security.json_schema import validate_structured_output
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMResponse, StructuredPrompt
 from app.domain.services.state_manager import StateManager
@@ -291,3 +293,20 @@ def test_the_estimate_counts_one_call_per_turn_and_repeat() -> None:
 
     assert calls == sum(len(s.turns) for s in chosen) * 3
     assert 0 < usd < cost.DEFAULT_MAX_USD
+
+
+@pytest.mark.parametrize("engine_name", ["current", "resona_v2"])
+def test_suite_b_history_is_replayed_in_the_engines_reply_shape(engine_name: str) -> None:
+    engine = engines.ENGINES[engine_name]()
+    label = FRIENDLY if engine_name == "current" else {"user_act": "chitchat", "strength": "low"}
+    composer = FakeComposer(label=lambda text: label)
+    chosen = [_all()["week-avg-01"]]
+    asyncio.run(
+        scenarios.run_scenarios(composer, chosen, 1, engine, PRICE, cost.BudgetTracker(25.0))
+    )
+
+    history = composer.prompts[-1].history
+    replies = [json.loads(turn["content"]) for turn in history if turn["role"] == "assistant"]
+    assert replies
+    for reply in replies:
+        validate_structured_output(reply, engine.builder.get_response_schema())

@@ -231,7 +231,8 @@ def _composer_prompt(
     )
     return StructuredPrompt(
         system=f"{skeleton}\n\n{engine.builder.build_format_section()}",
-        history=list(history),
+        # The production formatter, so past replies reach the model in the engine's own reply shape.
+        history=engine.builder._format_history_for_budget(history),
         user_message=turn.say,
         response_schema=engine.builder.get_response_schema(),
         max_tokens=COMPOSER_MAX_TOKENS,

@@ -1,4 +1,4 @@
-"""The 300 synthetic Vietnamese messages with gold labels for suite A (RESONA v2 §5.1)."""
+"""The 321 synthetic Vietnamese messages with gold labels for suite A (RESONA v2 §5.1)."""
 
 from __future__ import annotations
 
