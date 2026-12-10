@@ -37,6 +37,7 @@ class LLMPurpose(str, Enum):
     COMMUNITY_SUMMARY = "community_summary"
     CONVERSATION_SUMMARY = "conversation_summary"
     AGENT_PLANNER = "agent_planner"
+    EMOTION_LABELLING = "emotion_labelling"
 
 
 class LLMFailureClass(str, Enum):
@@ -73,6 +74,8 @@ class LLMCallBudget:
     lane: str | None = None
     # Extra spend the turn asked for, so its latency is judged against the extended SLO.
     extensions: set[str] = field(default_factory=set)
+    # Parallel helper calls with a slot of their own; unlike extensions they keep the SLO class.
+    side_calls: set[str] = field(default_factory=set)
     retrieval_rounds: int = 0
     started_at: float = field(default_factory=monotonic)
 
@@ -101,6 +104,13 @@ class LLMCallBudget:
             return
         self.extensions.add(kind)
         self.max_calls += extra_calls
+
+    def grant_side_call(self, kind: str) -> None:
+        """Adds one call slot for a parallel helper call, once per `kind`."""
+        if kind in self.side_calls:
+            return
+        self.side_calls.add(kind)
+        self.max_calls += 1
 
     def limit_remaining(self, calls: int) -> None:
         """Shrinks what is left to at most `calls`, never below what was already used."""

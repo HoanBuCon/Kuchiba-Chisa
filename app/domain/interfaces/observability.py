@@ -139,6 +139,7 @@ class TelemetryDimensions:
     extended: str | None = None
     field: str | None = None
     value: str | None = None
+    source: str | None = None
 
 
 class SpanHandle(Protocol):

@@ -27,6 +27,12 @@ class Strength(StrEnum):
     HIGH = "high"
 
 
+# Where a turn's labels came from; carried in the sentiment mapping for content-free telemetry.
+LABEL_SOURCE_KEY = "label_source"
+SOURCE_LABELLER = "labeller"
+SOURCE_COMPOSER = "composer"
+SOURCE_FALLBACK = "fallback"
+
 LORE_QUESTION = UserAct.LORE_QUESTION
 CHITCHAT = UserAct.CHITCHAT
 TEASE = UserAct.TEASE

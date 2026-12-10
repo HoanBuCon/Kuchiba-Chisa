@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -11,6 +12,7 @@ from app.domain.interfaces.llm_provider import (
     BaseLLMAdapter,
     LLMCallBudget,
     LLMPurpose,
+    LLMResponse,
     StructuredPrompt,
 )
 from app.domain.models.community_context import CommunityPrompt
@@ -18,6 +20,11 @@ from app.domain.models.evidence import Evidence
 from app.domain.services.budget_mode import BudgetMode
 from app.domain.services.chisa_voice import GROUNDED_ABSTENTION, TURN_FAILED
 from app.domain.services.context_builder import ContextBuilder
+from app.domain.services.emotion_labeller import (
+    LABELLER_CALL,
+    EmotionLabeller,
+    previous_assistant_reply,
+)
 from app.domain.services.guardrails import PromptLeakageGuard
 from app.domain.services.guardrails.citation_markers import strip_markers
 from app.domain.services.guardrails.natural_answer import guard_natural_answer
@@ -28,6 +35,12 @@ from app.domain.services.knowledge.context_packer import (
     without_source_label,
 )
 from app.domain.services.knowledge.web_context import WebSource
+from app.domain.services.resona.acts import (
+    LABEL_SOURCE_KEY,
+    SOURCE_COMPOSER,
+    SOURCE_FALLBACK,
+    SOURCE_LABELLER,
+)
 from app.domain.services.resona.intimacy import IntimacyTier, intimacy_tier
 
 INTENT_NAME = "lore"
@@ -246,7 +259,9 @@ class GroundedComposer:
         leakage_guard: PromptLeakageGuard | None = None,
         companion_builder: ContextBuilder | None = None,
         citations_v2: bool = False,
+        labeller: EmotionLabeller | None = None,
     ) -> None:
+        self._labeller = labeller
         self._citations_v2 = citations_v2
         self._llm = llm
         self._builder = builder
@@ -298,7 +313,7 @@ class GroundedComposer:
             reference,
             community,
         )
-        response = await self._llm.generate(prompt)
+        response, labels = await self._generate(prompt, question, history, budget)
         text = response.parsed.get("response")
         if not isinstance(text, str) or not text.strip():
             return _abstained("invalid_output")
@@ -326,9 +341,45 @@ class GroundedComposer:
             text=guarded.text if self._citations_v2 else strip_markers(guarded.text),
             abstained=False,
             citations=self._citations(cited),
-            sentiment=response.parsed.get("sentiment", {}),
+            sentiment=self._sentiment(response, labels),
             intimacy=intimacy_tier(emotion),
         )
+
+    async def _generate(
+        self,
+        prompt: StructuredPrompt,
+        question: str,
+        history: list[dict[str, str]],
+        budget: LLMCallBudget,
+    ) -> tuple[LLMResponse, Mapping[str, Any] | None]:
+        """The reply, and with a separate labeller its label from a call run alongside it."""
+        if self._labeller is None:
+            return await self._llm.generate(prompt), None
+        # Its own slot, so the label can neither starve the reply nor be starved by it.
+        budget.grant_side_call(LABELLER_CALL)
+        generation = asyncio.create_task(self._llm.generate(prompt))
+        labelling = asyncio.create_task(
+            self._labeller.label(question, previous_assistant_reply(history), budget)
+        )
+        try:
+            response = await generation
+        except BaseException:
+            labelling.cancel()
+            raise
+        return response, await labelling
+
+    def _sentiment(
+        self, response: LLMResponse, labels: Mapping[str, Any] | None
+    ) -> Mapping[str, Any]:
+        """The turn's sentiment: the labeller's, else the reply's own, else a marked no-change."""
+        if self._labeller is None:
+            return response.parsed.get("sentiment", {})
+        if labels is not None:
+            return {**labels, LABEL_SOURCE_KEY: SOURCE_LABELLER}
+        own = response.parsed.get("sentiment")
+        if isinstance(own, Mapping) and own:
+            return {**own, LABEL_SOURCE_KEY: SOURCE_COMPOSER}
+        return {LABEL_SOURCE_KEY: SOURCE_FALLBACK}
 
     def _citations(self, cited: Sequence[_Source]) -> tuple[CitationSnapshot, ...]:
         """Cards follow the answer's own numbers; flag off keeps the corpus-only snapshots."""
@@ -378,7 +429,7 @@ class GroundedComposer:
                 "call_budget": budget,
             }
         )
-        response = await self._llm.generate(prompt)
+        response, labels = await self._generate(prompt, question, history, budget)
         text = response.parsed.get("response")
         if not isinstance(text, str) or not text.strip():
             return ComposedAnswer(TURN_FAILED, abstained=True, status="invalid_output")
@@ -387,7 +438,7 @@ class GroundedComposer:
         return ComposedAnswer(
             text=text,
             abstained=False,
-            sentiment=response.parsed.get("sentiment", {}),
+            sentiment=self._sentiment(response, labels),
             status="companion",
             intimacy=intimacy_tier(emotion),
         )

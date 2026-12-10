@@ -238,3 +238,31 @@ class UserActCompanionContextBuilder(_UserActReply, CompanionContextBuilder):
 
 class UserActGroundedContextBuilder(_UserActReply, GroundedContextBuilder):
     """Grounded lane that labels the user's act (RESONA_V3_APPRAISAL)."""
+
+# Same lead-in and `response` line as the S1 block above, with nothing about sentiment.
+_RESPONSE_ONLY_FORMAT = _USER_ACT_FORMAT_HEAD.removesuffix('  "sentiment": {\n').removesuffix(
+    ",\n"
+) + "\n}"
+
+
+class _ResponseOnlyReply(ContextBuilder):
+    """The reply carries no sentiment: a separate labeller call names the user's act instead."""
+
+    @classmethod
+    def build_format_section(cls) -> str:
+        return _RESPONSE_ONLY_FORMAT
+
+    @classmethod
+    def get_response_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        schema = copy.deepcopy(super().get_response_schema(*args, **kwargs))
+        del schema["properties"]["sentiment"]
+        schema["required"].remove("sentiment")
+        return schema
+
+
+class LabelledCompanionContextBuilder(_ResponseOnlyReply, CompanionContextBuilder):
+    """Companion lane whose act is labelled by a separate call (RESONA_V3_SEPARATE_LABELLER)."""
+
+
+class LabelledGroundedContextBuilder(_ResponseOnlyReply, GroundedContextBuilder):
+    """Grounded lane whose act is labelled by a separate call (RESONA_V3_SEPARATE_LABELLER)."""
