@@ -276,6 +276,8 @@ class Settings(BaseSettings):
     # Citations v2 (GRD-001, ADV-013): server-numbered [n] in answers and structured web sources.
     CHAT_CITATIONS_V2: bool = True
     ADV_WEB_TIMEOUT_SECONDS: float = Field(default=2.5, gt=0, le=10.0)
+    # Searches a turn depends on (theory, required need) run beside retrieval and may wait longer.
+    ADV_WEB_PATIENT_TIMEOUT_SECONDS: float = Field(default=4.0, gt=0, le=10.0)
     ADV_WEB_MAX_RESULTS: int = Field(default=3, ge=1, le=5)
     # Theory questions keep more hits so community posts and wiki pages both fit.
     ADV_WEB_THEORY_MAX_RESULTS: int = Field(default=5, ge=1, le=5)

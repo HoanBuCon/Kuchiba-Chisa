@@ -59,6 +59,8 @@ class WebSettings:
     official_domains: tuple[str, ...] = ()
     wiki_domains: tuple[str, ...] = ()
     community_sources: tuple[CommunitySource, ...] = ()
+    # A search the answer depends on runs beside retrieval, so it may wait longer for free.
+    patient_timeout_seconds: float = 4.0
 
 
 @dataclass(frozen=True)
@@ -166,7 +168,9 @@ class WebContext:
         self._cache = cache
         self._guard = guard or InjectionGuard()
 
-    async def find(self, query: str, *, wide: bool = False) -> WebFindings:
+    async def find(
+        self, query: str, *, wide: bool = False, patient: bool = False
+    ) -> WebFindings:
         """Never raises: a slow or failing search leaves the turn without web, with a reason."""
         if not query.strip():
             return WebFindings()
@@ -174,7 +178,7 @@ class WebContext:
         scope = self._scope(wide)
         try:
             hits = await asyncio.wait_for(
-                self._hits(query, limit, scope), self._settings.timeout_seconds
+                self._hits(query, limit, scope), self._timeout(patient)
             )
         except TimeoutError:
             return WebFindings(degraded=(DEGRADED_WEB_TIMEOUT,), timed_out=True)
@@ -182,6 +186,10 @@ class WebContext:
             log.warning("web search failed", exc_info=True)
             return WebFindings(degraded=(DEGRADED_WEB_ERROR,))
         return self._findings(hits, limit, scope)
+
+    def _timeout(self, patient: bool) -> float:
+        base = self._settings.timeout_seconds
+        return max(base, self._settings.patient_timeout_seconds) if patient else base
 
     def _scope(self, wide: bool) -> WebSettings:
         """Community posts are speculation, so only a theory search may read them (ADR-0009)."""

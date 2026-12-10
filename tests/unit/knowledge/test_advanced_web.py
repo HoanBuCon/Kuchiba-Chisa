@@ -90,7 +90,9 @@ class WebComposer(Composer):
 
 def _web(search, *, timeout=2.5, cache=None) -> WebContext:
     return WebContext(
-        cast(Any, search), WebSettings(ALLOWED, timeout_seconds=timeout), cache=cast(Any, cache)
+        cast(Any, search),
+        WebSettings(ALLOWED, timeout_seconds=timeout, patient_timeout_seconds=timeout),
+        cache=cast(Any, cache),
     )
 
 

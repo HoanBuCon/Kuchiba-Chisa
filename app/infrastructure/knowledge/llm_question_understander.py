@@ -61,8 +61,10 @@ PLAN_PROMPT = (
     "message states it. question_type: lore_canon for game-world facts, lore_theory for theories, "
     "hidden or unexplained lore, decoding or what the community thinks, meta_current for news, "
     "patches or the current meta, out_of_corpus for what the wiki cannot hold, personal for the "
-    "user's own life. web_need: none, maybe or required, with web_query in English; "
-    "maybe for lore newer than the wiki. "
+    "user's own life. web_need: none, maybe or required, with web_query in English. "
+    "none is the default for game-world facts the wiki already holds, including story, "
+    "characters, factions and places; maybe only when the question may concern content newer "
+    "than the wiki; required for news, patches, events and what the community thinks. "
     "Leave out any field you are unsure about."
 )
 PLAN_PROPERTIES = {
@@ -86,7 +88,8 @@ MAX_SUBQUERIES = 3
 # The subject sits near the start of an answer, and the call must stay small.
 ANSWER_CHARS = 400
 CACHE_PREFIX = "question_understanding:v1:"
-PLAN_CACHE_PREFIX = "question_understanding:v2:"
+# Bumped with the prompt, or a cached understanding from the older wording keeps winning.
+PLAN_CACHE_PREFIX = "question_understanding:v3:"
 CACHE_SECONDS = 7 * 24 * 3600
 
 

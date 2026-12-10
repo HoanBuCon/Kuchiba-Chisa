@@ -816,6 +816,7 @@ def _web_settings() -> Any:
         official_domains=parse_domains(settings.ADV_WEB_OFFICIAL_DOMAINS),
         wiki_domains=() if legacy else parse_domains(settings.ADV_WEB_WIKI_DOMAINS),
         community_sources=parse_community_sources(settings.ADV_WEB_COMMUNITY_SOURCES),
+        patient_timeout_seconds=settings.ADV_WEB_PATIENT_TIMEOUT_SECONDS,
     )
 
 
