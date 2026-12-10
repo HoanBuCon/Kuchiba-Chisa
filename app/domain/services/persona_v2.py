@@ -231,6 +231,11 @@ class _UserActReply(ContextBuilder):
         schema["properties"]["sentiment"] = user_act_sentiment_schema()
         return schema
 
+    @classmethod
+    def _history_reply(cls, content: str) -> dict[str, Any]:
+        neutral = {"user_act": UserAct.CHITCHAT.value, "strength": Strength.LOW.value}
+        return {"response": content, "sentiment": neutral}
+
 
 class UserActCompanionContextBuilder(_UserActReply, CompanionContextBuilder):
     """Companion lane that labels the user's act (RESONA_V3_APPRAISAL)."""
@@ -258,6 +263,10 @@ class _ResponseOnlyReply(ContextBuilder):
         del schema["properties"]["sentiment"]
         schema["required"].remove("sentiment")
         return schema
+
+    @classmethod
+    def _history_reply(cls, content: str) -> dict[str, Any]:
+        return {"response": content}
 
 
 class LabelledCompanionContextBuilder(_ResponseOnlyReply, CompanionContextBuilder):
