@@ -8,9 +8,13 @@ from typing import Any
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import (
+    CONTENT_LEVEL_FAILURES,
     BaseLLMAdapter,
     LLMCallBudget,
+    LLMFailureClass,
+    LLMGatewayError,
     LLMPurpose,
+    LLMResponse,
     StructuredPrompt,
 )
 from app.domain.models.community_context import CommunityPrompt
@@ -81,7 +85,7 @@ class ComposedAnswer:
     citations: tuple[CitationSnapshot, ...] = ()
     sentiment: Mapping[str, Any] = field(default_factory=dict)
     # Machine-readable outcome: answered, listed, no_evidence, invalid_output,
-    # unsupported_answer or output_leakage.
+    # empty_output, unsupported_answer or output_leakage.
     status: str = "answered"
     # The tier the prompt was built with; the boundary guard reads it, and K0 is the strict default.
     intimacy: IntimacyTier = IntimacyTier.K0
@@ -298,7 +302,9 @@ class GroundedComposer:
             reference,
             community,
         )
-        response = await self._llm.generate(prompt)
+        response = await self._generate_or_status(prompt)
+        if isinstance(response, str):
+            return _abstained(response)
         text = response.parsed.get("response")
         if not isinstance(text, str) or not text.strip():
             return _abstained("invalid_output")
@@ -378,7 +384,9 @@ class GroundedComposer:
                 "call_budget": budget,
             }
         )
-        response = await self._llm.generate(prompt)
+        response = await self._generate_or_status(prompt)
+        if isinstance(response, str):
+            return ComposedAnswer(TURN_FAILED, abstained=True, status=response)
         text = response.parsed.get("response")
         if not isinstance(text, str) or not text.strip():
             return ComposedAnswer(TURN_FAILED, abstained=True, status="invalid_output")
@@ -391,6 +399,19 @@ class GroundedComposer:
             status="companion",
             intimacy=intimacy_tier(emotion),
         )
+
+    async def _generate_or_status(self, prompt: StructuredPrompt) -> LLMResponse | str:
+        """A reply the provider cannot give for this prompt is a status, not a failed turn."""
+        try:
+            return await self._llm.generate(prompt)
+        except LLMGatewayError as error:
+            if error.failure_class not in CONTENT_LEVEL_FAILURES:
+                raise
+            return (
+                "empty_output"
+                if error.failure_class is LLMFailureClass.EMPTY_OUTPUT
+                else "invalid_output"
+            )
 
     def _prompt(
         self,
