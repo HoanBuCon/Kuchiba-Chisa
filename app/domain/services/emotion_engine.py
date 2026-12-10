@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
+from app.domain.services.resona.mood import decayed_mood
 from app.shared.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -233,11 +234,14 @@ class EmotionEngine:
     def decayed(cls, state: EmotionState, now_ms: int | None = None) -> EmotionState:
         """Return a copy decayed to now_ms; the input and its updated_at stay untouched."""
         now_ms = int(time.time() * 1000) if now_ms is None else now_ms
-        factors = cls._decay_factors(cls._elapsed_sec(state, now_ms))
+        elapsed_sec = cls._elapsed_sec(state, now_ms)
+        factors = cls._decay_factors(elapsed_sec)
         relaxed = {
             name: cls.BASELINES[name] + (getattr(state, name) - cls.BASELINES[name]) * factor
             for name, factor in factors.items()
         }
+        # Mood relaxes with the channels so a quarrel does not colour the next day (EMO-009).
+        relaxed["mood_valence"] = decayed_mood(state.mood_valence, elapsed_sec)
         return replace(state, **relaxed)
 
     def update(

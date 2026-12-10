@@ -32,6 +32,10 @@ class EmotionState:
     negative_ratio: float = 0.00
     mood_valence: float = 0.00
     last_directive: str | None = None
+    # Read view only, never stored: the RESONA v3 mood flag turns the cause-first posture rules on.
+    posture_rules: bool = False
+    # Read view only: the speaker's own state when `self` blends in a room's mood (guild turns).
+    speaker: "EmotionState | None" = None
 
     def values(self) -> dict[str, float]:
         """The eight RESONA dimensions by name."""

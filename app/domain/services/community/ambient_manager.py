@@ -26,7 +26,19 @@ class NoticeLevels:
     joy: float
     curiosity: float
     comfort: float
+    # Template of the mild-irritation note; {irritation} and {joy} are filled in.
+    mild_irritation_note: str = (
+        "Phòng chat vừa có chút trêu đùa rôm rả xen lẫn phụng phịu hờn dỗi nhẹ "
+        "(Khó chịu: {irritation:.2f}, Vui vẻ: {joy:.2f})."
+    )
 
+
+# Owner approved this wording on 2026-12-11: a tense room is not playful teasing.
+TENSE_ROOM_NOTE = (
+    "Phòng chat đang hơi căng, vừa có người to tiếng "
+    "(Khó chịu: {irritation:.2f}, Vui vẻ: {joy:.2f}). "
+    "Hãy giữ sự điềm tĩnh với người đang nói chuyện với em."
+)
 
 LEGACY_LEVELS = NoticeLevels(0.40, 0.20, 0.40, 0.60, 0.20, 0.50, 0.50, 0.60)
 
@@ -60,6 +72,7 @@ class AmbientMoodManager:
         joy=KUUDERE_BASELINE["joy"] + NOTICEABLE_SHIFT,
         curiosity=KUUDERE_BASELINE["curiosity"] + NOTICEABLE_SHIFT,
         comfort=KUUDERE_BASELINE["comfort"] + NOTICEABLE_SHIFT,
+        mild_irritation_note=TENSE_ROOM_NOTE,
     )
 
     # Half-life of 30 minutes (1800 seconds) for transient mood return to equilibrium
@@ -197,7 +210,7 @@ class AmbientMoodManager:
         if irritation >= levels.irritation_high:
             return f"Bầu không khí phòng chat đang có phần căng thẳng, ồn ào và hơi khó chịu (Khó chịu: {irritation:.2f}, Bình yên: {comfort:.2f}). Hãy giữ sự điềm tĩnh và chừng mực."
         if irritation >= levels.irritation_mild:
-            return f"Phòng chat vừa có chút trêu đùa rôm rả xen lẫn phụng phịu hờn dỗi nhẹ (Khó chịu: {irritation:.2f}, Vui vẻ: {joy:.2f})."
+            return levels.mild_irritation_note.format(irritation=irritation, joy=joy)
 
         # 2. High Sadness / Melancholy
         if sadness >= levels.sadness:

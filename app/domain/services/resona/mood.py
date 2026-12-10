@@ -28,8 +28,9 @@ VALENCE_BY_ACT: dict[str, float] = {
     acts.CHITCHAT: 0.2,
     acts.LORE_QUESTION: 0.1,
     acts.APOLOGY: 0.3,
-    acts.CONFIDE_SAD: -0.3,
-    acts.VENT_OTHER: -0.2,
+    # Sharing a hard time is trust, not displeasure with Senpai: mood below zero means the latter.
+    acts.CONFIDE_SAD: 0.1,
+    acts.VENT_OTHER: 0.0,
     acts.BOUNDARY_PUSH: -0.5,
     acts.RUDE: -0.9,
 }
@@ -47,6 +48,12 @@ HYSTERESIS_CHANNELS = (
     "comfort",
 )
 HYSTERESIS_MARGIN = 0.05
+# Slow state the v3 posture gate reads: (margin, low, high). The ratio margin stays under the
+# 0.0275 a second insult adds, so the gate still opens on that line.
+SLOW_PROBES: dict[str, tuple[float, float, float]] = {
+    "mood_valence": (0.05, MOOD_MIN, MOOD_MAX),
+    "negative_ratio": (0.02, 0.0, 1.0),
+}
 
 _DIRECTIVE_HEADER = re.compile(
     r"\[(DYAD EMOTION|RELATIONSHIP PEAK|DEFENSE DIRECTIVE|EMOTIONAL DIRECTIVE|BEHAVIORAL BASELINE)"
@@ -99,6 +106,11 @@ def _probes(emotion: EmotionState) -> list[EmotionState]:
             moved = _clamp(getattr(emotion, channel) + sign * HYSTERESIS_MARGIN, 0.0, 1.0)
             probe = replace(emotion)
             setattr(probe, channel, moved)
+            probes.append(probe)
+    for channel, (margin, low, high) in SLOW_PROBES.items():
+        for sign in (-1.0, 1.0):
+            probe = replace(emotion)
+            setattr(probe, channel, _clamp(getattr(emotion, channel) + sign * margin, low, high))
             probes.append(probe)
     return probes
 

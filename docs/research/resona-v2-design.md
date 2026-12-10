@@ -353,6 +353,8 @@ Cảm xúc tức thời luôn kéo bậc xuống: irritation cao hoặc mood âm
 
 **Cần đi kèm.** ADR mới (thân mật theo cảm xúc). Sửa SRS PER-006 và CON-001: `_BOUNDARIES` là nội dung được bảo vệ, chủ dự án đã yêu cầu sửa, nhưng câu chữ cuối vẫn cần duyệt. Có test cho từng bậc và cho cổng đóng. Thêm kịch bản vào Bộ B: chuyển bậc mượt, hạ bậc khi giận, giới hạn tuyệt đối giữ ở mọi bậc.
 
+> **Cập nhật 2026-12-11 (chủ dự án duyệt):** ngưỡng hạ bậc K nêu ở trên được chỉnh khi `RESONA_V3_MOOD` bật: chỉ thù địch hoặc `irritation` từ 0,50 mới hạ bậc; trêu chọc và tâm sự không hạ (ADR-0010, ghi chú thay đổi). Đồng thời chỉ thị tư thế chọn theo **nguyên nhân trước, cường độ sau** (`resona/posture.py`), và tâm sự (`confide_sad`, `vent_other`) có valence +0,1 và 0,0 thay vì âm, đúng ghi chú "buồn cùng Senpai, không phải phật ý" ở mục 4.5.
+
 ## 5. Bộ đánh giá cảm xúc (ngân sách trả phí đã duyệt)
 
 Chạy **trong process** qua `LLMGateway` (STD-AI-001): dựng prompt bằng `CompanionContextBuilder` thật, trạng thái cảm xúc cố định hoặc do engine tính với đồng hồ giả. Không DB, không stack dev, không đụng trí nhớ người dùng. Dữ liệu là dữ liệu tổng hợp (STD-TEST-005); kết quả để ở `.dev/`, telemetry không có nội dung (MON-013). Mã đề xuất: `evals/emotion/` với lệnh `python -m evals.emotion labels|scenarios|score|compare`.

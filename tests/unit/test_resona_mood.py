@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.resona import acts, mood
+from app.domain.services.resona.posture import Family, Posture, Rung
 from app.domain.services.resona.turn_update import build_mutation, hold_for_read, pick_directive
 from app.domain.services.state_manager import StateManager
 
@@ -68,28 +69,10 @@ def test_directive_key_reads_the_header_and_fits_the_column() -> None:
 
 
 def test_every_directive_the_state_manager_can_pick_has_a_distinct_short_key() -> None:
-    samples = [
-        _state(),
-        _state(irritation=0.75, trust=0.3),
-        _state(irritation=0.75, trust=0.7),
-        _state(irritation=0.45, trust=0.7, attachment=0.3),
-        _state(irritation=0.45, trust=0.3),
-        _state(irritation=0.25, trust=0.6),
-        _state(irritation=0.25, trust=0.3),
-        _state(trust=0.2),
-        _state(sadness=0.8),
-        _state(sadness=0.5),
-        _state(comfort=0.2),
-        _state(joy=0.7, shyness=0.3),
-        _state(joy=0.55),
-        _state(shyness=0.6),
-        _state(curiosity=0.9),
-        _state(curiosity=0.65),
-        _state(comfort=0.9),
-        _state(comfort=0.65),
-        _state(trust=0.95, attachment=0.95),
+    keys = [
+        mood.directive_key(StateManager._render(Posture(Family.BASELINE, rung), True))
+        for rung in Rung
     ]
-    keys = [mood.directive_key(pick_directive(state)) for state in samples]
     assert all(len(key) <= mood.DIRECTIVE_KEY_MAX_LENGTH for key in keys)
     assert len(set(keys)) == len(keys)
 

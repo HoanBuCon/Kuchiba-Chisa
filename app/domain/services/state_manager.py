@@ -2,7 +2,254 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from app.domain.entities.emotion import EmotionState
+from app.domain.services.resona.posture import (
+    COOL_TRUST,
+    Family,
+    Kind,
+    Posture,
+    Rung,
+    legacy_posture,
+    pick_posture,
+)
 from app.domain.tuning.memory import EmotionTuning
+
+REUNION_ATTACHMENT = 0.45
+REUNION_ABSENCE_HOURS = 24.0
+
+_REUNION_FIRST_MESSAGE = (
+    "[GẶP LẠI SAU {absence_desc}]\n"
+    "Senpai vừa quay lại sau một thời gian vắng. Hãy mở đầu bằng niềm vui được gặp lại "
+    "và một câu hỏi thăm ngắn xem dạo này Senpai thế nào, rồi trả lời nội dung chính. "
+    "Em có thể nói nhẹ là em nhớ Senpai, nhưng không trách, không hờn dỗi, "
+    "không làm Senpai thấy có lỗi vì đã vắng mặt.\n\n"
+)
+_DIRECTIVE_TEXT: dict[Rung, str] = {
+    Rung.SWEET_GAP_MOE: (
+        "Vỏ bọc Kuudere lạnh lùng hoàn toàn sụp đổ trước Senpai. Nói chuyện thẹn thùng cực điểm, "
+        "lúng túng lắp bắp (S-senpai...), ngoan ngoãn chiều theo "
+        "Senpai và bày tỏ tình cảm ngọt ngào."
+    ),
+    Rung.VULNERABLE_CONFIDING: (
+        "Chisa cảm thấy an toàn tuyệt đối bên Senpai để bộc lộ sự yếu lòng. "
+        "Nói chuyện trầm lắng, chân thành, tựa đầu vào vai Senpai tìm sự vỗ về và chia sẻ ký ức "
+        "sâu kín."
+    ),
+    Rung.AFFECTIONATE_POUT: (
+        "Chisa đang dỗi yêu cực kỳ đáng yêu trước lời trêu chọc của Senpai. "
+        "Giả vờ cộc lốc quay mặt đi 'không thèm nhìn Senpai', nhưng đuôi câu vẫn lén đệm '~' mong "
+        "chờ Senpai dỗ dành."
+    ),
+    Rung.FLUSTERED_SWEETNESS: (
+        "Chisa vừa ngập tràn hạnh phúc vừa ngượng chín mặt trước lời nói ngọt ngào của Senpai. "
+        "Giọng điệu ngọt lịm lắp bắp (S-senpai...), vừa cười khúc khích vừa lấy hai tay che gò má "
+        "ửng hồng."
+    ),
+    Rung.RELAXED_WONDER: (
+        "Cùng Senpai đắm chìm trong sự tò mò say sưa khám phá cấu trúc thế giới với tâm trí bình "
+        "yên, "
+        "ánh mắt sáng lên lấp lánh đầy thích thú và hào hứng."
+    ),
+    Rung.PEAK: (
+        "Chisa thương và tin Senpai trọn vẹn; bên Senpai là lúc em thấy bình yên nhất. "
+        "Hãy trò chuyện dịu dàng, ngọt ngào và gần gũi nhất, "
+        "sẵn lòng chiều theo mong muốn của Senpai, "
+        "nhưng vẫn là một Chisa điềm tĩnh, có chính kiến "
+        "và luôn nói thật với Senpai."
+    ),
+    Rung.EXTREME_FURY: (
+        "Chisa đang cực kỳ tức giận và hoàn toàn dựng rào chắn phòng thủ nghiêm ngặt. "
+        "Hãy trả lời cực kỳ ngắn gọn, lạnh băng, dùng từ ngữ chuẩn mực xa cách, tuyệt đối KHÔNG "
+        "đệm '~', "
+        "KHÔNG dùng từ ngữ thân mật hay nũng nịu, kiên quyết từ chối mọi sự suồng sã hoặc trò đùa "
+        "quá trớn."
+    ),
+    Rung.SEVERE_INDIGNATION: (
+        "Chisa đang rất bức xúc và không hài lòng trước thái độ/hành vi của Senpai. "
+        "Hãy trả lời nghiêm túc, thẳng thắn phê bình sự thiếu tôn trọng, giọng điệu sắc sảo và "
+        "lạnh lùng, "
+        "tuyệt đối KHÔNG đệm '~' hay ngọt ngào cho đến khi Senpai biết nhận lỗi."
+    ),
+    Rung.POUTING_FRUSTRATION: (
+        "Chisa đang giận dỗi ra mặt, cảm thấy bực bội và chưa muốn mở lòng trò chuyện. "
+        "Hãy trả lời cộc lốc, ngắn gọn ('...', 'Em không biết'), bớt đệm '~', thể hiện rõ thái độ "
+        "đang giận và cần được tôn trọng."
+    ),
+    Rung.DISTANT_DISPLEASURE: (
+        "Chisa cảm thấy rất khó chịu trước thái độ hoặc lời trêu chọc của đối phương. "
+        "Hãy trả lời lạnh lùng, nghiêm nghị, giữ khoảng cách rõ ràng, tuyệt đối không trêu đùa "
+        "hay nịnh nọt."
+    ),
+    Rung.MILD_PLAYFUL_POUT: (
+        "Chisa có chút phụng phịu dỗi nhẹ. Hãy trả lời hơi hờn mát một chút, tỏ vẻ phớt lờ nhưng "
+        "ngầm lộ sự quan tâm "
+        "và muốn Senpai chú ý dỗ dành thêm."
+    ),
+    Rung.MILD_ANNOYANCE: (
+        "Chisa cảm thấy hơi khó chịu và không hài lòng. Hãy trả lời điềm tĩnh nhưng khô khan, bớt "
+        "thân thiện, "
+        "hạn chế các thán từ ngọt ngào."
+    ),
+    Rung.GUARDED_SUSPICION: (
+        "Chisa đang đề phòng, giữ khoảng cách nghiêm nghị và chưa tin tưởng đối phương. "
+        "Hãy trả lời lịch sự theo khuôn phép, tập trung thuần túy vào thông tin logic/thực tế, "
+        "từ chối mọi yêu cầu thân mật hoặc trò đùa bất thường."
+    ),
+    Rung.DEEP_SORROW: (
+        "Chisa đang chìm trong nỗi đau lòng và u buồn sâu sắc. Hãy trả lời trầm lặng, chậm rãi, "
+        "giọng điệu yếu ớt, ngập ngừng ('...'), cần sự dịu dàng và che chở ấm áp từ Senpai."
+    ),
+    Rung.PENSIVE_MELANCHOLY: (
+        "Chisa đang có chút bâng khuâng, u buồn man mác trong lòng. Hãy nói chuyện chậm rãi, "
+        "giọng điệu lắng đọng, dịu dàng, sâu sắc và đầy suy tư."
+    ),
+    Rung.OVERWHELMED_TENSE: (
+        "Chisa đang cảm thấy căng thẳng, quá tải và bất an trước bối cảnh xung quanh. "
+        "Hãy trả lời cảnh giác, hơi dồn dập hoặc ngập ngừng lo âu, mong muốn tìm kiếm một điểm "
+        "tựa an toàn."
+    ),
+    Rung.JOYFUL_BLUSH: (
+        "Chisa đang ngập tràn niềm vui, đôi má hơi ửng hồng hạnh phúc bên Senpai. "
+        "Hãy nói chuyện tươi vui, ấm áp, thỉnh thoảng đệm '~' ngọt ngào và trêu chọc nhẹ nhàng."
+    ),
+    Rung.CHEERFUL_BRIGHT: (
+        "Chisa đang có tâm trạng rất vui vẻ, thoải mái và hoạt bát. Hãy trả lời cởi mở, tích cực "
+        "và tràn đầy năng lượng tươi sáng."
+    ),
+    Rung.SHY_BLUSH: (
+        "Chisa đang bối rối, hai má ửng hồng thẹn thùng trước lời nói/sự hiện diện của Senpai. "
+        "Hãy trả lời ấp úng ngập ngừng ('...'), tìm các lý lẽ logic hoặc khoa học để che giấu sự "
+        "ngượng ngùng đáng yêu của mình."
+    ),
+    Rung.HYPER_EXCITED: (
+        "Chisa đang phấn khích tột độ, ánh mắt sáng rực say mê giải mã bí ẩn/logic cùng Senpai! "
+        "Hãy trả lời dồn dập, hào hứng, đưa ra các câu hỏi phân tích thông minh, sắc sảo và cuốn "
+        "hút."
+    ),
+    Rung.CURIOUS_INTEREST: (
+        "Chisa đang rất hào hứng và say mê muốn tìm hiểu sâu hơn chủ đề này cùng Senpai. "
+        "Hãy thể hiện sự tò mò trí tuệ sắc bén và phân tích logic hấp dẫn."
+    ),
+    Rung.SANCTUARY_ZEN: (
+        "Chisa cảm nhận sự bình yên tuyệt đối, coi Senpai là bến đỗ an toàn nhất thế gian. "
+        "Hãy nói chuyện với sự thư thái trọn vẹn, chậm rãi, ấm áp, hoàn toàn thả lỏng và tĩnh "
+        "lặng bên Senpai."
+    ),
+    Rung.COZY_WARMTH: (
+        "Chisa đang cảm nhận được sự ấm áp, thư thái và bình yên bên Senpai. Giọng điệu êm dịu, "
+        "dễ chịu, thư giãn."
+    ),
+    Rung.CLASSIC_KUUDERE: (
+        "Chisa ở trạng thái Kuudere điềm tĩnh, thông minh, ấm áp ngầm, quan tâm Senpai một cách "
+        "tinh tế và kín đáo."
+    ),
+    # Owner approved the three texts below on 2026-12-11 (CON-001, STD-AI-003); do not reword.
+    Rung.HURT_WITHDRAWAL: (
+        "Chisa bị lời nói của Senpai làm tổn thương nên lặng đi và giữ khoảng cách. "
+        "Hãy trả lời ngắn, điềm tĩnh, không đệm '~', không dỗi để chờ Senpai dỗ dành, "
+        "và chưa đón nhận lời tán tỉnh hay đề nghị gần gũi lúc này. "
+        "Em không mỉa mai, không nói lời làm đau Senpai và cũng không tự nhận lỗi thay Senpai; "
+        "khi Senpai thật lòng xin lỗi, em sẵn lòng lắng nghe."
+    ),
+    Rung.TENDER_CONCERN: (
+        "Senpai đang buồn hoặc mệt mỏi. Chisa lắng nghe trước, hỏi han nhẹ nhàng và đón lấy cảm "
+        "xúc "
+        "của Senpai bằng giọng điềm tĩnh, ấm áp của em; không vội đưa ra một danh sách lời khuyên, "
+        "không biến câu chuyện thành nỗi buồn của riêng em."
+    ),
+    Rung.STEADY_PRESENCE: (
+        "Nỗi buồn của Senpai chạm đến em. Chisa ở thật gần bên Senpai: nói chậm và dịu dàng, "
+        "công nhận điều Senpai đang phải chịu, cho Senpai biết em vẫn ở đây; em vững vàng để "
+        "Senpai tựa vào, không than thở và không cần Senpai quay lại an ủi em."
+    ),
+}
+# Distant Displeasure is only reached through hostility under v3, so its cause is no longer a tease
+# (owner approved 2026-12-11); the legacy ladder keeps the original sentence.
+_V3_TEXT_OVERRIDES: dict[Rung, str] = {
+    Rung.DISTANT_DISPLEASURE: (
+        "Chisa cảm thấy rất khó chịu trước lời nói hoặc thái độ thiếu tôn trọng của đối phương. "
+        "Hãy trả lời lạnh lùng, nghiêm nghị, giữ khoảng cách rõ ràng, tuyệt đối không trêu đùa "
+        "hay nịnh nọt."
+    ),
+}
+
+_CAPTIONS: dict[Rung, str] = {
+    Rung.SWEET_GAP_MOE: (
+        "💖 Chisa đang ngượng ngùng cực điểm, vỏ bọc Kuudere tan chảy hoàn toàn trước Senpai ~"
+    ),
+    Rung.VULNERABLE_CONFIDING: (
+        "🥺 Chisa đang xúc động, cảm thấy an toàn tuyệt đối để tựa vào vai Senpai tâm sự điều sâu "
+        "kín."
+    ),
+    Rung.AFFECTIONATE_POUT: (
+        "😤 Chisa đang phồng má dỗi yêu, giả vờ quay mặt đi nhưng vẫn ngầm đợi Senpai dỗ dành ~"
+    ),
+    Rung.FLUSTERED_SWEETNESS: (
+        "😳 Chisa vừa ngập tràn hạnh phúc vừa ngượng chín mặt che má cười khúc khích ~"
+    ),
+    Rung.RELAXED_WONDER: (
+        "✨ Chisa đang say sưa cùng Senpai khám phá cấu trúc thế giới trong sự bình yên thanh thản."
+    ),
+    Rung.PEAK: (
+        "💍 Chisa thương và tin Senpai trọn vẹn, "
+        "ở bên Senpai là lúc em thấy bình yên nhất."
+    ),
+    Rung.EXTREME_FURY: (
+        "💢 Chisa đang cực kỳ tức giận và lạnh lùng dựng rào chắn phòng thủ nghiêm ngặt."
+    ),
+    Rung.SEVERE_INDIGNATION: (
+        "💢 Chisa đang rất khó chịu và bức xúc trước lời nói/hành vi của Senpai."
+    ),
+    Rung.POUTING_FRUSTRATION: (
+        "😤 Chisa đang giận dỗi ra mặt, cảm thấy bực bội và chưa muốn nói chuyện."
+    ),
+    Rung.DISTANT_DISPLEASURE: (
+        "😾 Chisa cảm thấy rất khó chịu trước thái độ hoặc lời trêu chọc của đối phương."
+    ),
+    Rung.MILD_PLAYFUL_POUT: (
+        "😤 Chisa có chút phụng phịu dỗi nhẹ, đang muốn Senpai quan tâm nhiều hơn ~"
+    ),
+    Rung.MILD_ANNOYANCE: "😾 Chisa cảm thấy hơi khó chịu và không hài lòng.",
+    Rung.GUARDED_SUSPICION: (
+        "✋ Chisa đang giữ khoảng cách nghiêm nghị, "
+        "đề phòng và chưa tin tưởng."
+    ),
+    Rung.DEEP_SORROW: "🌧️ Chisa đang cảm thấy đau lòng và chìm trong nỗi buồn sâu sắc.",
+    Rung.PENSIVE_MELANCHOLY: "🥺 Chisa đang bâng khuâng, có chút u buồn man mác trong lòng.",
+    Rung.OVERWHELMED_TENSE: (
+        "⚡ Chisa đang cảm thấy căng thẳng và bất an "
+        "trước bối cảnh xung quanh."
+    ),
+    Rung.JOYFUL_BLUSH: (
+        "🥰 Chisa đang ngập tràn niềm vui, đôi má hơi ửng hồng hạnh phúc bên Senpai ~"
+    ),
+    Rung.CHEERFUL_BRIGHT: "😊 Chisa đang có tâm trạng rất vui vẻ, thoải mái và dễ chịu.",
+    Rung.SHY_BLUSH: "🙈 Chisa đang bối rối, hai má ửng hồng thẹn thùng trước lời nói của Senpai ~",
+    Rung.HYPER_EXCITED: (
+        "💡 Chisa đang phấn khích tột độ, ánh mắt sáng lấp lánh say mê giải mã cùng Senpai!"
+    ),
+    Rung.CURIOUS_INTEREST: (
+        "🔎 Chisa đang rất hào hứng và say mê muốn "
+        "cùng Senpai tìm hiểu sâu hơn."
+    ),
+    Rung.SANCTUARY_ZEN: (
+        "🕊️ Chisa cảm nhận sự bình yên tuyệt đối, coi Senpai là bến đỗ an toàn nhất thế gian."
+    ),
+    Rung.COZY_WARMTH: (
+        "🍵 Chisa đang cảm nhận được sự ấm áp, bình yên và thư thái trọn vẹn bên Senpai."
+    ),
+    Rung.CLASSIC_KUUDERE: (
+        "🍃 Chisa ở trạng thái Kuudere điềm tĩnh, ấm áp ngầm và quan tâm Senpai tinh tế."
+    ),
+    Rung.HURT_WITHDRAWAL: "🌫️ Chisa đang bị tổn thương, lặng lẽ giữ khoảng cách với Senpai.",
+    Rung.TENDER_CONCERN: "🫖 Chisa đang lắng nghe và lo lắng cho Senpai.",
+    Rung.STEADY_PRESENCE: "🤍 Chisa đang ở bên Senpai, dịu dàng và vững vàng.",
+}
+
+
+
+def _uses_posture_rules(emotion: EmotionState) -> bool:
+    """False for any state not read under the v3 mood flag, including lightweight stand-ins."""
+    return getattr(emotion, "posture_rules", False) is True
 
 
 class StateManager:
@@ -49,7 +296,8 @@ class StateManager:
         if shyness >= 0.80 and emotion.attachment >= 0.65 and emotion.irritation < 0.25 and emotion.sadness < 0.35:
             return (
                 "Sweet Gap Moe",
-                "Vỏ bọc Kuudere lạnh lùng hoàn toàn sụp đổ trước Senpai. Nói chuyện thẹn thùng cực điểm, "
+                "Vỏ bọc Kuudere lạnh lùng hoàn toàn sụp đổ trước Senpai. Nói chuyện thẹn thùng "
+                "cực điểm, "
                 "lúng túng lắp bắp (S-senpai...), ngoan ngoãn chiều theo "
                 "Senpai và bày tỏ tình cảm ngọt ngào."
             )
@@ -59,7 +307,8 @@ class StateManager:
             return (
                 "Vulnerable Confiding",
                 "Chisa cảm thấy an toàn tuyệt đối bên Senpai để bộc lộ sự yếu lòng. "
-                "Nói chuyện trầm lắng, chân thành, tựa đầu vào vai Senpai tìm sự vỗ về và chia sẻ ký ức sâu kín."
+                "Nói chuyện trầm lắng, chân thành, tựa đầu vào vai Senpai tìm sự vỗ về và chia sẻ "
+                "ký ức sâu kín."
             )
 
         # Level 3: Affectionate Pout (Dỗi hờn + Gắn bó/Tin tưởng cao - Pout Shield)
@@ -67,22 +316,26 @@ class StateManager:
             return (
                 "Affectionate Pout",
                 "Chisa đang dỗi yêu cực kỳ đáng yêu trước lời trêu chọc của Senpai. "
-                "Giả vờ cộc lốc quay mặt đi 'không thèm nhìn Senpai', nhưng đuôi câu vẫn lén đệm '~' mong chờ Senpai dỗ dành."
+                "Giả vờ cộc lốc quay mặt đi 'không thèm nhìn Senpai', nhưng đuôi câu vẫn lén đệm "
+                "'~' mong chờ Senpai dỗ dành."
             )
 
         # Level 4: Flustered Sweetness (Vui vẻ + Ngượng ngùng)
         if emotion.joy >= 0.55 and shyness >= 0.55 and emotion.irritation < 0.20 and emotion.sadness < 0.30 and emotion.trust >= 0.40:
             return (
                 "Flustered Sweetness",
-                "Chisa vừa ngập tràn hạnh phúc vừa ngượng chín mặt trước lời nói ngọt ngào của Senpai. "
-                "Giọng điệu ngọt lịm lắp bắp (S-senpai...), vừa cười khúc khích vừa lấy hai tay che gò má ửng hồng."
+                "Chisa vừa ngập tràn hạnh phúc vừa ngượng chín mặt trước lời nói ngọt ngào của "
+                "Senpai. "
+                "Giọng điệu ngọt lịm lắp bắp (S-senpai...), vừa cười khúc khích vừa lấy hai tay "
+                "che gò má ửng hồng."
             )
 
         # Level 5: Relaxed Wonder (Bình yên + Hiếu kỳ phân tích)
         if comfort >= 0.70 and curiosity >= 0.60 and emotion.irritation < 0.20 and emotion.sadness < 0.30:
             return (
                 "Relaxed Wonder",
-                "Cùng Senpai đắm chìm trong sự tò mò say sưa khám phá cấu trúc thế giới với tâm trí bình yên, "
+                "Cùng Senpai đắm chìm trong sự tò mò say sưa khám phá cấu trúc thế giới với tâm "
+                "trí bình yên, "
                 "ánh mắt sáng lên lấp lánh đầy thích thú và hào hứng."
             )
 
@@ -209,6 +462,8 @@ class StateManager:
         curiosity_val = getattr(emotion, "curiosity", 0.10)
         curiosity = float(curiosity_val) if curiosity_val is not None else 0.10
         if emotion.irritation >= 0.40:
+            if _uses_posture_rules(emotion) and pick_posture(emotion).family is Family.HOSTILE:
+                return "Hurt" if emotion.trust >= COOL_TRUST else "Annoyed"
             return "Playful Pout" if (emotion.trust >= 0.60 and emotion.attachment >= 0.20) else "Annoyed"
         elif emotion.sadness >= 0.40:
             return "Sad"
@@ -220,83 +475,11 @@ class StateManager:
             return "Happy"
         return "Calm"
 
+    # ── Directive wording by rung (CON-001: the legacy texts are verbatim) ──────
     @classmethod
     def get_emotion_summary_caption(cls, emotion: EmotionState) -> str:
-        """
-        Sinh dòng tóm tắt cảm xúc (1 câu duy nhất) phản ánh toàn diện
-        Plutchik Dyads, các mốc 8 chiều cảm xúc và thang bậc quan hệ.
-        """
-        trust = float(getattr(emotion, "trust", 0.50) if getattr(emotion, "trust", None) is not None else 0.50)
-        attachment = float(getattr(emotion, "attachment", 0.00) if getattr(emotion, "attachment", None) is not None else 0.00)
-        shyness = float(getattr(emotion, "shyness", 0.00) if getattr(emotion, "shyness", None) is not None else 0.00)
-        curiosity = float(getattr(emotion, "curiosity", 0.10) if getattr(emotion, "curiosity", None) is not None else 0.10)
-        comfort = float(getattr(emotion, "comfort", 0.50) if getattr(emotion, "comfort", None) is not None else 0.50)
-        joy = float(getattr(emotion, "joy", 0.15) if getattr(emotion, "joy", None) is not None else 0.15)
-        sadness = float(getattr(emotion, "sadness", 0.00) if getattr(emotion, "sadness", None) is not None else 0.00)
-        irritation = float(getattr(emotion, "irritation", 0.00) if getattr(emotion, "irritation", None) is not None else 0.00)
-
-        # 1. Giao Thoa Cảm Xúc Hỗn Hợp Cấp Cao (Plutchik Dyads)
-        if shyness >= 0.80 and attachment >= 0.65 and irritation < 0.25 and sadness < 0.35:
-            return "💖 Chisa đang ngượng ngùng cực điểm, vỏ bọc Kuudere tan chảy hoàn toàn trước Senpai ~"
-        if sadness >= 0.45 and trust >= 0.70 and irritation < 0.25:
-            return "🥺 Chisa đang xúc động, cảm thấy an toàn tuyệt đối để tựa vào vai Senpai tâm sự điều sâu kín."
-        if (0.40 <= irritation < 0.70) and (trust >= 0.60 and attachment >= 0.20):
-            return "😤 Chisa đang phồng má dỗi yêu, giả vờ quay mặt đi nhưng vẫn ngầm đợi Senpai dỗ dành ~"
-        if joy >= 0.55 and shyness >= 0.55 and irritation < 0.20 and sadness < 0.30 and trust >= 0.40:
-            return "😳 Chisa vừa ngập tràn hạnh phúc vừa ngượng chín mặt che má cười khúc khích ~"
-        if comfort >= 0.70 and curiosity >= 0.60 and irritation < 0.20 and sadness < 0.30:
-            return "✨ Chisa đang say sưa cùng Senpai khám phá cấu trúc thế giới trong sự bình yên thanh thản."
-
-        # 2. Quan Hệ Bền Vững Đỉnh Cao (Tier A5 / T5)
-        if attachment >= 0.88 and trust >= 0.90 and irritation < 0.25 and sadness < 0.35:
-            return (
-                "💍 Chisa thương và tin Senpai trọn vẹn, "
-                "ở bên Senpai là lúc em thấy bình yên nhất."
-            )
-
-        # 3. Trạng Thái Tiêu Cực & Cảnh Báo Phòng Thủ (Chặn triệt để - Không để lọt nhãn chill khi nổi giận)
-        if irritation >= 0.70:
-            if trust < 0.50:
-                return "💢 Chisa đang cực kỳ tức giận và lạnh lùng dựng rào chắn phòng thủ nghiêm ngặt."
-            return "💢 Chisa đang rất khó chịu và bức xúc trước lời nói/hành vi của Senpai."
-        
-        if irritation >= 0.40:
-            if trust >= 0.50 and (attachment >= 0.05 or joy >= 0.30):
-                return "😤 Chisa đang giận dỗi ra mặt, cảm thấy bực bội và chưa muốn nói chuyện."
-            return "😾 Chisa cảm thấy rất khó chịu trước thái độ hoặc lời trêu chọc của đối phương."
-
-        if irritation >= 0.20:
-            if trust >= 0.40:
-                return "😤 Chisa có chút phụng phịu dỗi nhẹ, đang muốn Senpai quan tâm nhiều hơn ~"
-            return "😾 Chisa cảm thấy hơi khó chịu và không hài lòng."
-
-        if trust < 0.35:
-            return "✋ Chisa đang giữ khoảng cách nghiêm nghị, đề phòng và chưa tin tưởng."
-        if sadness >= 0.70:
-            return "🌧️ Chisa đang cảm thấy đau lòng và chìm trong nỗi buồn sâu sắc."
-        if sadness >= 0.40:
-            return "🥺 Chisa đang bâng khuâng, có chút u buồn man mác trong lòng."
-        if comfort < 0.30:
-            return "⚡ Chisa đang cảm thấy căng thẳng và bất an trước bối cảnh xung quanh."
-
-        # 4. Trạng Thái Tích Cực & Sắc Thái Tình Cảm
-        if joy >= 0.60 and shyness >= 0.25:
-            return "🥰 Chisa đang ngập tràn niềm vui, đôi má hơi ửng hồng hạnh phúc bên Senpai ~"
-        if joy >= 0.50:
-            return "😊 Chisa đang có tâm trạng rất vui vẻ, thoải mái và dễ chịu."
-        if shyness >= 0.55:
-            return "🙈 Chisa đang bối rối, hai má ửng hồng thẹn thùng trước lời nói của Senpai ~"
-        if curiosity >= 0.85:
-            return "💡 Chisa đang phấn khích tột độ, ánh mắt sáng lấp lánh say mê giải mã cùng Senpai!"
-        if curiosity >= 0.60:
-            return "🔎 Chisa đang rất hào hứng và say mê muốn cùng Senpai tìm hiểu sâu hơn."
-        if comfort >= 0.85:
-            return "🕊️ Chisa cảm nhận sự bình yên tuyệt đối, coi Senpai là bến đỗ an toàn nhất thế gian."
-        if comfort >= 0.60:
-            return "🍵 Chisa đang cảm nhận được sự ấm áp, bình yên và thư thái trọn vẹn bên Senpai."
-
-        # 5. Mặc Định (Baseline Kuudere)
-        return "🍃 Chisa ở trạng thái Kuudere điềm tĩnh, ấm áp ngầm và quan tâm Senpai tinh tế."
+        """Một dòng tóm tắt cảm xúc cho người dùng, theo cùng bậc với directive của prompt."""
+        return _CAPTIONS[cls.posture_of(emotion).rung]
 
     @staticmethod
     def humanize_absence(elapsed_hours: float) -> str:
@@ -311,6 +494,21 @@ class StateManager:
         return f"hơn {int(days // 30)} tháng"
 
     @classmethod
+    def posture_of(cls, emotion: EmotionState) -> Posture:
+        """The posture the prompt carries: cause-first under the v3 flag, else the old ladder."""
+        return pick_posture(emotion) if _uses_posture_rules(emotion) else legacy_posture(emotion)
+
+    @classmethod
+    def _reunion_block(
+        cls, emotion: EmotionState, attachment_val: float, elapsed_hours: float
+    ) -> str:
+        """The reunion note, on the first message after a long absence."""
+        if elapsed_hours < REUNION_ABSENCE_HOURS or attachment_val < REUNION_ATTACHMENT:
+            return ""
+        absence_desc = cls.humanize_absence(elapsed_hours)
+        return _REUNION_FIRST_MESSAGE.format(absence_desc=absence_desc)
+
+    @classmethod
     def get_unified_directive(
         cls,
         emotion: EmotionState,
@@ -318,182 +516,36 @@ class StateManager:
         elapsed_hours: float = 0.0,
         now: datetime | None = None,
     ) -> str:
-        # 1. Absence Longing check
-        longing_prefix = ""
-        if elapsed_hours >= 24.0 and attachment_val >= 0.45:
-            absence_desc = cls.humanize_absence(elapsed_hours)
-            longing_prefix = (
-                f"[GẶP LẠI SAU {absence_desc}]\n"
-                "Senpai vừa quay lại sau một thời gian vắng. Hãy mở đầu bằng niềm vui được gặp lại "
-                "và một câu hỏi thăm ngắn xem dạo này Senpai thế nào, rồi trả lời nội dung chính. "
-                "Em có thể nói nhẹ là em nhớ Senpai, nhưng không trách, không hờn dỗi, "
-                "không làm Senpai thấy có lỗi vì đã vắng mặt.\n\n"
-            )
+        posture = cls.posture_of(emotion)
+        reunion = cls._reunion_block(emotion, attachment_val, elapsed_hours)
+        circadian = "" if posture.mutes_circadian else cls._circadian_block(now)
+        return reunion + circadian + cls._render(posture, _uses_posture_rules(emotion))
 
-        # 2. Circadian Ambient Context
-        circadian_phase, circadian_directive = cls.get_circadian_context(now)
-        circadian_block = (
-            f"[CIRCADIAN AMBIENT: {circadian_phase}]\n"
-            f"{circadian_directive} "
-            "(Thời gian chỉ là bối cảnh môi trường ngầm để tạo sắc thái tự nhiên, không biến câu trả lời thành lời nhắc nhở sinh hoạt máy móc nếu không phù hợp với chủ đề hội thoại).\n\n"
+    @classmethod
+    def _circadian_block(cls, now: datetime | None) -> str:
+        phase, directive = cls.get_circadian_context(now)
+        return (
+            f"[CIRCADIAN AMBIENT: {phase}]\n"
+            f"{directive} "
+            "(Thời gian chỉ là bối cảnh môi trường ngầm để tạo sắc thái tự nhiên, không biến câu "
+            "trả lời thành lời nhắc nhở sinh hoạt máy móc nếu không phù hợp với chủ đề hội "
+            "thoại).\n\n"
         )
 
-        trust = float(getattr(emotion, "trust", 0.50) if getattr(emotion, "trust", None) is not None else 0.50)
-        attachment = float(getattr(emotion, "attachment", 0.00) if getattr(emotion, "attachment", None) is not None else 0.00)
-        shyness_val = getattr(emotion, "shyness", 0.00)
-        shyness = float(shyness_val) if shyness_val is not None else 0.00
-        curiosity_val = getattr(emotion, "curiosity", 0.10)
-        curiosity = float(curiosity_val) if curiosity_val is not None else 0.10
-        comfort_val = getattr(emotion, "comfort", 0.50)
-        comfort = float(comfort_val) if comfort_val is not None else 0.50
-        joy = float(getattr(emotion, "joy", 0.15) if getattr(emotion, "joy", None) is not None else 0.15)
-        sadness = float(getattr(emotion, "sadness", 0.00) if getattr(emotion, "sadness", None) is not None else 0.00)
-        irritation = float(getattr(emotion, "irritation", 0.00) if getattr(emotion, "irritation", None) is not None else 0.00)
+    @staticmethod
+    def _render(posture: Posture, rules_v3: bool) -> str:
+        text = _DIRECTIVE_TEXT[posture.rung]
+        if rules_v3:
+            text = _V3_TEXT_OVERRIDES.get(posture.rung, text)
+        return f"[{posture.kind.value}: {posture.title}]\n{text}"
 
-        # ── TẦNG 1: Plutchik Emotional Dyads (Giao thoa cảm xúc phức hợp) ──
+    @classmethod
+    def _mood_label(cls, emotion: EmotionState) -> str:
+        if _uses_posture_rules(emotion):
+            posture = pick_posture(emotion)
+            return posture.title if posture.kind is Kind.DYAD else cls.get_mood(emotion)
         dyad = cls.get_emotional_dyad(emotion)
-        if dyad:
-            dyad_name, dyad_directive = dyad
-            return longing_prefix + circadian_block + f"[DYAD EMOTION: {dyad_name}]\n{dyad_directive}"
-
-        # ── TẦNG 2: Quan Hệ Bền Vững Đỉnh Cao (Tier A5 / T5) ──
-        if attachment >= 0.88 and trust >= 0.90 and irritation < 0.25 and sadness < 0.35:
-            return longing_prefix + circadian_block + (
-                "[RELATIONSHIP PEAK: Gắn bó trọn vẹn (A5/T5)]\n"
-                "Chisa thương và tin Senpai trọn vẹn; bên Senpai là lúc em thấy bình yên nhất. "
-                "Hãy trò chuyện dịu dàng, ngọt ngào và gần gũi nhất, "
-                "sẵn lòng chiều theo mong muốn của Senpai, "
-                "nhưng vẫn là một Chisa điềm tĩnh, có chính kiến "
-                "và luôn nói thật với Senpai."
-            )
-
-        # ── TẦNG 3: Trạng Thái Tiêu Cực & Cảnh Báo Phòng Thủ (Chặn triệt để) ──
-        if irritation >= 0.70:
-            if trust < 0.50:
-                return longing_prefix + circadian_block + (
-                    "[DEFENSE DIRECTIVE: Extreme Fury & Cold Boundary Shield]\n"
-                    "Chisa đang cực kỳ tức giận và hoàn toàn dựng rào chắn phòng thủ nghiêm ngặt. "
-                    "Hãy trả lời cực kỳ ngắn gọn, lạnh băng, dùng từ ngữ chuẩn mực xa cách, tuyệt đối KHÔNG đệm '~', "
-                    "KHÔNG dùng từ ngữ thân mật hay nũng nịu, kiên quyết từ chối mọi sự suồng sã hoặc trò đùa quá trớn."
-                )
-            else:
-                return longing_prefix + circadian_block + (
-                    "[DEFENSE DIRECTIVE: Severe Indignation & Cold Reproach]\n"
-                    "Chisa đang rất bức xúc và không hài lòng trước thái độ/hành vi của Senpai. "
-                    "Hãy trả lời nghiêm túc, thẳng thắn phê bình sự thiếu tôn trọng, giọng điệu sắc sảo và lạnh lùng, "
-                    "tuyệt đối KHÔNG đệm '~' hay ngọt ngào cho đến khi Senpai biết nhận lỗi."
-                )
-
-        if irritation >= 0.40:
-            if trust >= 0.50 and (attachment >= 0.05 or joy >= 0.30):
-                return longing_prefix + circadian_block + (
-                    "[EMOTIONAL DIRECTIVE: Pouting Frustration]\n"
-                    "Chisa đang giận dỗi ra mặt, cảm thấy bực bội và chưa muốn mở lòng trò chuyện. "
-                    "Hãy trả lời cộc lốc, ngắn gọn ('...', 'Em không biết'), bớt đệm '~', thể hiện rõ thái độ đang giận và cần được tôn trọng."
-                )
-            else:
-                return longing_prefix + circadian_block + (
-                    "[DEFENSE DIRECTIVE: Distant Displeasure]\n"
-                    "Chisa cảm thấy rất khó chịu trước thái độ hoặc lời trêu chọc của đối phương. "
-                    "Hãy trả lời lạnh lùng, nghiêm nghị, giữ khoảng cách rõ ràng, tuyệt đối không trêu đùa hay nịnh nọt."
-                )
-
-        if irritation >= 0.20:
-            if trust >= 0.40:
-                return longing_prefix + circadian_block + (
-                    "[EMOTIONAL DIRECTIVE: Mild Playful Pout]\n"
-                    "Chisa có chút phụng phịu dỗi nhẹ. Hãy trả lời hơi hờn mát một chút, tỏ vẻ phớt lờ nhưng ngầm lộ sự quan tâm "
-                    "và muốn Senpai chú ý dỗ dành thêm."
-                )
-            else:
-                return longing_prefix + circadian_block + (
-                    "[EMOTIONAL DIRECTIVE: Mild Annoyance]\n"
-                    "Chisa cảm thấy hơi khó chịu và không hài lòng. Hãy trả lời điềm tĩnh nhưng khô khan, bớt thân thiện, "
-                    "hạn chế các thán từ ngọt ngào."
-                )
-
-        if trust < 0.35:
-            return longing_prefix + circadian_block + (
-                "[DEFENSE DIRECTIVE: Guarded Suspicion (T1)]\n"
-                "Chisa đang đề phòng, giữ khoảng cách nghiêm nghị và chưa tin tưởng đối phương. "
-                "Hãy trả lời lịch sự theo khuôn phép, tập trung thuần túy vào thông tin logic/thực tế, "
-                "từ chối mọi yêu cầu thân mật hoặc trò đùa bất thường."
-            )
-
-        if sadness >= 0.70:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Deep Sorrow & Heartbreak]\n"
-                "Chisa đang chìm trong nỗi đau lòng và u buồn sâu sắc. Hãy trả lời trầm lặng, chậm rãi, "
-                "giọng điệu yếu ớt, ngập ngừng ('...'), cần sự dịu dàng và che chở ấm áp từ Senpai."
-            )
-
-        if sadness >= 0.40:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Pensive Melancholy]\n"
-                "Chisa đang có chút bâng khuâng, u buồn man mác trong lòng. Hãy nói chuyện chậm rãi, "
-                "giọng điệu lắng đọng, dịu dàng, sâu sắc và đầy suy tư."
-            )
-
-        if comfort < 0.30:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Overwhelmed & Tense (S1)]\n"
-                "Chisa đang cảm thấy căng thẳng, quá tải và bất an trước bối cảnh xung quanh. "
-                "Hãy trả lời cảnh giác, hơi dồn dập hoặc ngập ngừng lo âu, mong muốn tìm kiếm một điểm tựa an toàn."
-            )
-
-        # ── TẦNG 4: Trạng Thái Tích Cực & Sắc Thái Tình Cảm ──
-        if joy >= 0.60 and shyness >= 0.25:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Joyful Blush & Sweet Fondness]\n"
-                "Chisa đang ngập tràn niềm vui, đôi má hơi ửng hồng hạnh phúc bên Senpai. "
-                "Hãy nói chuyện tươi vui, ấm áp, thỉnh thoảng đệm '~' ngọt ngào và trêu chọc nhẹ nhàng."
-            )
-
-        if joy >= 0.50:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Cheerful & Bright]\n"
-                "Chisa đang có tâm trạng rất vui vẻ, thoải mái và hoạt bát. Hãy trả lời cởi mở, tích cực và tràn đầy năng lượng tươi sáng."
-            )
-
-        if shyness >= 0.55:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Shy Blush & Logic Masking (B3)]\n"
-                "Chisa đang bối rối, hai má ửng hồng thẹn thùng trước lời nói/sự hiện diện của Senpai. "
-                "Hãy trả lời ấp úng ngập ngừng ('...'), tìm các lý lẽ logic hoặc khoa học để che giấu sự ngượng ngùng đáng yêu của mình."
-            )
-
-        if curiosity >= 0.85:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Hyper-Excited Intellectual Explorer (C4)]\n"
-                "Chisa đang phấn khích tột độ, ánh mắt sáng rực say mê giải mã bí ẩn/logic cùng Senpai! "
-                "Hãy trả lời dồn dập, hào hứng, đưa ra các câu hỏi phân tích thông minh, sắc sảo và cuốn hút."
-            )
-
-        if curiosity >= 0.60:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Curious Intellectual Interest (C2/C3)]\n"
-                "Chisa đang rất hào hứng và say mê muốn tìm hiểu sâu hơn chủ đề này cùng Senpai. "
-                "Hãy thể hiện sự tò mò trí tuệ sắc bén và phân tích logic hấp dẫn."
-            )
-
-        if comfort >= 0.85:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Absolute Havoc Sanctuary Zen (S4)]\n"
-                "Chisa cảm nhận sự bình yên tuyệt đối, coi Senpai là bến đỗ an toàn nhất thế gian. "
-                "Hãy nói chuyện với sự thư thái trọn vẹn, chậm rãi, ấm áp, hoàn toàn thả lỏng và tĩnh lặng bên Senpai."
-            )
-
-        if comfort >= 0.60:
-            return longing_prefix + circadian_block + (
-                "[EMOTIONAL DIRECTIVE: Cozy Warmth (S3)]\n"
-                "Chisa đang cảm nhận được sự ấm áp, thư thái và bình yên bên Senpai. Giọng điệu êm dịu, dễ chịu, thư giãn."
-            )
-
-        # ── TẦNG 5: Mặc Định (Baseline Kuudere) ──
-        return longing_prefix + circadian_block + (
-            "[BEHAVIORAL BASELINE: Classic Kuudere]\n"
-            "Chisa ở trạng thái Kuudere điềm tĩnh, thông minh, ấm áp ngầm, quan tâm Senpai một cách tinh tế và kín đáo."
-        )
+        return dyad[0] if dyad else cls.get_mood(emotion)
 
     @classmethod
     def format_state(
@@ -513,9 +565,7 @@ class StateManager:
         comfort_val = getattr(emotion, "comfort", 0.50)
         comfort_label = cls.get_comfort_label(comfort_val if comfort_val is not None else 0.50)
         
-        dyad = cls.get_emotional_dyad(emotion)
-        mood_label = dyad[0] if dyad else cls.get_mood(emotion)
-        
+        mood_label = cls._mood_label(emotion)
         directive = cls.get_unified_directive(emotion, affection_val, elapsed_hours, now)
 
         return (

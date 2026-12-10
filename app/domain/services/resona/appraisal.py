@@ -7,6 +7,7 @@ from app.domain.services.emotion_engine import ARCHETYPE_PROFILES, EmotionDelta
 from app.domain.services.guardrails.safety_boundaries import CRISIS_SIGNS
 from app.domain.services.resona import relationship
 from app.domain.services.resona.acts import STRENGTH_FACTORS, Strength, UserAct
+from app.domain.services.resona.posture import GUARDED_MOOD, GUARDED_TRUST, SHIELD_TRUST
 
 CHANNEL_DELTA_CAP = 0.30
 TRUST_DELTA_CAP = 0.12
@@ -17,9 +18,6 @@ IMMEDIATE_WEIGHT = {Strength.LOW: 0.35, Strength.MEDIUM: 0.60, Strength.HIGH: 0.
 HOSTILE_ACTS = frozenset(relationship.BOND_PENALTIES)
 
 LONE_RUDE_RATIO = 0.2
-SHIELD_TRUST = 0.75
-GUARDED_TRUST = 0.35
-GUARDED_MOOD = -0.3
 POUT_ATTACHMENT = 0.45
 REPAIR_IRRITATION = relationship.REPAIR_IRRITATION_MIN
 REPAIR_IRRITATION_RELIEF = 0.5
@@ -154,7 +152,10 @@ def _relation_gain(
     factor = relationship.gain_strength_factor(strength)
     attachment_gate = min(1.0, state.trust / relationship.ATTACHMENT_TRUST_REFERENCE)
     trust = trust_gain * factor
-    if user_act is UserAct.APOLOGY and state.irritation > REPAIR_IRRITATION:
+    in_conflict = relationship.in_conflict(
+        state.negative_ratio, state.irritation, state.mood_valence
+    )
+    if user_act is UserAct.APOLOGY and in_conflict:
         trust += relationship.REPAIR_TRUST_GAIN
     return trust, attachment_gain * factor * attachment_gate
 

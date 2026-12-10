@@ -55,6 +55,10 @@ NEGATIVE_RATIO_REFERENCE = 0.35
 NEGATIVE_RATIO_FLOOR = 0.2
 REPAIR_IRRITATION_MIN = 0.2
 REPAIR_TRUST_GAIN = 0.04
+# Two negative acts within about six turns put the ratio here: a streak, not one bad line.
+HOSTILE_RATIO = 0.25
+# A sincere apology is a repair attempt (Gottman): it cuts the ratio to this share.
+APOLOGY_RATIO_CARRY = 0.5
 
 TURN_CAP_TRUST = 0.12
 TURN_CAP_ATTACHMENT = 0.05
@@ -86,6 +90,16 @@ class BondEvent:
     act: str | None
     strength: str
     irritation: float = 0.0
+    mood_valence: float = 0.0
+
+
+def in_conflict(negative_ratio: float, irritation: float, mood_valence: float) -> bool:
+    """True while a quarrel is open, whether or not the fast irritation has cooled yet."""
+    return (
+        irritation > REPAIR_IRRITATION_MIN
+        or negative_ratio >= HOSTILE_RATIO
+        or mood_valence < 0.0
+    )
 
 
 def bond_from_state(state: EmotionState) -> BondState:
@@ -203,15 +217,21 @@ def _penalties(bond: BondState, event: BondEvent) -> tuple[float, float]:
     return base[0] * scale, base[1] * scale
 
 
-def _repair(event: BondEvent) -> float:
-    if event.act == acts.APOLOGY and event.irritation > REPAIR_IRRITATION_MIN:
-        return REPAIR_TRUST_GAIN
-    return 0.0
+def _is_repair(bond: BondState, event: BondEvent) -> bool:
+    return event.act == acts.APOLOGY and in_conflict(
+        bond.negative_ratio, event.irritation, event.mood_valence
+    )
 
 
-def _next_negative_ratio(ratio: float, act: str | None) -> float:
-    observed = 1.0 if act in acts.NEGATIVE_ACTS else 0.0
-    return ratio + NEGATIVE_RATIO_ALPHA * (observed - ratio)
+def _repair(bond: BondState, event: BondEvent) -> float:
+    return REPAIR_TRUST_GAIN if _is_repair(bond, event) else 0.0
+
+
+def _next_negative_ratio(bond: BondState, event: BondEvent) -> float:
+    if _is_repair(bond, event):
+        return bond.negative_ratio * APOLOGY_RATIO_CARRY
+    observed = 1.0 if event.act in acts.NEGATIVE_ACTS else 0.0
+    return bond.negative_ratio + NEGATIVE_RATIO_ALPHA * (observed - bond.negative_ratio)
 
 
 def advance_bond(bond: BondState, event: BondEvent, elapsed_sec: float) -> BondState:
@@ -219,7 +239,8 @@ def advance_bond(bond: BondState, event: BondEvent, elapsed_sec: float) -> BondS
     current = decay_bond(bond, elapsed_sec)
     trust_gain, attachment_gain = _gains(current, event)
     trust_loss, attachment_loss = _penalties(current, event)
-    trust_step = _clamp(trust_gain + _repair(event) - trust_loss, -TURN_CAP_TRUST, TURN_CAP_TRUST)
+    repair = _repair(current, event)
+    trust_step = _clamp(trust_gain + repair - trust_loss, -TURN_CAP_TRUST, TURN_CAP_TRUST)
     attachment_step = _clamp(
         attachment_gain - attachment_loss, -TURN_CAP_ATTACHMENT, TURN_CAP_ATTACHMENT
     )
@@ -232,5 +253,5 @@ def advance_bond(bond: BondState, event: BondEvent, elapsed_sec: float) -> BondS
         attachment_peak=max(current.attachment_peak, attachment),
         bucket_trust=current.bucket_trust + trust_gain,
         bucket_attachment=current.bucket_attachment + attachment_gain,
-        negative_ratio=_next_negative_ratio(current.negative_ratio, event.act),
+        negative_ratio=_next_negative_ratio(current, event),
     )
