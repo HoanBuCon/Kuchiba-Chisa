@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from app.application.llm_gateway import classify_llm_failure
 from app.domain.interfaces.llm_provider import (
+    LLMCallBudget,
     LLMError,
     LLMFailureClass,
     LLMResponse,
@@ -20,7 +21,6 @@ FATAL_FAILURES = frozenset(
         LLMFailureClass.BILLING,
         LLMFailureClass.AUTH_CONFIG,
         LLMFailureClass.NO_COMPATIBLE_PROVIDER,
-        LLMFailureClass.BUDGET_EXHAUSTED,
     }
 )
 # A bad reply (invalid JSON) is not retried: the schema error rate is itself a suite A metric.
@@ -32,6 +32,8 @@ TRANSIENT_FAILURES = frozenset(
         LLMFailureClass.TRANSPORT,
         LLMFailureClass.CIRCUIT_OPEN,
         LLMFailureClass.DEADLINE_EXCEEDED,
+        # The gateway's own concurrency gate said "busy": nothing reached the provider.
+        LLMFailureClass.BULKHEAD_REJECTED,
     }
 )
 EXIT_FATAL = 4
@@ -65,6 +67,12 @@ class StopSwitch:
             self.reason = reason
 
 
+def _with_fresh_budget(prompt: StructuredPrompt) -> StructuredPrompt:
+    """Each attempt gets its own call budget, so a retry is never refused as an exhausted turn."""
+    budget = LLMCallBudget(max_calls=prompt.call_budget.max_calls)
+    return prompt.model_copy(update={"call_budget": budget})
+
+
 class ResilientGenerator:
     """Wraps the gateway: bounded retries with backoff, and a fatal error halts everyone."""
 
@@ -79,7 +87,7 @@ class ResilientGenerator:
             if self._switch.reason is not None:
                 raise FatalProviderError(self._switch.reason)
             try:
-                return await self._inner.generate(prompt)
+                return await self._inner.generate(_with_fresh_budget(prompt))
             except LLMError as error:
                 failure = classify_llm_failure(error)
                 if failure in FATAL_FAILURES:

@@ -597,3 +597,22 @@ def test_the_preflight_prints_worst_case_and_the_labelled_estimate(
     out = capsys.readouterr().out
     assert "calls to make" in out and "reused" in out
     assert "worst case" in out and "ESTIMATE" in out and "0.2" in out
+
+
+async def test_each_retry_gets_a_fresh_call_budget_and_bulkhead_is_retried() -> None:
+    seen: list[Any] = []
+
+    class Busy(Scripted):
+        async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
+            seen.append(prompt.call_budget)
+            return await super().generate(prompt)
+
+    busy = LLMGatewayError("busy", failure_class=LLMFailureClass.BULKHEAD_REJECTED)
+    guarded = ResilientGenerator(
+        Busy(lambda n: busy if n < 3 else _act()), NO_WAIT, StopSwitch()
+    )
+
+    await guarded.generate(labels.label_prompt(S1, "xin chào"))
+
+    assert len(seen) == 3
+    assert len({id(budget) for budget in seen}) == 3

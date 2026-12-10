@@ -443,6 +443,11 @@ def _compare(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    limit = settings.LLM_DEEPSEEK_CONCURRENCY
+    # Above the gateway bulkhead the extra workers are only rejected, never served faster.
+    if getattr(args, "concurrency", 0) > limit:
+        _say(f"Concurrency {args.concurrency} lowered to the gateway limit {limit}.")
+        args.concurrency = limit
     try:
         return _dispatch(args)
     except resume.ResumeError as error:
