@@ -38,10 +38,14 @@ def observe_web(steps: Sequence[tuple[str, str]] | None, citations: object) -> W
 
 
 def check_web(case: GoldenCase, usage: WebUsage, *, abstained: bool) -> bool | None:
-    """True when the turn met the case's web expectation; None when the case sets none."""
+    """True when the turn met the case's web expectation; None when the case sets none.
+
+    A lookup on a canon question is allowed (it only costs a call, reported apart); what a
+    `web: none` case forbids is a web source reaching the answer.
+    """
     if not _has_web_expectation(case):
         return None
-    if case.web is WebExpectation.NONE and (usage.attempted or usage.web_tiers):
+    if case.web is WebExpectation.NONE and usage.web_tiers:
         return False
     if case.web is WebExpectation.REQUIRED and not usage.attempted:
         return False
