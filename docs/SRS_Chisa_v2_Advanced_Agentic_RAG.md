@@ -1542,7 +1542,7 @@ Quy tắc đặt tên:
 - dùng tên theo **OpenTelemetry semantic conventions** khi đã có (`http.server.request.duration`, `gen_ai.client.operation.duration`, `gen_ai.client.token.usage`, `db.client.operation.duration`, `system.*`, `container.*`);
 - tên riêng dùng tiền tố `chisa.<miền>.<tên>`, đơn vị theo UCUM.
 
-**Nhãn được phép (allowlist):** `service`, `route` (template, không phải URL thật), `method`, `status_class`, `mode`, `lane`, `role` (4 giá trị), `channel` (web/discord), `outcome`, `reason` (enum), `provider`, `model`, `purpose`, `tool`, `collection`, `job_type`, `stage`, `guard`, `action` (enum Admin), `field` và `value` (chỉ cho `chisa.resona.sentiment.*`: tên trường nhãn cảm xúc và giá trị enum đã biết, giá trị lạ gộp thành `other`).
+**Nhãn được phép (allowlist):** `service`, `route` (template, không phải URL thật), `method`, `status_class`, `mode`, `lane`, `role` (4 giá trị), `channel` (web/discord), `outcome`, `reason` (enum), `provider`, `model`, `purpose`, `tool`, `collection`, `job_type`, `stage`, `guard`, `action` (enum Admin), `field`, `value` và `source` (chỉ cho `chisa.resona.sentiment.*`: tên trường nhãn cảm xúc, giá trị enum đã biết và nguồn nhãn `labeller`/`composer`/`fallback`; giá trị lạ gộp thành `other`).
 
 **Cấm dùng làm nhãn:** user/account/thread/turn/message ID, guild/channel ID, IP, email, câu hỏi, nội dung bất kỳ.
 
@@ -1569,8 +1569,8 @@ Quy tắc đặt tên:
 | Chất lượng | `chisa.grounding.claims_dropped` | counter | lane | GRD-003 |
 | Chất lượng | `chisa.cache.lore_answer` | counter | outcome (hit/miss/bypass) | ADV-008 |
 | Chất lượng | `chisa.synthetic.check` | counter | check, outcome | MON-070 |
-| Cảm xúc | `chisa.resona.sentiment.label` | counter | field, value | Phân bố nhãn cảm xúc LLM gán, khi lượt được lưu (EMO-002). Chỉ nhãn, không nội dung |
-| Cảm xúc | `chisa.resona.sentiment.invalid` | counter | field | Trường nhãn lạ, sai kiểu hoặc số không hữu hạn |
+| Cảm xúc | `chisa.resona.sentiment.label` | counter | field, value, source | Phân bố nhãn cảm xúc LLM gán, khi lượt được lưu (EMO-002). Chỉ nhãn, không nội dung |
+| Cảm xúc | `chisa.resona.sentiment.invalid` | counter | field, source | Trường nhãn lạ, sai kiểu hoặc số không hữu hạn |
 | Agentic | `chisa.agent.steps` | histogram | outcome | AGT-005 |
 | Agentic | `chisa.agent.tool.calls` | counter | tool, outcome | AGT-002 |
 | Agentic | `chisa.agent.tool.duration` | histogram (s) | tool | |

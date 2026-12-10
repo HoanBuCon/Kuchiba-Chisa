@@ -1,6 +1,7 @@
-"""The `user_act` vocabulary and the three sentiment schema variants S0, S1 and S2 (RESONA v2 §4.2).
+"""The `user_act` vocabulary and the sentiment variants S0, S1, S2 and L1 (RESONA v2 §4.2).
 
-S1 is the production schema (persona_v2); S2 adds `reaction` for consistency probes only.
+S1 is the production in-reply schema (persona_v2); S2 adds `reaction` for consistency probes only.
+L1 is the separate persona-free labeller call, with the production prompt of `emotion_labeller`.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
+from app.domain.services.emotion_labeller import LABELLER_SYSTEM
 from app.domain.services.persona_v2 import (
     CompanionContextBuilder,
     user_act_format_section,
@@ -58,6 +60,7 @@ class Variant(str, Enum):
     S0 = "S0"
     S1 = "S1"
     S2 = "S2"
+    L1 = "L1"
 
 
 @dataclass(frozen=True)
@@ -98,6 +101,8 @@ def format_section(variant: Variant) -> str:
     """The `[OUTPUT FORMAT]` block: live for S0, production for S1, S1 plus reaction for S2."""
     if variant is Variant.S0:
         return CompanionContextBuilder.build_format_section()
+    if variant is Variant.L1:
+        return LABELLER_SYSTEM
     if variant is Variant.S1:
         return user_act_format_section()
     return user_act_format_section(
@@ -110,10 +115,20 @@ def response_schema(variant: Variant) -> dict[str, Any]:
     schema = copy.deepcopy(CompanionContextBuilder.get_response_schema())
     if variant is Variant.S0:
         return schema
+    if variant is Variant.L1:
+        return user_act_sentiment_schema()
     reaction = {"reaction": {"type": "string", "enum": list(REACTIONS)}}
     extra = reaction if variant is Variant.S2 else None
     schema["properties"]["sentiment"] = user_act_sentiment_schema(extra)
     return schema
+
+
+def sentiment_of(variant: Variant, parsed: dict[str, Any]) -> dict[str, Any] | None:
+    """The labels in a parsed reply: nested under `sentiment`, or the whole object for L1."""
+    if variant is Variant.L1:
+        return parsed
+    sentiment = parsed.get("sentiment")
+    return sentiment if isinstance(sentiment, dict) else None
 
 
 def to_stance(variant: Variant, sentiment: dict[str, Any]) -> str | None:

@@ -11,6 +11,8 @@ DEFAULT_MAX_USD = 25.0
 TOKENS_PER_MILLION = 1_000_000
 # Typical reply length in tokens, measured on the companion prompt; used only before a run.
 LABEL_OUTPUT_TOKENS = 150
+# The separate labeller answers `{"user_act": ..., "strength": ...}` and nothing else.
+CLASSIFIER_OUTPUT_TOKENS = 25
 COMPOSER_OUTPUT_TOKENS = 200
 JUDGE_OUTPUT_TOKENS = 150
 

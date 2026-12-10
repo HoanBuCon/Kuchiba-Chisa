@@ -35,7 +35,11 @@ from app.domain.observability.steps import (
 )
 from app.domain.services.knowledge.context_packer import PackSection
 from app.domain.services.knowledge.lane_router import Lane
-from app.domain.services.sentiment_telemetry import LABEL_VALUES_BY_FIELD, NUMERIC_FIELDS
+from app.domain.services.sentiment_telemetry import (
+    LABEL_SOURCES,
+    LABEL_VALUES_BY_FIELD,
+    NUMERIC_FIELDS,
+)
 
 _MAX_VALUES_PER_DIMENSION = 128
 _ROUTES = frozenset(
@@ -59,7 +63,7 @@ _PURPOSES = frozenset(
     {
         "unknown", "chat_response", "query_rewrite", "context_assessment", "thinking_loop",
         "memory_extraction", "memory_reconciliation", "private_summary", "community_summary",
-        "conversation_summary",
+        "conversation_summary", "emotion_labelling",
     }
 )
 _CAPABILITY_PROFILES = frozenset(
@@ -84,6 +88,7 @@ _ALLOWED_VALUES: dict[str, frozenset[str]] = {
     "lane": frozenset(lane.value for lane in Lane),
     "kind": frozenset(kind.value for kind in BudgetKind),
     "extended": frozenset({"true", "false"}),
+    "source": frozenset(LABEL_SOURCES),
     "step_kind": frozenset(kind.value for kind in StepKind),
     "method": frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"}),
     "status_class": frozenset({"1xx", "2xx", "3xx", "4xx", "5xx", "cancelled"}),
@@ -139,7 +144,7 @@ _ALLOWED_VALUES: dict[str, frozenset[str]] = {
         {
             "none", "timeout", "transport", "rate_limited", "provider_unavailable",
             "breaker_open", "circuit_open", "rate_limit", "provider_5xx",
-            "invalid_response", "privacy_rejected", "provider_billing",
+            "invalid_response", "privacy_rejected", "provider_billing", "busy", "failed",
         }
     ),
 }

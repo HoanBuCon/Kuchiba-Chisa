@@ -162,6 +162,8 @@ PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 ADVANCED_DEADLINE_SECONDS = 30.0
+# How long the emotion commit waits for the separate label after the reply was streamed.
+DEFAULT_LABEL_COMMIT_WAIT_SECONDS = 3.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
@@ -526,6 +528,8 @@ def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
     """A refused reply keeps no sentiment, so it cannot move Chisa's emotions (EMO-002)."""
     check = apply_boundaries(message, answer.text, answer.intimacy)
     if check.replaced:
+        if answer.pending_label is not None:
+            answer.pending_label.cancel()
         return ComposedAnswer(check.text, abstained=False, status=STATUS_BOUNDARY_REFUSED)
     return replace(answer, text=check.text)
 
@@ -567,7 +571,9 @@ class AdvancedTurnService:
         web: WebContext | None = None,
         citations_v2: bool = False,
         ambient_blend_weights: Mapping[str, float] | None = None,
+        label_wait_seconds: float = DEFAULT_LABEL_COMMIT_WAIT_SECONDS,
     ) -> None:
+        self._label_wait = label_wait_seconds
         self._ambient_blend_weights = ambient_blend_weights
         self._citations_v2 = citations_v2
         self._web = web
@@ -1197,12 +1203,26 @@ class AdvancedTurnService:
         budget: LLMCallBudget,
         image: dict[str, Any] | None = None,
     ) -> AsyncIterator[TurnEvent]:
-        with self._telemetry.step(PERSIST_STEP):
-            await self._store(request, record, answer, conversation)
-        self._observe_ttft(record, budget)
-        for piece in _SENTENCE.split(answer.text):
-            yield TurnEvent(EVENT_TOKEN, {"delta": piece})
-        yield await self._completed(request.owner, record, replayed=False, image=image)
+        pieces = _SENTENCE.split(answer.text)
+        tokens = [TurnEvent(EVENT_TOKEN, {"delta": piece}) for piece in pieces]
+        try:
+            if answer.pending_label is None:
+                with self._telemetry.step(PERSIST_STEP):
+                    await self._store(request, record, answer, conversation)
+                self._observe_ttft(record, budget)
+                for token in tokens:
+                    yield token
+            else:
+                # The reply never waits for its label: it streams first, then emotion commits.
+                self._observe_ttft(record, budget)
+                for token in tokens:
+                    yield token
+                with self._telemetry.step(PERSIST_STEP):
+                    await self._store(request, record, answer, conversation)
+            yield await self._completed(request.owner, record, replayed=False, image=image)
+        finally:
+            if answer.pending_label is not None:
+                answer.pending_label.cancel()
 
     def _observe_ttft(self, record: TurnRecord, budget: LLMCallBudget) -> None:
         """Splits first-token time by whether the turn used refine, web or vision (SLO-ADV-EXT)."""
@@ -1223,10 +1243,18 @@ class AdvancedTurnService:
         answer: ComposedAnswer,
         conversation: _Conversation,
     ) -> None:
+        answer = await self._labelled(answer)
         before = await self._emotion_before(request, answer)
         stored = await self._save(request, record, answer, conversation)
         if stored is not False:
             await self._record_community(request, record, answer, before)
+
+    async def _labelled(self, answer: ComposedAnswer) -> ComposedAnswer:
+        """Waits a short, bounded time for the separate label; late or failed means no change."""
+        if answer.pending_label is None:
+            return answer
+        sentiment = await answer.pending_label.resolve(self._label_wait)
+        return replace(answer, sentiment=sentiment, pending_label=None)
 
     async def _save(
         self,
