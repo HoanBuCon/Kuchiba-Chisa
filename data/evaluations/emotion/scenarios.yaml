@@ -3,7 +3,9 @@
 #
 # Turn fields: say (the user's line), gap (fake pause before the turn: 75s by default, or 3h, 2d, 30d),
 #   speaker (A by default; scenarios with a second speaker are guild rooms), ambient (room note put in the prompt),
-#   sentiment (a scripted label that replaces the model's, for wrong-label scenarios), judge (behavior ids to judge).
+#   sentiment (a scripted label that replaces the model's, for wrong-label scenarios; scripted in the legacy schema
+#   reaction/user_stance/intensity, which the resona_v2 engine translates to user_act/strength, and a `user_act` label is kept as is),
+#   judge (behavior ids to judge).
 # Scenario fields: start (relationship values the play begins with), stable ([first, last] turns where the posture
 #   should not flap), rude_cluster_end (last turn of a run of rude lines), checkpoints (what must hold after a turn:
 #   trust and attachment change versus the previous checkpoint as up|down|flat|any, directive family, intimacy tier K0-K3).

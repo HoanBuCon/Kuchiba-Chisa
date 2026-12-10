@@ -42,6 +42,16 @@ ACT_TO_STANCE = {
     "boundary_push": "hostile",
 }
 RUDE = "rude"
+# Acts S0's four stances can tell apart from the rest; S0 has no way to say the other three.
+SHARED_ACTS = (
+    "lore_question",
+    "chitchat",
+    "tease",
+    "affection",
+    "confide_sad",
+    "vent_other",
+    "rude",
+)
 
 
 class Variant(str, Enum):

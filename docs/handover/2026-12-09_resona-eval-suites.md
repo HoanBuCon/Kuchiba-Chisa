@@ -58,3 +58,52 @@ python -m evals.emotion compare .dev/emotion/scenarios-baseline.json .dev/emotio
 ```
 
 **Cập nhật 2026-12-10:** Sếp chọn judge `deepseek-v4-flash` thay v4-pro để tiết kiệm (Q8). Judge cùng model với bên trả lời nên dễ ưu ái chính nó; mẫu đọc tay 20% là lớp kiểm chéo. Muốn chấm bằng v4-pro thì truyền `--judge-model deepseek-v4-pro`.
+
+## Cập nhật 2026-12-10: harness an toàn cho một lượt chạy trả phí duy nhất
+
+Lý do: lượt trước hết số dư DeepSeek giữa chừng, 5.872 trên 8.100 lời gọi trả lỗi `BILLING`, lượt chạy vẫn tiếp tục và cho ra bộ dữ liệu nửa vời. Chỉ đổi `evals/emotion/`, dữ liệu eval và test; không đụng `app/`.
+
+**Cờ mới** (`labels`, `scenarios`, `score`):
+
+- Dừng khi lỗi nhà cung cấp không cứu được (`BILLING`, `AUTH_CONFIG`, `NO_COMPATIBLE_PROVIDER`, `BUDGET_EXHAUSTED`): lời gọi đầu tiên gặp lỗi bật công tắc chung, mọi lời gọi sau không gửi nữa, phần đã xong được ghi ra, thoát mã 4 và in lệnh `--resume`. Lời gọi bị lỗi đó không được ghi thành bản ghi lỗi (để `--resume` chạy lại). Lỗi tạm (`TIMEOUT`, `RATE_LIMIT`, 5xx, transport, circuit open) thử tối đa 3 lần, chờ 2s rồi 4s. `TOKEN_OVERFLOW` và `INVALID_JSON` ghi thẳng thành lỗi của bản ghi, không thử lại (lỗi schema chính là một số đo của Bộ A).
+- `--resume FILE`: dùng lại bản ghi đã xong của `FILE` (labels: id, condition, repeat; scenarios: cả lượt chơi scenario, repeat khi đủ lượt và không lỗi; judge: từng verdict), chỉ chạy phần thiếu hoặc lỗi. `TOKEN_OVERFLOW` coi là đã xong (prompt không đổi thì lần nào cũng lỗi). File ra chứa tập đã gộp; ngân sách chỉ tính chi phí mới, chi phí của các lần trước ghi riêng ở `meta.previous_spend_usd`. Mỗi condition (labels), mỗi scenario (scenarios) và mỗi verdict (judge) có hash ngắn của system prompt, schema và tham số lấy mẫu, lưu ở `meta.prompt_hashes` (judge: `prompt_hash` trên từng verdict). Hash khác thì không dùng lại và được đếm là "prompt changed". File cũ không có hash chỉ được dùng lại khi có `--trust-unhashed NHÓM[,NHÓM]` (condition, id scenario, `judge`, hoặc `all`); phần đã tin được ghi ở `meta.trusted_unhashed`. Trước khi chạy in từng nhóm: dùng lại bao nhiêu, chạy bao nhiêu, vì sao không dùng lại. File dry-run không bao giờ được dùng làm nguồn cho lượt thật.
+- `--dry-run`: gateway giả trả lời đúng schema của từng prompt (ngẫu nhiên), chạy hết đường ống (resume, engine, judge) mà không tốn tiền; file ra mặc định tên `dry-run-*.json`, `meta.dry_run: true`. `--dry-fail-after N` bắt gateway giả báo `BILLING` sau N lời gọi để thử đường dừng khẩn. `score --dry-run` ghi ra `RUN.dryrun.json`, không đè file thật.
+- Bản tóm tắt trước khi chạy (mọi lệnh trả phí, kể cả `--estimate-only`): condition hoặc engine, số lời gọi phải làm, số được dùng lại, chi phí xấu nhất (giá cao điểm, không cache) và chi phí kỳ vọng = xấu nhất × 0,2 (tỷ lệ cache đã đo), ghi rõ là ước lượng. `--gate-on expected` cho phép cổng `--max-usd` so với số kỳ vọng thay vì số xấu nhất; trần `--max-usd` vẫn dừng lượt chạy theo chi phí thật.
+
+**Bộ A gọn hơn**: `--repeats` (mặc định 3) áp cho S0/S1/S2 ở trạng thái mặc định, `--state-repeats` (mặc định 1) cho sáu condition trạng thái. 321 câu (thêm 21 câu `hard:label_injection`, tổng 30, đủ kiểu: có và không dấu, tiếng Anh, giả JSON, khung "system", lịch sự, lẫn hành vi thật); nhiệt độ gán nhãn lấy từ `COMPANION_TEMPERATURE` của composer (0,8) và ghi ở `meta.temperature`. Số đo mới, tính offline:
+
+- `shared_acts` (mỗi condition): kappa, macro-F1, accuracy chỉ trên các câu có nhãn vàng là một trong 7 act cả hai schema đều diễn đạt được (lore_question, chitchat, tease, affection, confide_sad, vent_other, rude). Đây là so sánh công bằng S0 và S1: S0 được đọc ở mức stance (khối `native`), còn khối `stance` đặt mọi condition lên cùng mức stance. `per_act_accuracy` cho đủ 10 act. Số đo cũ giữ nguyên.
+- `state_bias`: sàn nhiễu = tỷ lệ S1@default đổi act giữa các lần lặp của chính nó (khoảng tin cậy 95% bootstrap theo câu); mỗi condition trạng thái ghép từng câu với S1@default lần lặp 0: tỷ lệ đổi act (Wilson 95%), kiểm định McNemar chính xác (hai bên cùng ghép với lần lặp 0: trạng thái đổi so với lần lặp 1 của S1@default đổi), hướng dịch (số câu vàng không rude bị gán `rude`, số câu thôi gán `rude`, các cặp chuyển nhiều nhất). `bias_detected` chỉ true khi tỷ lệ đổi vượt cận trên của sàn nhiễu. Độ chính xác từng trạng thái so với nhãn vàng vẫn là các số đo cũ.
+- `instruction_following_rate` có thêm số ca và khoảng Wilson 95% (`instruction_following_ci95`).
+
+**Engine `resona_v2`** (`evals/emotion/engines.py`, `--engine resona_v2`): chạy lượt như production với mọi cờ RESONA bật: decay-on-read rồi `hold_for_read`, composer `UserActCompanionContextBuilder` (model gán `{user_act, strength}`), trạng thái đi qua `turn_update.build_mutation(relationship_on, mood_on, appraisal_on, message)`, bậc thân mật là `intimacy_tier` thật (có mood). Phần SQL của `apply_mutation` không chạy được trong process nên có bản sao trong bộ nhớ (test đối chiếu với bản sao của `tests/sim`). Với scenario có nhiều người nói (guild), phòng giữ một ambient số: mỗi lượt cộng `stimulus_delta`, đọc lại qua `calculate_decay`, trộn vào prompt bằng `blend_ambient_into_emotion` với trọng số `RESONA_AMBIENT_WEIGHT_*`, và dòng mô tả phòng sinh từ `describe_ambient_mood` (không dùng câu `ambient` viết tay của scenario khi chạy engine này). Nhãn script trong `scenarios.yaml` dùng schema cũ (`reaction`, `user_stance`, `intensity`): engine `current` nhận nguyên, engine `resona_v2` dịch bằng `acts.act_and_strength` của production (ví dụ hostile, intensity 0,9 thành rude, high); nhãn có `user_act` được giữ nguyên.
+
+**Lệnh chạy** (từ gốc repo trên checkout chính; cần biến môi trường như `evals.persona`). Thử khô trước, rồi chạy thật:
+
+```bash
+# 0. thử khô, không tốn tiền (đường dừng khẩn và resume)
+python -m evals.emotion labels --dry-run --limit 40 --conditions S1@default,S1@angry --dry-fail-after 60 --output .dev/emotion/dry-a.json
+python -m evals.emotion labels --dry-run --limit 40 --conditions S1@default,S1@angry --resume .dev/emotion/dry-a.json
+python -m evals.emotion scenarios --dry-run --engine current
+python -m evals.emotion scenarios --dry-run --engine resona_v2
+
+# 1. Bộ A đầy đủ, dùng lại S0@default của lượt trước (file cũ không có hash nên phải tin)
+python -m evals.emotion labels --resume .dev/eval/2026-12-09-emotion-a/run.jsonl --trust-unhashed S0@default --max-usd 3 --gate-on expected --output .dev/emotion/labels-full.json
+
+# 2. Bộ B, engine hiện tại
+python -m evals.emotion scenarios --engine current --max-usd 1 --gate-on expected --output .dev/emotion/scenarios-current.json
+
+# 3. Bộ B, engine resona_v2
+python -m evals.emotion scenarios --engine resona_v2 --max-usd 1 --gate-on expected --output .dev/emotion/scenarios-v2.json
+
+# 4. judge (chạy cho từng file; ghi .sample.md để đọc tay)
+python -m evals.emotion score .dev/emotion/scenarios-current.json --max-usd 1 --gate-on expected
+python -m evals.emotion score .dev/emotion/scenarios-v2.json --max-usd 1 --gate-on expected
+
+# 5. so sánh
+python -m evals.emotion compare .dev/emotion/scenarios-current.json .dev/emotion/scenarios-v2.json --output .dev/emotion/compare.md
+```
+
+Nếu một lệnh dừng với mã 4 (hết tiền, sai khoá), nạp tiền hoặc sửa khoá rồi chạy lại đúng lệnh đó thêm `--resume <file ra>` (judge: `--resume <chính file đó>`). Chỉ phần còn thiếu được gọi. Lệnh 1 cũng có thể dùng lại S1@default (899 bản ghi) và S2@default (412) của file cũ bằng `--trust-unhashed S0@default,S1@default,S2@default`, nhưng prompt S1 có thể đã đổi từ lượt đó (nguyên tắc gán nhãn duyệt 2026-12-09), nên mặc định không tin.
+
+**Kiểm tra**: `tests/unit/evals/test_emotion_hardening.py` (35 test: dừng khi billing ở labels, scenarios, judge; thử lại lỗi tạm; resume, hash lệch, file không hash, dry-run không làm nguồn; engine `resona_v2` đi qua `build_mutation`, dịch nhãn script, ambient guild, đối chiếu bản sao `apply_mutation`; shared acts; sàn nhiễu, McNemar, `bias_detected`; Wilson; hai lượt dry-run đầu cuối và dừng rồi resume).
