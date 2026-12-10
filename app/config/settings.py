@@ -286,12 +286,6 @@ class Settings(BaseSettings):
     # News and theory results go stale in hours; canon lookups only change with a game version.
     ADV_WEB_CACHE_TTL_SECONDS: int = Field(default=3_600, ge=0, le=86_400)
     ADV_WEB_CANON_CACHE_TTL_SECONDS: int = Field(default=86_400, ge=0, le=604_800)
-    # Paid-search budget (ADV-013); a denied search answers from the corpus alone.
-    ADV_WEB_BUDGET_ENABLED: bool = True
-    ADV_WEB_BUDGET_WINDOW_SECONDS: int = Field(default=3_600, ge=60, le=86_400)
-    ADV_WEB_BUDGET_PER_SUBJECT: int = Field(default=20, ge=1)
-    ADV_WEB_BUDGET_PER_GUILD: int = Field(default=100, ge=1)
-    ADV_WEB_BUDGET_GLOBAL_PER_MINUTE: int = Field(default=30, ge=1)
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)
     # Turns not yet summarized beyond this many tokens queue a rolling summary (CONV-003).

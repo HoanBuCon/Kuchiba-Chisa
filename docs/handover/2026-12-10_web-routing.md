@@ -50,45 +50,43 @@ Ghi chú: theory-003 trong đợt này là lỗi LLM (`invalid_response`, `deadl
 
 ## Cập nhật sau phản hồi chủ dự án (10/12)
 
-Chủ dự án chấp nhận tra web cho câu canon, miễn là có kiểm soát để không bị spam hay phí tài nguyên.
+Chủ dự án chấp nhận tra web cho câu canon. Quyết định cuối:
 
-### Kiểm soát chi phí web (ADV-013)
+- **Không có ngân sách tìm web.** Đề xuất ngân sách theo người, theo guild và trần theo phút đã bị bỏ hẳn (không còn `RedisWebBudget`, cổng domain, `ADV_WEB_BUDGET_*`, mã `web_budget`, `TurnRequest.guild_id`). Chi phí được kiểm soát bằng: hoãn tìm khi chỉ `maybe` và kho đủ mạnh, cache, và số đo.
+- **Không thêm câu chữ nào cho người dùng** khi tìm web bị timeout (câu "chưa tra được thông tin mới nhất" bị từ chối vì thiếu tự nhiên). Mã `degraded` trong `turn.completed` (`web_timeout`, `web_error`, ...) chỉ để nội bộ và vận hành, không hiển thị.
 
-| Kiểm soát | Cách hoạt động | Mặc định |
+### Những gì giữ lại (ADV-013)
+
+| Phần | Nội dung | Mặc định |
 |---|---|---|
-| Hoãn khi `maybe` (đã có) | Câu canon chỉ "có thể" cần web chỉ tìm sau truy hồi và chỉ khi kho yếu | n/a |
-| Ngân sách theo người | `RedisWebBudget` (`app/infrastructure/search/web_budget.py`) dùng lại script đếm nguyên tử của hạn mức chat (`consume_daily_quota`): hoặc tính đủ mọi bộ đếm hoặc không tính bộ nào. Khoá chỉ chứa băm của chủ và guild | `ADV_WEB_BUDGET_PER_SUBJECT=20` mỗi cửa sổ |
-| Ngân sách theo guild Discord | Cùng script; `TurnRequest.guild_id` lấy từ `principal.tenant_id` | `ADV_WEB_BUDGET_PER_GUILD=100` mỗi cửa sổ |
-| Trần toàn hệ thống theo phút | Bộ đếm khoá theo phút, bảo vệ credit Tavily | `ADV_WEB_BUDGET_GLOBAL_PER_MINUTE=30` |
-| Cửa sổ | Cửa sổ cố định, không phải cuộn thật (rẻ, nguyên tử; đổi lại có thể dồn một đợt ở ranh giới cửa sổ) | `ADV_WEB_BUDGET_WINDOW_SECONDS=3600`; tắt bằng `ADV_WEB_BUDGET_ENABLED=false` |
-| Quá ngân sách hoặc kho đếm lỗi | Không gọi Tavily, lượt trả lời từ kho, mã `web_budget` trong `degraded`; kho đếm không đọc được thì từ chối tìm (bảo vệ credit), không làm hỏng lượt | n/a |
-| Cache | Khoá chuẩn hoá: không phân biệt hoa thường, dấu câu, khoảng trắng; vẫn gồm giới hạn và tập domain của tầng. Cache hit không tốn ngân sách | news/theory 1 h (`ADV_WEB_CACHE_TTL_SECONDS`), canon 24 h (`ADV_WEB_CANON_CACHE_TTL_SECONDS`) |
-
-`WEB_CONCURRENCY` không liên quan: đó là số worker uvicorn. `QUOTA_*` là hạn mức nhận lượt chat, không phải tìm kiếm web.
+| Hoãn khi `maybe` | Câu canon chỉ "có thể" cần web chỉ tìm sau truy hồi và chỉ khi kho yếu | n/a |
+| Cache chuẩn hoá | Khoá không phân biệt hoa thường, dấu câu, khoảng trắng; vẫn gồm giới hạn và tập domain của tầng | n/a |
+| TTL | news/theory và các lý do khác 1 h (`ADV_WEB_CACHE_TTL_SECONDS`), tìm hoãn cho canon 24 h (`ADV_WEB_CANON_CACHE_TTL_SECONDS`, tối đa 7 ngày) | 3600 / 86400 |
+| Timeout | Trong: `TAVILY_TIMEOUT_SECONDS` (3,0 s, trước đây cứng 3,5 s) phải nhỏ hơn timeout ngoài (settings kiểm); ngoài cơ bản `ADV_WEB_TIMEOUT_SECONDS` 3,5 s (trước 2,5 s); tìm kiếm mà câu trả lời phụ thuộc dùng `ADV_WEB_PATIENT_TIMEOUT_SECONDS` 4,0 s. Timeout httpx áp theo từng pha, không phải tổng | 3,0 / 3,5 / 4,0 |
 
 ### Số đo (không có nội dung câu hỏi, MON-013)
 
-- `chisa.web.search.calls{outcome=<lý do>}`: cuộc gọi thật tới provider theo lý do `required`, `theory`, `maybe`, `deferred`, `refine`.
-- `chisa.web.search.results{outcome}`: `ok`, `empty`, `cache_hit`, `timeout`, `error`, `budget_subject`, `budget_guild`, `budget_global`, `budget_unavailable`.
-- `chisa.web.search.duration{outcome}`: histogram thời gian của cuộc gọi thật (cả `timeout`). Dùng p95 của `ok` để chỉnh `ADV_WEB_TIMEOUT_SECONDS` và `ADV_WEB_PATIENT_TIMEOUT_SECONDS`; timeout ngoài nên cao hơn p95 một chút.
+- `chisa.web.search.calls{outcome=<lý do>}`: cuộc gọi thật tới provider, theo `required`, `theory`, `maybe`, `deferred`, `refine`.
+- `chisa.web.search.results{outcome}`: `ok`, `empty`, `cache_hit`, `timeout`, `error`.
+- `chisa.web.search.duration{outcome}`: histogram thời gian cuộc gọi thật, gồm cả `timeout`. Dùng p95 của `ok` để chỉnh các timeout về sau; timeout ngoài nên cao hơn p95 một chút.
+- Trước đây `web_timeout` chỉ nằm trong bản ghi lượt và log; nay còn có trong `turn.completed.degraded` (nội bộ).
 
-### Timeout
+### Cache giữ tự nhiên
 
-- Timeout trong của Tavily nay là `TAVILY_TIMEOUT_SECONDS` (mặc định 3,0 s, trước đây cứng 3,5 s). Settings bắt buộc nó nhỏ hơn `ADV_WEB_TIMEOUT_SECONDS`; timeout ngoài cơ bản tăng từ 2,5 lên 3,5 s (kiên nhẫn vẫn 4,0 s), để chờ ngoài không cắt cuộc gọi sắp thành công. Lưu ý timeout httpx áp theo từng pha (kết nối, đọc), không phải tổng.
-- Cách `web_timeout` lộ ra trước đây: chỉ vào `degraded` của bản ghi lượt và log, người dùng không thấy gì. Nay `turn.completed` có thêm `degraded` (mã không nội dung: `web_timeout`, `web_error`, `web_budget`, ...) để web và bot hiển thị. Chưa có câu chữ phía server: cần chủ dự án duyệt (bản nháp trong báo cáo giao việc); chưa sửa UI web hay bot Discord.
+- Cache web của Advanced (`WebContext._remember`) chỉ lưu danh sách `[url, title, snippet]` của kết quả tìm, không bao giờ lưu câu trả lời đã soạn. Cache hit chỉ bỏ cuộc gọi Tavily; Composer vẫn viết lại câu trả lời mới mỗi lượt (có test).
+- `lore_answer_cache` (cache câu trả lời cuối của v1) chỉ nằm trong `chat_pipeline/` (`cache_stage`, `cache_update_stage`, `context`) và phần dựng `ChatPipeline` trong `AppContainer` của `app/application/dependencies.py`. Đã kiểm bằng grep: `chat_turns.py` và `domain/services/knowledge/` không tham chiếu nó, nên đường lượt v2 không dùng. Nó sẽ bị gỡ cùng v1 ở R6-06b.
 
 ### Bộ chấm (`evals/`)
 
-- `check_web`: ca `web: none` chỉ sai khi một tầng web lọt vào câu trả lời (trích dẫn); việc có tìm web không còn làm sai. `web: required` giữ nguyên.
-- Chỉ số chi phí mới `canon_web_calls_per_turn` (tỉ lệ lượt canon_control có bước web), có trong báo cáo, không có cổng.
+- `check_web`: ca `web: none` chỉ sai khi một tầng web lọt vào câu trả lời; việc có tìm web không còn làm sai. `web: required` giữ nguyên.
+- Chỉ số chi phí `canon_web_calls_per_turn` (tỉ lệ lượt canon_control có bước web), trong báo cáo, không có cổng.
 
 ### Kiểm tra bổ sung
 
-- `tests/unit/knowledge/test_web_budget.py` (18 test): ngân sách theo người, guild, phút; không tính bộ đếm khi bị từ chối; kho lỗi thì từ chối; khoá không chứa định danh thô; vượt ngân sách không gọi provider và có `web_budget`; cache hit miễn phí; khoá chuẩn hoá; TTL canon dài hơn; số đo theo lý do và độ trễ không chứa nội dung; `degraded` có trong `turn.completed`; ràng buộc timeout trong của settings.
-- `tests/unit/evals/test_web_usage.py` cập nhật và thêm chỉ số chi phí. `pytest tests/unit` 2936 đạt; mypy, ruff changed-lines, `make lint` đạt.
+- `tests/unit/knowledge/test_web_cache_metrics.py`: khoá chuẩn hoá, tách tầng theo domain, TTL canon dài hơn, số đo theo lý do và độ trễ không chứa nội dung, timeout được đếm, cache chỉ chứa kết quả tìm, cache hit vẫn có câu trả lời soạn mới, `degraded` có trong `turn.completed`, ràng buộc timeout trong của settings.
+- `tests/unit/evals/test_web_usage.py` cập nhật. `pytest tests/unit` 2929 đạt; mypy, ruff changed-lines, `make lint` đạt.
 
 ### Việc còn lại
 
-- Duyệt câu chữ thông báo "chưa tra được thông tin mới nhất" và nối vào web/bot (xem báo cáo).
-- Duyệt dòng SRS cho ADV-013 (patient timeout, ngân sách, TTL cache).
-- Lượt đo kế: xem `calls{deferred}` và tỉ lệ `cache_hit` trên canon_control; đặt cảnh báo khi `budget_global` tăng.
+- Duyệt dòng SRS ADV-013 (timeout, cache TTL, số đo).
+- Lượt đo kế: xem `calls{deferred}` và tỉ lệ `cache_hit` trên canon_control.

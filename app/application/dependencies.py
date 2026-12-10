@@ -790,27 +790,12 @@ def _advanced_web_context() -> Any:
     from app.infrastructure.cache.redis.redis_service import redis_service
     from app.infrastructure.observability import operational_telemetry
     from app.infrastructure.search.providers import TavilySearchProvider
-    from app.infrastructure.search.web_budget import RedisWebBudget, WebBudgetLimits
     from app.infrastructure.search.web_search_adapter import ProviderWebSearch
 
-    budget = (
-        RedisWebBudget(
-            redis_service,
-            WebBudgetLimits(
-                window_seconds=settings.ADV_WEB_BUDGET_WINDOW_SECONDS,
-                per_subject=settings.ADV_WEB_BUDGET_PER_SUBJECT,
-                per_guild=settings.ADV_WEB_BUDGET_PER_GUILD,
-                global_per_minute=settings.ADV_WEB_BUDGET_GLOBAL_PER_MINUTE,
-            ),
-        )
-        if settings.ADV_WEB_BUDGET_ENABLED
-        else None
-    )
     return WebContext(
         ProviderWebSearch(TavilySearchProvider(http_client=container.http_client)),
         _web_settings(),
         cache=redis_service,
-        budget=budget,
         telemetry=operational_telemetry,
     )
 

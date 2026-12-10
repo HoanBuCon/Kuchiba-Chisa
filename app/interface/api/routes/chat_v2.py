@@ -353,7 +353,6 @@ async def create_turn(
         images=tuple(body.images or ()),
         is_ephemeral_reference=body.is_ephemeral_reference,
         community=community,
-        guild_id=principal.tenant_id,
         reference=ReplyReference(body.reference.author, body.reference.content)
         if body.reference
         else None,

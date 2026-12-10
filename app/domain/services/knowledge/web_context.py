@@ -20,7 +20,6 @@ from app.domain.interfaces.observability import (
     NoopOperationalTelemetry,
     TelemetryDimensions,
 )
-from app.domain.interfaces.web_budget import IWebBudget, WebBudgetVerdict
 from app.domain.interfaces.web_search import IWebSearch, WebSearchHit
 from app.domain.services.guardrails.injection_guard import (
     ContentSource,
@@ -32,7 +31,6 @@ log = logging.getLogger(__name__)
 
 DEGRADED_WEB_TIMEOUT = "web_timeout"
 DEGRADED_WEB_ERROR = "web_error"
-DEGRADED_WEB_BUDGET = "web_budget"
 SNIPPET_MAX_CHARS = 500
 # A provider ranks its own results; extra ones survive the allowlist filter.
 OVERFETCH_FACTOR = 3
@@ -110,14 +108,6 @@ class WebFindings:
     sources: tuple[WebSource, ...] = ()
     degraded: tuple[str, ...] = ()
     timed_out: bool = False
-
-
-class _BudgetDeniedError(Exception):
-    """Raised inside a search so the outer handler can report why no call was made."""
-
-    def __init__(self, verdict: WebBudgetVerdict) -> None:
-        super().__init__(verdict.value)
-        self.verdict = verdict
 
 
 @dataclass
@@ -210,14 +200,12 @@ class WebContext:
         *,
         cache: ICacheProvider | None = None,
         guard: InjectionGuard | None = None,
-        budget: IWebBudget | None = None,
         telemetry: IOperationalTelemetry | None = None,
     ) -> None:
         self._search = search
         self._settings = settings
         self._cache = cache
         self._guard = guard or InjectionGuard()
-        self._budget = budget
         self._telemetry = telemetry or NoopOperationalTelemetry()
 
     async def find(
@@ -227,10 +215,8 @@ class WebContext:
         wide: bool = False,
         patient: bool = False,
         reason: WebReason = WebReason.REQUIRED,
-        owner: str | None = None,
-        guild: str | None = None,
     ) -> WebFindings:
-        """Never raises: a slow, failing or over-budget search leaves the turn without web."""
+        """Never raises: a slow or failing search leaves the turn without web, with a reason."""
         if not query.strip():
             return WebFindings()
         limit = self._settings.theory_max_results if wide else self._settings.max_results
@@ -239,15 +225,12 @@ class WebContext:
         started = time.monotonic()
         try:
             hits = await asyncio.wait_for(
-                self._hits(query, limit, scope, reason, owner, guild, attempt),
+                self._hits(query, limit, scope, reason, attempt),
                 self._timeout(patient),
             )
         except TimeoutError:
             self._finish(attempt, started, _OUTCOME_TIMEOUT)
             return WebFindings(degraded=(DEGRADED_WEB_TIMEOUT,), timed_out=True)
-        except _BudgetDeniedError as denied:
-            self._result(denied.verdict.value)
-            return WebFindings(degraded=(DEGRADED_WEB_BUDGET,))
         except Exception:  # noqa: BLE001 - a failing search must not fail the turn
             log.warning("web search failed", exc_info=True)
             self._finish(attempt, started, _OUTCOME_ERROR)
@@ -286,8 +269,6 @@ class WebContext:
         limit: int,
         scope: WebSettings,
         reason: WebReason,
-        owner: str | None,
-        guild: str | None,
         attempt: _Attempt,
     ) -> tuple[WebSearchHit, ...]:
         domains = search_domains(scope)
@@ -297,7 +278,6 @@ class WebContext:
         if cached is not None:
             self._result(_OUTCOME_CACHE_HIT)
             return cached
-        await self._admit(owner, guild)
         attempt.called = True
         self._telemetry.count(
             CounterSignal.WEB_SEARCH_CALLS, TelemetryDimensions(outcome=reason.value)
@@ -305,14 +285,6 @@ class WebContext:
         hits = await self._search.search(query, limit * OVERFETCH_FACTOR, domains)
         await self._remember(key, hits, self._ttl(reason))
         return hits
-
-    async def _admit(self, owner: str | None, guild: str | None) -> None:
-        """A cache hit costs nothing, so only a real provider call is charged."""
-        if self._budget is None or owner is None:
-            return
-        verdict = await self._budget.reserve(owner, guild)
-        if verdict is not WebBudgetVerdict.ALLOWED:
-            raise _BudgetDeniedError(verdict)
 
     def _ttl(self, reason: WebReason) -> int:
         canon = reason is WebReason.DEFERRED

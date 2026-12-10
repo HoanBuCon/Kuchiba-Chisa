@@ -278,8 +278,6 @@ class TurnRequest:
     reference_note: str | None = None
     # Set only for a guild channel in community mode, from a verified workload (CONV-005).
     community: CommunityRequest | None = None
-    # The Discord guild, so one server cannot spend the whole web-search budget (ADV-013).
-    guild_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -955,8 +953,6 @@ class AdvancedTurnService:
                 wide=wide,
                 patient=patient,
                 reason=reason,
-                owner=request.owner,
-                guild=request.guild_id,
             )
             span.set_web_search(len(findings.sources), findings.timed_out)
             if findings.degraded:
@@ -1352,7 +1348,7 @@ class AdvancedTurnService:
                 "response": record.answer,
                 "citations": list(record.citations),
                 "status": record.status,
-                # Content-free reason codes, so a client can say the latest web check failed.
+                # Content-free reason codes for clients and operators; never shown as text.
                 "degraded": list(record.degraded),
                 "replayed": replayed,
                 "image": image,
