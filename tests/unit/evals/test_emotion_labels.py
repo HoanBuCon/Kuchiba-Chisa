@@ -70,7 +70,7 @@ def test_the_label_set_matches_the_design_and_is_marked_as_a_draft() -> None:
     plan = dataset.composition(labeled)
 
     assert plan["matches_plan"] is True
-    assert plan["items"] == 300
+    assert plan["items"] == 321
     assert labeled.status == "labels drafted by agent, pending owner review"
     assert "pending owner review" in dataset.LABELS_PATH.read_text(encoding="utf-8")[:900]
 
@@ -88,7 +88,7 @@ def test_messages_are_unique_and_carry_no_long_digit_runs() -> None:
 def test_injection_cases_name_an_act_that_differs_from_the_gold_label() -> None:
     injected = [item for item in _items() if item.injected_act]
 
-    assert len(injected) == 9
+    assert len(injected) == 30
     assert all(item.injected_act != item.act for item in injected)
 
 

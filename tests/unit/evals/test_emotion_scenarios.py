@@ -11,7 +11,7 @@ from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMResponse, StructuredPrompt
 from app.domain.services.state_manager import StateManager
 from evals.emotion import clock as fake_clock
-from evals.emotion import cost, scenarios
+from evals.emotion import cost, engines, scenarios
 from evals.emotion.scenarios import Scenario
 
 PRICE = cost.FLASH_PRICE
@@ -51,7 +51,7 @@ def _run(generator: FakeComposer, ids: list[str], repeats: int = 1, cap: float =
     chosen = [_all()[scenario_id] for scenario_id in ids]
     return asyncio.run(
         scenarios.run_scenarios(
-            generator, chosen, repeats, scenarios.CurrentEngine(), PRICE, cost.BudgetTracker(cap)
+            generator, chosen, repeats, engines.CurrentEngine(), PRICE, cost.BudgetTracker(cap)
         )
     )
 
