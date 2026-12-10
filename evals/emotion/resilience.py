@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import dataclass
 
 from app.application.llm_gateway import classify_llm_failure
+from app.config.settings import settings
 from app.domain.interfaces.llm_provider import (
     LLMCallBudget,
     LLMError,
@@ -47,9 +48,10 @@ class FatalProviderError(RuntimeError):
 class RetryPolicy:
     tries: int = 3
     backoff_seconds: float = 2.0
+    breaker_recovery_seconds: float = 0.0
 
 
-DEFAULT_RETRY = RetryPolicy()
+DEFAULT_RETRY = RetryPolicy(breaker_recovery_seconds=settings.LLM_BREAKER_RECOVERY_SECONDS + 1.0)
 
 
 class StopSwitch:
@@ -81,6 +83,13 @@ class ResilientGenerator:
         self._policy = policy
         self._switch = switch
 
+    def _wait_before_retry(self, failure: LLMFailureClass, attempt: int) -> float:
+        backoff = self._policy.backoff_seconds * 2 ** (attempt - 1)
+        if failure is LLMFailureClass.CIRCUIT_OPEN:
+            # An open breaker refuses every call until it recovers; retrying sooner is wasted.
+            return max(backoff, self._policy.breaker_recovery_seconds)
+        return backoff
+
     async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
         attempt = 1
         while True:
@@ -96,5 +105,5 @@ class ResilientGenerator:
                     raise FatalProviderError(reason) from error
                 if failure not in TRANSIENT_FAILURES or attempt >= self._policy.tries:
                     raise
-            await asyncio.sleep(self._policy.backoff_seconds * 2 ** (attempt - 1))
+            await asyncio.sleep(self._wait_before_retry(failure, attempt))
             attempt += 1

@@ -44,7 +44,8 @@ EXPECTED_SCENARIOS = 36
 MIN_TURNS, MAX_TURNS = 8, 15
 DEFAULT_REPEATS = 3
 DEFAULT_CONCURRENCY = 4
-COMPOSER_MAX_TOKENS = 600
+# Production leaves the reply length to the adapter default; a lower cap truncates the JSON.
+COMPOSER_MAX_TOKENS: int | None = None
 COMPOSER_TEMPERATURE = COMPANION_TEMPERATURE
 # Room for the history and the question on top of the persona skeleton.
 HISTORY_ALLOWANCE_TOKENS = 1200

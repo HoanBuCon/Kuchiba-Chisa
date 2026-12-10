@@ -616,3 +616,17 @@ async def test_each_retry_gets_a_fresh_call_budget_and_bulkhead_is_retried() -> 
 
     assert len(seen) == 3
     assert len({id(budget) for budget in seen}) == 3
+
+
+def test_an_open_breaker_is_retried_only_after_it_recovers() -> None:
+    policy = RetryPolicy(tries=3, backoff_seconds=2.0, breaker_recovery_seconds=16.0)
+    guarded = ResilientGenerator(Scripted(lambda n: _act()), policy, StopSwitch())
+
+    assert guarded._wait_before_retry(LLMFailureClass.CIRCUIT_OPEN, 1) == 16.0
+    assert guarded._wait_before_retry(LLMFailureClass.TIMEOUT, 1) == 2.0
+
+
+def test_suite_b_leaves_reply_length_to_the_adapter_like_production() -> None:
+    from evals.emotion import scenarios
+
+    assert scenarios.COMPOSER_MAX_TOKENS is None
