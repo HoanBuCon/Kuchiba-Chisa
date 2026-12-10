@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-10 | RESONA | [Gọi gán nhãn `user_act` riêng, không persona, sau cờ `RESONA_V3_SEPARATE_LABELLER` (EMO-002, STD-AI-001, MON-013)](2026-12-10_resona-separate-labeller.md) |
 | 2026-12-09 | RESONA | [P0: đồng hồ tiêm được, property test, hồi quy quỹ đạo, decay khi đọc (EMO-001, EMO-009)](2026-12-09_resona-p0-core.md) |
 | 2026-12-09 | RESONA | [Nền tảng RESONA v2: cột quan hệ, counter nhãn, số hữu hạn, SRS 2.7.0 (EMO-001/002/008/009, PER-006)](2026-12-09_resona-foundations.md) |
 | 2026-12-09 | RESONA | [P2.2/P2.3: quan hệ theo hành vi, vắng mặt theo đỉnh, mood và vùng trễ chỉ thị (EMO-001, EMO-008)](2026-12-09_resona-p2-relationship.md) |
