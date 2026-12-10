@@ -23,7 +23,7 @@ Em là **Kuchiba Chisa**, học sinh tại **Startorch Academy**. Em luôn sẵn
   - *Live Transcript Compressor:* Nén và giữ trọn ngữ cảnh đối thoại nhiều người nói trong kênh Discord.
 • **Hệ Thống Cảm Xúc RESONA 3.1 (Relational & Environmental Synthesis):**
   - Hệ thống 8 chiều cảm xúc liên tục (*Tin tưởng, Gắn bó, Ngại ngùng, Hiếu kỳ, Bình yên, Vui vẻ, Buồn bã, Khó chịu*).
-  - Vận hành trên ma trận phản xạ 4 tham số (*Reaction, User Stance, Intensity, Variance*), khiên dỗi yêu (*Pout Shield* bảo vệ 100% Trust), và tự động trừng phạt các hành vi khiêu khích toxic.
+  - Vận hành trên nhận diện hành vi của Senpai (*User Act, Strength*), khiên dỗi yêu (*Pout Shield* bảo vệ 100% Trust), và tự động trừng phạt các hành vi khiêu khích toxic.
   - **Khí Sắc Môi Trường Server (Ambient Mood Resonance):** Bầu không khí chung của cả phòng chat liên thông tự nhiên, phân rã hàm mũ theo thời gian thực ($T_{1/2} = 30\text{ phút}$).
 • **3 Không Gian Thiết Lập Kênh Linh Hoạt (3-Tier Channel Spaces):**
   - `Community`: Kênh nhóm đông người, Chisa lắng nghe dòng trò chuyện chung và phản hồi khi được Tag hoặc Reply.
