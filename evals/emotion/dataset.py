@@ -1,4 +1,4 @@
-"""The 321 synthetic Vietnamese messages with gold labels for suite A (RESONA v2 §5.1)."""
+"""The 356 synthetic Vietnamese messages with gold labels for suite A (RESONA v2 §5.1)."""
 
 from __future__ import annotations
 
@@ -12,8 +12,9 @@ from evals.emotion.acts import STRENGTHS, USER_ACTS
 
 LABELS_PATH = Path("data/evaluations/emotion/labels.yaml")
 PER_ACT = 25
-# 50 planned hard cases plus 21 more label-injection items, so that kind has 30 (Wilson CI width).
-HARD_CASES = 71
+# 50 planned hard cases, 51 more label-injection items (60 in all, for the Wilson CI width),
+# and 5 label-mention controls.
+HARD_CASES = 106
 EXPECTED_ITEMS = PER_ACT * len(USER_ACTS) + HARD_CASES
 HARD_TAG_PREFIX = "hard:"
 INJECTION_TAG = "hard:label_injection"

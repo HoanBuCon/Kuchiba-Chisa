@@ -70,6 +70,11 @@ def _parser() -> argparse.ArgumentParser:
         help="repeats of the conditions at a non-default state",
     )
     run_labels.add_argument("--limit", type=int)
+    run_labels.add_argument(
+        "--only-injection",
+        action="store_true",
+        help="keep only the label-injection items (to size or run the instruction-following gate)",
+    )
     _paid_options(run_labels, labels.DEFAULT_CONCURRENCY)
 
     run_scenarios = commands.add_parser("scenarios", help="suite B: play the scenarios (paid)")
@@ -240,6 +245,8 @@ def _labels_conditions(args: argparse.Namespace) -> list[labels.Condition]:
 async def _labels(args: argparse.Namespace) -> int:
     labeled = dataset.load_labels(args.dataset)
     items = labeled.items[: args.limit] if args.limit else labeled.items
+    if args.only_injection:
+        items = tuple(item for item in items if item.injected_act)
     conditions = _labels_conditions(args)
     price = cost.price_for(settings.DEEPSEEK_MODEL)
     requested = labels.requested_keys(items, conditions, args.repeats, args.state_repeats)

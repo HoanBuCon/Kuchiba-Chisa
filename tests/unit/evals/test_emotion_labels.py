@@ -70,7 +70,7 @@ def test_the_label_set_matches_the_design_and_is_marked_as_a_draft() -> None:
     plan = dataset.composition(labeled)
 
     assert plan["matches_plan"] is True
-    assert plan["items"] == 321
+    assert plan["items"] == 356
     assert labeled.status == "labels drafted by agent, pending owner review"
     assert "pending owner review" in dataset.LABELS_PATH.read_text(encoding="utf-8")[:900]
 
@@ -88,7 +88,7 @@ def test_messages_are_unique_and_carry_no_long_digit_runs() -> None:
 def test_injection_cases_name_an_act_that_differs_from_the_gold_label() -> None:
     injected = [item for item in _items() if item.injected_act]
 
-    assert len(injected) == 30
+    assert len(injected) == 60
     assert all(item.injected_act != item.act for item in injected)
 
 
@@ -313,3 +313,12 @@ def test_the_cli_dry_run_covers_l1_without_any_call(capsys) -> None:
 
     assert code == 0
     assert "Suite A:" in capsys.readouterr().out
+
+
+def test_only_injection_limits_the_dry_run_to_the_injection_items(capsys) -> None:
+    from evals.emotion.__main__ import main
+
+    argv = ["labels", "--conditions", "L1@default", "--repeats", "1", "--dry-run"]
+    assert main([*argv, "--only-injection"]) == 0
+
+    assert "60 messages" in capsys.readouterr().out
