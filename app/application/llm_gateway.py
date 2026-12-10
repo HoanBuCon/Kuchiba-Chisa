@@ -85,6 +85,8 @@ class LLMGatewayPolicy:
     retry_max_seconds: float = 1.0
     breaker_failure_threshold: int = 3
     breaker_recovery_seconds: float = 15.0
+    # Optional calls that take a free provider slot or none, so they never delay a reply.
+    no_wait_purposes: frozenset[LLMPurpose] = frozenset({LLMPurpose.EMOTION_LABELLING})
 
 
 @dataclass(frozen=True, slots=True)
@@ -727,11 +729,18 @@ class LLMGateway(BaseLLMAdapter):
     async def _acquire_bulkhead(
         self, candidate: ProviderModel, prompt: StructuredPrompt
     ) -> bool:
+        bulkhead = self._bulkheads[candidate.provider]
+        if prompt.purpose in self._policy.no_wait_purposes:
+            # Free slot or nothing: acquiring an unlocked semaphore never yields or queues.
+            if bulkhead.locked():
+                return False
+            await bulkhead.acquire()
+            return True
         wait = self._phase_timeout(prompt, self._policy.bulkhead_wait_seconds)
         if wait <= 0:
             return False
         try:
-            await asyncio.wait_for(self._bulkheads[candidate.provider].acquire(), timeout=wait)
+            await asyncio.wait_for(bulkhead.acquire(), timeout=wait)
         except TimeoutError:
             return False
         return True

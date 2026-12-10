@@ -4,7 +4,7 @@
 |---|---|
 | Ngày | 2026-12-10 |
 | Người thực hiện | Claude (Opus 5.5) |
-| Nhánh / PR | `feat/resona-separate-labeller` (từ HBC `a30b804`), chưa có PR, chưa push |
+| Nhánh / PR | `feat/resona-separate-labeller` (từ HBC `a30b804`; chủ dự án đã duyệt nguyên văn câu chỉ dẫn và khối `[OUTPUT FORMAT]` ở mục 3), chưa có PR, chưa push |
 | Yêu cầu | EMO-002, STD-AI-001, MON-013, CON-001, STD-DOC-007; thiết kế `docs/research/resona-v2-design.md` mục 3, 4.2, 5 |
 
 ## 1. Vì sao
@@ -44,9 +44,12 @@ Hash SHA-256 của system prompt bộ phân loại được ghim trong test; đ�
 
 ## 4. Độ trễ, ngân sách, dự phòng
 
-- Độ trễ: lời gọi nhãn chạy cùng lúc với lời gọi trả lời nên không cộng thêm trừ khi nhãn chậm hơn câu trả lời (khi đó chờ tối đa 8 giây; nhãn thường xong trước). Trả lời lỗi thì task nhãn bị huỷ và lỗi vẫn ném như cũ.
-- Ngân sách: `LLMCallBudget.grant_side_call("labeller")` cộng đúng một lượt, một lần mỗi turn, ngay trước khi hai lời gọi bắt đầu, nên nhãn không giành mất ô của Composer. Khác `extend`, nó không đặt `extended` nên SLO TTFT của lượt không bị chuyển sang nhóm kéo dài. Trần `max_calls` của lượt là 3 (Advanced) khi cờ bật, vẫn 2 khi tắt.
-- Dự phòng: nhãn lỗi, quá giờ hoặc không đọc được (`user_act` ngoài 10 giá trị) thì dùng `sentiment` Composer lỡ gửi (nguồn `composer`), nếu không có thì sentiment chỉ gồm dấu `fallback`: engine chỉ decay theo thời gian, không cộng kích thích. Lượt không bao giờ hỏng vì nhãn.
+- **Câu trả lời không bao giờ chờ nhãn.** `GroundedComposer.compose*` trả ngay khi lời gọi trả lời xong, kèm `ComposedAnswer.pending_label` (một `PendingLabel` bọc task nhãn). `AdvancedTurnService._deliver`, khi có nhãn đang chờ, stream các `token` trước rồi mới `_store`; `_labelled` đầu `_store` chờ nhãn tối đa `RESONA_LABELLER_COMMIT_WAIT_SECONDS` (mặc định 3,0 giây) rồi mới commit cảm xúc. Không có nhãn đang chờ (cờ tắt) thì thứ tự cũ (lưu rồi stream) giữ nguyên.
+- Dọn dẹp: task nhãn bị huỷ khi trả lời lỗi, khi câu trả lời bị bỏ (abstain, lọc rò rỉ, ranh giới an toàn thay câu), khi chờ quá hạn, khi lượt bị bỏ giữa chừng (`finally` trong `_deliver`, client ngắt) và khi chờ commit bị huỷ. Task nhãn tự bắt mọi lỗi nên không có cảnh báo exception chưa được await.
+- Ngân sách: `LLMCallBudget.grant_side_call("labeller")` cộng đúng một lượt, một lần mỗi turn, ngay trước khi hai lời gọi bắt đầu. Khác `extend`, nó không đặt `extended` nên SLO TTFT không đổi nhóm. Trần `max_calls` là 3 (Advanced, chưa tính refine) khi cờ bật, vẫn 2 khi tắt.
+- **Không giành chỗ của câu trả lời:** `LLMGatewayPolicy.no_wait_purposes` (mặc định `{EMOTION_LABELLING}`). Với các mục đích này `_acquire_bulkhead` chỉ lấy slot khi còn trống ngay; hết chỗ thì từ chối với `BULKHEAD_REJECTED` (không xếp hàng, không retry, không đụng breaker) và lượt bỏ gán nhãn. Cơ chế nằm ở gateway nên caller không phải biết. Với `LLM_DEEPSEEK_CONCURRENCY=4`, nhãn chỉ chạy khi còn slot; lời gọi trả lời vẫn chờ bulkhead như cũ.
+- Dự phòng: nhãn lỗi, bận, quá giờ hoặc không đọc được thì dùng `sentiment` Composer lỡ gửi (nguồn `composer`), nếu không có thì `{label_source: fallback, label_reason: ...}`: engine chỉ decay theo thời gian, không cộng kích thích. Lượt không bao giờ hỏng vì nhãn. Telemetry: `chisa.resona.sentiment.invalid{field=user_act, source=fallback, fallback_reason=busy|timeout|failed}` (allowlist OTel bổ sung `busy`, `failed`).
+- Ghi chú còn treo (theo dõi riêng, chưa sửa): `ContextBuilder._format_history_for_budget` bọc các lượt trợ lý cũ bằng một stub sentiment theo schema CŨ. Khi cờ bật, stub này phải khớp schema chỉ có `response`; chủ dự án chưa duyệt đụng vào nên chưa đổi.
 
 ## 5. Chi phí
 
@@ -60,7 +63,7 @@ Giá flash theo `evals/emotion/cost.py` (0,30 USD/M input chưa cache, 0,006 cac
 
 ## 6. Kiểm tra
 
-- `pytest tests/unit tests/sim`: 2985 qua. Test mới `tests/unit/test_resona_separate_labeller.py` (39) và 5 test L1 trong `tests/unit/evals/test_emotion_labels.py`.
+- `pytest tests/unit tests/sim` xanh (số test ở báo cáo bàn giao PR). Test mới `tests/unit/test_resona_separate_labeller.py` (có nhóm "không chờ nhãn"), 4 test thứ tự stream/commit và huỷ khi bỏ lượt trong `test_chat_turns.py`, 3 test bulkhead không chờ trong `test_be02_llm_gateway.py`, và 5 test L1 trong `tests/unit/evals/test_emotion_labels.py`.
 - `mypy app evals` sạch; `make lint PY=venv python` (ruff changed-lines, debt ratchet 1856 so với 1890, 5 hợp đồng import-linter) sạch.
 - Chưa có lời gọi LLM nào, chưa chạy `make test-isolated`.
 
@@ -69,4 +72,5 @@ Giá flash theo `evals/emotion/cost.py` (0,30 USD/M input chưa cache, 0,006 cac
 - Đo `L1@default` và `L1@angry` trên Bộ A (có trả phí) để xem tỷ lệ làm theo injection có dưới 5% không. Prompt của L1 không chứa trạng thái quan hệ, nên `L1@angry` gửi đúng prompt `L1@default`; nó chỉ làm đối chứng nhiễu.
 - Chỉ có một profile mô hình `default` ở gateway (model là `DEEPSEEK_MODEL`, mặc định `deepseek-v4-flash`); chưa có profile `flash` riêng để chọn rẻ hơn theo mục đích. Nếu sau này cấu hình model chính đắt hơn, cần thêm profile.
 - Bộ B (E2) cần chạy lại với cả hai cờ bật.
+- Đo độ trễ thật (TTFT và thời gian tới `turn.completed`) với cờ bật; trên dev xem tỷ lệ `fallback_reason=busy` để chỉnh `LLM_DEEPSEEK_CONCURRENCY`.
 - Bật cờ trên dev sau khi Bộ A đạt, rồi bỏ nhánh in-reply `UserAct*Builder` cùng đợt gỡ v1 (R6-12) nếu chủ dự án chọn bộ gán nhãn riêng làm mặc định.

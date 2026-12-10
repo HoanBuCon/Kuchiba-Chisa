@@ -1016,6 +1016,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         ),
         agent_limits=agent_limits,
         corrective=settings.ADV_CORRECTIVE,
+        label_wait_seconds=settings.RESONA_LABELLER_COMMIT_WAIT_SECONDS,
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,
             operational_telemetry,

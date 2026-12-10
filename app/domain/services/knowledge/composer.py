@@ -23,6 +23,8 @@ from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.emotion_labeller import (
     LABELLER_CALL,
     EmotionLabeller,
+    LabelOutcome,
+    PendingLabel,
     previous_assistant_reply,
 )
 from app.domain.services.guardrails import PromptLeakageGuard
@@ -35,12 +37,6 @@ from app.domain.services.knowledge.context_packer import (
     without_source_label,
 )
 from app.domain.services.knowledge.web_context import WebSource
-from app.domain.services.resona.acts import (
-    LABEL_SOURCE_KEY,
-    SOURCE_COMPOSER,
-    SOURCE_FALLBACK,
-    SOURCE_LABELLER,
-)
 from app.domain.services.resona.intimacy import IntimacyTier, intimacy_tier
 
 INTENT_NAME = "lore"
@@ -98,6 +94,8 @@ class ComposedAnswer:
     status: str = "answered"
     # The tier the prompt was built with; the boundary guard reads it, and K0 is the strict default.
     intimacy: IntimacyTier = IntimacyTier.K0
+    # A separate label still in flight; the turn awaits it at the emotion commit, never before.
+    pending_label: PendingLabel | None = None
 
 
 def web_evidence_id(source: WebSource) -> str:
@@ -313,13 +311,15 @@ class GroundedComposer:
             reference,
             community,
         )
-        response, labels = await self._generate(prompt, question, history, budget)
+        response, labelling = await self._generate(prompt, question, history, budget)
         text = response.parsed.get("response")
         if not isinstance(text, str) or not text.strip():
+            self._discard(labelling)
             return _abstained("invalid_output")
         source_texts = [source.text for source in sources]
         leak = self._leakage_guard.inspect(prompt.system, text, allowed_source_texts=source_texts)
         if leak.leaked:
+            self._discard(labelling)
             return _abstained("output_leakage")
         guarded = guard_natural_answer(
             text,
@@ -332,16 +332,19 @@ class GroundedComposer:
             ],
         )
         if guarded is None:
+            self._discard(labelling)
             return _abstained("unsupported_answer")
         by_number = {source.number: source for source in sources}
         cited = [by_number[number] for number in guarded.cited]
         # No marker survived: the prompt passages still show as uncited cards, never vanish.
         cited = cited or [source for source in sources if source.evidence is not None]
+        sentiment, pending = self._sentiment(response, labelling)
         return ComposedAnswer(
             text=guarded.text if self._citations_v2 else strip_markers(guarded.text),
             abstained=False,
             citations=self._citations(cited),
-            sentiment=self._sentiment(response, labels),
+            sentiment=sentiment,
+            pending_label=pending,
             intimacy=intimacy_tier(emotion),
         )
 
@@ -351,35 +354,35 @@ class GroundedComposer:
         question: str,
         history: list[dict[str, str]],
         budget: LLMCallBudget,
-    ) -> tuple[LLMResponse, Mapping[str, Any] | None]:
-        """The reply, and with a separate labeller its label from a call run alongside it."""
+    ) -> tuple[LLMResponse, asyncio.Task[LabelOutcome] | None]:
+        """The reply, and with a separate labeller its label call left running beside it."""
         if self._labeller is None:
             return await self._llm.generate(prompt), None
         # Its own slot, so the label can neither starve the reply nor be starved by it.
         budget.grant_side_call(LABELLER_CALL)
         generation = asyncio.create_task(self._llm.generate(prompt))
-        labelling = asyncio.create_task(
-            self._labeller.label(question, previous_assistant_reply(history), budget)
-        )
+        labelling = self._labeller.start(question, previous_assistant_reply(history), budget)
         try:
-            response = await generation
+            return await generation, labelling
         except BaseException:
             labelling.cancel()
             raise
-        return response, await labelling
 
+    @staticmethod
+    def _discard(labelling: asyncio.Task[LabelOutcome] | None) -> None:
+        """An answer that will not be used needs no label."""
+        if labelling is not None:
+            labelling.cancel()
+
+    @staticmethod
     def _sentiment(
-        self, response: LLMResponse, labels: Mapping[str, Any] | None
-    ) -> Mapping[str, Any]:
-        """The turn's sentiment: the labeller's, else the reply's own, else a marked no-change."""
-        if self._labeller is None:
-            return response.parsed.get("sentiment", {})
-        if labels is not None:
-            return {**labels, LABEL_SOURCE_KEY: SOURCE_LABELLER}
+        response: LLMResponse, labelling: asyncio.Task[LabelOutcome] | None
+    ) -> tuple[Mapping[str, Any], PendingLabel | None]:
+        """The reply's own sentiment, or none now and a pending label awaited at the commit."""
         own = response.parsed.get("sentiment")
-        if isinstance(own, Mapping) and own:
-            return {**own, LABEL_SOURCE_KEY: SOURCE_COMPOSER}
-        return {LABEL_SOURCE_KEY: SOURCE_FALLBACK}
+        if labelling is None:
+            return response.parsed.get("sentiment", {}), None
+        return {}, PendingLabel(labelling, own if isinstance(own, Mapping) else None)
 
     def _citations(self, cited: Sequence[_Source]) -> tuple[CitationSnapshot, ...]:
         """Cards follow the answer's own numbers; flag off keeps the corpus-only snapshots."""
@@ -429,16 +432,20 @@ class GroundedComposer:
                 "call_budget": budget,
             }
         )
-        response, labels = await self._generate(prompt, question, history, budget)
+        response, labelling = await self._generate(prompt, question, history, budget)
         text = response.parsed.get("response")
         if not isinstance(text, str) or not text.strip():
+            self._discard(labelling)
             return ComposedAnswer(TURN_FAILED, abstained=True, status="invalid_output")
         if self._leakage_guard.inspect(prompt.system, text, allowed_source_texts=[]).leaked:
+            self._discard(labelling)
             return ComposedAnswer(TURN_FAILED, abstained=True, status="output_leakage")
+        sentiment, pending = self._sentiment(response, labelling)
         return ComposedAnswer(
             text=text,
             abstained=False,
-            sentiment=self._sentiment(response, labels),
+            sentiment=sentiment,
+            pending_label=pending,
             status="companion",
             intimacy=intimacy_tier(emotion),
         )

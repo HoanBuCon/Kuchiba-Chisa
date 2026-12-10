@@ -14,6 +14,8 @@ from app.config.settings import Settings, settings
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import (
     LLMCallBudget,
+    LLMFailureClass,
+    LLMGatewayError,
     LLMInvalidResponseError,
     LLMPurpose,
     LLMResponse,
@@ -54,7 +56,7 @@ from app.domain.services.persona_v2 import (
     UserActGroundedContextBuilder,
     user_act_sentiment_schema,
 )
-from app.domain.services.resona.acts import LABEL_SOURCE_KEY
+from app.domain.services.resona.acts import LABEL_REASON_KEY, LABEL_SOURCE_KEY
 from app.domain.services.resona.turn_update import build_mutation
 from app.domain.services.sentiment_telemetry import record_sentiment_labels
 
@@ -141,6 +143,11 @@ async def _companion(composer: GroundedComposer, budget: LLMCallBudget, message=
         summary=None,
         budget=budget,
     )
+
+
+async def _resolved(result, wait: float = 2.0):
+    """The sentiment the emotion commit would use once it has awaited the pending label."""
+    return await result.pending_label.resolve(wait)
 
 
 # --- the flag and the composition root ----------------------------------------------------
@@ -231,7 +238,7 @@ async def _label(llm: Any, **kwargs: Any):
 async def test_a_good_label_is_returned_with_only_the_two_fields() -> None:
     llm = RoutedLLM(None, {**LABELS, "reaction": "neutral"})
 
-    assert await _label(llm) == LABELS
+    assert (await _label(llm)).labels == LABELS
 
 
 @pytest.mark.parametrize(
@@ -244,7 +251,7 @@ async def test_a_good_label_is_returned_with_only_the_two_fields() -> None:
     ],
 )
 async def test_an_error_or_an_unreadable_label_gives_none_not_an_exception(outcome) -> None:
-    assert await _label(RoutedLLM(None, outcome)) is None
+    assert (await _label(RoutedLLM(None, outcome))).labels is None
 
 
 async def test_a_slow_label_times_out_to_none() -> None:
@@ -252,7 +259,9 @@ async def test_a_slow_label_times_out_to_none() -> None:
         async def generate(self, prompt):
             await asyncio.sleep(5)
 
-    assert await _label(Slow(), timeout_seconds=0.01) is None
+    outcome = await _label(Slow(), timeout_seconds=0.01)
+
+    assert (outcome.labels, outcome.reason) == (None, "timeout")
 
 
 # --- running beside the Composer ----------------------------------------------------------
@@ -262,7 +271,8 @@ async def test_the_labeller_label_is_the_turns_sentiment_with_its_source() -> No
     llm = RoutedLLM(_lore_reply())
     result = await _lore(_composer(llm), LLMCallBudget(max_calls=2))
 
-    assert result.sentiment == {**LABELS, LABEL_SOURCE_KEY: "labeller"}
+    assert not result.sentiment
+    assert await _resolved(result) == {**LABELS, LABEL_SOURCE_KEY: "labeller"}
     assert not result.abstained
 
 
@@ -307,7 +317,7 @@ async def test_the_label_runs_alongside_the_reply_not_after_it() -> None:
     await asyncio.wait_for(started.wait(), timeout=2)
     release.set()
 
-    assert (await task).sentiment[LABEL_SOURCE_KEY] == "labeller"
+    assert (await _resolved(await task))[LABEL_SOURCE_KEY] == "labeller"
 
 
 async def test_the_label_gets_its_own_call_slot_and_both_calls_fit() -> None:
@@ -334,7 +344,7 @@ async def test_a_failed_label_falls_back_to_the_replys_own_sentiment() -> None:
     llm = RoutedLLM(_lore_reply(sentiment=own), LLMInvalidResponseError("x"))
     result = await _lore(_composer(llm), LLMCallBudget(max_calls=2))
 
-    assert result.sentiment == {**own, LABEL_SOURCE_KEY: "composer"}
+    assert await _resolved(result) == {**own, LABEL_SOURCE_KEY: "composer"}
 
 
 async def test_a_failed_label_and_no_own_sentiment_means_no_emotion_change_but_a_turn() -> None:
@@ -342,7 +352,7 @@ async def test_a_failed_label_and_no_own_sentiment_means_no_emotion_change_but_a
     result = await _lore(_composer(llm), LLMCallBudget(max_calls=2))
 
     assert not result.abstained and result.text
-    assert result.sentiment == {LABEL_SOURCE_KEY: "fallback"}
+    assert await _resolved(result) == {LABEL_SOURCE_KEY: "fallback", LABEL_REASON_KEY: "failed"}
 
 
 async def test_a_failed_reply_stops_the_label_and_still_raises() -> None:
@@ -498,3 +508,104 @@ def test_a_fallback_turn_moves_no_emotion() -> None:
 
     assert mutation.trust == mutation.joy == mutation.irritation == 0.0
     assert mutation.mood_valence == 0.0
+
+
+# --- the reply never waits for the label ---------------------------------------------------------
+
+
+class SlowLabel(RoutedLLM):
+    """The reply is instant; the label call hangs until cancelled."""
+
+    def __init__(self, reply: Any) -> None:
+        super().__init__(reply)
+        self.label_cancelled = False
+
+    async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
+        if prompt.purpose is not LLMPurpose.EMOTION_LABELLING:
+            return await super().generate(prompt)
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            self.label_cancelled = True
+            raise
+        raise AssertionError("unreachable")
+
+
+async def test_a_slow_label_does_not_delay_the_returned_reply() -> None:
+    llm = SlowLabel(_lore_reply())
+    composer = GroundedComposer(
+        llm,
+        LabelledGroundedContextBuilder(),
+        labeller=EmotionLabeller(llm, timeout_seconds=60),
+    )
+
+    result = await asyncio.wait_for(_lore(composer, LLMCallBudget(max_calls=2)), timeout=1.0)
+
+    assert not result.abstained and result.pending_label is not None
+    result.pending_label.cancel()
+    await asyncio.sleep(0)
+    assert llm.label_cancelled
+
+
+async def test_a_label_that_is_late_at_the_commit_means_no_change_with_a_timeout_reason() -> None:
+    llm = SlowLabel(_lore_reply())
+    composer = GroundedComposer(
+        llm, LabelledGroundedContextBuilder(), labeller=EmotionLabeller(llm, timeout_seconds=60)
+    )
+    result = await _lore(composer, LLMCallBudget(max_calls=2))
+
+    sentiment = await result.pending_label.resolve(0.05)
+
+    assert sentiment == {LABEL_SOURCE_KEY: "fallback", LABEL_REASON_KEY: "timeout"}
+    await asyncio.sleep(0)
+    assert llm.label_cancelled
+
+
+async def test_an_abstained_answer_cancels_its_label_call() -> None:
+    llm = SlowLabel({"response": "Ragunna 19 tuổi."})
+    composer = GroundedComposer(
+        llm, LabelledGroundedContextBuilder(), labeller=EmotionLabeller(llm, timeout_seconds=60)
+    )
+
+    result = await _lore(composer, LLMCallBudget(max_calls=2))
+    await asyncio.sleep(0.01)
+
+    assert result.abstained and result.pending_label is None
+    assert llm.label_cancelled
+
+
+async def test_a_busy_provider_is_a_fallback_with_the_busy_reason() -> None:
+    busy = LLMGatewayError("full", failure_class=LLMFailureClass.BULKHEAD_REJECTED)
+    llm = RoutedLLM(_lore_reply(), busy)
+    result = await _lore(_composer(llm), LLMCallBudget(max_calls=2))
+
+    assert await _resolved(result) == {LABEL_SOURCE_KEY: "fallback", LABEL_REASON_KEY: "busy"}
+
+
+async def test_cancelling_the_commit_wait_cancels_the_label_and_raises() -> None:
+    llm = SlowLabel(_lore_reply())
+    composer = GroundedComposer(
+        llm, LabelledGroundedContextBuilder(), labeller=EmotionLabeller(llm, timeout_seconds=60)
+    )
+    result = await _lore(composer, LLMCallBudget(max_calls=2))
+
+    waiting = asyncio.create_task(result.pending_label.resolve(10))
+    await asyncio.sleep(0.01)
+    waiting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiting
+    await asyncio.sleep(0.01)
+
+    assert llm.label_cancelled
+
+
+def test_the_fallback_reason_is_counted_without_content() -> None:
+    telemetry = _Counts()
+    record_sentiment_labels(telemetry, {LABEL_SOURCE_KEY: "fallback", LABEL_REASON_KEY: "busy"})
+    record_sentiment_labels(telemetry, {LABEL_SOURCE_KEY: "fallback", LABEL_REASON_KEY: "secret"})
+
+    assert [dimensions.fallback_reason for _, dimensions in telemetry.counted] == ["busy", None]
+
+
+def test_the_commit_wait_setting_defaults_to_three_seconds() -> None:
+    assert Settings.model_fields["RESONA_LABELLER_COMMIT_WAIT_SECONDS"].default == 3.0

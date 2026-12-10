@@ -13,6 +13,8 @@ from app.domain.interfaces.observability import (
 )
 from app.domain.services.emotion_engine import VALID_ARCHETYPES, VALID_STANCES
 from app.domain.services.resona.acts import (
+    FALLBACK_REASONS,
+    LABEL_REASON_KEY,
     LABEL_SOURCE_KEY,
     SOURCE_COMPOSER,
     SOURCE_FALLBACK,
@@ -37,7 +39,7 @@ def record_sentiment_labels(
     """Count each recognised label once and each unusable field as invalid; no free text leaves."""
     source = _label_source(sentiment)
     if source == SOURCE_FALLBACK:
-        _count_invalid(telemetry, "user_act", source)
+        _count_invalid(telemetry, "user_act", source, _fallback_reason(sentiment))
     for field, allowed in LABEL_VALUES_BY_FIELD.items():
         if field not in sentiment:
             continue
@@ -58,10 +60,18 @@ def _label_source(sentiment: Mapping[str, Any]) -> str | None:
     return source if isinstance(source, str) and source in LABEL_SOURCES else None
 
 
+def _fallback_reason(sentiment: Mapping[str, Any]) -> str | None:
+    reason = sentiment.get(LABEL_REASON_KEY)
+    return reason if isinstance(reason, str) and reason in FALLBACK_REASONS else None
+
+
 def _count_invalid(
-    telemetry: IOperationalTelemetry, field: str, source: str | None = None
+    telemetry: IOperationalTelemetry,
+    field: str,
+    source: str | None = None,
+    reason: str | None = None,
 ) -> None:
-    dimensions = TelemetryDimensions(field=field, source=source)
+    dimensions = TelemetryDimensions(field=field, source=source, fallback_reason=reason)
     telemetry.count(CounterSignal.RESONA_SENTIMENT_INVALID, dimensions)
 
 

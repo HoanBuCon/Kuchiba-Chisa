@@ -9,12 +9,15 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from app.domain.interfaces.llm_provider import (
     BaseLLMAdapter,
     LLMCallBudget,
+    LLMFailureClass,
     LLMPurpose,
+    LLMTimeoutError,
     StructuredPrompt,
 )
 from app.domain.services.persona_v2 import (
@@ -22,7 +25,19 @@ from app.domain.services.persona_v2 import (
     USER_ACT_DEFINITIONS,
     user_act_sentiment_schema,
 )
-from app.domain.services.resona.acts import Strength, UserAct, appraisal_labels
+from app.domain.services.resona.acts import (
+    LABEL_REASON_KEY,
+    LABEL_SOURCE_KEY,
+    REASON_BUSY,
+    REASON_FAILED,
+    REASON_TIMEOUT,
+    SOURCE_COMPOSER,
+    SOURCE_FALLBACK,
+    SOURCE_LABELLER,
+    Strength,
+    UserAct,
+    appraisal_labels,
+)
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +102,21 @@ def previous_assistant_reply(history: list[dict[str, str]]) -> str | None:
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class LabelOutcome:
+    """The labels of one call, or the content-free reason there are none."""
+
+    labels: Mapping[str, Any] | None
+    reason: str | None = None
+
+
+def _failure_reason(error: Exception) -> str:
+    if isinstance(error, TimeoutError | LLMTimeoutError):
+        return REASON_TIMEOUT
+    failure = getattr(error, "failure_class", None)
+    return REASON_BUSY if failure is LLMFailureClass.BULKHEAD_REJECTED else REASON_FAILED
+
+
 class EmotionLabeller:
     """Labels one message through the gateway; a failure yields no label, never an exception."""
 
@@ -96,19 +126,61 @@ class EmotionLabeller:
         self._llm = llm
         self._timeout = timeout_seconds
 
+    def start(
+        self, message: str, previous_reply: str | None, budget: LLMCallBudget
+    ) -> asyncio.Task[LabelOutcome]:
+        """Runs the label beside the reply; the task never raises."""
+        return asyncio.create_task(self.label(message, previous_reply, budget))
+
     async def label(
         self, message: str, previous_reply: str | None, budget: LLMCallBudget
-    ) -> Mapping[str, Any] | None:
-        """`{user_act, strength}` or None when the call failed, timed out or was unreadable."""
+    ) -> LabelOutcome:
+        """`{user_act, strength}`, or the reason the call failed, timed out or was unreadable."""
         prompt = labeller_prompt(message, previous_reply, budget)
         try:
             async with asyncio.timeout(self._timeout):
                 response = await self._llm.generate(prompt)
-        except Exception:  # noqa: BLE001 - a failed label must never cost the person their answer
-            log.warning("Emotion labeller failed; the turn keeps its fallback", exc_info=True)
-            return None
+        except Exception as error:  # noqa: BLE001 - a failed label must never cost the answer
+            reason = _failure_reason(error)
+            log.warning("Emotion labeller failed: %s", reason, exc_info=reason == REASON_FAILED)
+            return LabelOutcome(None, reason)
         labels = appraisal_labels(response.parsed)
         if labels is None:
-            return None
+            return LabelOutcome(None, REASON_FAILED)
         act, strength = labels
-        return {"user_act": act.value, "strength": strength.value}
+        return LabelOutcome({"user_act": act.value, "strength": strength.value})
+
+
+class PendingLabel:
+    """A label still in flight when the reply is ready; it is awaited only when emotion commits."""
+
+    def __init__(
+        self, task: asyncio.Task[LabelOutcome], own_sentiment: Mapping[str, Any] | None = None
+    ) -> None:
+        self._task = task
+        self._own = own_sentiment
+
+    async def resolve(self, wait_seconds: float) -> Mapping[str, Any]:
+        """The turn's sentiment: the label, else the reply's own, else a marked no-change."""
+        outcome = await self._finished(wait_seconds)
+        if outcome.labels is not None:
+            return {**outcome.labels, LABEL_SOURCE_KEY: SOURCE_LABELLER}
+        if self._own:
+            return {**self._own, LABEL_SOURCE_KEY: SOURCE_COMPOSER}
+        return {LABEL_SOURCE_KEY: SOURCE_FALLBACK, LABEL_REASON_KEY: outcome.reason}
+
+    async def _finished(self, wait_seconds: float) -> LabelOutcome:
+        try:
+            return await asyncio.wait_for(asyncio.shield(self._task), timeout=wait_seconds)
+        except TimeoutError:
+            self.cancel()
+            return LabelOutcome(None, REASON_TIMEOUT)
+        except asyncio.CancelledError:
+            if self._task.cancelled():
+                return LabelOutcome(None, REASON_FAILED)
+            self.cancel()
+            raise
+
+    def cancel(self) -> None:
+        """Stops the call when the turn is abandoned; harmless once it has finished."""
+        self._task.cancel()
