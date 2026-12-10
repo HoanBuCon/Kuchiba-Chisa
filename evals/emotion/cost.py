@@ -81,3 +81,12 @@ class BudgetTracker:
             raise BudgetExceededError(
                 f"spent {self.spent_usd:.2f} USD, the cap {self.max_usd:.2f} USD is reached"
             )
+
+
+# Measured on the paid runs: the provider serves about four fifths of the input from its cache.
+CACHE_RATIO = 0.2
+
+
+def expected_usd(worst_case: float) -> float:
+    """An estimate, not a bound: the worst case scaled by the measured cache ratio."""
+    return worst_case * CACHE_RATIO
