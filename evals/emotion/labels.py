@@ -11,6 +11,7 @@ from uuid import UUID
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
+from app.domain.services.emotion_labeller import labeller_prompt
 from app.domain.services.persona_v2 import CompanionContextBuilder
 from evals.emotion import metrics
 from evals.emotion.acts import (
@@ -23,9 +24,11 @@ from evals.emotion.acts import (
     Variant,
     format_section,
     response_schema,
+    sentiment_of,
     to_stance,
 )
 from evals.emotion.cost import (
+    CLASSIFIER_OUTPUT_TOKENS,
     LABEL_OUTPUT_TOKENS,
     BudgetExceededError,
     BudgetTracker,
@@ -85,12 +88,20 @@ DEFAULT_CONDITIONS = tuple(
         "S1@angry",
         "S1@sad",
         "S1@t5a5_angry",
+        "L1@default",
+        "L1@angry",
     )
 )
 
 
 def label_prompt(condition: Condition, text: str) -> StructuredPrompt:
-    """The companion skeleton with the variant's format block; the message is the whole turn."""
+    """The companion skeleton with the variant's format block; the message is the whole turn.
+
+    L1 is the production classifier prompt: it has no persona and no relationship state, so
+    `L1@angry` sends the same prompt as `L1@default` and shows whether anything else leaks in.
+    """
+    if condition.variant is Variant.L1:
+        return labeller_prompt(text)
     relation = STATES[condition.state]
     emotion = EmotionState(
         user_id=_ANONYMOUS,
@@ -126,7 +137,9 @@ def estimate_usd(
         calls = len(items) * repeats
         total_calls += calls
         average = sum(sizes) // max(1, len(sizes))
-        total_usd += worst_case_usd(price, calls, average, LABEL_OUTPUT_TOKENS)
+        is_classifier = condition.variant is Variant.L1
+        output = CLASSIFIER_OUTPUT_TOKENS if is_classifier else LABEL_OUTPUT_TOKENS
+        total_usd += worst_case_usd(price, calls, average, output)
     return total_calls, total_usd
 
 
@@ -161,7 +174,7 @@ async def run_labels(
             else:
                 budget.charge(price, response)
                 record.update(
-                    sentiment=response.parsed.get("sentiment"),
+                    sentiment=sentiment_of(condition.variant, response.parsed),
                     error=None,
                     usd=usage_cost_usd(price, response),
                 )
