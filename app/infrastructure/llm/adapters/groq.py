@@ -14,6 +14,7 @@ from app.application.security.json_schema import (
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import (
     BaseLLMAdapter,
+    LLMEmptyOutputError,
     LLMError,
     LLMInvalidResponseError,
     LLMRateLimitError,
@@ -166,6 +167,8 @@ class GroqAdapter(BaseLLMAdapter):
     # ── Validate Response ──────────────────────────────────────────
     async def validate_response(self, raw: str, schema: dict[str, Any]) -> dict[str, Any]:
         from app.shared.utils.json_parser import robust_parse_json
+        if not raw.strip():
+            raise LLMEmptyOutputError()
         parsed = robust_parse_json(raw)
         if not parsed or not isinstance(parsed, dict):
             raise LLMInvalidResponseError("LLM response is not a valid JSON object")

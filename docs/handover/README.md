@@ -132,3 +132,4 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-09 | Deploy | [Email ACME tuỳ chọn ở chế độ Tunnel](2026-12-09_caddy-acme-tunnel.md) |
 | 2026-12-09 | Deploy | [Lệnh làm mới dải IP Cloudflare](2026-12-09_cloudflare-ips-refresh.md) |
 | 2026-12-09 | Đánh giá | [Bộ đánh giá cảm xúc RESONA v2: nhãn hành vi và 36 kịch bản (E1, E2)](2026-12-09_resona-eval-suites.md) |
+| 2026-12-10 | LLM | [Breaker không mở vì lỗi nội dung; trả lời rỗng thành lượt hoàn tất (REL-001)](2026-12-10_llm-empty-reply-breaker.md) |
