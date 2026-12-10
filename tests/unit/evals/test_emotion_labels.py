@@ -275,7 +275,12 @@ def test_l1_sends_the_production_classifier_prompt_whatever_the_state() -> None:
 
     default, angry = (labels.label_prompt(c, "xin chào") for c in _l1_conditions())
 
-    assert default == angry == labeller_prompt("xin chào")
+    production = labeller_prompt("xin chào")
+    # The call budget is per turn state, not part of what the classifier is sent.
+    sent = {"system", "history", "user_message", "response_schema", "max_tokens", "temperature",
+            "purpose"}
+    for prompt in (default, angry):
+        assert prompt.model_dump(include=sent) == production.model_dump(include=sent)
     assert default.temperature == 0.0 and "[IDENTITY]" not in default.system
 
 
