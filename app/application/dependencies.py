@@ -44,6 +44,11 @@ def _ambient_blend_weights() -> dict[str, float] | None:
     }
 
 
+def _ambient_stimulus_gain() -> float:
+    """How strongly one speaker moves the room; 1.0 (v1 pace) unless the blend flag is on."""
+    return settings.RESONA_AMBIENT_STIMULUS_GAIN if settings.RESONA_V3_AMBIENT_BLEND else 1.0
+
+
 def _build_composer(llm: Any, appraisal: bool) -> Any:
     """The Composer and its builders for the flags: sentiment in the reply, or a separate label."""
     from app.domain.services.emotion_labeller import EmotionLabeller
@@ -1046,6 +1051,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         web=advanced_web,
         citations_v2=settings.CHAT_CITATIONS_V2,
         ambient_blend_weights=_ambient_blend_weights(),
+        ambient_stimulus_gain=_ambient_stimulus_gain(),
         community_context=RedisCommunityContext(
             redis_service,
             container.community_state_store,

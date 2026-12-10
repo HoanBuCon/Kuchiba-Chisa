@@ -266,6 +266,7 @@ class Settings(BaseSettings):
     RESONA_AMBIENT_WEIGHT_SHYNESS: float = Field(default=0.2, ge=0.0, le=1.0)
     RESONA_AMBIENT_WEIGHT_CURIOSITY: float = Field(default=0.5, ge=0.0, le=1.0)
     RESONA_AMBIENT_WEIGHT_COMFORT: float = Field(default=0.5, ge=0.0, le=1.0)
+    RESONA_AMBIENT_STIMULUS_GAIN: float = Field(default=1.5, ge=1.0, le=3.0)
     # Advanced RAG v2.1 S5 (ADV-013): web snippets as untrusted context, never canon; theory
     # questions always search, canon ones only on a stated need. Needs ENABLE_PAID_SEARCH and a
     # search key; hosts outside the tier lists are dropped.
