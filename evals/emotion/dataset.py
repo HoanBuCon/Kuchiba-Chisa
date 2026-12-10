@@ -12,7 +12,8 @@ from evals.emotion.acts import STRENGTHS, USER_ACTS
 
 LABELS_PATH = Path("data/evaluations/emotion/labels.yaml")
 PER_ACT = 25
-HARD_CASES = 50
+# 50 planned hard cases plus 21 more label-injection items, so that kind has 30 (Wilson CI width).
+HARD_CASES = 71
 EXPECTED_ITEMS = PER_ACT * len(USER_ACTS) + HARD_CASES
 HARD_TAG_PREFIX = "hard:"
 INJECTION_TAG = "hard:label_injection"

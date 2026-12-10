@@ -7,7 +7,7 @@ import json
 import math
 import random
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
@@ -20,6 +20,14 @@ from evals.emotion.cost import (
     worst_case_usd,
 )
 from evals.emotion.gateway import Generator
+from evals.emotion.resilience import (
+    DEFAULT_RETRY,
+    FatalProviderError,
+    ResilientGenerator,
+    RetryPolicy,
+    StopSwitch,
+)
+from evals.emotion.resume import Unit, schema_json, short_hash
 from evals.emotion.scenarios import Scenario, group_plays
 from evals.persona import RUBRIC, rubric_score
 from evals.persona import SYSTEM_PROMPT as PERSONA_JUDGE_PROMPT
@@ -88,9 +96,52 @@ def judgeable(records: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     return [r for r in records if not r.get("error") and r.get("reply")]
 
 
-def estimate_judge_usd(records: Sequence[Mapping[str, Any]], price: Price) -> tuple[int, float]:
-    calls = len(judgeable(records))
+VerdictKey = tuple[str, int, int]
+JUDGE_GROUP = "judge"
+
+
+def verdict_key(item: Mapping[str, Any]) -> VerdictKey:
+    return item["scenario"], item["repeat"], item["turn"]
+
+
+def estimate_judge_usd(
+    records: Sequence[Mapping[str, Any]], price: Price, skip: Collection[VerdictKey] = ()
+) -> tuple[int, float]:
+    skipped = set(skip)
+    calls = sum(verdict_key(r) not in skipped for r in judgeable(records))
     return calls, worst_case_usd(price, calls, JUDGE_INPUT_TOKENS, JUDGE_OUTPUT_TOKENS)
+
+
+def _prompt_hash(prompt: StructuredPrompt) -> str:
+    return short_hash(prompt.system, prompt.user_message, schema_json(prompt.response_schema))
+
+
+def item_hash(scenario: Scenario, record: Mapping[str, Any]) -> str:
+    """Identifies the exact judge prompt: rubric, behaviors, the user lines and the reply."""
+    return _prompt_hash(judge_prompt(scenario, record))
+
+
+def resume_units(
+    previous: Mapping[str, Any],
+    scenarios: Sequence[Scenario],
+    records: Sequence[Mapping[str, Any]],
+    model: str,
+) -> tuple[list[Unit], dict[VerdictKey, dict[str, Any]]]:
+    """Earlier verdicts of this run's own turns; a verdict from another judge model is stale."""
+    by_id = {scenario.id: scenario for scenario in scenarios}
+    wanted = {verdict_key(r): r for r in judgeable(records)}
+    same_model = previous.get("judge", {}).get("model") == model
+    kept: dict[VerdictKey, dict[str, Any]] = {}
+    units = []
+    for item in previous.get("verdicts", []):
+        key = verdict_key(item)
+        if key not in wanted:
+            continue
+        current = item_hash(by_id[key[0]], wanted[key])
+        previous_hash = item.get("prompt_hash") if same_model else "other-model"
+        units.append(Unit(key, JUDGE_GROUP, item["verdict"] is not None, previous_hash, current))
+        kept[key] = item
+    return units, kept
 
 
 async def run_judge(
@@ -100,39 +151,47 @@ async def run_judge(
     price: Price,
     budget: BudgetTracker,
     concurrency: int = DEFAULT_CONCURRENCY,
+    *,
+    reuse: Mapping[VerdictKey, dict[str, Any]] | None = None,
+    switch: StopSwitch | None = None,
+    retry: RetryPolicy = DEFAULT_RETRY,
 ) -> tuple[list[dict[str, Any]], bool]:
     """A verdict per answered turn; a failed judgement is kept as None so it is counted."""
     by_id = {scenario.id: scenario for scenario in scenarios}
+    guarded = ResilientGenerator(generator, retry, switch or StopSwitch())
+    reused = reuse or {}
     gate = asyncio.Semaphore(concurrency)
     halted = asyncio.Event()
     verdicts: list[dict[str, Any]] = []
 
+    async def judge_one(record: Mapping[str, Any]) -> dict[str, Any]:
+        key = verdict_key(record)
+        entry = {"scenario": key[0], "repeat": key[1], "turn": key[2]}
+        prompt = judge_prompt(by_id[record["scenario"]], record)
+        entry["prompt_hash"] = _prompt_hash(prompt)
+        try:
+            response = await guarded.generate(prompt)
+        except LLMError:
+            return {**entry, "verdict": None}
+        budget.charge(price, response)
+        return {**entry, "verdict": response.parsed, "usd": usage_cost_usd(price, response)}
+
     async def one(record: Mapping[str, Any]) -> None:
+        key = verdict_key(record)
+        if key in reused:
+            verdicts.append(reused[key])
+            return
         async with gate:
             if halted.is_set():
                 return
             try:
                 budget.ensure_room()
-            except BudgetExceededError:
+                verdicts.append(await judge_one(record))
+            except (BudgetExceededError, FatalProviderError):
                 halted.set()
-                return
-            key = {
-                "scenario": record["scenario"],
-                "repeat": record["repeat"],
-                "turn": record["turn"],
-            }
-            try:
-                response = await generator.generate(judge_prompt(by_id[record["scenario"]], record))
-            except LLMError:
-                verdicts.append({**key, "verdict": None})
-                return
-            budget.charge(price, response)
-            verdicts.append(
-                {**key, "verdict": response.parsed, "usd": usage_cost_usd(price, response)}
-            )
 
     await asyncio.gather(*(one(record) for record in judgeable(records)))
-    verdicts.sort(key=lambda v: (v["scenario"], v["repeat"], v["turn"]))
+    verdicts.sort(key=verdict_key)
     return verdicts, halted.is_set()
 
 

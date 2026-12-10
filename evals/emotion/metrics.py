@@ -118,3 +118,14 @@ def fleiss_kappa(ratings: Sequence[Sequence[Hashable]]) -> float | None:
     if chance == 1.0:
         return None
     return (mean_agreement - chance) / (1.0 - chance)
+
+
+def wilson_interval(successes: int, total: int, z: float = 1.96) -> tuple[float, float]:
+    """Wilson score interval of a share; (0, 1) when nothing was observed."""
+    if total == 0:
+        return 0.0, 1.0
+    share = successes / total
+    denominator = 1 + z**2 / total
+    centre = (share + z**2 / (2 * total)) / denominator
+    margin = z * (share * (1 - share) / total + z**2 / (4 * total**2)) ** 0.5 / denominator
+    return max(0.0, centre - margin), min(1.0, centre + margin)
