@@ -135,3 +135,4 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-09 | Deploy | [Lệnh làm mới dải IP Cloudflare](2026-12-09_cloudflare-ips-refresh.md) |
 | 2026-12-09 | Đánh giá | [Bộ đánh giá cảm xúc RESONA v2: nhãn hành vi và 36 kịch bản (E1, E2)](2026-12-09_resona-eval-suites.md) |
 | 2026-12-10 | LLM | [Breaker không mở vì lỗi nội dung; trả lời rỗng thành lượt hoàn tất (REL-001)](2026-12-10_llm-empty-reply-breaker.md) |
+| 2026-12-11 | LLM | [Lịch sử phát lại theo JSON của builder, hết trả lời rỗng từ lượt hai (EMO-002, ADV-013)](2026-12-11_history-reply-stub.md) |
