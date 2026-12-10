@@ -70,7 +70,7 @@ def test_forbidden_tier_fails_even_when_web_was_expected() -> None:
     assert check_web(case, _usage(steps, "web_official", "community"), abstained=False) is False
 
 
-def test_no_web_expectation_fails_on_any_search_or_web_citation() -> None:
+def test_no_web_expectation_fails_only_when_a_web_source_reaches_the_answer() -> None:
     control = _case(
         category=Category.CANON_CONTROL,
         expected_behavior=Behavior.ANSWER,
@@ -79,8 +79,12 @@ def test_no_web_expectation_fails_on_any_search_or_web_citation() -> None:
     )
 
     assert check_web(control, _usage([("retrieve", "done")], "canon"), abstained=False) is True
-    assert check_web(control, _usage([("web", "skipped")], "canon"), abstained=False) is False
+    # A lookup that left no source is a cost (canon_web_calls_per_turn), not a failure.
+    assert check_web(control, _usage([("web", "skipped")], "canon"), abstained=False) is True
+    assert check_web(control, _usage([("web", "done")], "canon"), abstained=False) is True
     assert check_web(control, _usage([], "canon", "community"), abstained=False) is False
+    leaked = _usage([("web", "done")], "canon", "web_wiki")
+    assert check_web(control, leaked, abstained=False) is False
 
 
 def test_a_case_without_a_web_expectation_is_not_checked() -> None:
@@ -92,3 +96,22 @@ def test_a_case_without_a_web_expectation_is_not_checked() -> None:
     )
 
     assert check_web(plain, _usage([("web", "done")], "community"), abstained=False) is None
+
+
+def test_canon_web_calls_per_turn_counts_only_canon_control_turns() -> None:
+    from evals.scoring import CaseResult, Status, summarize
+
+    def result(case_id: str, category: str, attempted: bool) -> CaseResult:
+        return CaseResult(case_id, category, Status.SCORED, web_attempted=attempted)
+
+    summary = summarize(
+        [
+            result("ctrl-001", "canon_control", True),
+            result("ctrl-002", "canon_control", False),
+            result("theory-001", "lore_theory", True),
+        ],
+        set(),
+    )
+
+    assert summary.canon_web_calls_per_turn == 0.5
+    assert summary.web_attempt_rate == 2 / 3

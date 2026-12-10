@@ -788,6 +788,7 @@ def _advanced_web_context() -> Any:
         return None
     from app.domain.services.knowledge.web_context import WebContext
     from app.infrastructure.cache.redis.redis_service import redis_service
+    from app.infrastructure.observability import operational_telemetry
     from app.infrastructure.search.providers import TavilySearchProvider
     from app.infrastructure.search.web_search_adapter import ProviderWebSearch
 
@@ -795,6 +796,7 @@ def _advanced_web_context() -> Any:
         ProviderWebSearch(TavilySearchProvider(http_client=container.http_client)),
         _web_settings(),
         cache=redis_service,
+        telemetry=operational_telemetry,
     )
 
 
@@ -816,6 +818,8 @@ def _web_settings() -> Any:
         official_domains=parse_domains(settings.ADV_WEB_OFFICIAL_DOMAINS),
         wiki_domains=() if legacy else parse_domains(settings.ADV_WEB_WIKI_DOMAINS),
         community_sources=parse_community_sources(settings.ADV_WEB_COMMUNITY_SOURCES),
+        patient_timeout_seconds=settings.ADV_WEB_PATIENT_TIMEOUT_SECONDS,
+        canon_cache_ttl_seconds=settings.ADV_WEB_CANON_CACHE_TTL_SECONDS,
     )
 
 

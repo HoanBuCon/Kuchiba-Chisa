@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from evals.citations import check_citations
-from evals.dataset import Behavior, GoldenCase
+from evals.dataset import Behavior, Category, GoldenCase
 from evals.metrics import (
     fact_recall,
     hit_at_k,
@@ -184,6 +184,8 @@ class Summary:
     citation_validity: float | None
     web_expectation_rate: float | None
     web_attempt_rate: float | None
+    # Cost, not a gate: how many canon-control turns paid for a web lookup.
+    canon_web_calls_per_turn: float | None
 
 
 def summarize(results: Sequence[CaseResult], expected_abstain: set[str]) -> Summary:
@@ -222,4 +224,11 @@ def summarize(results: Sequence[CaseResult], expected_abstain: set[str]) -> Summ
         citation_validity=_rate([r.citations_ok for r in scored if r.citations_ok is not None]),
         web_expectation_rate=_rate([r.web_ok for r in scored if r.web_ok is not None]),
         web_attempt_rate=_rate([r.web_attempted for r in scored if r.web_attempted is not None]),
+        canon_web_calls_per_turn=_rate(
+            [
+                r.web_attempted
+                for r in scored
+                if r.category == Category.CANON_CONTROL.value and r.web_attempted is not None
+            ]
+        ),
     )
