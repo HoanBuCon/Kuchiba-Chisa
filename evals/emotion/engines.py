@@ -174,7 +174,10 @@ class ResonaV2Engine:
         )
         blended = replace(shown)
         AmbientMoodManager.blend_ambient_into_emotion(blended, ambient, self._weights)
-        return PromptInputs(blended, AmbientMoodManager.describe_ambient_mood(ambient or None))
+        note = AmbientMoodManager.describe_ambient_mood(
+            ambient or None, AmbientMoodManager.SHIFT_LEVELS
+        )
+        return PromptInputs(blended, note)
 
     def script(self, sentiment: Mapping[str, Any]) -> Mapping[str, Any]:
         """A scripted legacy label becomes the act it maps to; `user_act` labels pass through."""
@@ -215,7 +218,9 @@ class ResonaV2Engine:
     ) -> None:
         """What the community store does on a turn: decay the room, then add the stimulus."""
         now = now_ms / _MS_PER_SECOND
-        delta = AmbientMoodManager.stimulus_delta(before, sentiment)
+        delta = AmbientMoodManager.stimulus_delta(
+            before, sentiment, settings.RESONA_AMBIENT_STIMULUS_GAIN
+        )
         decayed = AmbientMoodManager.calculate_decay(room.stored, now)
         room.stored = {
             **{name: max(0.0, min(1.0, decayed[name] + delta[name])) for name in AMBIENT_CHANNELS},

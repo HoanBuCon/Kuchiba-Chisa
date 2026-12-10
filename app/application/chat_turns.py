@@ -89,7 +89,11 @@ from app.domain.services.chisa_voice import (
     MEMORY_CONSENT_REQUIRED,
     WEB_SOURCES_LEAD,
 )
-from app.domain.services.community.ambient_manager import AmbientMoodManager
+from app.domain.services.community.ambient_manager import (
+    LEGACY_LEVELS,
+    AmbientMoodManager,
+    NoticeLevels,
+)
 from app.domain.services.community.context_block import CommunityContextBuilder
 from app.domain.services.conversation_window import (
     UNCOVERED_FETCH_LIMIT,
@@ -571,10 +575,12 @@ class AdvancedTurnService:
         web: WebContext | None = None,
         citations_v2: bool = False,
         ambient_blend_weights: Mapping[str, float] | None = None,
+        ambient_stimulus_gain: float = 1.0,
         label_wait_seconds: float = DEFAULT_LABEL_COMMIT_WAIT_SECONDS,
     ) -> None:
         self._label_wait = label_wait_seconds
         self._ambient_blend_weights = ambient_blend_weights
+        self._ambient_stimulus_gain = ambient_stimulus_gain
         self._citations_v2 = citations_v2
         self._web = web
         self._context_packer = context_packer
@@ -1297,7 +1303,9 @@ class AdvancedTurnService:
             return
         ambient_delta: dict[str, float] = {}
         if before is not None:
-            ambient_delta = AmbientMoodManager.stimulus_delta(before, answer.sentiment)
+            ambient_delta = AmbientMoodManager.stimulus_delta(
+                before, answer.sentiment, self._ambient_stimulus_gain
+            )
         await self._community.record_turn(
             guild_id=channel.guild_id,
             channel_id=channel.channel_id,
@@ -1612,9 +1620,17 @@ class AdvancedTurnService:
             channel_name=channel.channel_name,
             guild_name=channel.guild_name,
             topic_summary=state.topic_summary,
-            ambient=AmbientMoodManager.describe_ambient_mood(state.ambient),
+            ambient=AmbientMoodManager.describe_ambient_mood(
+                state.ambient, self._notice_levels()
+            ),
         )
         return prompt, blended
+
+    def _notice_levels(self) -> NoticeLevels:
+        """The blend flag also moves the room note's levels from absolute to baseline-relative."""
+        if self._ambient_blend_weights is None:
+            return LEGACY_LEVELS
+        return AmbientMoodManager.SHIFT_LEVELS
 
     def _blend_ambient(self, emotion: EmotionState, ambient: Mapping[str, float]) -> None:
         if self._ambient_blend_weights is None:
