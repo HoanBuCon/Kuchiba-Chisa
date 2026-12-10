@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, cast
 
+import httpx
 import pytest
 
 from app.config.settings import Settings
@@ -31,6 +33,7 @@ from app.infrastructure.search.providers import (
     TavilySearchProvider,
     with_site_clause,
 )
+from app.infrastructure.search.web_search_adapter import ProviderWebSearch
 
 REDDIT = CommunitySource("reddit.com", ("r", "wutheringwaves"))
 SETTINGS = WebSettings(
@@ -229,3 +232,75 @@ async def test_ddg_appends_a_site_clause() -> None:
     await DDGScraperSearchProvider(cast(Any, http)).search("q", ("a.com",))
 
     assert b"site%3Aa.com" in http.content
+
+
+class SlowPhasesHttp:
+    """Each phase fits its own timeout, yet connect plus read together overrun the total."""
+
+    def __init__(self, phase_seconds: float, phases: int = 2) -> None:
+        self.phase_seconds = phase_seconds
+        self.phases = phases
+        self.timeout_arg: float | None = None
+
+    async def post(self, url, **kwargs):
+        self.timeout_arg = kwargs["timeout"]
+        for _ in range(self.phases):
+            await asyncio.sleep(self.phase_seconds)
+        return FakeResponse()
+
+
+class RecordingTelemetry:
+    def __init__(self) -> None:
+        self.outcomes: list[str | None] = []
+
+    def count(self, signal, dimensions, amount=1) -> None:
+        self.outcomes.append(dimensions.outcome)
+
+    def observe(self, signal, value_seconds, dimensions) -> None:
+        pass
+
+
+async def test_tavily_total_deadline_covers_all_phases(paid_search, monkeypatch) -> None:
+    monkeypatch.setattr(providers.settings, "TAVILY_TIMEOUT_SECONDS", 0.1)
+    http = SlowPhasesHttp(phase_seconds=0.07)
+
+    with pytest.raises(TimeoutError):
+        await TavilySearchProvider(cast(Any, http)).search("q")
+
+    assert http.timeout_arg == 0.1
+
+
+async def test_tavily_httpx_phase_timeout_becomes_timeout_error(paid_search) -> None:
+    class PhaseTimeoutHttp:
+        async def post(self, url, **kwargs):
+            raise httpx.ConnectTimeout("slow connect")
+
+    with pytest.raises(TimeoutError):
+        await TavilySearchProvider(cast(Any, PhaseTimeoutHttp())).search("q")
+
+
+async def test_serper_total_deadline_covers_all_phases(paid_search, monkeypatch) -> None:
+    monkeypatch.setattr(providers, "SERPER_TIMEOUT_SECONDS", 0.1)
+
+    with pytest.raises(TimeoutError):
+        await SerperSearchProvider(cast(Any, SlowPhasesHttp(0.07))).search("q")
+
+
+async def test_tavily_within_deadline_still_returns_results(paid_search) -> None:
+    result = await TavilySearchProvider(cast(Any, SlowPhasesHttp(0.0))).search("q")
+
+    assert result is not None and result.snippets == ["c"]
+
+
+async def test_provider_timeout_is_counted_as_timeout_outcome(paid_search, monkeypatch) -> None:
+    monkeypatch.setattr(providers.settings, "TAVILY_TIMEOUT_SECONDS", 0.1)
+    telemetry = RecordingTelemetry()
+    provider = TavilySearchProvider(cast(Any, SlowPhasesHttp(0.07)))
+    context = WebContext(
+        ProviderWebSearch(provider), SETTINGS, telemetry=cast(Any, telemetry)
+    )
+
+    findings = await context.find("q")
+
+    assert findings.timed_out
+    assert telemetry.outcomes[-1] == "timeout"

@@ -19,6 +19,7 @@ COMMON_HEADERS = {
 
 # The widest caller limit (theory questions); each caller trims to its own.
 TAVILY_MAX_RESULTS = 5
+SERPER_TIMEOUT_SECONDS = 3.5
 
 
 def with_site_clause(query: str, domains: tuple[str, ...]) -> str:
@@ -26,6 +27,17 @@ def with_site_clause(query: str, domains: tuple[str, ...]) -> str:
     if not domains:
         return query
     return f"{query} ({' OR '.join(f'site:{domain}' for domain in domains)})"
+
+
+async def post_within_deadline(
+    client: httpx.AsyncClient, url: str, deadline_seconds: float, **kwargs: Any
+) -> httpx.Response:
+    """httpx times each phase on its own, so the whole call needs its own total deadline."""
+    try:
+        async with asyncio.timeout(deadline_seconds):
+            return await client.post(url, timeout=deadline_seconds, **kwargs)
+    except httpx.TimeoutException as ex:
+        raise TimeoutError(f"search request exceeded {deadline_seconds}s") from ex
 
 
 class TavilySearchProvider(ISearchProvider):
@@ -49,11 +61,12 @@ class TavilySearchProvider(ISearchProvider):
             body["include_domains"] = list(domains)
         try:
             log.info("Trying Tavily Search API...")
-            res = await self._http_client.post(
+            res = await post_within_deadline(
+                self._http_client,
                 "https://api.tavily.com/search",
+                settings.TAVILY_TIMEOUT_SECONDS,
                 json=body,
-                timeout=settings.TAVILY_TIMEOUT_SECONDS,
-                headers=COMMON_HEADERS
+                headers=COMMON_HEADERS,
             )
             if res.status_code == 200:
                 data = res.json()
@@ -63,6 +76,9 @@ class TavilySearchProvider(ISearchProvider):
                 if snippets:
                     log.info("Tavily Search API succeeded")
                     return SearchResult(snippets=snippets, urls=urls, provider=self.name)
+        except TimeoutError:
+            log.warning("Tavily Search timed out")
+            raise
         except Exception as ex:
             log.warning("Tavily Search failed", error=str(ex))
         return None
@@ -82,11 +98,12 @@ class SerperSearchProvider(ISearchProvider):
         try:
             log.info("Trying Serper Search API...")
             headers = {**COMMON_HEADERS, "X-API-KEY": settings.SERPER_API_KEY, "Content-Type": "application/json"}
-            res = await self._http_client.post(
+            res = await post_within_deadline(
+                self._http_client,
                 "https://google.serper.dev/search",
+                SERPER_TIMEOUT_SECONDS,
                 headers=headers,
                 json={"q": with_site_clause(query, domains), "num": 4},
-                timeout=3.5
             )
             if res.status_code == 200:
                 data = res.json()
@@ -96,6 +113,9 @@ class SerperSearchProvider(ISearchProvider):
                 if snippets:
                     log.info("Serper Search API succeeded")
                     return SearchResult(snippets=snippets, urls=urls, provider=self.name)
+        except TimeoutError:
+            log.warning("Serper Search timed out")
+            raise
         except Exception as ex:
             log.warning("Serper Search failed", error=str(ex))
         return None

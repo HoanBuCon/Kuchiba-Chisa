@@ -306,7 +306,10 @@ class WebSearchAgentTool(BaseAgentTool):
         provider_name = "none"
 
         for provider in self.providers:
-            result = await provider.search(query)
+            try:
+                result = await provider.search(query)
+            except TimeoutError:
+                continue  # a timed-out provider must not end the fallback chain
             if result:
                 snippets = result.snippets
                 urls = result.urls

@@ -90,3 +90,10 @@ Chủ dự án chấp nhận tra web cho câu canon. Quyết định cuối:
 
 - Duyệt dòng SRS ADV-013 (timeout, cache TTL, số đo).
 - Lượt đo kế: xem `calls{deferred}` và tỉ lệ `cache_hit` trên canon_control.
+
+## Bổ sung: TAVILY_TIMEOUT_SECONDS là hạn tổng (fix/tavily-total-deadline)
+
+- Lỗi: httpx áp timeout cho từng pha (connect, read, write, pool), nên connect chậm cộng read chậm có thể vượt 3 s mà không bị cắt; timeout ngoài ADV (3.5 s) huỷ giữa chừng và lượt mất kết quả.
+- Sửa (`app/infrastructure/search/providers.py`): `post_within_deadline` bọc lời gọi bằng `asyncio.timeout` với hạn tổng, timeout từng pha của httpx bằng đúng hạn đó; `httpx.TimeoutException` cũng đổi thành `TimeoutError`. Tavily và Serper (3.5 s, hằng `SERPER_TIMEOUT_SECONDS`) re-raise `TimeoutError`, nên `WebContext` đếm outcome `timeout` như cũ. DDG scraper giữ nguyên (nhiều lần thử tuần tự, là đường dự phòng).
+- Chuỗi dự phòng cũ (`WebSearchAgentTool._web_search`) bắt `TimeoutError` rồi thử provider kế, để provider quá hạn không làm đứt chuỗi.
+- Kiểm tra (`tests/unit/knowledge/test_lore_theory_web.py`): hạn tổng bị cưỡng chế khi từng pha vừa nhưng cộng lại vượt (Tavily, Serper); timeout pha của httpx thành `TimeoutError`; đường thành công không đổi; outcome `timeout` được đếm. `pytest tests/unit` 2934 đạt.
