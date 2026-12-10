@@ -11,6 +11,8 @@ DEFAULT_MAX_USD = 25.0
 TOKENS_PER_MILLION = 1_000_000
 # Typical reply length in tokens, measured on the companion prompt; used only before a run.
 LABEL_OUTPUT_TOKENS = 150
+# The separate labeller answers `{"user_act": ..., "strength": ...}` and nothing else.
+CLASSIFIER_OUTPUT_TOKENS = 25
 COMPOSER_OUTPUT_TOKENS = 200
 JUDGE_OUTPUT_TOKENS = 150
 
@@ -81,3 +83,12 @@ class BudgetTracker:
             raise BudgetExceededError(
                 f"spent {self.spent_usd:.2f} USD, the cap {self.max_usd:.2f} USD is reached"
             )
+
+
+# Measured on the paid runs: the provider serves about four fifths of the input from its cache.
+CACHE_RATIO = 0.2
+
+
+def expected_usd(worst_case: float) -> float:
+    """An estimate, not a bound: the worst case scaled by the measured cache ratio."""
+    return worst_case * CACHE_RATIO

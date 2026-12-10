@@ -27,6 +27,18 @@ class Strength(StrEnum):
     HIGH = "high"
 
 
+# Where a turn's labels came from; carried in the sentiment mapping for content-free telemetry.
+LABEL_SOURCE_KEY = "label_source"
+SOURCE_LABELLER = "labeller"
+SOURCE_COMPOSER = "composer"
+SOURCE_FALLBACK = "fallback"
+# Why a turn fell back to no label; content-free, for telemetry only.
+LABEL_REASON_KEY = "label_reason"
+REASON_BUSY = "busy"
+REASON_TIMEOUT = "timeout"
+REASON_FAILED = "failed"
+FALLBACK_REASONS = frozenset({REASON_BUSY, REASON_TIMEOUT, REASON_FAILED})
+
 LORE_QUESTION = UserAct.LORE_QUESTION
 CHITCHAT = UserAct.CHITCHAT
 TEASE = UserAct.TEASE

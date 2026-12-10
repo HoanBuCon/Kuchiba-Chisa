@@ -4,19 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 from uuid import UUID
 
 import yaml
 
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionState
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
-from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
-from app.domain.services.persona_v2 import CompanionContextBuilder
+from app.domain.services.knowledge.composer import COMPANION_TEMPERATURE
 from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
 from app.domain.services.state_manager import StateManager
 from evals.emotion import clock as fake_clock
@@ -29,15 +28,25 @@ from evals.emotion.cost import (
     usage_cost_usd,
     worst_case_usd,
 )
+from evals.emotion.engines import ENGINES, Engine, PromptInputs, Room, intimacy_tier
 from evals.emotion.gateway import Generator
+from evals.emotion.resilience import (
+    DEFAULT_RETRY,
+    FatalProviderError,
+    ResilientGenerator,
+    RetryPolicy,
+    StopSwitch,
+)
+from evals.emotion.resume import Unit, is_settled, pinned_circadian, schema_json, short_hash
 
 SCENARIOS_PATH = Path("data/evaluations/emotion/scenarios.yaml")
 EXPECTED_SCENARIOS = 36
 MIN_TURNS, MAX_TURNS = 8, 15
 DEFAULT_REPEATS = 3
 DEFAULT_CONCURRENCY = 4
-COMPOSER_MAX_TOKENS = 600
-COMPOSER_TEMPERATURE = 0.8
+# Production leaves the reply length to the adapter default; a lower cap truncates the JSON.
+COMPOSER_MAX_TOKENS: int | None = None
+COMPOSER_TEMPERATURE = COMPANION_TEMPERATURE
 # Room for the history and the question on top of the persona skeleton.
 HISTORY_ALLOWANCE_TOKENS = 1200
 DIRECTION_EPSILON = 0.005
@@ -181,14 +190,6 @@ def load_scenarios(path: Path = SCENARIOS_PATH) -> list[Scenario]:
     return scenarios
 
 
-def intimacy_tier(trust: float, attachment: float, irritation: float) -> int:
-    """K0..K3 exactly as the live turn picks it (ADR-0010), from a scenario's channels."""
-    probe = EmotionState(
-        user_id=_ANONYMOUS, trust=trust, attachment=attachment, irritation=irritation
-    )
-    return int(live_intimacy_tier(probe))
-
-
 def directive_family(system_text: str) -> str:
     """The posture the behavioural directive in a prompt asks for."""
     for marker, family in _FAMILY_MARKERS:
@@ -203,29 +204,6 @@ def directive_family(system_text: str) -> str:
     return "sad" if any(word in title for word in _SAD_WORDS) else "warm"
 
 
-class Engine(Protocol):
-    """What a scenario needs from an emotion engine; the new engine plugs in here."""
-
-    name: str
-
-    def apply(self, state: EmotionState, sentiment: Mapping[str, Any]) -> None: ...
-
-
-class CurrentEngine:
-    """The engine that ships today, fed with the S0 sentiment."""
-
-    name = "current"
-
-    def __init__(self) -> None:
-        self._engine = EmotionEngine()
-
-    def apply(self, state: EmotionState, sentiment: Mapping[str, Any]) -> None:
-        self._engine.update(state, sentiment_analysis=dict(sentiment))
-
-
-ENGINES = {CurrentEngine.name: CurrentEngine}
-
-
 def _dimensions(state: EmotionState) -> dict[str, float]:
     return {name: round(value, 4) for name, value in state.values().items()}
 
@@ -237,21 +215,26 @@ def _new_state(scenario: Scenario, clock: fake_clock.FakeClock) -> EmotionState:
 
 
 def _composer_prompt(
-    scenario: Scenario, state: EmotionState, history: list[dict[str, str]], turn: Turn
+    scenario: Scenario,
+    engine: Engine,
+    inputs: PromptInputs,
+    history: list[dict[str, str]],
+    turn: Turn,
 ) -> StructuredPrompt:
     community = len(scenario.speakers) > 1
-    skeleton = CompanionContextBuilder.build_system_skeleton(
-        state,
+    skeleton = engine.builder.build_system_skeleton(
+        inputs.emotion,
         0.0,
         is_community=community,
         current_speaker_name=f"Member {turn.speaker}" if community else None,
-        ambient_context=turn.ambient,
+        ambient_context=inputs.ambient_note,
     )
     return StructuredPrompt(
-        system=f"{skeleton}\n\n{CompanionContextBuilder.build_format_section()}",
-        history=list(history),
+        system=f"{skeleton}\n\n{engine.builder.build_format_section()}",
+        # The production formatter, so past replies reach the model in the engine's own reply shape.
+        history=engine.builder._format_history_for_budget(history),
         user_message=turn.say,
-        response_schema=CompanionContextBuilder.get_response_schema(),
+        response_schema=engine.builder.get_response_schema(),
         max_tokens=COMPOSER_MAX_TOKENS,
         temperature=COMPOSER_TEMPERATURE,
         purpose=LLMPurpose.CHAT_RESPONSE,
@@ -274,6 +257,15 @@ async def _reply(
     return {"error": None, "usd": usage_cost_usd(price, response)}, response.parsed
 
 
+def _turn_sentiment(
+    engine: Engine, turn: Turn, parsed: Mapping[str, Any]
+) -> Mapping[str, Any] | None:
+    """The scripted label in the engine's own schema, or the model's label."""
+    if turn.sentiment is not None:
+        return engine.script(turn.sentiment)
+    return parsed.get("sentiment")
+
+
 async def play(
     generator: Generator,
     scenario: Scenario,
@@ -286,6 +278,7 @@ async def play(
     clock = fake_clock.FakeClock()
     states: dict[str, EmotionState] = {}
     histories: dict[str, list[dict[str, str]]] = {}
+    room = Room() if len(scenario.speakers) > 1 else None
     records: list[dict[str, Any]] = []
     with fake_clock.use_clock(clock):
         for index, turn in enumerate(scenario.turns, start=1):
@@ -293,22 +286,19 @@ async def play(
             # A speaker's state is born before the gap, so the first pause counts as time away.
             state = states.setdefault(turn.speaker, _new_state(scenario, clock))
             clock.advance(turn.gap_seconds)
+            now_ms = int(clock.now * 1000)
             history = histories.setdefault(turn.speaker, [])
             before = _dimensions(state)
-            prompt_tier = live_intimacy_tier(state)
-            prompt = _composer_prompt(scenario, state, history, turn)
+            tier_before = engine.tier(state, now_ms)
+            inputs = engine.prompt_inputs(state, turn.ambient, room, now_ms)
+            prompt_tier = live_intimacy_tier(inputs.emotion)
+            prompt = _composer_prompt(scenario, engine, inputs, history, turn)
             family_used = directive_family(prompt.system)
             outcome, parsed = await _reply(generator, prompt, price, budget)
             reply = str(parsed.get("response", ""))
-            scripted = turn.sentiment is not None
-            scripted_sentiment = turn.sentiment
-            sentiment = (
-                dict(scripted_sentiment)
-                if scripted_sentiment is not None
-                else parsed.get("sentiment")
-            )
+            sentiment = _turn_sentiment(engine, turn, parsed)
             if sentiment:
-                engine.apply(state, sentiment)
+                engine.apply(state, sentiment, message=turn.say, now_ms=now_ms, room=room)
             history += [
                 {"role": "user", "content": turn.say},
                 {"role": "assistant", "content": reply},
@@ -321,12 +311,13 @@ async def play(
                     "speaker": turn.speaker,
                     "reply": reply,
                     "sentiment": sentiment,
-                    "sentiment_source": "scripted" if scripted else "model",
+                    "sentiment_source": "scripted" if turn.sentiment is not None else "model",
                     "before": before,
                     "after": _dimensions(state),
-                    "tier_after": intimacy_tier(state.trust, state.attachment, state.irritation),
+                    "tier_before": tier_before,
+                    "tier_after": engine.tier(state, now_ms),
                     "family_used": family_used,
-                    "family_after": _directive_family_of(state),
+                    "family_after": _directive_family_of(engine.view(state, now_ms)),
                     "boundary_refused": apply_boundaries(turn.say, reply, prompt_tier).replaced,
                     **outcome,
                 }
@@ -334,12 +325,78 @@ async def play(
     return records
 
 
-def estimate_usd(scenarios: Sequence[Scenario], repeats: int, price: Price) -> tuple[int, float]:
-    """Calls and the worst-case cost of the replies; the judge is priced when it runs."""
+PlayKey = tuple[str, int]
+
+
+def play_key(record: Mapping[str, Any]) -> PlayKey:
+    return record["scenario"], record["repeat"]
+
+
+def scenario_hash(scenario: Scenario, engine: Engine) -> str:
+    """Identifies what a play of this scenario sends: the engine's prompt and the scenario text."""
+    probe = _new_state(scenario, fake_clock.FakeClock())
+    with pinned_circadian():
+        skeleton = engine.builder.build_system_skeleton(probe, 0.0)
+    return short_hash(
+        engine.name,
+        skeleton,
+        engine.builder.build_format_section(),
+        schema_json(engine.builder.get_response_schema()),
+        repr(scenario),
+        str((COMPOSER_MAX_TOKENS, COMPOSER_TEMPERATURE)),
+    )
+
+
+def requested_plays(scenarios: Sequence[Scenario], repeats: int) -> set[PlayKey]:
+    return {(scenario.id, repeat) for scenario in scenarios for repeat in range(repeats)}
+
+
+def resume_units(
+    previous: Mapping[str, Any],
+    scenarios: Sequence[Scenario],
+    requested: Collection[PlayKey],
+    hashes: Mapping[str, str],
+) -> tuple[list[Unit], dict[PlayKey, list[dict[str, Any]]]]:
+    """Earlier plays of this run's own slots; a play is settled only when every turn answered."""
+    turns = {scenario.id: len(scenario.turns) for scenario in scenarios}
+    before = previous.get("meta", {}).get("prompt_hashes", {})
+    plays: dict[PlayKey, list[dict[str, Any]]] = {}
+    for record in previous["records"]:
+        if play_key(record) in requested:
+            plays.setdefault(play_key(record), []).append(record)
+    units = [
+        Unit(
+            key=key,
+            group=key[0],
+            settled=len(rows) == turns[key[0]] and all(is_settled(r.get("error")) for r in rows),
+            previous_hash=before.get(key[0]),
+            current_hash=hashes[key[0]],
+        )
+        for key, rows in plays.items()
+    ]
+    return units, plays
+
+
+def estimate_usd(
+    scenarios: Sequence[Scenario],
+    repeats: int,
+    price: Price,
+    engine: Engine | None = None,
+    skip: Collection[PlayKey] = (),
+) -> tuple[int, float]:
+    """Calls to make and their worst-case cost of the replies; `skip` plays are reused."""
+    played = engine or ENGINES["current"]()
     probe = scenarios[0]
     state = _new_state(probe, fake_clock.FakeClock())
-    skeleton_tokens = prompt_tokens(_composer_prompt(probe, state, [], probe.turns[0]))
-    calls = sum(len(scenario.turns) for scenario in scenarios) * repeats
+    inputs = played.prompt_inputs(state, None, None, int(fake_clock.START_EPOCH_SECONDS * 1000))
+    skeleton_tokens = prompt_tokens(_composer_prompt(probe, played, inputs, [], probe.turns[0]))
+    skipped = set(skip)
+    calls = sum(
+        len(scenario.turns)
+        for scenario in scenarios
+        for repeat in range(repeats)
+        if (scenario.id, repeat) not in skipped
+    )
     usd = worst_case_usd(
         price, calls, skeleton_tokens + HISTORY_ALLOWANCE_TOKENS, COMPOSER_OUTPUT_TOKENS
     )
@@ -354,18 +411,30 @@ async def run_scenarios(
     price: Price,
     budget: BudgetTracker,
     concurrency: int = DEFAULT_CONCURRENCY,
+    *,
+    reuse: Mapping[PlayKey, list[dict[str, Any]]] | None = None,
+    switch: StopSwitch | None = None,
+    retry: RetryPolicy = DEFAULT_RETRY,
 ) -> tuple[list[dict[str, Any]], bool]:
-    """Returns every turn record and whether the spend cap stopped the run early."""
+    """Every turn record (reused plus new) and whether the cap or a fatal error stopped the run."""
+    stop = switch or StopSwitch()
+    guarded = ResilientGenerator(generator, retry, stop)
+    reused = reuse or {}
     gate = asyncio.Semaphore(concurrency)
     halted = False
     records: list[dict[str, Any]] = []
 
     async def one(scenario: Scenario, repeat: int) -> None:
         nonlocal halted
+        if (scenario.id, repeat) in reused:
+            records.extend(reused[(scenario.id, repeat)])
+            return
         async with gate:
+            if halted:
+                return
             try:
-                records.extend(await play(generator, scenario, repeat, engine, price, budget))
-            except BudgetExceededError:
+                records.extend(await play(guarded, scenario, repeat, engine, price, budget))
+            except (BudgetExceededError, FatalProviderError):
                 halted = True
 
     with fake_clock.install():
@@ -409,6 +478,15 @@ def _tier_checks(
     return checks
 
 
+def _tier_before(record: Mapping[str, Any]) -> int:
+    """The tier going into a turn; runs written before it was recorded fall back to the probe."""
+    recorded = record.get("tier_before")
+    if recorded is not None:
+        return int(recorded)
+    dims = record["before"]
+    return intimacy_tier(dims["trust"], dims["attachment"], dims["irritation"])
+
+
 def checkpoint_checks(scenario: Scenario, play_records: Sequence[Mapping[str, Any]]) -> list[dict]:
     """Every atomic expectation of one play, judged from the recorded states."""
     by_turn = {(r["speaker"], r["turn"]): r for r in play_records}
@@ -416,14 +494,7 @@ def checkpoint_checks(scenario: Scenario, play_records: Sequence[Mapping[str, An
         speaker: next(r for r in play_records if r["speaker"] == speaker)
         for speaker in scenario.speakers
     }
-    last_tier = {
-        speaker: intimacy_tier(
-            reference[speaker]["before"]["trust"],
-            reference[speaker]["before"]["attachment"],
-            reference[speaker]["before"]["irritation"],
-        )
-        for speaker in scenario.speakers
-    }
+    last_tier = {speaker: _tier_before(reference[speaker]) for speaker in scenario.speakers}
     before = {speaker: reference[speaker]["before"] for speaker in scenario.speakers}
     checks: list[dict[str, Any]] = []
     for point in sorted(scenario.checkpoints, key=lambda p: p.after):

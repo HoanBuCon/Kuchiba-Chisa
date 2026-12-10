@@ -8,7 +8,7 @@ import pytest
 
 from app.domain.interfaces.llm_provider import LLMInvalidResponseError, LLMPurpose, LLMResponse
 from evals.emotion import __main__ as cli
-from evals.emotion import compare, cost, judge, scenarios
+from evals.emotion import compare, cost, engines, judge, scenarios
 from evals.emotion.scenarios import Scenario
 from evals.persona import RUBRIC
 
@@ -55,7 +55,7 @@ def _played(scenario_id: str, repeats: int = 1) -> tuple[Scenario, list[dict[str
             FakeComposer(),
             [scenario],
             repeats,
-            scenarios.CurrentEngine(),
+            engines.CurrentEngine(),
             cost.FLASH_PRICE,
             cost.BudgetTracker(25.0),
         )

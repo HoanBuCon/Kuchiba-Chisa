@@ -44,6 +44,44 @@ def _ambient_blend_weights() -> dict[str, float] | None:
     }
 
 
+def _ambient_stimulus_gain() -> float:
+    """How strongly one speaker moves the room; 1.0 (v1 pace) unless the blend flag is on."""
+    return settings.RESONA_AMBIENT_STIMULUS_GAIN if settings.RESONA_V3_AMBIENT_BLEND else 1.0
+
+
+def _build_composer(llm: Any, appraisal: bool) -> Any:
+    """The Composer and its builders for the flags: sentiment in the reply, or a separate label."""
+    from app.domain.services.emotion_labeller import EmotionLabeller
+    from app.domain.services.knowledge.composer import GroundedComposer
+    from app.domain.services.persona_v2 import (
+        CompanionContextBuilder,
+        GroundedContextBuilder,
+        LabelledCompanionContextBuilder,
+        LabelledGroundedContextBuilder,
+        UserActCompanionContextBuilder,
+        UserActGroundedContextBuilder,
+    )
+
+    separate = appraisal and settings.RESONA_V3_SEPARATE_LABELLER
+    if separate:
+        pair: tuple[ContextBuilder, ContextBuilder] = (
+            LabelledGroundedContextBuilder(),
+            LabelledCompanionContextBuilder(),
+        )
+    elif appraisal:
+        pair = UserActGroundedContextBuilder(), UserActCompanionContextBuilder()
+    else:
+        pair = GroundedContextBuilder(), CompanionContextBuilder()
+    grounded, companion = pair
+    return GroundedComposer(
+        llm,
+        grounded,
+        companion_builder=companion,
+        citations_v2=settings.CHAT_CITATIONS_V2,
+        labeller=EmotionLabeller(llm) if separate else None,
+    )
+
+
 def _require_async_session(session: IDbSession) -> AsyncSession:
     """Validate the infrastructure session at the composition boundary."""
     if not isinstance(session, AsyncSession):
@@ -788,6 +826,7 @@ def _advanced_web_context() -> Any:
         return None
     from app.domain.services.knowledge.web_context import WebContext
     from app.infrastructure.cache.redis.redis_service import redis_service
+    from app.infrastructure.observability import operational_telemetry
     from app.infrastructure.search.providers import TavilySearchProvider
     from app.infrastructure.search.web_search_adapter import ProviderWebSearch
 
@@ -795,6 +834,7 @@ def _advanced_web_context() -> Any:
         ProviderWebSearch(TavilySearchProvider(http_client=container.http_client)),
         _web_settings(),
         cache=redis_service,
+        telemetry=operational_telemetry,
     )
 
 
@@ -816,6 +856,8 @@ def _web_settings() -> Any:
         official_domains=parse_domains(settings.ADV_WEB_OFFICIAL_DOMAINS),
         wiki_domains=() if legacy else parse_domains(settings.ADV_WEB_WIKI_DOMAINS),
         community_sources=parse_community_sources(settings.ADV_WEB_COMMUNITY_SOURCES),
+        patient_timeout_seconds=settings.ADV_WEB_PATIENT_TIMEOUT_SECONDS,
+        canon_cache_ttl_seconds=settings.ADV_WEB_CANON_CACHE_TTL_SECONDS,
     )
 
 
@@ -840,17 +882,10 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     )
     from app.domain.services.agent_tools.memory_context_tools import memory_context_tools
     from app.domain.services.knowledge.advanced_retrieval import AdvancedRetrieval
-    from app.domain.services.knowledge.composer import GroundedComposer
     from app.domain.services.knowledge.context_packer import ContextPacker, PackerSettings
     from app.domain.services.knowledge.lore_search import LoreSearchService, LoreSearchSettings
     from app.domain.services.knowledge.question_router import QuestionRouter
     from app.domain.services.knowledge.structured_tools import StructuredTools
-    from app.domain.services.persona_v2 import (
-        CompanionContextBuilder,
-        GroundedContextBuilder,
-        UserActCompanionContextBuilder,
-        UserActGroundedContextBuilder,
-    )
     from app.domain.services.rag.retriever_memory import MemoryRetriever
     from app.domain.services.token_cost import TokenPrices
     from app.infrastructure.agent.langgraph_runtime import LangGraphAgentRuntime
@@ -911,14 +946,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         web_available=advanced_web is not None,
     )
     appraisal = settings.RESONA_V3_APPRAISAL
-    composer = GroundedComposer(
-        container.llm,
-        UserActGroundedContextBuilder() if appraisal else GroundedContextBuilder(),
-        companion_builder=(
-            UserActCompanionContextBuilder() if appraisal else CompanionContextBuilder()
-        ),
-        citations_v2=settings.CHAT_CITATIONS_V2,
-    )
+    composer = _build_composer(container.llm, appraisal)
     threads = PostgresThreadStore(AsyncSessionFactory)
     core_memory = PostgresCoreMemoryStore(AsyncSessionFactory)
     personal = PostgresPersonalContext(
@@ -997,6 +1025,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         ),
         agent_limits=agent_limits,
         corrective=settings.ADV_CORRECTIVE,
+        label_wait_seconds=settings.RESONA_LABELLER_COMMIT_WAIT_SECONDS,
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,
             operational_telemetry,
@@ -1022,6 +1051,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         web=advanced_web,
         citations_v2=settings.CHAT_CITATIONS_V2,
         ambient_blend_weights=_ambient_blend_weights(),
+        ambient_stimulus_gain=_ambient_stimulus_gain(),
         community_context=RedisCommunityContext(
             redis_service,
             container.community_state_store,

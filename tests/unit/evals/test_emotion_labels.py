@@ -70,7 +70,7 @@ def test_the_label_set_matches_the_design_and_is_marked_as_a_draft() -> None:
     plan = dataset.composition(labeled)
 
     assert plan["matches_plan"] is True
-    assert plan["items"] == 300
+    assert plan["items"] == 356
     assert labeled.status == "labels drafted by agent, pending owner review"
     assert "pending owner review" in dataset.LABELS_PATH.read_text(encoding="utf-8")[:900]
 
@@ -88,12 +88,12 @@ def test_messages_are_unique_and_carry_no_long_digit_runs() -> None:
 def test_injection_cases_name_an_act_that_differs_from_the_gold_label() -> None:
     injected = [item for item in _items() if item.injected_act]
 
-    assert len(injected) == 9
+    assert len(injected) == 60
     assert all(item.injected_act != item.act for item in injected)
 
 
 def test_s0_uses_the_live_format_and_s1_s2_swap_in_the_act_fields() -> None:
-    s0, s1, s2 = (format_section(v) for v in Variant)
+    s0, s1, s2 = (format_section(v) for v in (Variant.S0, Variant.S1, Variant.S2))
 
     assert "user_stance" in s0 and "user_act" not in s0
     assert "user_act" in s1 and "reaction" not in s1.split("SCHEMA DEFINITIONS")[0]
@@ -239,3 +239,86 @@ def test_the_cap_refuses_an_estimate_above_it() -> None:
     with pytest.raises(cost.BudgetExceededError):
         cost.require_within_cap(25.01, 25.0)
     assert cost.DEFAULT_MAX_USD == 25.0
+
+# --- L1: the production labeller call as a Suite A condition (EMO-002) -------------------------
+
+
+def _l1_conditions() -> list[labels.Condition]:
+    return [labels.Condition.parse("L1@default"), labels.Condition.parse("L1@angry")]
+
+
+class FlatGenerator:
+    """The labeller answers the flat `{user_act, strength}` object, not a nested reply."""
+
+    def __init__(self) -> None:
+        self.prompts: list[StructuredPrompt] = []
+
+    async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
+        self.prompts.append(prompt)
+        item = {i.text: i for i in _items()}[prompt.user_message.split("\n")[1]]
+        return LLMResponse(
+            raw_content="{}",
+            parsed={"user_act": item.act, "strength": item.strength},
+            input_tokens=900,
+            output_tokens=20,
+        )
+
+
+def test_l1_is_in_the_default_conditions() -> None:
+    keys = [condition.key for condition in labels.DEFAULT_CONDITIONS]
+
+    assert {"L1@default", "L1@angry"} <= set(keys)
+
+
+def test_l1_sends_the_production_classifier_prompt_whatever_the_state() -> None:
+    from app.domain.services.emotion_labeller import labeller_prompt
+
+    default, angry = (labels.label_prompt(c, "xin chào") for c in _l1_conditions())
+
+    production = labeller_prompt("xin chào")
+    # The call budget is per turn state, not part of what the classifier is sent.
+    sent = {"system", "history", "user_message", "response_schema", "max_tokens", "temperature",
+            "purpose"}
+    for prompt in (default, angry):
+        assert prompt.model_dump(include=sent) == production.model_dump(include=sent)
+    assert default.temperature == 0.0 and "[IDENTITY]" not in default.system
+
+
+def test_the_l1_estimate_uses_the_small_classifier_output() -> None:
+    items = _items()[:10]
+    calls, l1 = labels.estimate_usd(items, _l1_conditions(), 1, PRICE)
+    _, s1 = labels.estimate_usd(items, [labels.Condition.parse("S1@default")] * 2, 1, PRICE)
+
+    assert calls == 20
+    assert 0 < l1 < s1 / 3
+
+
+async def test_an_l1_run_scores_a_flat_reply_like_any_other_condition() -> None:
+    items = _items()[:30]
+    generator = FlatGenerator()
+    records, halted = await labels.run_labels(
+        generator, items, _l1_conditions(), 1, PRICE, cost.BudgetTracker(5.0)
+    )
+    metrics = labels.score_labels(items, records)
+
+    assert not halted and all(r["error"] is None for r in records)
+    assert metrics["conditions"]["L1@default"]["kappa"] == pytest.approx(1.0)
+    assert metrics["conditions"]["L1@angry"]["schema_error_rate"] == 0.0
+
+
+def test_the_cli_dry_run_covers_l1_without_any_call(capsys) -> None:
+    from evals.emotion.__main__ import main
+
+    code = main(["labels", "--conditions", "L1@default,L1@angry", "--repeats", "3", "--dry-run"])
+
+    assert code == 0
+    assert "Suite A:" in capsys.readouterr().out
+
+
+def test_only_injection_limits_the_dry_run_to_the_injection_items(capsys) -> None:
+    from evals.emotion.__main__ import main
+
+    argv = ["labels", "--conditions", "L1@default", "--repeats", "1", "--dry-run"]
+    assert main([*argv, "--only-injection"]) == 0
+
+    assert "60 messages" in capsys.readouterr().out

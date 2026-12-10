@@ -1139,3 +1139,64 @@ async def test_expired_turn_deadline_counts_a_time_block() -> None:
 
     assert outcome.failure_class is LLMFailureClass.DEADLINE_EXCEEDED
     assert [a["chisa.kind"] for a in _budget_attributes(reader)] == ["time"]
+
+
+def _labelling_provider(adapter: BaseLLMAdapter, concurrency: int) -> ProviderModel:
+    from dataclasses import replace
+
+    base = _provider("primary", adapter, concurrency=concurrency)
+    purposes = frozenset({LLMPurpose.CHAT_RESPONSE, LLMPurpose.EMOTION_LABELLING})
+    return replace(base, purposes=purposes)
+
+
+@pytest.mark.asyncio
+async def test_an_optional_label_never_waits_for_a_provider_slot() -> None:
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    adapter = FakeAdapter(entered=entered, release=release)
+    # A long bulkhead wait proves the label does not use it.
+    gateway = _gateway([_labelling_provider(adapter, 1)], bulkhead_wait=5.0, retry_limit=0)
+
+    reply = asyncio.create_task(gateway.execute(_prompt()))
+    await entered.wait()
+    started = asyncio.get_running_loop().time()
+    with pytest.raises(LLMGatewayError) as busy:
+        await gateway.generate(_prompt(purpose=LLMPurpose.EMOTION_LABELLING))
+    waited = asyncio.get_running_loop().time() - started
+    release.set()
+    await reply
+
+    assert busy.value.failure_class is LLMFailureClass.BULKHEAD_REJECTED
+    assert waited < 0.5
+    assert adapter.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_a_reply_still_waits_for_its_slot_while_a_label_is_skipped_not_queued() -> None:
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    adapter = FakeAdapter([_response("a"), _response("b")], entered=entered, release=release)
+    gateway = _gateway([_labelling_provider(adapter, 1)], bulkhead_wait=2.0, retry_limit=0)
+
+    first = asyncio.create_task(gateway.execute(_prompt()))
+    await entered.wait()
+    second = asyncio.create_task(gateway.execute(_prompt()))
+    await asyncio.sleep(0.01)
+    with pytest.raises(LLMGatewayError):
+        await gateway.generate(_prompt(purpose=LLMPurpose.EMOTION_LABELLING))
+    release.set()
+
+    assert (await first).status is LLMGatewayStatus.SUCCESS
+    assert (await second).status is LLMGatewayStatus.SUCCESS
+
+
+@pytest.mark.asyncio
+async def test_a_label_takes_a_free_slot_and_returns_it() -> None:
+    adapter = FakeAdapter([_response("x"), _response("y")])
+    gateway = _gateway([_labelling_provider(adapter, 1)], retry_limit=0)
+
+    outcome = await gateway.execute(_prompt(purpose=LLMPurpose.EMOTION_LABELLING))
+    again = await gateway.execute(_prompt())
+
+    assert outcome.status is again.status is LLMGatewayStatus.SUCCESS
+    assert adapter.calls == 2

@@ -324,6 +324,19 @@ class ContextBuilder:
         return "\n".join(sections)
 
     @classmethod
+    def _history_reply(cls, content: str) -> dict[str, Any]:
+        """A past plain-text reply in this builder's reply shape, so the model keeps to JSON."""
+        return {
+            "response": content,
+            "sentiment": {
+                "reaction": "calm_warmth",
+                "user_stance": "neutral",
+                "intensity": 0.3,
+                "variance": 0.0
+            }
+        }
+
+    @classmethod
     def _format_history_for_budget(cls, history: list[dict[str, str]]) -> list[dict[str, str]]:
         formatted_history = []
         guard = InjectionGuard()
@@ -333,16 +346,7 @@ class ContextBuilder:
             if guard.assess(content, ContentSource.HISTORY).action is GuardAction.QUARANTINE:
                 continue
             if role == "assistant" and not content.strip().startswith("{"):
-                assistant_json = {
-                    "response": content,
-                    "sentiment": {
-                        "reaction": "calm_warmth",
-                        "user_stance": "neutral",
-                        "intensity": 0.3,
-                        "variance": 0.0
-                    }
-                }
-                content = json.dumps(assistant_json, ensure_ascii=False)
+                content = json.dumps(cls._history_reply(content), ensure_ascii=False)
             formatted_history.append({"role": role, "content": content})
         return formatted_history
 

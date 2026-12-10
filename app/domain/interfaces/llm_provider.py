@@ -37,6 +37,7 @@ class LLMPurpose(str, Enum):
     COMMUNITY_SUMMARY = "community_summary"
     CONVERSATION_SUMMARY = "conversation_summary"
     AGENT_PLANNER = "agent_planner"
+    EMOTION_LABELLING = "emotion_labelling"
 
 
 class LLMFailureClass(str, Enum):
@@ -47,6 +48,7 @@ class LLMFailureClass(str, Enum):
     RATE_LIMIT = "rate_limit"
     PROVIDER_5XX = "provider_5xx"
     INVALID_RESPONSE = "invalid_response"
+    EMPTY_OUTPUT = "empty_output"
     AUTH_CONFIG = "auth_config"
     BILLING = "billing"
     TOKEN_OVERFLOW = "token_overflow"
@@ -56,6 +58,12 @@ class LLMFailureClass(str, Enum):
     DEADLINE_EXCEEDED = "deadline_exceeded"
     NO_COMPATIBLE_PROVIDER = "no_compatible_provider"
     UNKNOWN = "unknown"
+
+
+# Failures of one prompt's content: they say nothing about the provider's health.
+CONTENT_LEVEL_FAILURES = frozenset(
+    {LLMFailureClass.INVALID_RESPONSE, LLMFailureClass.EMPTY_OUTPUT}
+)
 
 
 @dataclass(slots=True)
@@ -73,6 +81,8 @@ class LLMCallBudget:
     lane: str | None = None
     # Extra spend the turn asked for, so its latency is judged against the extended SLO.
     extensions: set[str] = field(default_factory=set)
+    # Parallel helper calls with a slot of their own; unlike extensions they keep the SLO class.
+    side_calls: set[str] = field(default_factory=set)
     retrieval_rounds: int = 0
     started_at: float = field(default_factory=monotonic)
 
@@ -101,6 +111,13 @@ class LLMCallBudget:
             return
         self.extensions.add(kind)
         self.max_calls += extra_calls
+
+    def grant_side_call(self, kind: str) -> None:
+        """Adds one call slot for a parallel helper call, once per `kind`."""
+        if kind in self.side_calls:
+            return
+        self.side_calls.add(kind)
+        self.max_calls += 1
 
     def limit_remaining(self, calls: int) -> None:
         """Shrinks what is left to at most `calls`, never below what was already used."""
@@ -212,6 +229,13 @@ class LLMInvalidResponseError(LLMError):
     """LLM returned a response that fails JSON validation."""
     def __init__(self, details: str) -> None:
         super().__init__(f"Invalid LLM response: {details}", retryable=True, code="INVALID_JSON")
+
+
+class LLMEmptyOutputError(LLMInvalidResponseError):
+    """The provider returned no content at all, as it can for a moderated prompt."""
+    def __init__(self) -> None:
+        super().__init__("empty output")
+        self.code = "EMPTY_OUTPUT"
 
 
 class LLMGatewayError(LLMError):

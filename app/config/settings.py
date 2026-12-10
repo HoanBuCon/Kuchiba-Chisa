@@ -245,6 +245,11 @@ class Settings(BaseSettings):
     # RESONA v3 appraisal (EMO-002): the Composer labels `{user_act, strength}` and code derives the
     # emotion delta; off keeps the four-field sentiment and the legacy engine matrix.
     RESONA_V3_APPRAISAL: bool = False
+    # RESONA v3 (EMO-002): a separate persona-free call labels the act, so the message cannot steer
+    # its own label; needs RESONA_V3_APPRAISAL and costs one extra flash call per replied turn.
+    RESONA_V3_SEPARATE_LABELLER: bool = False
+    # After the reply is streamed, the emotion commit waits this long for the label, then no change.
+    RESONA_LABELLER_COMMIT_WAIT_SECONDS: float = Field(default=3.0, ge=0.0, le=30.0)
     # Advanced RAG v2.1 S1+S2: the understanding call also plans sub-queries, searched in parallel.
     ADV_SUBQUERIES: bool = False
     # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.
@@ -261,6 +266,7 @@ class Settings(BaseSettings):
     RESONA_AMBIENT_WEIGHT_SHYNESS: float = Field(default=0.2, ge=0.0, le=1.0)
     RESONA_AMBIENT_WEIGHT_CURIOSITY: float = Field(default=0.5, ge=0.0, le=1.0)
     RESONA_AMBIENT_WEIGHT_COMFORT: float = Field(default=0.5, ge=0.0, le=1.0)
+    RESONA_AMBIENT_STIMULUS_GAIN: float = Field(default=1.5, ge=1.0, le=3.0)
     # Advanced RAG v2.1 S5 (ADV-013): web snippets as untrusted context, never canon; theory
     # questions always search, canon ones only on a stated need. Needs ENABLE_PAID_SEARCH and a
     # search key; hosts outside the tier lists are dropped.
@@ -275,11 +281,17 @@ class Settings(BaseSettings):
     )
     # Citations v2 (GRD-001, ADV-013): server-numbered [n] in answers and structured web sources.
     CHAT_CITATIONS_V2: bool = True
-    ADV_WEB_TIMEOUT_SECONDS: float = Field(default=2.5, gt=0, le=10.0)
+    # Outer waits; the provider's own timeout (TAVILY_TIMEOUT_SECONDS) must stay below the base.
+    ADV_WEB_TIMEOUT_SECONDS: float = Field(default=3.5, gt=0, le=10.0)
+    # Searches a turn depends on (theory, required need) run beside retrieval and may wait longer.
+    ADV_WEB_PATIENT_TIMEOUT_SECONDS: float = Field(default=4.0, gt=0, le=10.0)
+    TAVILY_TIMEOUT_SECONDS: float = Field(default=3.0, gt=0, le=10.0)
     ADV_WEB_MAX_RESULTS: int = Field(default=3, ge=1, le=5)
     # Theory questions keep more hits so community posts and wiki pages both fit.
     ADV_WEB_THEORY_MAX_RESULTS: int = Field(default=5, ge=1, le=5)
+    # News and theory results go stale in hours; canon lookups only change with a game version.
     ADV_WEB_CACHE_TTL_SECONDS: int = Field(default=3_600, ge=0, le=86_400)
+    ADV_WEB_CANON_CACHE_TTL_SECONDS: int = Field(default=86_400, ge=0, le=604_800)
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)
     # Turns not yet summarized beyond this many tokens queue a rolling summary (CONV-003).
@@ -442,6 +454,13 @@ class Settings(BaseSettings):
             self.GOOGLE_OAUTH_REDIRECT_URI = google
         if not (self.DISCORD_OAUTH_REDIRECT_URI or "").strip():
             self.DISCORD_OAUTH_REDIRECT_URI = discord
+        return self
+
+    @model_validator(mode="after")
+    def validate_provider_timeout_below_outer(self) -> Settings:
+        """The outer wait must not cut a provider call that would still have succeeded."""
+        if self.TAVILY_TIMEOUT_SECONDS >= self.ADV_WEB_TIMEOUT_SECONDS:
+            raise ValueError("TAVILY_TIMEOUT_SECONDS must be below ADV_WEB_TIMEOUT_SECONDS")
         return self
 
     @model_validator(mode="after")

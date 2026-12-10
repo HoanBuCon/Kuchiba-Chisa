@@ -89,7 +89,11 @@ from app.domain.services.chisa_voice import (
     MEMORY_CONSENT_REQUIRED,
     WEB_SOURCES_LEAD,
 )
-from app.domain.services.community.ambient_manager import AmbientMoodManager
+from app.domain.services.community.ambient_manager import (
+    LEGACY_LEVELS,
+    AmbientMoodManager,
+    NoticeLevels,
+)
 from app.domain.services.community.context_block import CommunityContextBuilder
 from app.domain.services.conversation_window import (
     UNCOVERED_FETCH_LIMIT,
@@ -142,6 +146,7 @@ from app.domain.services.knowledge.web_context import (
     TIER_WEB_OTHER,
     WebContext,
     WebFindings,
+    WebReason,
     WebSource,
 )
 from app.domain.services.remember_intent import remember_request
@@ -161,6 +166,8 @@ PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 ADVANCED_DEADLINE_SECONDS = 30.0
+# How long the emotion commit waits for the separate label after the reply was streamed.
+DEFAULT_LABEL_COMMIT_WAIT_SECONDS = 3.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
@@ -380,6 +387,8 @@ class _TurnPlan:
     web_required: bool = False
     # Theory questions search wider, because community posts and wiki pages share the budget.
     web_theory: bool = False
+    # A canon question that only might need the web waits for the corpus verdict before searching.
+    web_deferred: bool = False
 
 
 def _web_query(understood: Understanding) -> str:
@@ -395,8 +404,31 @@ def _web_query(understood: Understanding) -> str:
     return search_ready(query)
 
 
+def _defers_web(understood: Understanding) -> bool:
+    """A maybe-need on a canon question is decided by the corpus, so no search starts blindly."""
+    return (
+        understood.question_type is QuestionType.LORE_CANON
+        and understood.web_need is WebNeed.MAYBE
+    )
+
+
 def _corpus_is_strong(found: AdvancedEvidence) -> bool:
     return bool(found.listed) or (bool(found.evidence) and not found.abstain)
+
+
+def _speculative_reason(plan: _TurnPlan) -> WebReason:
+    if plan.web_theory:
+        return WebReason.THEORY
+    return WebReason.REQUIRED if plan.web_required else WebReason.MAYBE
+
+
+def _late_web_query(plan: _TurnPlan, found: AdvancedEvidence) -> str:
+    """The search to run once retrieval is done: Refine's choice, else a deferred maybe-need."""
+    if found.web_query:
+        return found.web_query
+    if plan.web_deferred and not _corpus_is_strong(found):
+        return plan.web_query
+    return ""
 
 
 def _with_web_sources(
@@ -500,6 +532,8 @@ def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
     """A refused reply keeps no sentiment, so it cannot move Chisa's emotions (EMO-002)."""
     check = apply_boundaries(message, answer.text, answer.intimacy)
     if check.replaced:
+        if answer.pending_label is not None:
+            answer.pending_label.cancel()
         return ComposedAnswer(check.text, abstained=False, status=STATUS_BOUNDARY_REFUSED)
     return replace(answer, text=check.text)
 
@@ -541,8 +575,12 @@ class AdvancedTurnService:
         web: WebContext | None = None,
         citations_v2: bool = False,
         ambient_blend_weights: Mapping[str, float] | None = None,
+        ambient_stimulus_gain: float = 1.0,
+        label_wait_seconds: float = DEFAULT_LABEL_COMMIT_WAIT_SECONDS,
     ) -> None:
+        self._label_wait = label_wait_seconds
         self._ambient_blend_weights = ambient_blend_weights
+        self._ambient_stimulus_gain = ambient_stimulus_gain
         self._citations_v2 = citations_v2
         self._web = web
         self._context_packer = context_packer
@@ -843,7 +881,7 @@ class AdvancedTurnService:
         steps: AdvancedSteps,
     ) -> AsyncIterator[TurnEvent | _Gathered]:
         """Retrieves lore beside the speculative web search, announcing each step as it goes."""
-        web_task = self._start_web(plan)
+        web_task = self._start_web(request, plan)
         try:
             yield _advanced_step(steps.started(RETRIEVE))
             if web_task is not None:
@@ -852,11 +890,12 @@ class AdvancedTurnService:
             yield _advanced_step(steps.done(RETRIEVE, count=len(found.evidence)))
             if found.expanded:
                 yield _advanced_step(steps.done(CORRECTIVE))
-            refined_web = web_task is None and self._web is not None and bool(found.web_query)
-            if refined_web:
+            late_query = _late_web_query(plan, found)
+            late_web = web_task is None and self._web is not None and bool(late_query)
+            if late_web:
                 yield _advanced_step(steps.started(WEB))
-            web = await self._join_web(web_task, plan, found, budget)
-            if web_task is not None or refined_web:
+            web = await self._join_web(web_task, request, plan, late_query, found, budget)
+            if web_task is not None or late_web:
                 yield _advanced_step(_web_outcome(steps, web))
             yield _Gathered(found, web)
         finally:
@@ -897,14 +936,36 @@ class AdvancedTurnService:
             web_sources=web.sources,
         )
 
-    def _start_web(self, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
-        if self._web is None or not plan.web_query:
+    def _start_web(self, request: TurnRequest, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
+        if self._web is None or not plan.web_query or plan.web_deferred:
             return None
-        return asyncio.create_task(self._search_web(self._web, plan.web_query, plan.web_theory))
+        search = self._search_web(
+            self._web,
+            request,
+            plan.web_query,
+            _speculative_reason(plan),
+            wide=plan.web_theory,
+            patient=plan.web_required,
+        )
+        return asyncio.create_task(search)
 
-    async def _search_web(self, web: WebContext, query: str, wide: bool = False) -> WebFindings:
+    async def _search_web(
+        self,
+        web: WebContext,
+        request: TurnRequest,
+        query: str,
+        reason: WebReason,
+        *,
+        wide: bool = False,
+        patient: bool = False,
+    ) -> WebFindings:
         with self._telemetry.step(WEB_SEARCH_STEP) as span:
-            findings = await web.find(query, wide=wide)
+            findings = await web.find(
+                query,
+                wide=wide,
+                patient=patient,
+                reason=reason,
+            )
             span.set_web_search(len(findings.sources), findings.timed_out)
             if findings.degraded:
                 span.set_status("degraded")
@@ -913,15 +974,20 @@ class AdvancedTurnService:
     async def _join_web(
         self,
         task: asyncio.Task[WebFindings] | None,
+        request: TurnRequest,
         plan: _TurnPlan,
+        late_query: str,
         found: AdvancedEvidence,
         budget: LLMCallBudget,
     ) -> WebFindings:
         if task is None:
-            # Refine may send the question to the web once the corpus fell short (ADV-012).
-            if self._web is None or not found.web_query:
+            # Refine (ADV-012) or a deferred maybe-need sends the question to the web late.
+            if self._web is None or not late_query:
                 return WebFindings()
-            findings = await self._search_web(self._web, found.web_query, plan.web_theory)
+            reason = WebReason.REFINE if found.web_query else WebReason.DEFERRED
+            findings = await self._search_web(
+                self._web, request, late_query, reason, wide=plan.web_theory
+            )
         elif not plan.web_required and _corpus_is_strong(found):
             task.cancel()
             return WebFindings()
@@ -1143,12 +1209,26 @@ class AdvancedTurnService:
         budget: LLMCallBudget,
         image: dict[str, Any] | None = None,
     ) -> AsyncIterator[TurnEvent]:
-        with self._telemetry.step(PERSIST_STEP):
-            await self._store(request, record, answer, conversation)
-        self._observe_ttft(record, budget)
-        for piece in _SENTENCE.split(answer.text):
-            yield TurnEvent(EVENT_TOKEN, {"delta": piece})
-        yield await self._completed(request.owner, record, replayed=False, image=image)
+        pieces = _SENTENCE.split(answer.text)
+        tokens = [TurnEvent(EVENT_TOKEN, {"delta": piece}) for piece in pieces]
+        try:
+            if answer.pending_label is None:
+                with self._telemetry.step(PERSIST_STEP):
+                    await self._store(request, record, answer, conversation)
+                self._observe_ttft(record, budget)
+                for token in tokens:
+                    yield token
+            else:
+                # The reply never waits for its label: it streams first, then emotion commits.
+                self._observe_ttft(record, budget)
+                for token in tokens:
+                    yield token
+                with self._telemetry.step(PERSIST_STEP):
+                    await self._store(request, record, answer, conversation)
+            yield await self._completed(request.owner, record, replayed=False, image=image)
+        finally:
+            if answer.pending_label is not None:
+                answer.pending_label.cancel()
 
     def _observe_ttft(self, record: TurnRecord, budget: LLMCallBudget) -> None:
         """Splits first-token time by whether the turn used refine, web or vision (SLO-ADV-EXT)."""
@@ -1169,10 +1249,18 @@ class AdvancedTurnService:
         answer: ComposedAnswer,
         conversation: _Conversation,
     ) -> None:
+        answer = await self._labelled(answer)
         before = await self._emotion_before(request, answer)
         stored = await self._save(request, record, answer, conversation)
         if stored is not False:
             await self._record_community(request, record, answer, before)
+
+    async def _labelled(self, answer: ComposedAnswer) -> ComposedAnswer:
+        """Waits a short, bounded time for the separate label; late or failed means no change."""
+        if answer.pending_label is None:
+            return answer
+        sentiment = await answer.pending_label.resolve(self._label_wait)
+        return replace(answer, sentiment=sentiment, pending_label=None)
 
     async def _save(
         self,
@@ -1215,7 +1303,9 @@ class AdvancedTurnService:
             return
         ambient_delta: dict[str, float] = {}
         if before is not None:
-            ambient_delta = AmbientMoodManager.stimulus_delta(before, answer.sentiment)
+            ambient_delta = AmbientMoodManager.stimulus_delta(
+                before, answer.sentiment, self._ambient_stimulus_gain
+            )
         await self._community.record_turn(
             guild_id=channel.guild_id,
             channel_id=channel.channel_id,
@@ -1294,6 +1384,8 @@ class AdvancedTurnService:
                 "response": record.answer,
                 "citations": list(record.citations),
                 "status": record.status,
+                # Content-free reason codes for clients and operators; never shown as text.
+                "degraded": list(record.degraded),
                 "replayed": replayed,
                 "image": image,
                 "emotions": emotion.values() if emotion else None,
@@ -1345,6 +1437,7 @@ class AdvancedTurnService:
             web_required=understood.web_need is WebNeed.REQUIRED
             or understood.question_type is QuestionType.LORE_THEORY,
             web_theory=understood.question_type is QuestionType.LORE_THEORY,
+            web_deferred=_defers_web(understood),
         )
 
     @staticmethod
@@ -1527,9 +1620,17 @@ class AdvancedTurnService:
             channel_name=channel.channel_name,
             guild_name=channel.guild_name,
             topic_summary=state.topic_summary,
-            ambient=AmbientMoodManager.describe_ambient_mood(state.ambient),
+            ambient=AmbientMoodManager.describe_ambient_mood(
+                state.ambient, self._notice_levels()
+            ),
         )
         return prompt, blended
+
+    def _notice_levels(self) -> NoticeLevels:
+        """The blend flag also moves the room note's levels from absolute to baseline-relative."""
+        if self._ambient_blend_weights is None:
+            return LEGACY_LEVELS
+        return AmbientMoodManager.SHIFT_LEVELS
 
     def _blend_ambient(self, emotion: EmotionState, ambient: Mapping[str, float]) -> None:
         if self._ambient_blend_weights is None:

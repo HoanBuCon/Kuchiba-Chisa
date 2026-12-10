@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import (
+    CONTENT_LEVEL_FAILURES,
     BaseLLMAdapter,
     LLMCallBudget,
+    LLMFailureClass,
+    LLMGatewayError,
     LLMPurpose,
+    LLMResponse,
     StructuredPrompt,
 )
 from app.domain.models.community_context import CommunityPrompt
@@ -18,6 +23,13 @@ from app.domain.models.evidence import Evidence
 from app.domain.services.budget_mode import BudgetMode
 from app.domain.services.chisa_voice import GROUNDED_ABSTENTION, TURN_FAILED
 from app.domain.services.context_builder import ContextBuilder
+from app.domain.services.emotion_labeller import (
+    LABELLER_CALL,
+    EmotionLabeller,
+    LabelOutcome,
+    PendingLabel,
+    previous_assistant_reply,
+)
 from app.domain.services.guardrails import PromptLeakageGuard
 from app.domain.services.guardrails.citation_markers import strip_markers
 from app.domain.services.guardrails.natural_answer import guard_natural_answer
@@ -81,10 +93,12 @@ class ComposedAnswer:
     citations: tuple[CitationSnapshot, ...] = ()
     sentiment: Mapping[str, Any] = field(default_factory=dict)
     # Machine-readable outcome: answered, listed, no_evidence, invalid_output,
-    # unsupported_answer or output_leakage.
+    # empty_output, unsupported_answer or output_leakage.
     status: str = "answered"
     # The tier the prompt was built with; the boundary guard reads it, and K0 is the strict default.
     intimacy: IntimacyTier = IntimacyTier.K0
+    # A separate label still in flight; the turn awaits it at the emotion commit, never before.
+    pending_label: PendingLabel | None = None
 
 
 def web_evidence_id(source: WebSource) -> str:
@@ -246,7 +260,9 @@ class GroundedComposer:
         leakage_guard: PromptLeakageGuard | None = None,
         companion_builder: ContextBuilder | None = None,
         citations_v2: bool = False,
+        labeller: EmotionLabeller | None = None,
     ) -> None:
+        self._labeller = labeller
         self._citations_v2 = citations_v2
         self._llm = llm
         self._builder = builder
@@ -298,13 +314,18 @@ class GroundedComposer:
             reference,
             community,
         )
-        response = await self._llm.generate(prompt)
+        response, labelling = await self._generate(prompt, question, history, budget)
+        if isinstance(response, str):
+            self._discard(labelling)
+            return _abstained(response)
         text = response.parsed.get("response")
         if not isinstance(text, str) or not text.strip():
+            self._discard(labelling)
             return _abstained("invalid_output")
         source_texts = [source.text for source in sources]
         leak = self._leakage_guard.inspect(prompt.system, text, allowed_source_texts=source_texts)
         if leak.leaked:
+            self._discard(labelling)
             return _abstained("output_leakage")
         guarded = guard_natural_answer(
             text,
@@ -317,18 +338,57 @@ class GroundedComposer:
             ],
         )
         if guarded is None:
+            self._discard(labelling)
             return _abstained("unsupported_answer")
         by_number = {source.number: source for source in sources}
         cited = [by_number[number] for number in guarded.cited]
         # No marker survived: the prompt passages still show as uncited cards, never vanish.
         cited = cited or [source for source in sources if source.evidence is not None]
+        sentiment, pending = self._sentiment(response, labelling)
         return ComposedAnswer(
             text=guarded.text if self._citations_v2 else strip_markers(guarded.text),
             abstained=False,
             citations=self._citations(cited),
-            sentiment=response.parsed.get("sentiment", {}),
+            sentiment=sentiment,
+            pending_label=pending,
             intimacy=intimacy_tier(emotion),
         )
+
+    async def _generate(
+        self,
+        prompt: StructuredPrompt,
+        question: str,
+        history: list[dict[str, str]],
+        budget: LLMCallBudget,
+    ) -> tuple[LLMResponse | str, asyncio.Task[LabelOutcome] | None]:
+        """The reply (or a status), and with a separate labeller its label call beside it."""
+        if self._labeller is None:
+            return await self._generate_or_status(prompt), None
+        # Its own slot, so the label can neither starve the reply nor be starved by it.
+        budget.grant_side_call(LABELLER_CALL)
+        generation = asyncio.create_task(self._generate_or_status(prompt))
+        labelling = self._labeller.start(question, previous_assistant_reply(history), budget)
+        try:
+            return await generation, labelling
+        except BaseException:
+            labelling.cancel()
+            raise
+
+    @staticmethod
+    def _discard(labelling: asyncio.Task[LabelOutcome] | None) -> None:
+        """An answer that will not be used needs no label."""
+        if labelling is not None:
+            labelling.cancel()
+
+    @staticmethod
+    def _sentiment(
+        response: LLMResponse, labelling: asyncio.Task[LabelOutcome] | None
+    ) -> tuple[Mapping[str, Any], PendingLabel | None]:
+        """The reply's own sentiment, or none now and a pending label awaited at the commit."""
+        own = response.parsed.get("sentiment")
+        if labelling is None:
+            return response.parsed.get("sentiment", {}), None
+        return {}, PendingLabel(labelling, own if isinstance(own, Mapping) else None)
 
     def _citations(self, cited: Sequence[_Source]) -> tuple[CitationSnapshot, ...]:
         """Cards follow the answer's own numbers; flag off keeps the corpus-only snapshots."""
@@ -378,19 +438,39 @@ class GroundedComposer:
                 "call_budget": budget,
             }
         )
-        response = await self._llm.generate(prompt)
+        response, labelling = await self._generate(prompt, question, history, budget)
+        if isinstance(response, str):
+            self._discard(labelling)
+            return ComposedAnswer(TURN_FAILED, abstained=True, status=response)
         text = response.parsed.get("response")
         if not isinstance(text, str) or not text.strip():
+            self._discard(labelling)
             return ComposedAnswer(TURN_FAILED, abstained=True, status="invalid_output")
         if self._leakage_guard.inspect(prompt.system, text, allowed_source_texts=[]).leaked:
+            self._discard(labelling)
             return ComposedAnswer(TURN_FAILED, abstained=True, status="output_leakage")
+        sentiment, pending = self._sentiment(response, labelling)
         return ComposedAnswer(
             text=text,
             abstained=False,
-            sentiment=response.parsed.get("sentiment", {}),
+            sentiment=sentiment,
+            pending_label=pending,
             status="companion",
             intimacy=intimacy_tier(emotion),
         )
+
+    async def _generate_or_status(self, prompt: StructuredPrompt) -> LLMResponse | str:
+        """A reply the provider cannot give for this prompt is a status, not a failed turn."""
+        try:
+            return await self._llm.generate(prompt)
+        except LLMGatewayError as error:
+            if error.failure_class not in CONTENT_LEVEL_FAILURES:
+                raise
+            return (
+                "empty_output"
+                if error.failure_class is LLMFailureClass.EMPTY_OUTPUT
+                else "invalid_output"
+            )
 
     def _prompt(
         self,

@@ -77,6 +77,10 @@ class CounterSignal(StrEnum):
     AGENT_BULKHEAD_REJECTIONS = "chisa.agent.bulkhead.rejections"
     AGENT_INTERRUPTS = "chisa.agent.interrupts"
     ADVANCED_CORRECTIVE_RUNS = "chisa.advanced.corrective_runs"
+    # Paid searches that left for the provider, by reason (ADV-013).
+    WEB_SEARCH_CALLS = "chisa.web.search.calls"
+    # What became of each web decision: cache hit, budget denial, timeout, error, results.
+    WEB_SEARCH_RESULTS = "chisa.web.search.results"
     RESONA_SENTIMENT_LABEL = "chisa.resona.sentiment.label"
     RESONA_SENTIMENT_INVALID = "chisa.resona.sentiment.invalid"
 
@@ -99,6 +103,7 @@ class HistogramSignal(StrEnum):
     WORKER_JOB_DURATION = "chisa.worker.job.duration"
     DEPENDENCY_DURATION = "chisa.dependency.duration"
     AGENT_TURN_DURATION = "chisa.agent.turn.duration"
+    WEB_SEARCH_DURATION = "chisa.web.search.duration"
 
 
 class GaugeSignal(StrEnum):
@@ -139,6 +144,7 @@ class TelemetryDimensions:
     extended: str | None = None
     field: str | None = None
     value: str | None = None
+    source: str | None = None
 
 
 class SpanHandle(Protocol):

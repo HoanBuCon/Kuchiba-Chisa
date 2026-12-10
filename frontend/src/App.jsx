@@ -196,7 +196,7 @@ function getEmotionStatusSummary(emotions = {}) {
 
   // 2. Quan Hệ Bền Vững Đỉnh Cao (Tier A5 / T5)
   if (attachment >= 0.88 && trust >= 0.90 && irritation < 0.25 && sadness < 0.35) {
-    return '💍 Chisa xem Senpai là lý do tồn tại duy nhất, gắn kết trọn đời không thể tách rời.';
+    return '💍 Chisa thương và tin Senpai trọn vẹn, ở bên Senpai là lúc em thấy bình yên nhất.';
   }
 
   // 3. Trạng thái Tiêu cực & Cảnh báo phòng thủ (Chặn triệt để - Không để lọt nhãn chill khi nổi giận)

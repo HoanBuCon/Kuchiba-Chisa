@@ -1,7 +1,7 @@
 import math
 import time
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app.domain.entities.emotion import EmotionState
@@ -12,6 +12,27 @@ AMBIENT_CHANNELS = ("joy", "sadness", "irritation", "shyness", "curiosity", "com
 
 # One room can move a channel at most this far per turn, however strong the stimulus.
 MAX_STIMULUS_PER_TURN = 0.30
+
+
+@dataclass(frozen=True)
+class NoticeLevels:
+    """The channel values from which the room note names a mood."""
+
+    irritation_high: float
+    irritation_mild: float
+    sadness: float
+    festive_joy: float
+    festive_shyness: float
+    joy: float
+    curiosity: float
+    comfort: float
+
+
+LEGACY_LEVELS = NoticeLevels(0.40, 0.20, 0.40, 0.60, 0.20, 0.50, 0.50, 0.60)
+
+# How far above its resting value a channel must sit before the room is said to feel it.
+NOTICEABLE_SHIFT = 0.10
+FESTIVE_JOY_SHIFT = 0.20
 
 
 class AmbientMoodManager:
@@ -28,6 +49,18 @@ class AmbientMoodManager:
     KUUDERE_BASELINE: dict[str, float] = {
         name: EmotionEngine.BASELINES[name] for name in AMBIENT_CHANNELS
     }
+
+    # Levels measured from the shared baseline, so the note still names a mood the room can reach.
+    SHIFT_LEVELS = NoticeLevels(
+        irritation_high=0.40,
+        irritation_mild=0.20,
+        sadness=0.40,
+        festive_joy=KUUDERE_BASELINE["joy"] + FESTIVE_JOY_SHIFT,
+        festive_shyness=0.20,
+        joy=KUUDERE_BASELINE["joy"] + NOTICEABLE_SHIFT,
+        curiosity=KUUDERE_BASELINE["curiosity"] + NOTICEABLE_SHIFT,
+        comfort=KUUDERE_BASELINE["comfort"] + NOTICEABLE_SHIFT,
+    )
 
     # Half-life of 30 minutes (1800 seconds) for transient mood return to equilibrium
     HALF_LIFE_SECONDS: float = 1800.0
@@ -62,10 +95,11 @@ class AmbientMoodManager:
 
     @classmethod
     def stimulus_delta(
-        cls, before: EmotionState, sentiment: Mapping[str, Any]
+        cls, before: EmotionState, sentiment: Mapping[str, Any], gain: float = 1.0
     ) -> dict[str, float]:
         """
         What this turn alone adds to the room: no decay of the speaker's own mood, bounded per turn.
+        A room hears many speakers, so `gain` scales one speaker's stimulus before the bound.
         """
         # A clock in the future gives zero elapsed time, so the engine's decay term is exactly zero.
         fresh = replace(before, updated_at=int(time.time() * 1000) + 60_000)
@@ -78,7 +112,7 @@ class AmbientMoodManager:
         return {
             name: max(
                 -MAX_STIMULUS_PER_TURN,
-                min(MAX_STIMULUS_PER_TURN, float(getattr(delta, name))),
+                min(MAX_STIMULUS_PER_TURN, gain * float(getattr(delta, name))),
             )
             for name in AMBIENT_CHANNELS
         }
@@ -143,11 +177,13 @@ class AmbientMoodManager:
         }
 
     @classmethod
-    def describe_ambient_mood(cls, ambient: dict[str, float] | None) -> str:
+    def describe_ambient_mood(
+        cls, ambient: Mapping[str, float] | None, levels: NoticeLevels = LEGACY_LEVELS
+    ) -> str:
         """
         Generates a natural, humanized Vietnamese description of the server-level ambient emotional state.
         """
-        if not ambient or not isinstance(ambient, dict):
+        if not ambient or not isinstance(ambient, Mapping):
             return "Bầu không khí trong phòng chat đang ở trạng thái điềm tĩnh, êm đềm và thanh thản."
 
         joy = float(ambient.get("joy", 0.40))
@@ -158,27 +194,27 @@ class AmbientMoodManager:
         shyness = float(ambient.get("shyness", 0.0))
 
         # 1. Extreme or High Irritation
-        if irritation >= 0.40:
+        if irritation >= levels.irritation_high:
             return f"Bầu không khí phòng chat đang có phần căng thẳng, ồn ào và hơi khó chịu (Khó chịu: {irritation:.2f}, Bình yên: {comfort:.2f}). Hãy giữ sự điềm tĩnh và chừng mực."
-        if irritation >= 0.20:
+        if irritation >= levels.irritation_mild:
             return f"Phòng chat vừa có chút trêu đùa rôm rả xen lẫn phụng phịu hờn dỗi nhẹ (Khó chịu: {irritation:.2f}, Vui vẻ: {joy:.2f})."
 
         # 2. High Sadness / Melancholy
-        if sadness >= 0.40:
+        if sadness >= levels.sadness:
             return f"Không gian phòng chat đang lắng đọng, có chút trầm tư và u buồn man mác (Buồn bã: {sadness:.2f}, Bình yên: {comfort:.2f}). Hãy đối thoại với sự dịu dàng, lắng nghe."
 
         # 3. High Joy / Cheerful Festivity
-        if joy >= 0.60 and shyness >= 0.20:
+        if joy >= levels.festive_joy and shyness >= levels.festive_shyness:
             return f"Bầu không khí phòng chat đang rất nhộn nhịp, ngọt ngào và tràn ngập niềm vui (Vui vẻ: {joy:.2f}, Ngại ngùng: {shyness:.2f})."
-        if joy >= 0.50:
+        if joy >= levels.joy:
             return f"Bầu không khí phòng chat đang rộn ràng, vui tươi và thoải mái (Vui vẻ: {joy:.2f}, Bình yên: {comfort:.2f})."
 
         # 4. High Curiosity / Analytical Discussions
-        if curiosity >= 0.50:
+        if curiosity >= levels.curiosity:
             return f"Mọi người trong phòng đang sôi nổi thảo luận, tìm tòi và chia sẻ kiến thức mới (Hiếu kỳ: {curiosity:.2f}, Bình yên: {comfort:.2f})."
 
         # 5. High Comfort / Cozy Sanctuary
-        if comfort >= 0.60:
+        if comfort >= levels.comfort:
             return f"Bầu không khí phòng chat đang rất ấm cúng, êm đềm, thư thái và bình yên (Bình yên: {comfort:.2f}, Vui vẻ: {joy:.2f})."
 
         # 6. Baseline

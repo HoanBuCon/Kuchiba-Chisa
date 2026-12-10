@@ -21,6 +21,7 @@ from app.domain.models.community_context import (
 from app.domain.models.community_state import CommunityMutationResult, CommunityStateSnapshot
 from app.domain.models.rbac import guest_permissions
 from app.domain.models.thread import Thread
+from app.domain.services.community.ambient_manager import AmbientMoodManager
 from app.domain.services.community.context_block import (
     FENCE_CLOSE,
     FENCE_OPEN,
@@ -552,3 +553,32 @@ async def test_the_flag_off_room_mood_overwrites_and_the_flag_on_blends() -> Non
 
     assert off_composer.emotions[0].irritation == 0.95
     assert on_composer.emotions[0].irritation == pytest.approx(0.285)
+
+
+async def test_the_blend_flag_also_moves_the_room_note_to_baseline_relative_levels() -> None:
+    lively = ChannelState(TOPIC, {**AmbientMoodManager.KUUDERE_BASELINE, "curiosity": 0.3})
+    off_service, _ = _service_with(Community(lively))
+    on_service, _ = _service_with(Community(lively), ambient_blend_weights=BLEND_WEIGHTS)
+    request = _request(_community())
+    emotion = off_service._personal.emotion
+
+    off_prompt, _ = await off_service._community_prompt(request, emotion)
+    on_prompt, _ = await on_service._community_prompt(request, emotion)
+
+    assert off_prompt.ambient == AmbientMoodManager.describe_ambient_mood(lively.ambient)
+    assert on_prompt.ambient == AmbientMoodManager.describe_ambient_mood(
+        lively.ambient, AmbientMoodManager.SHIFT_LEVELS
+    )
+    assert on_prompt.ambient != off_prompt.ambient
+
+
+async def test_the_room_receives_the_configured_stimulus_gain() -> None:
+    plain, boosted = Community(), Community()
+    plain_service, _ = _service_with(plain)
+    boosted_service, _ = _service_with(boosted, ambient_stimulus_gain=1.5)
+
+    await _run(plain_service, _request(_community()))
+    await _run(boosted_service, _request(_community()))
+
+    base = plain.recorded[0]["ambient_delta"]
+    assert boosted.recorded[0]["ambient_delta"]["comfort"] == pytest.approx(base["comfort"] * 1.5)

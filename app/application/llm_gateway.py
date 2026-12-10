@@ -8,8 +8,10 @@ from enum import Enum
 from time import monotonic
 
 from app.domain.interfaces.llm_provider import (
+    CONTENT_LEVEL_FAILURES,
     BaseLLMAdapter,
     LLMCapability,
+    LLMEmptyOutputError,
     LLMError,
     LLMFailureClass,
     LLMGatewayError,
@@ -85,6 +87,8 @@ class LLMGatewayPolicy:
     retry_max_seconds: float = 1.0
     breaker_failure_threshold: int = 3
     breaker_recovery_seconds: float = 15.0
+    # Optional calls that take a free provider slot or none, so they never delay a reply.
+    no_wait_purposes: frozenset[LLMPurpose] = frozenset({LLMPurpose.EMOTION_LABELLING})
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,13 +141,14 @@ class _Breaker:
             self.probe_in_flight = False
 
 
+# Only provider-health failures open the breaker; one user's prompt must not take the bot down.
 _BREAKER_FAILURES = {
     LLMFailureClass.TIMEOUT,
     LLMFailureClass.TRANSPORT,
     LLMFailureClass.RATE_LIMIT,
     LLMFailureClass.PROVIDER_5XX,
-    LLMFailureClass.INVALID_RESPONSE,
 }
+_RETRYABLE_FAILURES = _BREAKER_FAILURES | CONTENT_LEVEL_FAILURES
 
 
 class LLMGateway(BaseLLMAdapter):
@@ -255,7 +260,13 @@ class LLMGateway(BaseLLMAdapter):
                     )
                     retry_count = 0
                     continue
-                if self._is_retryable(failure) and retry_count < self._policy.retry_limit:
+                # No call left to retry with: report the real failure, not a deadline.
+                can_retry = (
+                    self._is_retryable(failure)
+                    and retry_count < self._policy.retry_limit
+                    and prompt.call_budget.remaining_calls > 0
+                )
+                if can_retry:
                     retry_count += 1
                     self._telemetry.count(
                         CounterSignal.LLM_RETRIES,
@@ -727,11 +738,18 @@ class LLMGateway(BaseLLMAdapter):
     async def _acquire_bulkhead(
         self, candidate: ProviderModel, prompt: StructuredPrompt
     ) -> bool:
+        bulkhead = self._bulkheads[candidate.provider]
+        if prompt.purpose in self._policy.no_wait_purposes:
+            # Free slot or nothing: acquiring an unlocked semaphore never yields or queues.
+            if bulkhead.locked():
+                return False
+            await bulkhead.acquire()
+            return True
         wait = self._phase_timeout(prompt, self._policy.bulkhead_wait_seconds)
         if wait <= 0:
             return False
         try:
-            await asyncio.wait_for(self._bulkheads[candidate.provider].acquire(), timeout=wait)
+            await asyncio.wait_for(bulkhead.acquire(), timeout=wait)
         except TimeoutError:
             return False
         return True
@@ -776,7 +794,7 @@ class LLMGateway(BaseLLMAdapter):
 
     @staticmethod
     def _is_retryable(failure: LLMFailureClass) -> bool:
-        return failure in _BREAKER_FAILURES
+        return failure in _RETRYABLE_FAILURES
 
     def _count_budget_block(
         self, prompt: StructuredPrompt, dimensions: TelemetryDimensions, kind: BudgetKind
@@ -838,6 +856,8 @@ def classify_llm_failure(error: BaseException) -> LLMFailureClass:
         return LLMFailureClass.TIMEOUT
     if isinstance(error, LLMRateLimitError):
         return LLMFailureClass.RATE_LIMIT
+    if isinstance(error, LLMEmptyOutputError):
+        return LLMFailureClass.EMPTY_OUTPUT
     if isinstance(error, LLMInvalidResponseError):
         return LLMFailureClass.INVALID_RESPONSE
     if isinstance(error, LLMTokenOverflowError):
