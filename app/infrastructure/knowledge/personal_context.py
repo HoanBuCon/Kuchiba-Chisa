@@ -53,7 +53,9 @@ class PostgresPersonalContext:
         decay_on_read: bool = False,
         relationship: bool = False,
         mood: bool = False,
+        appraisal: bool = False,
     ) -> None:
+        self._appraisal = appraisal
         self._relationship = relationship
         self._mood = mood
         self._sessions = session_factory
@@ -165,6 +167,7 @@ class PostgresPersonalContext:
                 sentiment,
                 relationship_on=self._relationship,
                 mood_on=self._mood,
+                appraisal_on=self._appraisal,
             )
             await repository.apply_mutation(user_id, mutation, updated_at=emotion.updated_at)
             await session.commit()

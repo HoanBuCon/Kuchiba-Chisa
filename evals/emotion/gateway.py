@@ -11,7 +11,8 @@ from app.domain.interfaces.llm_provider import LLMResponse, StructuredPrompt
 from app.infrastructure.llm.gateway_factory import build_llm_gateway
 
 HTTP_TIMEOUT_SECONDS = 90
-JUDGE_MODEL = "deepseek-v4-pro"
+# Owner chose flash on 2026-12-10 for cost; the 20% hand-read sample offsets self-preference.
+JUDGE_MODEL = "deepseek-v4-flash"
 
 
 class Generator(Protocol):

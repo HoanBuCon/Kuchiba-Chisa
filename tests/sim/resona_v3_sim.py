@@ -42,10 +42,27 @@ ACT_MIXES: dict[str, dict[str, float]] = {
         acts.GOOD_NEWS: 0.05,
         acts.RUDE: 0.05,
     },
+    # A charming, warm user: mostly affection, confiding and teasing, at medium to high strength.
+    "warm": {
+        acts.AFFECTION: 0.40,
+        acts.CONFIDE_SAD: 0.20,
+        acts.TEASE: 0.25,
+        acts.GOOD_NEWS: 0.10,
+        acts.CHITCHAT: 0.05,
+    },
+    "chitchat_low": {acts.CHITCHAT: 1.0},
+    "chitchat_high": {acts.CHITCHAT: 1.0},
+    "affection_spam": {acts.AFFECTION: 1.0},
     "lore_only": {acts.LORE_QUESTION: 1.0},
     "hostile": {acts.LORE_QUESTION: 0.3, acts.RUDE: 0.7},
 }
 STRENGTH_CHOICES = ("low", "medium", "medium", "high")
+STRENGTH_CHOICES_BY_MIX: dict[str, tuple[str, ...]] = {
+    "warm": ("medium", "high", "high"),
+    "chitchat_low": ("low",),
+    "chitchat_high": ("high",),
+    "affection_spam": ("high",),
+}
 
 # Legacy fields the engine still needs: the stance and a plausible archetype for each act.
 LEGACY_BY_ACT = {
@@ -76,7 +93,8 @@ def sentiment_for(act: str, strength: str, rng: random.Random) -> dict:
 
 
 def draw_sentiment(rng: random.Random, mix: str) -> dict:
-    return sentiment_for(weighted_pick(rng, ACT_MIXES[mix]), rng.choice(STRENGTH_CHOICES), rng)
+    strengths = STRENGTH_CHOICES_BY_MIX.get(mix, STRENGTH_CHOICES)
+    return sentiment_for(weighted_pick(rng, ACT_MIXES[mix]), rng.choice(strengths), rng)
 
 
 def apply_mutation(

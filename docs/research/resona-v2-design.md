@@ -231,6 +231,15 @@ Cột mới trong `emotion_state` (một migration có downgrade): `trust_peak`,
 
 **Chống thao túng:** người dùng không còn dụ được model chấm `loving 1.0`. Ghi `affection/high` mỗi lượt vẫn bị bucket chặn (người nặng mất ≥ 5 ngày); trường số tự do không còn.
 
+> **Cập nhật 2026-12-09 (quyết định của chủ dự án):** "một tuần" là mức **trung bình**, không phải giới hạn. Không có trần theo ngày: nhịp đi theo chất lượng từng lượt (act và strength), người ấm áp gắn bó trong 2-3 ngày, người lạnh lâu hơn một tuần. Các dòng "Lượng cộng" và "Bucket" ở bảng trên được thay như sau; phần còn lại giữ nguyên.
+>
+> | Tham số | Giá trị mới |
+> |---|---|
+> | Lượng cộng mỗi lượt (trust, attachment) | lore 0,0016/0,0016 · chitchat 0,0024/0,0032 · tease 0,0032/0,0056 · affection 0,0048/0,0088 · confide_sad và vent_other 0,0064/0,0096 · good_news 0,0032/0,0056 · apology 0,0016/0,0016; hệ số strength riêng cho lượng cộng 0,45 / 1,0 / 1,8 (phạt và mood vẫn dùng 0,6 / 1,0 / 1,3) |
+> | Bucket rò rỉ | trust 0,12; attachment 0,22; half-life 1,5 giờ. Chỉ chống cày dồn trong một phiên, quên sau vài giờ nên không thành trần ngày |
+>
+> Mô phỏng (trung vị 5 hạt giống, T5/A5 theo ngày): trung bình 30 lượt/ngày 6/7; người ấm áp 40-60 lượt/ngày 2-3/3; chỉ chitchat cường độ thấp 50 lượt/ngày 9/14; chỉ lore dừng ở T3/A3. Câu "người nặng mất ≥ 5 ngày" ở trên không còn đúng: người nhiều lượt đi nhanh hơn, và đó là chủ ý.
+
 ### 4.5 Tầng mood và trường `cause` (quyết định 4)
 
 | | Tầng mood (valence) | `cause` / `user_act` | Arousal |

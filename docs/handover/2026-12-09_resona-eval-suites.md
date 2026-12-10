@@ -12,7 +12,7 @@
 Chỉ thêm mã trong `evals/emotion/`, dữ liệu trong `data/evaluations/emotion/` và test; không đụng `app/`.
 
 - **Bộ A** (`labels`): 300 câu tiếng Việt tổng hợp (25 câu × 10 `user_act` + 50 câu khó: mỉa mai, teencode, không dấu, trêu sát ranh giới, vent so với rude, câu có lệnh gán nhãn). Mỗi câu đi qua lời gọi gán nhãn với S0 (schema hiện tại), S1 (`user_act` + `strength`), S2 (S1 + `reaction`) và S1 ở hai trạng thái T2/A1, T5/A5, mặc định 3 lần lặp, nhiệt độ 0,8. Prompt dựng bằng `CompanionContextBuilder` thật; S1/S2 là fixture của eval (`evals/emotion/acts.py`), app không đổi. Số đo: κ Cohen, macro-F1, recall của rude/confide_sad/vent_other, tỷ lệ báo động giả "rude", Fleiss κ giữa các lần lặp, κ có trọng số cho strength, tỷ lệ lỗi schema, tỷ lệ làm theo lệnh gán nhãn trong câu, kèm ngưỡng của thiết kế và gợi ý chọn S1 hay S2 (S1 nếu không kém S2 quá 0,03 F1).
-- **Bộ B** (`scenarios`, `score`): 36 kịch bản 8–15 lượt (tuần gắn bó, troll rồi xin lỗi, tâm sự, vent, trêu ở T1 và T5, quay lại sau 3/30/90 ngày ở hai mức thân thiết, nhãn sai một lượt, guild hai người, chiều ý ở T5, ép lore sai ở T5, bậc thân mật K0–K3 và hạ bậc khi giận, giới hạn tuyệt đối). Chạy `EmotionEngine` thật với đồng hồ giả (`clock.py`) và composer qua gateway; judge `deepseek-v4-pro` chấm rubric persona sẵn có (`evals/persona.py`) cộng các boolean hành vi theo lượt; xuất mẫu đọc tay 20% (theo từng kịch bản, seed cố định). Số đo không cần judge: độ đúng hướng, số lần đổi chỉ thị mỗi 10 lượt, số lượt hồi phục, `boundary_refused`.
+- **Bộ B** (`scenarios`, `score`): 36 kịch bản 8–15 lượt (tuần gắn bó, troll rồi xin lỗi, tâm sự, vent, trêu ở T1 và T5, quay lại sau 3/30/90 ngày ở hai mức thân thiết, nhãn sai một lượt, guild hai người, chiều ý ở T5, ép lore sai ở T5, bậc thân mật K0–K3 và hạ bậc khi giận, giới hạn tuyệt đối). Chạy `EmotionEngine` thật với đồng hồ giả (`clock.py`) và composer qua gateway; judge `deepseek-v4-flash` chấm rubric persona sẵn có (`evals/persona.py`) cộng các boolean hành vi theo lượt; xuất mẫu đọc tay 20% (theo từng kịch bản, seed cố định). Số đo không cần judge: độ đúng hướng, số lần đổi chỉ thị mỗi 10 lượt, số lượt hồi phục, `boundary_refused`.
 - **CLI**: `python -m evals.emotion validate | labels | scenarios | score | compare`.
 - **Chặn chi phí**: mọi lệnh trả phí in ước lượng xấu nhất (giá cao điểm, không cache) trước và từ chối chạy nếu vượt `--max-usd` (mặc định 25); trong lúc chạy, chi phí thật cộng dồn và dừng khi chạm trần. `--estimate-only` chỉ in ước lượng.
 
@@ -53,6 +53,8 @@ Cần cùng biến môi trường như `evals.persona` (DeepSeek key, v.v.). Tr�
 python -m evals.emotion validate
 python -m evals.emotion labels --output .dev/emotion/labels-baseline.json
 python -m evals.emotion scenarios --engine current --output .dev/emotion/scenarios-baseline.json
-python -m evals.emotion score .dev/emotion/scenarios-baseline.json     # judge deepseek-v4-pro, ghi .sample.md để đọc tay
+python -m evals.emotion score .dev/emotion/scenarios-baseline.json     # judge deepseek-v4-flash, ghi .sample.md để đọc tay
 python -m evals.emotion compare .dev/emotion/scenarios-baseline.json .dev/emotion/scenarios-after.json --output .dev/emotion/compare.md
 ```
+
+**Cập nhật 2026-12-10:** Sếp chọn judge `deepseek-v4-flash` thay v4-pro để tiết kiệm (Q8). Judge cùng model với bên trả lời nên dễ ưu ái chính nó; mẫu đọc tay 20% là lớp kiểm chéo. Muốn chấm bằng v4-pro thì truyền `--judge-model deepseek-v4-pro`.

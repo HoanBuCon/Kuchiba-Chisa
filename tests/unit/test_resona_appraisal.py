@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import VALID_ARCHETYPES, VALID_STANCES
+from app.domain.services.resona import relationship
 from app.domain.services.resona.appraisal import (
     ATTACHMENT_DELTA_CAP,
     CHANNEL_DELTA_CAP,
@@ -56,8 +57,9 @@ def test_vent_about_others_is_care_and_never_counted_as_rude() -> None:
     assert delta.reaction == "melancholic_care"
     assert delta.sadness > 0
     assert delta.comfort > 0
-    assert delta.trust == pytest.approx(0.016)
-    assert delta.attachment == pytest.approx(0.024)
+    trust_gain, attachment_gain = relationship.BOND_GAINS[UserAct.VENT_OTHER]
+    assert delta.trust == pytest.approx(trust_gain)
+    assert delta.attachment == pytest.approx(attachment_gain)
 
 
 def test_lone_rude_message_barely_costs_trust_but_irritation_rises_at_once() -> None:
@@ -122,7 +124,7 @@ def test_apology_halves_irritation_and_repairs_trust() -> None:
 def test_apology_without_irritation_is_a_plain_neutral_turn() -> None:
     delta = appraise(_state(irritation=0.0), UserAct.APOLOGY, Strength.MEDIUM)
 
-    assert delta.trust == pytest.approx(0.004)
+    assert delta.trust == pytest.approx(relationship.BOND_GAINS[UserAct.APOLOGY][0])
 
 
 def test_boundary_push_is_capped_at_medium_strength() -> None:
@@ -141,7 +143,8 @@ def test_lore_questions_stop_building_the_bond_past_the_neutral_cap() -> None:
 def test_attachment_waits_for_trust() -> None:
     delta = appraise(_state(trust=0.30), UserAct.AFFECTION, Strength.MEDIUM)
 
-    assert delta.attachment == pytest.approx(0.022 * 0.30 / 0.6)
+    gain = relationship.BOND_GAINS[UserAct.AFFECTION][1]
+    assert delta.attachment == pytest.approx(gain * 0.30 / relationship.ATTACHMENT_TRUST_REFERENCE)
 
 
 @pytest.mark.parametrize("act", [UserAct.RUDE, UserAct.CHITCHAT, UserAct.LORE_QUESTION])
@@ -208,3 +211,16 @@ def test_appraisal_does_not_mutate_the_state(
     appraise(state, act, strength)
 
     assert state.values() == before
+
+
+@pytest.mark.parametrize("strength", list(Strength))
+def test_appraisal_and_the_relationship_layer_share_one_bond_pace(strength: Strength) -> None:
+    state = _state()
+    delta = appraise(state, UserAct.AFFECTION, strength)
+    bond = relationship.advance_bond(
+        relationship.bond_from_state(state),
+        relationship.BondEvent(UserAct.AFFECTION, strength),
+        0.0,
+    )
+
+    assert delta.trust == pytest.approx(bond.trust - state.trust)

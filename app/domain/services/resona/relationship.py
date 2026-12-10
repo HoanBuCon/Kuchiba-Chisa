@@ -1,8 +1,9 @@
 """RESONA v2 relationship dynamics: bond gain, penalties and absence, all pure (EMO-001, EMO-008).
 
-Trust and attachment move by behaviour acts, not by a model-scored intensity. A leaky bucket caps
-how fast a day of chatting can build the bond, a negative ratio softens a lone bad label, and a
-peak-based floor keeps an earned bond from vanishing during an absence.
+Trust and attachment move by behaviour acts, not by a model-scored intensity. Pace follows the
+quality of each turn (act and strength), so a warm user bonds in days and a cold one in weeks; there
+is no daily cap. A short-lived leaky bucket only damps spam inside one sitting, a negative ratio
+softens a lone bad label, and a peak-based floor keeps an earned bond from vanishing in an absence.
 """
 
 from __future__ import annotations
@@ -15,16 +16,23 @@ from app.domain.services.resona import acts
 SECONDS_PER_HOUR = 3600.0
 SECONDS_PER_DAY = 86_400.0
 
-# Per-turn gain as (trust, attachment) before the strength factor.
+# Per-turn gain as (trust, attachment) before the strength factor. Sized so an average mix of
+# acts bonds from the floor to T5/A5 in about a week; a warmer mix is several times faster.
 BOND_GAINS: dict[str, tuple[float, float]] = {
-    acts.LORE_QUESTION: (0.004, 0.004),
-    acts.CHITCHAT: (0.006, 0.008),
-    acts.TEASE: (0.008, 0.014),
-    acts.AFFECTION: (0.012, 0.022),
-    acts.CONFIDE_SAD: (0.016, 0.024),
-    acts.VENT_OTHER: (0.016, 0.024),
-    acts.GOOD_NEWS: (0.008, 0.014),
-    acts.APOLOGY: (0.004, 0.004),
+    acts.LORE_QUESTION: (0.0016, 0.0016),
+    acts.CHITCHAT: (0.0024, 0.0032),
+    acts.TEASE: (0.0032, 0.0056),
+    acts.AFFECTION: (0.0048, 0.0088),
+    acts.CONFIDE_SAD: (0.0064, 0.0096),
+    acts.VENT_OTHER: (0.0064, 0.0096),
+    acts.GOOD_NEWS: (0.0032, 0.0056),
+    acts.APOLOGY: (0.0016, 0.0016),
+}
+# Wider than the shared strength factors so a heartfelt turn is worth several faint ones.
+GAIN_STRENGTH_FACTORS: dict[str, float] = {
+    acts.Strength.LOW: 0.45,
+    acts.Strength.MEDIUM: 1.0,
+    acts.Strength.HIGH: 1.8,
 }
 # Per-turn penalty as (trust, attachment) before strength, irritation and ratio scaling.
 BOND_PENALTIES: dict[str, tuple[float, float]] = {
@@ -32,9 +40,10 @@ BOND_PENALTIES: dict[str, tuple[float, float]] = {
     acts.BOUNDARY_PUSH: (0.02, 0.0),
 }
 
-BUCKET_CAPACITY_TRUST = 0.065
-BUCKET_CAPACITY_ATTACHMENT = 0.12
-BUCKET_HALF_LIFE_SEC = 8 * SECONDS_PER_HOUR
+# The bucket forgets within a sitting or two: it damps in-sitting spam but never limits a day.
+BUCKET_CAPACITY_TRUST = 0.12
+BUCKET_CAPACITY_ATTACHMENT = 0.22
+BUCKET_HALF_LIFE_SEC = 1.5 * SECONDS_PER_HOUR
 # Attachment follows trust: a stranger's warmth builds little closeness.
 ATTACHMENT_TRUST_REFERENCE = 0.6
 # Pure Q&A deepens each of trust and attachment only up to this level; chatting goes further.
@@ -148,6 +157,10 @@ def decay_bond(bond: BondState, elapsed_sec: float) -> BondState:
     )
 
 
+def gain_strength_factor(strength: str) -> float:
+    return GAIN_STRENGTH_FACTORS.get(strength, GAIN_STRENGTH_FACTORS[acts.DEFAULT_STRENGTH])
+
+
 def _through_bucket(gain: float, bucket: float, capacity: float) -> float:
     return gain * max(0.0, 1.0 - bucket / capacity)
 
@@ -161,7 +174,7 @@ def _gains(bond: BondState, event: BondEvent) -> tuple[float, float]:
     base = BOND_GAINS.get(event.act or "")
     if base is None:
         return 0.0, 0.0
-    factor = acts.strength_factor(event.strength)
+    factor = gain_strength_factor(event.strength)
     gate = min(1.0, bond.trust / ATTACHMENT_TRUST_REFERENCE)
     trust = _through_bucket(base[0] * factor, bond.bucket_trust, BUCKET_CAPACITY_TRUST)
     attachment = _through_bucket(

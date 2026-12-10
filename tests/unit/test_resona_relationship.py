@@ -10,6 +10,8 @@ from app.domain.services.resona import acts
 from app.domain.services.resona.relationship import (
     ABSENCE_GRACE_SEC,
     BUCKET_CAPACITY_TRUST,
+    BUCKET_HALF_LIFE_SEC,
+    GAIN_STRENGTH_FACTORS,
     NEUTRAL_CEILING,
     SECONDS_PER_DAY,
     TURN_CAP_ATTACHMENT,
@@ -36,6 +38,7 @@ ALL_ACTS = [
     acts.RUDE,
     acts.BOUNDARY_PUSH,
 ]
+SPAM_TURNS = 60
 unit = st.floats(min_value=0.0, max_value=1.0, allow_nan=False)
 bonds = st.builds(
     BondState,
@@ -65,15 +68,22 @@ def _bond(**values: float) -> BondState:
 
 def test_affection_raises_trust_and_attachment() -> None:
     after = advance_bond(_bond(trust=0.6, attachment=0.3), BondEvent(acts.AFFECTION, "medium"), 0)
-    assert after.trust == pytest.approx(0.612)
-    assert after.attachment == pytest.approx(0.3 + 0.022)
+    assert after.trust == pytest.approx(0.6 + 0.0048)
+    assert after.attachment == pytest.approx(0.3 + 0.0088)
 
 
 def test_strength_scales_the_gain() -> None:
     low = advance_bond(_bond(trust=0.6), BondEvent(acts.TEASE, "low"), 0)
     high = advance_bond(_bond(trust=0.6), BondEvent(acts.TEASE, "high"), 0)
-    assert high.trust - 0.6 == pytest.approx(0.008 * 1.3)
-    assert low.trust - 0.6 == pytest.approx(0.008 * 0.6)
+    assert high.trust - 0.6 == pytest.approx(0.0032 * GAIN_STRENGTH_FACTORS["high"])
+    assert low.trust - 0.6 == pytest.approx(0.0032 * GAIN_STRENGTH_FACTORS["low"])
+
+
+def test_a_heartfelt_turn_is_worth_several_faint_ones() -> None:
+    faint = advance_bond(_bond(trust=0.6), BondEvent(acts.CHITCHAT, "low"), 0)
+    heartfelt = advance_bond(_bond(trust=0.6), BondEvent(acts.AFFECTION, "high"), 0)
+    assert (heartfelt.trust - 0.6) >= 5 * (faint.trust - 0.6)
+    assert (heartfelt.attachment - 0) >= 5 * (faint.attachment - 0)
 
 
 def test_a_full_bucket_blocks_further_gain() -> None:
@@ -81,10 +91,20 @@ def test_a_full_bucket_blocks_further_gain() -> None:
     assert advance_bond(full, BondEvent(acts.AFFECTION, "high"), 0).trust == pytest.approx(0.6)
 
 
-def test_the_bucket_leaks_with_an_eight_hour_half_life() -> None:
-    leaked = decay_bond(_bond(bucket_trust=0.04, bucket_attachment=0.08), 8 * 3600)
+def test_the_bucket_forgets_within_a_sitting_or_two() -> None:
+    leaked = decay_bond(_bond(bucket_trust=0.04, bucket_attachment=0.08), BUCKET_HALF_LIFE_SEC)
     assert leaked.bucket_trust == pytest.approx(0.02)
     assert leaked.bucket_attachment == pytest.approx(0.04)
+    assert BUCKET_HALF_LIFE_SEC <= 2 * 3600
+
+
+def test_one_sitting_of_spam_is_damped_by_the_bucket() -> None:
+    bond = _bond(trust=0.6, attachment=0.4)
+    event = BondEvent(acts.AFFECTION, "high")
+    single = advance_bond(bond, event, 0).attachment - bond.attachment
+    for _ in range(SPAM_TURNS):
+        bond = advance_bond(bond, event, 0)
+    assert bond.attachment - 0.4 < 0.5 * SPAM_TURNS * single
 
 
 def test_attachment_gain_waits_for_trust() -> None:

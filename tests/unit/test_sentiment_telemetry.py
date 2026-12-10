@@ -114,8 +114,8 @@ async def test_commit_counts_labels_once_for_a_stored_turn_and_not_for_a_lost_ra
     commit = PostgresTurnCommit(_Context, telemetry=telemetry)
     sentiment = {"reaction": "cheerful_joy", "user_stance": "playful"}
 
-    await commit.commit(object(), "owner", sentiment)  # type: ignore[arg-type]
-    await commit.commit(object(), "owner", sentiment)  # type: ignore[arg-type]
+    await commit.commit(SimpleNamespace(question="hi"), "owner", sentiment)  # type: ignore[arg-type]
+    await commit.commit(SimpleNamespace(question="hi"), "owner", sentiment)  # type: ignore[arg-type]
 
     assert len(telemetry.counted) == 2
 

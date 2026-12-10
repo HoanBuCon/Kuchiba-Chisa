@@ -428,7 +428,7 @@ class GroundedComposer:
         return built.model_copy(
             update={
                 # Free text plus sentiment, the same reply shape as conversation.
-                "response_schema": ContextBuilder.get_response_schema(),
+                "response_schema": self._builder.get_response_schema(),
                 # Thinking mode drops the provider's JSON mode, so the reply loses its sentiment.
                 "rag_decisions": {**built.rag_decisions, "use_deep_thinking": False},
                 "temperature": LORE_TEMPERATURE,

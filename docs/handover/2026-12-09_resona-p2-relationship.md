@@ -47,3 +47,7 @@ Bảng vắng mặt từ đỉnh 1,0/1,0 (7/14/30/90/180 ngày) khớp thiết k
 ## 6. Việc còn lại
 
 - P3.2 (`appraisal`) thay ánh xạ stance bằng `user_act`; P4.1 dùng mood và `last_directive` cho câu chữ; duyệt tham số nhịp (Q1-Q3).
+
+## 7. Ghi chú thay đổi 2026-12-09: nhịp gắn bó theo chất lượng
+
+Chủ dự án chốt: "một tuần từ đáy lên đỉnh" là mức trung bình, không có trần theo ngày. Bucket 8 giờ trước đây là trần ngầm (người ấm áp nhất cũng cần 6-9 ngày). Nay bucket chỉ còn là lớp chống cày trong một phiên (capacity 0,12/0,22, half-life 1,5 giờ) và lượng cộng mỗi lượt tăng theo act và strength (hệ số riêng 0,45/1,0/1,8 trong `relationship.py`; `acts.STRENGTH_FACTORS` giữ nguyên cho phạt và mood). Kết quả mô phỏng: trung bình 6-7 ngày, người ấm áp 2-3 ngày, người nhiều lượt nhanh hơn, người chỉ chitchat nhẹ chậm hơn nhiều, chỉ lore vẫn dừng ở T3/A3. Hệ quả: người nhẹ (8 lượt/ngày, 3 ngày/tuần) mất hơn một tháng, quay lại sau vắng mặt cần nhiều lượt hơn trước. Chi tiết trong `docs/research/resona-v2-design.md` mục 4.4.

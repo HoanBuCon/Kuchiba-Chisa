@@ -5,7 +5,8 @@ from dataclasses import replace
 from typing import Any
 
 from app.domain.entities.emotion import EmotionState
-from app.domain.services.emotion_engine import EmotionEngine
+from app.domain.services.emotion_engine import EmotionDelta, EmotionEngine
+from app.domain.services.resona import acts, appraisal
 
 AMBIENT_CHANNELS = ("joy", "sadness", "irritation", "shyness", "curiosity", "comfort")
 
@@ -68,7 +69,12 @@ class AmbientMoodManager:
         """
         # A clock in the future gives zero elapsed time, so the engine's decay term is exactly zero.
         fresh = replace(before, updated_at=int(time.time() * 1000) + 60_000)
-        delta = EmotionEngine().update(fresh, sentiment_analysis=dict(sentiment))
+        # Only the legacy schema carries `reaction`; the act schema is appraised, not matrix-read.
+        if "reaction" in sentiment:
+            delta: EmotionDelta = EmotionEngine().update(fresh, sentiment_analysis=dict(sentiment))
+        else:
+            labels = acts.appraisal_labels(sentiment)
+            delta = appraisal.appraise(fresh, *labels) if labels else EmotionDelta()
         return {
             name: max(
                 -MAX_STIMULUS_PER_TURN,
