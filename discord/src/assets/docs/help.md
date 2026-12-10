@@ -5,7 +5,7 @@ Em là **Kuchiba Chisa**, học sinh tại **Startorch Academy**. Em luôn ở �
 ### 💡 Các Tính Năng Đột Phá
 • **Trí Tuệ Nhân Tạo Đa Tầng (Hybrid RAG & Multi-Memory 3.0):** Trò chuyện thông minh, giải đáp sâu sắc Lore Wuthering Waves, ghi nhớ ký ức cá nhân và tự động thu nạp tri thức/sự kiện chung của Server (`guild_memories`).
 • **3 Không Gian Kênh (3-Tier Channel Spaces):** Hỗ trợ kênh `Community` (nhóm đông người), `Semi-Private` (kênh 1-1 liên thông server) và `Private` (ốc đảo riêng tư cô lập 100%).
-• **Hệ Thống Cảm Xúc RESONA 3.1 & Khí Sắc Server:** 8 kênh cảm xúc liên tục cùng ma trận Khí sắc Môi trường (`Ambient Mood` phân rã 30 phút), giúp Chisa hòa nhập với không khí chung của phòng và bộc lộ cảm xúc chân thật với từng Senpai.
+• **Hệ Thống Cảm Xúc RESONA & Khí Sắc Server:** 8 kênh cảm xúc liên tục cùng ma trận Khí sắc Môi trường (`Ambient Mood` phân rã 30 phút), giúp Chisa hòa nhập với không khí chung của phòng và bộc lộ cảm xúc chân thật với từng Senpai.
 
 ---
 
@@ -28,7 +28,7 @@ Em là **Kuchiba Chisa**, học sinh tại **Startorch Academy**. Em luôn ở �
   * **`private`**: Ốc đảo 1-on-1 cô lập 100%. Ký ức và cảm xúc tại đây hoàn toàn tách biệt, không bị ảnh hưởng bởi bên ngoài.
   * *Cú pháp quản lý:* `/setup action:disable [channel]`, `/setup action:disable all:True`, `/setup action:list`.
 • 📖 **`/docs` hoặc `c!docs`**
-  Hiển thị tài liệu chi tiết về hệ thống cảm xúc RESONA 3.1, Khí sắc Môi trường và thang bậc quan hệ.
+  Hiển thị tài liệu chi tiết về hệ thống cảm xúc RESONA, Khí sắc Môi trường và thang bậc quan hệ.
 • 🌸 **`/about` hoặc `c!about`**
   Giới thiệu về Kuchiba Chisa, Forte, Resonator profile và công nghệ AI tích hợp.
 • ❓ **`/help` hoặc `c!help`**

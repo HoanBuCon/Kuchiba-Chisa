@@ -13,7 +13,7 @@ Em là **Kuchiba Chisa**, học sinh tại **Startorch Academy**. Em luôn sẵn
 
 ---
 
-### 🧠 2. Công Nghệ & Trí Tuệ AI (RESONA Engine & Multi-Memory 3.0)
+### 🧠 2. Công Nghệ & Trí Tuệ AI (RESONA Engine & Multi-Memory)
 • **Unified 10-Stage Hybrid RAG Pipeline:**
   Hệ thống xử lý đa tầng chuẩn Clean Architecture, kết hợp truy xuất Vector Search (Qdrant), Parent Document Store (PostgreSQL) và Web Search tự động. Hỗ trợ vận hành mượt mà cả chế độ hội thoại 1-1 (Direct) lẫn kênh chat nhóm cộng đồng đa người nói (Community Multi-Speaker).
 • **Kiến Trúc Đa Tầng Ký Ức (Multi-Memory 3.0):**
@@ -21,7 +21,7 @@ Em là **Kuchiba Chisa**, học sinh tại **Startorch Academy**. Em luôn sẵn
   - *Tri thức & Sự kiện Server (Guild Memories):* Tự động trích xuất và lưu trữ văn hóa, sự kiện, biệt danh chung của cả Server (có hạn dùng TTL tự hủy khi sự kiện kết thúc).
   - *Tóm tắt Chủ đề Kênh (Rolling Topic Summary):* Tự động nén mạch thảo luận 30 tin nhắn gần nhất thành bản tóm tắt súc tích, lưu trữ thời gian thực trên Redis.
   - *Live Transcript Compressor:* Nén và giữ trọn ngữ cảnh đối thoại nhiều người nói trong kênh Discord.
-• **Hệ Thống Cảm Xúc RESONA 3.1 (Relational & Environmental Synthesis):**
+• **Hệ Thống Cảm Xúc RESONA (Relational & Environmental Synthesis):**
   - Hệ thống 8 chiều cảm xúc liên tục (*Tin tưởng, Gắn bó, Ngại ngùng, Hiếu kỳ, Bình yên, Vui vẻ, Buồn bã, Khó chịu*).
   - Vận hành trên nhận diện hành vi của Senpai (*User Act, Strength*), khiên dỗi yêu (*Pout Shield* bảo vệ 100% Trust), và tự động trừng phạt các hành vi khiêu khích toxic.
   - **Khí Sắc Môi Trường Server (Ambient Mood Resonance):** Bầu không khí chung của cả phòng chat liên thông tự nhiên, phân rã hàm mũ theo thời gian thực ($T_{1/2} = 30\text{ phút}$).
