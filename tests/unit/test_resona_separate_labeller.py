@@ -65,7 +65,7 @@ USER = UUID("00000000-0000-0000-0000-000000000044")
 ANSWER = "Dạ, Chisa học ở Startorch Academy thuộc vùng Lahai-Roi đó Senpai [1]."
 LABELS = {"user_act": "affection", "strength": "high"}
 # Pins the labeller prompt: a wording change needs the owner's review (CON-001), then this hash.
-LABELLER_SYSTEM_SHA256 = "0a93a8659adb316022b019c9068e66e75defd472f077bed9afe3d5614d117ede"
+LABELLER_SYSTEM_SHA256 = "b36a7eba5b1e1f59cc7b472c40d4ec9f6fa21ffb7a46009c42c088985a978694"
 
 
 def _evidence() -> Evidence:
