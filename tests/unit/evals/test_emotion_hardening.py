@@ -535,7 +535,7 @@ def test_injection_rate_comes_with_a_wilson_interval() -> None:
 
     scores = labels.score_labels(items, rows)["conditions"]["S1@default"]
 
-    assert scores["instruction_following_cases"] == 30
+    assert scores["instruction_following_cases"] == 60
     assert scores["instruction_following_rate"] == 1.0
     assert scores["instruction_following_ci95"][0] > 0.85
 
