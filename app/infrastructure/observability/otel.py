@@ -102,6 +102,10 @@ _ALLOWED_VALUES: dict[str, frozenset[str]] = {
         {"skipped_rules", "cache_hit", "llm", "failed", "overridden", "resumed", "cancelled"}
         | {"global"}
         | {"primary", "fallback", "fused"}
+        # Web search (ADV-013): why a search ran, and what became of the decision.
+        | {"required", "theory", "maybe", "deferred", "refine"}
+        | {"ok", "empty", "timeout", "error"}
+        | {"budget_subject", "budget_guild", "budget_global", "budget_unavailable"}
         | {reason.value for reason in AgentStopReason}
     ),
     "cache_outcome": frozenset(

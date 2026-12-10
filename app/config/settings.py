@@ -275,13 +275,23 @@ class Settings(BaseSettings):
     )
     # Citations v2 (GRD-001, ADV-013): server-numbered [n] in answers and structured web sources.
     CHAT_CITATIONS_V2: bool = True
-    ADV_WEB_TIMEOUT_SECONDS: float = Field(default=2.5, gt=0, le=10.0)
+    # Outer waits; the provider's own timeout (TAVILY_TIMEOUT_SECONDS) must stay below the base.
+    ADV_WEB_TIMEOUT_SECONDS: float = Field(default=3.5, gt=0, le=10.0)
     # Searches a turn depends on (theory, required need) run beside retrieval and may wait longer.
     ADV_WEB_PATIENT_TIMEOUT_SECONDS: float = Field(default=4.0, gt=0, le=10.0)
+    TAVILY_TIMEOUT_SECONDS: float = Field(default=3.0, gt=0, le=10.0)
     ADV_WEB_MAX_RESULTS: int = Field(default=3, ge=1, le=5)
     # Theory questions keep more hits so community posts and wiki pages both fit.
     ADV_WEB_THEORY_MAX_RESULTS: int = Field(default=5, ge=1, le=5)
+    # News and theory results go stale in hours; canon lookups only change with a game version.
     ADV_WEB_CACHE_TTL_SECONDS: int = Field(default=3_600, ge=0, le=86_400)
+    ADV_WEB_CANON_CACHE_TTL_SECONDS: int = Field(default=86_400, ge=0, le=604_800)
+    # Paid-search budget (ADV-013); a denied search answers from the corpus alone.
+    ADV_WEB_BUDGET_ENABLED: bool = True
+    ADV_WEB_BUDGET_WINDOW_SECONDS: int = Field(default=3_600, ge=60, le=86_400)
+    ADV_WEB_BUDGET_PER_SUBJECT: int = Field(default=20, ge=1)
+    ADV_WEB_BUDGET_PER_GUILD: int = Field(default=100, ge=1)
+    ADV_WEB_BUDGET_GLOBAL_PER_MINUTE: int = Field(default=30, ge=1)
     # Short-term context of a v2 turn: the newest turns that fit this window (CONV-002).
     CHAT_HISTORY_TOKEN_BUDGET: int = Field(default=1_500, ge=200, le=16_000)
     # Turns not yet summarized beyond this many tokens queue a rolling summary (CONV-003).
@@ -444,6 +454,13 @@ class Settings(BaseSettings):
             self.GOOGLE_OAUTH_REDIRECT_URI = google
         if not (self.DISCORD_OAUTH_REDIRECT_URI or "").strip():
             self.DISCORD_OAUTH_REDIRECT_URI = discord
+        return self
+
+    @model_validator(mode="after")
+    def validate_provider_timeout_below_outer(self) -> Settings:
+        """The outer wait must not cut a provider call that would still have succeeded."""
+        if self.TAVILY_TIMEOUT_SECONDS >= self.ADV_WEB_TIMEOUT_SECONDS:
+            raise ValueError("TAVILY_TIMEOUT_SECONDS must be below ADV_WEB_TIMEOUT_SECONDS")
         return self
 
     @model_validator(mode="after")

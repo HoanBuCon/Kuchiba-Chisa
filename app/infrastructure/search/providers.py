@@ -52,7 +52,7 @@ class TavilySearchProvider(ISearchProvider):
             res = await self._http_client.post(
                 "https://api.tavily.com/search",
                 json=body,
-                timeout=3.5,
+                timeout=settings.TAVILY_TIMEOUT_SECONDS,
                 headers=COMMON_HEADERS
             )
             if res.status_code == 200:

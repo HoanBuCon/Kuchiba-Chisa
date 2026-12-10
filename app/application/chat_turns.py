@@ -142,6 +142,7 @@ from app.domain.services.knowledge.web_context import (
     TIER_WEB_OTHER,
     WebContext,
     WebFindings,
+    WebReason,
     WebSource,
 )
 from app.domain.services.remember_intent import remember_request
@@ -277,6 +278,8 @@ class TurnRequest:
     reference_note: str | None = None
     # Set only for a guild channel in community mode, from a verified workload (CONV-005).
     community: CommunityRequest | None = None
+    # The Discord guild, so one server cannot spend the whole web-search budget (ADV-013).
+    guild_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -407,6 +410,12 @@ def _defers_web(understood: Understanding) -> bool:
 
 def _corpus_is_strong(found: AdvancedEvidence) -> bool:
     return bool(found.listed) or (bool(found.evidence) and not found.abstain)
+
+
+def _speculative_reason(plan: _TurnPlan) -> WebReason:
+    if plan.web_theory:
+        return WebReason.THEORY
+    return WebReason.REQUIRED if plan.web_required else WebReason.MAYBE
 
 
 def _late_web_query(plan: _TurnPlan, found: AdvancedEvidence) -> str:
@@ -862,7 +871,7 @@ class AdvancedTurnService:
         steps: AdvancedSteps,
     ) -> AsyncIterator[TurnEvent | _Gathered]:
         """Retrieves lore beside the speculative web search, announcing each step as it goes."""
-        web_task = self._start_web(plan)
+        web_task = self._start_web(request, plan)
         try:
             yield _advanced_step(steps.started(RETRIEVE))
             if web_task is not None:
@@ -875,7 +884,7 @@ class AdvancedTurnService:
             late_web = web_task is None and self._web is not None and bool(late_query)
             if late_web:
                 yield _advanced_step(steps.started(WEB))
-            web = await self._join_web(web_task, plan, late_query, found, budget)
+            web = await self._join_web(web_task, request, plan, late_query, found, budget)
             if web_task is not None or late_web:
                 yield _advanced_step(_web_outcome(steps, web))
             yield _Gathered(found, web)
@@ -917,19 +926,38 @@ class AdvancedTurnService:
             web_sources=web.sources,
         )
 
-    def _start_web(self, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
+    def _start_web(self, request: TurnRequest, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
         if self._web is None or not plan.web_query or plan.web_deferred:
             return None
         search = self._search_web(
-            self._web, plan.web_query, plan.web_theory, patient=plan.web_required
+            self._web,
+            request,
+            plan.web_query,
+            _speculative_reason(plan),
+            wide=plan.web_theory,
+            patient=plan.web_required,
         )
         return asyncio.create_task(search)
 
     async def _search_web(
-        self, web: WebContext, query: str, wide: bool = False, *, patient: bool = False
+        self,
+        web: WebContext,
+        request: TurnRequest,
+        query: str,
+        reason: WebReason,
+        *,
+        wide: bool = False,
+        patient: bool = False,
     ) -> WebFindings:
         with self._telemetry.step(WEB_SEARCH_STEP) as span:
-            findings = await web.find(query, wide=wide, patient=patient)
+            findings = await web.find(
+                query,
+                wide=wide,
+                patient=patient,
+                reason=reason,
+                owner=request.owner,
+                guild=request.guild_id,
+            )
             span.set_web_search(len(findings.sources), findings.timed_out)
             if findings.degraded:
                 span.set_status("degraded")
@@ -938,6 +966,7 @@ class AdvancedTurnService:
     async def _join_web(
         self,
         task: asyncio.Task[WebFindings] | None,
+        request: TurnRequest,
         plan: _TurnPlan,
         late_query: str,
         found: AdvancedEvidence,
@@ -947,7 +976,10 @@ class AdvancedTurnService:
             # Refine (ADV-012) or a deferred maybe-need sends the question to the web late.
             if self._web is None or not late_query:
                 return WebFindings()
-            findings = await self._search_web(self._web, late_query, plan.web_theory)
+            reason = WebReason.REFINE if found.web_query else WebReason.DEFERRED
+            findings = await self._search_web(
+                self._web, request, late_query, reason, wide=plan.web_theory
+            )
         elif not plan.web_required and _corpus_is_strong(found):
             task.cancel()
             return WebFindings()
@@ -1320,6 +1352,8 @@ class AdvancedTurnService:
                 "response": record.answer,
                 "citations": list(record.citations),
                 "status": record.status,
+                # Content-free reason codes, so a client can say the latest web check failed.
+                "degraded": list(record.degraded),
                 "replayed": replayed,
                 "image": image,
                 "emotions": emotion.values() if emotion else None,
