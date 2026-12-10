@@ -101,7 +101,6 @@ def _paid_options(parser: argparse.ArgumentParser, concurrency: int) -> None:
     parser.add_argument("--max-usd", type=float, default=cost.DEFAULT_MAX_USD)
     parser.add_argument(
         "--estimate-only",
-        "--dry-run",
         action="store_true",
         help="print the estimate and stop, with no LLM call",
     )
