@@ -30,6 +30,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-11 | Đánh giá | [Bộ B: kỳ vọng hai tầng, họ đồng cảm, kỳ vọng trêu ở T1 (EMO-002, ADR-0010)](2026-12-11_emotion-eval-expectations.md) |
 | 2026-12-11 | R6 | [Tắt v1, bật mọi cờ v2 mặc định (R6-05a, ADR-0010, ADV-*)](2026-12-11_flags-v2-default.md) |
 | 2026-12-11 | Triển khai | [Siết CI (quyền token, ghim SHA, npm audit) và Docker (cap_drop, collector non-root) (STD-SEC-006, MON-006)](2026-12-11_p3-ci-docker-hardening.md) |
+| 2026-12-11 | Bảo mật | [P4: ảnh người dùng qua link ký, SSRF ảnh ghim IP (SEC-05, KNW-010)](2026-12-11_p4-image-ssrf.md) |
 | 2026-12-11 | Persona | [Mô tả năng lực phân tích không trích dẫn từ ngữ của nó (CON-001, STD-AI-003)](2026-12-11_persona-ability-words.md) |
 | 2026-12-10 | RESONA | [Gọi gán nhãn `user_act` riêng, không persona, sau cờ `RESONA_V3_SEPARATE_LABELLER` (EMO-002, STD-AI-001, MON-013)](2026-12-10_resona-separate-labeller.md) |
 | 2026-12-10 | Web | [Định tuyến web của Advanced: hoãn tìm kiếm khi chỉ "có thể" cần, timeout kiên nhẫn (ADV-003, ADV-013)](2026-12-10_web-routing.md) |

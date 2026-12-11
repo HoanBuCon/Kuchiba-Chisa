@@ -15,6 +15,7 @@ from app.application.dependencies import (
     get_chat_engine,
     get_clear_user_memory_use_case,
     get_memory_policy_service,
+    get_uploaded_image_service,
 )
 from app.application.security.authorization import AuthorizationError, AuthorizationPolicy
 from app.application.security.chat_admission import ChatAdmissionControl
@@ -35,6 +36,7 @@ from app.interface.api.dependencies.chat_admission import (
     deny_workload_account_target,
 )
 from app.interface.api.dependencies.security import CurrentPrincipal, require_scope
+from app.interface.api.schemas.attachments import signed_attachment_manifests
 from app.interface.api.schemas.chat import (
     ChatRequest,
     ChatResponse,
@@ -132,7 +134,12 @@ async def _run_chat_request(
         reply_text = execution.reply_text
         emotions = execution.emotions
         images_processed = execution.images_processed
-        attached_images = execution.attached_images
+        attached_images = [
+            manifest.model_dump()
+            for manifest in signed_attachment_manifests(
+                execution.attached_images, get_uploaded_image_service()
+            )
+        ]
         citation_ids = execution.citation_ids
         # The live loop-thinking signal came from the removed visualizer tracker (MON-060).
         loop_thinking_activated = False
