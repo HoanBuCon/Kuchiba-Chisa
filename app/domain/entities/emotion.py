@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from uuid import UUID
 
 EMOTION_DIMENSIONS = (
@@ -11,6 +11,21 @@ EMOTION_DIMENSIONS = (
     "curiosity",
     "comfort",
 )
+
+
+@dataclass(frozen=True)
+class ReadContext:
+    """How a stored state is read into a prompt; never persisted, compared or serialised.
+
+    `posture_rules` turns on the RESONA v3 cause-first posture rules. `speaker` is the speaker's own
+    stored state when this state blends in a room's mood; None means the state is the speaker's own.
+    """
+
+    posture_rules: bool = False
+    speaker: "EmotionState | None" = None
+
+
+STORED_READ = ReadContext()
 
 
 @dataclass
@@ -35,10 +50,12 @@ class EmotionState:
     # Reunion sitting (B4): the gap that opened it and the user messages sent since.
     reunion_absence_hours: float = 0.00
     reunion_messages: int = 0
-    # Read view only, never stored: the RESONA v3 mood flag turns the cause-first posture rules on.
-    posture_rules: bool = False
-    # Read view only: the speaker's own state when `self` blends in a room's mood (guild turns).
-    speaker: "EmotionState | None" = None
+    # Not a stored field: it is left out of equality and repr, and repositories never map it.
+    read: ReadContext = field(default=STORED_READ, compare=False, repr=False)
+
+    def read_with(self, **changes: object) -> "EmotionState":
+        """A copy of this state to be read under a different `ReadContext`."""
+        return replace(self, read=replace(self.read, **changes))
 
     def values(self) -> dict[str, float]:
         """The eight RESONA dimensions by name."""

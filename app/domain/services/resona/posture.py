@@ -507,10 +507,11 @@ _FAMILIES: tuple[tuple[Family, Chooser], ...] = (
 def pick_posture(emotion: EmotionState) -> Posture:
     """The posture for this state; in a guild the family follows the speaker's own state.
 
-    `emotion.speaker` holds the speaker's personal channels when `emotion` blends in the room, so
-    a bystander never inherits another member's hostility; the room only shades the magnitudes.
+    `emotion.read.speaker` holds the speaker's personal channels when `emotion` blends in the
+    room, so a bystander never inherits another member's hostility; the room only shades the
+    magnitudes.
     """
-    own = Snapshot.of(emotion.speaker if emotion.speaker is not None else emotion)
+    own = Snapshot.of(emotion.read.speaker if emotion.read.speaker is not None else emotion)
     felt = Snapshot.of(emotion)
     for family, choose in _FAMILIES:
         rung = choose(own, felt)

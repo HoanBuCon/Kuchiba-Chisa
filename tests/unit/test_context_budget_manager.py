@@ -6,10 +6,10 @@ import uuid
 import pytest
 
 from app.config.settings import invalidate_settings_cache
+from app.domain.entities.emotion import EmotionState
 from app.domain.services.budget_mode import BudgetMode
 from app.domain.services.context_budget_manager import ContextBudgetManager
 from app.domain.services.context_builder import ContextBuilder
-from app.infrastructure.database.models.emotion_state import EmotionState
 from app.shared.utils.token_estimator import TokenEstimator
 
 

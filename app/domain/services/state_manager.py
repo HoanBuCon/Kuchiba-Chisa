@@ -256,9 +256,39 @@ _CAPTIONS: dict[Rung, str] = {
 
 
 
-def _uses_posture_rules(emotion: EmotionState) -> bool:
-    """False for any state not read under the v3 mood flag, including lightweight stand-ins."""
-    return getattr(emotion, "posture_rules", False) is True
+# The mood label the v3 posture path shows, by rung; the hostile family is Hurt, or Annoyed below
+# COOL_TRUST. The empathic rungs keep the legacy "Sad" label until the owner approves a new one.
+_POSTURE_MOODS: dict[Rung, str] = {
+    Rung.SWEET_GAP_MOE: "Flustered Affection",
+    Rung.VULNERABLE_CONFIDING: "Sad",
+    Rung.AFFECTIONATE_POUT: "Playful Pout",
+    Rung.FLUSTERED_SWEETNESS: "Flustered Affection",
+    Rung.RELAXED_WONDER: "Curious",
+    Rung.PEAK: "Happy",
+    Rung.EXTREME_FURY: "Annoyed",
+    Rung.SEVERE_INDIGNATION: "Annoyed",
+    Rung.POUTING_FRUSTRATION: "Annoyed",
+    Rung.DISTANT_DISPLEASURE: "Annoyed",
+    Rung.MILD_PLAYFUL_POUT: "Playful Pout",
+    Rung.MILD_ANNOYANCE: "Annoyed",
+    Rung.GUARDED_SUSPICION: "Calm",
+    Rung.DEEP_SORROW: "Sad",
+    Rung.PENSIVE_MELANCHOLY: "Sad",
+    Rung.OVERWHELMED_TENSE: "Sad",
+    Rung.JOYFUL_BLUSH: "Flustered Affection",
+    Rung.CHEERFUL_BRIGHT: "Happy",
+    Rung.SHY_BLUSH: "Flustered Affection",
+    Rung.HYPER_EXCITED: "Curious",
+    Rung.CURIOUS_INTEREST: "Curious",
+    Rung.SANCTUARY_ZEN: "Calm",
+    Rung.COZY_WARMTH: "Calm",
+    Rung.CLASSIC_KUUDERE: "Calm",
+    Rung.HURT_WITHDRAWAL: "Hurt",
+    Rung.TENDER_CONCERN: "Sad",
+    Rung.STEADY_PRESENCE: "Sad",
+}
+_HOSTILE_MOOD_WITHOUT_TRUST = "Annoyed"
+_HOSTILE_MOOD_WITH_TRUST = "Hurt"
 
 
 class StateManager:
@@ -466,13 +496,17 @@ class StateManager:
 
     @classmethod
     def get_mood(cls, emotion: EmotionState) -> str:
+        if emotion.read.posture_rules:
+            return cls._posture_mood(emotion)
+        return cls._legacy_mood(emotion)
+
+    @staticmethod
+    def _legacy_mood(emotion: EmotionState) -> str:
         shyness_val = getattr(emotion, "shyness", 0.0)
         shyness = float(shyness_val) if shyness_val is not None else 0.0
         curiosity_val = getattr(emotion, "curiosity", 0.10)
         curiosity = float(curiosity_val) if curiosity_val is not None else 0.10
         if emotion.irritation >= 0.40:
-            if _uses_posture_rules(emotion) and pick_posture(emotion).family is Family.HOSTILE:
-                return "Hurt" if emotion.trust >= COOL_TRUST else "Annoyed"
             return "Playful Pout" if (emotion.trust >= 0.60 and emotion.attachment >= 0.20) else "Annoyed"
         elif emotion.sadness >= 0.40:
             return "Sad"
@@ -483,6 +517,14 @@ class StateManager:
         elif emotion.joy >= 0.40:
             return "Happy"
         return "Calm"
+
+    @staticmethod
+    def _posture_mood(emotion: EmotionState) -> str:
+        posture = pick_posture(emotion)
+        if posture.family is Family.HOSTILE:
+            warm = emotion.trust >= COOL_TRUST
+            return _HOSTILE_MOOD_WITH_TRUST if warm else _HOSTILE_MOOD_WITHOUT_TRUST
+        return _POSTURE_MOODS[posture.rung]
 
     # ── Directive wording by rung (CON-001: the legacy texts are verbatim) ──────
     @classmethod
@@ -505,7 +547,7 @@ class StateManager:
     @classmethod
     def posture_of(cls, emotion: EmotionState) -> Posture:
         """The posture the prompt carries: cause-first under the v3 flag, else the old ladder."""
-        return pick_posture(emotion) if _uses_posture_rules(emotion) else legacy_posture(emotion)
+        return pick_posture(emotion) if emotion.read.posture_rules else legacy_posture(emotion)
 
     @classmethod
     def _reunion_block(
@@ -535,7 +577,7 @@ class StateManager:
         posture = cls.posture_of(emotion)
         reunion = cls._reunion_block(emotion, attachment_val, elapsed_hours)
         circadian = "" if posture.mutes_circadian else cls._circadian_block(now)
-        return reunion + circadian + cls._render(posture, _uses_posture_rules(emotion))
+        return reunion + circadian + cls._render(posture, emotion.read.posture_rules)
 
     @classmethod
     def _circadian_block(cls, now: datetime | None) -> str:
@@ -557,7 +599,7 @@ class StateManager:
 
     @classmethod
     def _mood_label(cls, emotion: EmotionState) -> str:
-        if _uses_posture_rules(emotion):
+        if emotion.read.posture_rules:
             posture = pick_posture(emotion)
             return posture.title if posture.kind is Kind.DYAD else cls.get_mood(emotion)
         dyad = cls.get_emotional_dyad(emotion)

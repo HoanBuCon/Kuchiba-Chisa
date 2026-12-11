@@ -46,7 +46,7 @@ def intimacy_tier(state: EmotionState) -> IntimacyTier:
 
 
 def _pulled_down(state: EmotionState) -> bool:
-    if state.posture_rules:
-        own = state.speaker if state.speaker is not None else state
+    if state.read.posture_rules:
+        own = state.read.speaker if state.read.speaker is not None else state
         return Snapshot.of(own).hostile or own.irritation >= HOSTILE_IRRITATION
     return state.irritation >= ANGRY_IRRITATION or state.mood_valence < 0.0

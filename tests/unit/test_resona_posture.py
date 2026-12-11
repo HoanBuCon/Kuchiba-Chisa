@@ -26,7 +26,7 @@ from app.domain.services.resona.posture import (
     pick_posture,
 )
 from app.domain.services.resona.turn_update import build_mutation, hold_for_read, pick_directive
-from app.domain.services.state_manager import StateManager
+from app.domain.services.state_manager import _POSTURE_MOODS, StateManager
 
 NOW_MS = 1_700_000_000_000
 NOON = datetime(2026, 1, 1, 12, 0)
@@ -37,7 +37,7 @@ GAP = 75.0
 
 
 def _state(**values) -> EmotionState:
-    return EmotionState(user_id=uuid4(), updated_at=NOW_MS, posture_rules=True, **values)
+    return EmotionState(user_id=uuid4(), updated_at=NOW_MS, **values).read_with(posture_rules=True)
 
 
 def _rung(**values) -> Rung:
@@ -344,7 +344,7 @@ def test_intimacy_drops_under_hostility_or_strong_irritation_only() -> None:
 
 
 def test_the_legacy_intimacy_rule_is_untouched_without_the_v3_flag() -> None:
-    legacy = replace(_state(irritation=0.35, trust=0.8, attachment=0.6), posture_rules=False)
+    legacy = _state(irritation=0.35, trust=0.8, attachment=0.6).read_with(posture_rules=False)
     assert intimacy_tier(legacy) is IntimacyTier.K1
     assert intimacy_tier(replace(legacy, irritation=0.0, mood_valence=-0.1)) is IntimacyTier.K1
 
@@ -370,7 +370,7 @@ def test_the_circadian_block_stays_for_other_postures() -> None:
 
 def test_a_guild_bystander_does_not_inherit_the_rooms_irritation() -> None:
     own = _state(trust=0.8, attachment=0.5)
-    blended = replace(own, speaker=own, irritation=0.3)
+    blended = replace(own, irritation=0.3).read_with(speaker=own)
     assert pick_posture(blended).family is not Family.PLAYFUL
     assert pick_posture(blended).rung is not Rung.MILD_PLAYFUL_POUT
     assert intimacy_tier(blended) is IntimacyTier.K2
@@ -378,7 +378,7 @@ def test_a_guild_bystander_does_not_inherit_the_rooms_irritation() -> None:
 
 def test_a_guild_speaker_who_is_hostile_keeps_the_hostile_family() -> None:
     own = _state(trust=0.8, attachment=0.5, negative_ratio=0.4, irritation=0.5)
-    blended = replace(own, speaker=own, irritation=0.6)
+    blended = replace(own, irritation=0.6).read_with(speaker=own)
     assert pick_posture(blended).family is Family.HOSTILE
 
 
@@ -454,7 +454,7 @@ def test_flags_off_directive_caption_mood_and_state_block_are_byte_identical() -
 
 def test_the_flags_off_state_never_uses_the_v3_rules() -> None:
     state = EmotionState(user_id=uuid4(), irritation=0.5, trust=0.8, attachment=0.4)
-    assert state.posture_rules is False
+    assert state.read.posture_rules is False
     assert legacy_rung(state) is Rung.AFFECTIONATE_POUT
     assert "Affectionate Pout" in StateManager.get_unified_directive(state, 0.4, 0.0, NOON)
 
@@ -496,9 +496,12 @@ def test_the_approved_directive_texts_are_verbatim(rung) -> None:
 
 
 def test_the_approved_captions_are_verbatim() -> None:
-    assert StateManager.get_emotion_summary_caption(
-        _state(negative_ratio=0.4, irritation=0.5, trust=0.8)
-    ) == "🌫️ Chisa đang bị tổn thương, lặng lẽ giữ khoảng cách với Senpai."
+    assert (
+        StateManager.get_emotion_summary_caption(
+            _state(negative_ratio=0.4, irritation=0.5, trust=0.8)
+        )
+        == "🌫️ Chisa đang bị tổn thương, lặng lẽ giữ khoảng cách với Senpai."
+    )
     assert (
         StateManager.get_emotion_summary_caption(_state(sadness=0.4, trust=0.5))
         == "🫖 Chisa đang lắng nghe và lo lắng cho Senpai."
@@ -512,4 +515,16 @@ def test_the_approved_captions_are_verbatim() -> None:
 def test_every_mutation_field_is_still_a_dataclass_field_of_the_entity_pair() -> None:
     state_fields = {f.name for f in fields(EmotionState)}
     assert {"reunion_absence_hours", "reunion_messages"} <= state_fields
-    assert {"posture_rules", "speaker"} <= state_fields
+    assert "read" in state_fields
+
+
+def test_the_read_context_is_never_compared_or_shown() -> None:
+    plain = EmotionState(user_id=UUID(int=1))
+    read = plain.read_with(posture_rules=True, speaker=plain)
+    assert read == plain
+    assert "read" not in repr(read)
+    assert read.read.speaker is plain and plain.read.speaker is None
+
+
+def test_every_rung_has_a_posture_mood_label() -> None:
+    assert set(_POSTURE_MOODS) == set(Rung)

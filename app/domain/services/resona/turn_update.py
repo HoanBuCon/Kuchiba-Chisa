@@ -21,13 +21,13 @@ _MS_PER_SECOND = 1000
 
 def pick_directive(emotion: EmotionState) -> str:
     """The behavioural directive text the prompt would carry for this state under the v3 rules."""
-    rules = replace(emotion, posture_rules=True)
+    rules = emotion.read_with(posture_rules=True)
     return StateManager.get_unified_directive(rules, emotion.attachment, 0.0, _REFERENCE_NOW)
 
 
 def hold_for_read(emotion: EmotionState) -> EmotionState:
     """The state to show the prompt: v3 posture rules, with hysteresis near a directive's edge."""
-    shown = replace(emotion, posture_rules=True)
+    shown = emotion.read_with(posture_rules=True)
     held = mood.hold_directive(shown, emotion.last_directive, pick_directive)
     # The nudge only steadies wording; it must never move how close Chisa lets Senpai get.
     return held if intimacy_tier(held) == intimacy_tier(shown) else shown
