@@ -44,12 +44,21 @@ def _row(name: str, summary: Summary) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
-def _gate_row(gate: GateResult) -> str:
+def _gate_number(gate: GateResult, value: float | None) -> str:
+    """Requirement gates mix dollars, milliseconds and ratios, so they print the exact number."""
+    if gate.requirement and value is not None:
+        return f"{value:.4g}"
+    return _cell(value)
+
+
+def gate_row(gate: GateResult) -> str:
     verdict = {None: "n/a", True: "pass", False: "FAIL"}[gate.passed]
     scope = "blocking" if gate.blocking else f"report only (n={gate.n_scored})"
+    bound = "≤" if gate.ceiling else "≥"
+    name = f"{gate.metric} ({gate.requirement})" if gate.requirement else gate.metric
     return (
-        f"| {gate.category} | {gate.metric} | ≥ {gate.floor:.2f} | {_cell(gate.value)} "
-        f"| {verdict} | {scope} |"
+        f"| {gate.category} | {name} | {bound} {_gate_number(gate, gate.floor)} "
+        f"| {_gate_number(gate, gate.value)} | {verdict} | {scope} |"
     )
 
 
@@ -72,7 +81,7 @@ def render_markdown(report: Report) -> str:
         "",
         "| Category | Metric | Floor | Value | Verdict | Scope |",
         "|---|---|---|---|---|---|",
-        *[_gate_row(gate) for gate in report.gates],
+        *[gate_row(gate) for gate in report.gates],
         "",
         f"Manual review sample: {', '.join(report.manual_review) or 'none'}.",
         f"Unverified ground truth: {len(report.unverified_cases)} cases.",

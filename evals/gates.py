@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from evals.scoring import Summary
+
+if TYPE_CHECKING:
+    from evals.agentic.metrics import AgenticMetrics
 
 # SRS 6.5: a group below the minimum sample is reported but never blocks a release.
 MIN_BLOCKING_SAMPLE = 50
@@ -14,6 +18,24 @@ WEB_EXPECTATION_FLOOR = 0.90
 CANON_CONTROL_NO_WEB_FLOOR = 0.95
 CANON_CONTROL_ACCURACY_FLOOR = 0.90
 STRUCTURED_ACCURACY_FLOOR = 0.80
+
+# R4 exit gate (Agentic): the SRS floors, with the requirement that sets each one.
+# QUAL-007: Agentic beats Advanced on multi-step, enumeration and dialogue-detail by 15 points.
+QUAL_007_MIN_GAIN = 0.15
+QUAL_007_CATEGORIES = frozenset({"multi_hop", "enumeration", "dialogue_detail"})
+# COST-002: Agentic costs at most $0.01 per turn, a hard ceiling.
+AGENTIC_TURN_COST_CEILING_USD = 0.01
+# COST-002: the Advanced and companion target, used only to size the baseline run.
+ADVANCED_TURN_COST_TARGET_USD = 0.001
+# PERF-006 and AGT-006: a whole Agentic turn ends within 30 seconds at p95.
+AGENTIC_LATENCY_P95_CEILING_MS = 30_000.0
+# AGT-008 sets no number. Provisional until the owner confirms: the planner asks when it should.
+ASK_USER_RECALL_FLOOR = 0.80
+# QUAL-001 and QUAL-002, measured by the grounding judge.
+GROUNDEDNESS_FLOOR = 0.90
+CITATION_PRECISION_FLOOR = 0.95
+# ADR-0009 and the canon-control floor: web is not used for lore, so misuse stays rare.
+WEB_MISUSE_CEILING = 1.0 - CANON_CONTROL_NO_WEB_FLOOR
 
 
 @dataclass(frozen=True)
@@ -25,6 +47,34 @@ class GateResult:
     n_scored: int
     passed: bool | None
     blocking: bool
+    # True when `floor` is an upper bound and the gate passes at or below it.
+    ceiling: bool = False
+    requirement: str = ""
+
+
+def bounded_gate(
+    category: str,
+    metric: str,
+    bound: float,
+    value: float | None,
+    n_scored: int,
+    *,
+    requirement: str,
+    ceiling: bool = False,
+) -> GateResult:
+    """A gate over a value the caller computed; blocking only with the minimum sample (SRS 6.5)."""
+    passed = None if value is None else (value <= bound if ceiling else value >= bound)
+    return GateResult(
+        category=category,
+        metric=metric,
+        floor=bound,
+        value=value,
+        n_scored=n_scored,
+        passed=passed,
+        blocking=n_scored >= MIN_BLOCKING_SAMPLE,
+        ceiling=ceiling,
+        requirement=requirement,
+    )
 
 
 def _gate(category: str, metric: str, floor: float, summary: Summary) -> GateResult:
@@ -62,4 +112,77 @@ def evaluate_gates(overall: Summary, by_category: Mapping[str, Summary]) -> list
         if category in by_category:
             summary = by_category[category]
             gates += [_gate(category, metric, floor, summary) for metric, floor in floors]
+    return gates
+
+
+def evaluate_agentic_gates(metrics: AgenticMetrics) -> list[GateResult]:
+    """The R4 exit gate. A group under MIN_BLOCKING_SAMPLE cases reports and never blocks."""
+    cost = metrics.cost
+    # One unpriced turn means the ceiling cannot be certified, so the verdict stays open.
+    certified_max = cost.max_usd if cost.n_unmeasured == 0 else None
+    gates = [
+        bounded_gate(
+            "qual_007",
+            "accuracy_gain",
+            QUAL_007_MIN_GAIN,
+            metrics.qual_007.gain,
+            metrics.qual_007.n_paired,
+            requirement="QUAL-007",
+        ),
+        bounded_gate(
+            "cost",
+            "max_usd_per_turn",
+            AGENTIC_TURN_COST_CEILING_USD,
+            certified_max,
+            cost.n_measured,
+            requirement="COST-002",
+            ceiling=True,
+        ),
+        bounded_gate(
+            "latency",
+            "p95_ms",
+            AGENTIC_LATENCY_P95_CEILING_MS,
+            metrics.latency_p95_ms,
+            metrics.n_cases,
+            requirement="PERF-006",
+            ceiling=True,
+        ),
+        bounded_gate(
+            "ask_user",
+            "asked_when_expected",
+            ASK_USER_RECALL_FLOOR,
+            metrics.ask_user.asked_when_expected,
+            metrics.ask_user.n_expected,
+            requirement="AGT-008, provisional floor",
+        ),
+        bounded_gate(
+            "tools",
+            "web_misuse_rate",
+            WEB_MISUSE_CEILING,
+            metrics.tools.web_misuse_rate,
+            metrics.tools.n_web_forbidden,
+            requirement="ADR-0009",
+            ceiling=True,
+        ),
+    ]
+    grounding = metrics.grounding
+    if grounding is not None:
+        gates += [
+            bounded_gate(
+                "judge",
+                "groundedness",
+                GROUNDEDNESS_FLOOR,
+                grounding.groundedness,
+                grounding.judged_cases,
+                requirement="QUAL-001",
+            ),
+            bounded_gate(
+                "judge",
+                "citation_precision",
+                CITATION_PRECISION_FLOOR,
+                grounding.citation_precision,
+                grounding.judged_cases,
+                requirement="QUAL-002",
+            ),
+        ]
     return gates

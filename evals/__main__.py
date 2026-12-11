@@ -1,4 +1,4 @@
-"""CLI: ``python -m evals validate`` or ``python -m evals run --base-url URL``."""
+"""CLI: ``python -m evals validate``, ``run --base-url URL`` or ``agentic --base-url URL``."""
 
 from __future__ import annotations
 
@@ -10,12 +10,15 @@ from pathlib import Path
 
 import httpx
 
+from evals.agentic.cli import add_parser as add_agentic_parser
+from evals.agentic.cli import run_command as run_agentic_command
 from evals.dataset import Category, GoldenCase, GoldenSet, Split, load_golden_set
 from evals.report import write_report
 from evals.runner import run_golden_set
 from evals.targets import HttpChatTarget, HttpChatV2Target
 
 DEFAULT_DATASET = Path("data/evaluations/golden_v2/golden_v2.yaml")
+AGENTIC_DATASET = Path("data/evaluations/agentic_v1/agentic_v1.yaml")
 DEFAULT_OUTPUT = Path("reports/eval")
 # Agentic or slow providers can take tens of seconds per turn.
 HTTP_TIMEOUT_SECONDS = 120.0
@@ -24,7 +27,11 @@ EXIT_RERANKER_BILLING = 2
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m evals")
-    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    parser.add_argument(
+        "--dataset",
+        type=Path,
+        help="dataset file; default is the golden set, and for `validate` every shipped set",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("validate", help="validate the golden set and print its composition")
     run = commands.add_parser("run", help="run the golden set against the chat HTTP API")
@@ -44,6 +51,7 @@ def _parser() -> argparse.ArgumentParser:
         help="only cases that predate golden v2.7, to stay comparable with golden v2.6 runs",
     )
     run.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    add_agentic_parser(commands)
     return parser
 
 
@@ -60,6 +68,10 @@ def _validate(golden: GoldenSet) -> int:
     return 0
 
 
+def _validated_paths(args: argparse.Namespace) -> list[Path]:
+    return [args.dataset] if args.dataset else [DEFAULT_DATASET, AGENTIC_DATASET]
+
+
 def select_cases(golden: GoldenSet, args: argparse.Namespace) -> list[GoldenCase]:
     cases = [
         case
@@ -67,7 +79,7 @@ def select_cases(golden: GoldenSet, args: argparse.Namespace) -> list[GoldenCase
         if args.category in (None, case.category.value)
         and args.split in (None, case.split.value)
         and (case.verified or not args.verified_only)
-        and not (args.baseline_only and case.introduced_in)
+        and not (getattr(args, "baseline_only", False) and case.introduced_in)
     ]
     return cases[: args.limit] if args.limit else cases
 
@@ -95,10 +107,12 @@ async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    golden = load_golden_set(args.dataset)
     if args.command == "validate":
-        return _validate(golden)
-    return asyncio.run(_run(golden, args))
+        return max(_validate(load_golden_set(path)) for path in _validated_paths(args))
+    if args.command == "agentic":
+        golden = load_golden_set(args.dataset or AGENTIC_DATASET)
+        return asyncio.run(run_agentic_command(golden, select_cases(golden, args), args))
+    return asyncio.run(_run(load_golden_set(args.dataset or DEFAULT_DATASET), args))
 
 
 if __name__ == "__main__":
