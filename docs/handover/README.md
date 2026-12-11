@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-11 | RESONA | [Gán nhãn trước khi trả lời: prompt thấy tác động của chính tin nhắn (EMO-002, EMO-009, PERF-002)](2026-12-11_resona-appraise-first.md) |
 | 2026-12-11 | Đánh giá | [Bộ B: kỳ vọng hai tầng, họ đồng cảm, kỳ vọng trêu ở T1 (EMO-002, ADR-0010)](2026-12-11_emotion-eval-expectations.md) |
 | 2026-12-11 | Persona | [Mô tả năng lực phân tích không trích dẫn từ ngữ của nó (CON-001, STD-AI-003)](2026-12-11_persona-ability-words.md) |
 | 2026-12-10 | RESONA | [Gọi gán nhãn `user_act` riêng, không persona, sau cờ `RESONA_V3_SEPARATE_LABELLER` (EMO-002, STD-AI-001, MON-013)](2026-12-10_resona-separate-labeller.md) |
