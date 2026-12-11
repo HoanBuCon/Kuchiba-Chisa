@@ -302,6 +302,19 @@ async def test_shared_budget_cannot_be_bypassed_by_nested_prompts() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_call_takes_the_side_slot_granted_for_its_purpose() -> None:
+    primary = FakeAdapter([_response("one"), _response("two")])
+    gateway = _gateway([_provider("primary", primary)], retry_limit=0)
+    budget = LLMCallBudget(max_calls=1)
+    budget.grant_side_call(LLMPurpose.CHAT_RESPONSE.value)
+
+    await gateway.execute(_prompt(budget=budget, purpose=LLMPurpose.CHAT_RESPONSE))
+
+    assert budget.side_taken == {LLMPurpose.CHAT_RESPONSE.value}
+    assert budget.used_calls == 1
+
+
+@pytest.mark.asyncio
 async def test_thinking_loop_preserves_last_call_for_final_generation() -> None:
     embedder = AsyncMock()
     embedder.embed_text.return_value = [0.1, 0.2, 0.3]

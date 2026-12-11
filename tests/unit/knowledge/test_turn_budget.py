@@ -104,3 +104,55 @@ def test_retrieval_rounds_stop_at_two() -> None:
     rounds = [begin_retrieval_round(budget) for _ in range(MAX_RETRIEVAL_ROUNDS + 1)]
 
     assert rounds == [True, True, False]
+
+
+LABEL = "emotion_labelling"
+
+
+def test_companion_narrowing_before_the_label_reserves_keeps_the_reply_a_slot() -> None:
+    budget = new_advanced_budget(30.0)
+    budget.grant_side_call(LABEL)
+
+    narrow_to_companion(budget)
+
+    assert budget.reserve(LABEL) is not None
+    assert budget.reserve() is not None
+    assert budget.reserve() is None
+
+
+def test_companion_narrowing_after_the_label_reserved_stays_at_one_reply() -> None:
+    budget = new_advanced_budget(30.0)
+    budget.grant_side_call(LABEL)
+    assert budget.reserve(LABEL) is not None
+
+    narrow_to_companion(budget)
+
+    assert _spend(budget) == 1
+
+
+def test_a_reply_taking_the_first_slot_still_leaves_the_label_its_own() -> None:
+    budget = new_advanced_budget(30.0)
+    budget.grant_side_call(LABEL)
+    narrow_to_companion(budget)
+
+    assert budget.reserve() is not None
+    assert budget.reserve() is not None
+    assert budget.reserve() is None
+
+
+def test_an_advanced_turn_keeps_two_calls_plus_the_label() -> None:
+    budget = new_advanced_budget(30.0)
+    budget.grant_side_call(LABEL)
+
+    assert budget.reserve(LABEL) is not None
+    assert _spend(budget) == BASE_CALLS
+
+
+def test_a_label_slot_is_not_reused_by_a_second_label_call_after_narrowing() -> None:
+    budget = new_advanced_budget(30.0)
+    budget.grant_side_call(LABEL)
+    assert budget.reserve(LABEL) is not None
+    narrow_to_companion(budget)
+
+    assert budget.reserve() is not None
+    assert budget.reserve(LABEL) is None

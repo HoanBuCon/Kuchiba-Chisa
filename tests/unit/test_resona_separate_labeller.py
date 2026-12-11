@@ -96,7 +96,7 @@ class RoutedLLM:
 
     async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
         self.prompts.append(prompt)
-        prompt.call_budget.reserve()
+        prompt.call_budget.reserve(prompt.purpose.value)
         outcome = self.labels if prompt.purpose is LLMPurpose.EMOTION_LABELLING else self.reply
         if isinstance(outcome, Exception):
             raise outcome

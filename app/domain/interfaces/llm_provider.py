@@ -82,7 +82,9 @@ class LLMCallBudget:
     # Extra spend the turn asked for, so its latency is judged against the extended SLO.
     extensions: set[str] = field(default_factory=set)
     # Parallel helper calls with a slot of their own; unlike extensions they keep the SLO class.
+    # Keyed by the purpose of the call that takes the slot; `side_taken` is those already taken.
     side_calls: set[str] = field(default_factory=set)
+    side_taken: set[str] = field(default_factory=set)
     retrieval_rounds: int = 0
     started_at: float = field(default_factory=monotonic)
 
@@ -94,11 +96,13 @@ class LLMCallBudget:
     def remaining_calls(self) -> int:
         return max(0, self.max_calls - self.used_calls)
 
-    def reserve(self) -> int | None:
+    def reserve(self, purpose: str | None = None) -> int | None:
         """Reserve exactly one provider execution without yielding to the event loop."""
         if self.used_calls >= self.max_calls:
             return None
         self.used_calls += 1
+        if purpose in self.side_calls:
+            self.side_taken.add(purpose)
         return self.used_calls
 
     @property
@@ -113,15 +117,16 @@ class LLMCallBudget:
         self.max_calls += extra_calls
 
     def grant_side_call(self, kind: str) -> None:
-        """Adds one call slot for a parallel helper call, once per `kind`."""
+        """Adds one call slot for a parallel helper call whose purpose is `kind`, once per kind."""
         if kind in self.side_calls:
             return
         self.side_calls.add(kind)
         self.max_calls += 1
 
     def limit_remaining(self, calls: int) -> None:
-        """Shrinks what is left to at most `calls`, never below what was already used."""
-        self.max_calls = min(self.max_calls, self.used_calls + calls)
+        """Shrinks what is left to at most `calls`; a helper's untaken slot is not part of that."""
+        helper_slots = len(self.side_calls - self.side_taken)
+        self.max_calls = min(self.max_calls, self.used_calls + calls + helper_slots)
 
     def seconds_since_start(self, *, now: float | None = None) -> float:
         return (monotonic() if now is None else now) - self.started_at

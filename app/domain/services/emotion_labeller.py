@@ -47,7 +47,8 @@ from app.domain.services.resona.acts import (
 
 log = logging.getLogger(__name__)
 
-LABELLER_CALL = "labeller"
+# Named by the purpose of its call, so the budget can tell which call takes its own slot.
+LABELLER_CALL = LLMPurpose.EMOTION_LABELLING.value
 LABELLER_MAX_TOKENS = 40
 LABELLER_TEMPERATURE = 0.0
 # A slow label must not hold the answer back; the turn then falls back to no emotion change.
