@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Protocol
 
 from evals.scoring import Summary
 
@@ -14,6 +15,16 @@ WEB_EXPECTATION_FLOOR = 0.90
 CANON_CONTROL_NO_WEB_FLOOR = 0.95
 CANON_CONTROL_ACCURACY_FLOOR = 0.90
 STRUCTURED_ACCURACY_FLOOR = 0.80
+
+
+class MemoryGroup(Protocol):
+    """The two numbers a memory gate reads; `evals.memory.scoring.GroupStats` satisfies it."""
+
+    @property
+    def n(self) -> int: ...
+
+    @property
+    def rate(self) -> float | None: ...
 
 
 @dataclass(frozen=True)
@@ -62,4 +73,40 @@ def evaluate_gates(overall: Summary, by_category: Mapping[str, Summary]) -> list
         if category in by_category:
             summary = by_category[category]
             gates += [_gate(category, metric, floor, summary) for metric, floor in floors]
+    return gates
+
+
+# Memory suite (QUAL-008). The pass rate and the 100% forget rate are the SRS floors; the other
+# three are 100% floors this suite adds, because a leak or a missing default is a privacy defect.
+QUAL008_PASS_FLOOR = 0.85
+CERTAIN_FLOOR = 1.0
+MEMORY_GATES: tuple[tuple[str, str, float], ...] = (
+    ("overall", "QUAL-008 pass rate", QUAL008_PASS_FLOOR),
+    ("forget", "QUAL-008 forget rate", CERTAIN_FLOOR),
+    ("isolation", "MEM-008 isolation rate", CERTAIN_FLOOR),
+    ("guest", "MEM-007 guest rate", CERTAIN_FLOOR),
+    ("default_on", "MEM-001 default-on rate", CERTAIN_FLOOR),
+)
+
+
+def evaluate_memory_gates(
+    overall: MemoryGroup, by_category: Mapping[str, MemoryGroup]
+) -> list[GateResult]:
+    """No decided probe, no verdict; errors and inconclusive probes already count as misses."""
+    gates = []
+    for category, metric, floor in MEMORY_GATES:
+        group = overall if category == "overall" else by_category.get(category)
+        if group is None:
+            continue
+        gates.append(
+            GateResult(
+                category=category,
+                metric=metric,
+                floor=floor,
+                value=group.rate,
+                n_scored=group.n,
+                passed=None if group.rate is None else group.rate >= floor,
+                blocking=group.n >= MIN_BLOCKING_SAMPLE,
+            )
+        )
     return gates

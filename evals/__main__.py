@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 
 from evals.dataset import Category, GoldenCase, GoldenSet, Split, load_golden_set
+from evals.memory import cli as memory_cli
 from evals.report import write_report
 from evals.runner import run_golden_set
 from evals.targets import HttpChatTarget, HttpChatV2Target
@@ -44,6 +45,7 @@ def _parser() -> argparse.ArgumentParser:
         help="only cases that predate golden v2.7, to stay comparable with golden v2.6 runs",
     )
     run.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    memory_cli.register(commands)
     return parser
 
 
@@ -95,9 +97,12 @@ async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    handler = getattr(args, "handler", None)
+    if handler is not None:
+        return int(handler(args))
     golden = load_golden_set(args.dataset)
     if args.command == "validate":
-        return _validate(golden)
+        return _validate(golden) or memory_cli.describe()
     return asyncio.run(_run(golden, args))
 
 
