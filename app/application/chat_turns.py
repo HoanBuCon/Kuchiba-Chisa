@@ -113,7 +113,7 @@ from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import (
-    STATUS_ANSWERED,
+    CONVERSATIONAL_STATUSES,
     WEB_KIND,
     ComposedAnswer,
     web_citation,
@@ -169,7 +169,6 @@ PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 ADVANCED_DEADLINE_SECONDS = 30.0
 # How long the emotion commit waits for the separate label after the reply was streamed.
-DEFAULT_LABEL_COMMIT_WAIT_SECONDS = 3.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
@@ -536,8 +535,6 @@ def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
     """A refused reply keeps no sentiment, so it cannot move Chisa's emotions (EMO-002)."""
     check = apply_boundaries(message, answer.text, answer.intimacy)
     if check.replaced:
-        if answer.pending_label is not None:
-            answer.pending_label.cancel()
         return ComposedAnswer(check.text, abstained=False, status=STATUS_BOUNDARY_REFUSED)
     return replace(answer, text=check.text)
 
@@ -580,11 +577,9 @@ class AdvancedTurnService:
         citations_v2: bool = False,
         ambient_blend_weights: Mapping[str, float] | None = None,
         ambient_stimulus_gain: float = 1.0,
-        label_wait_seconds: float = DEFAULT_LABEL_COMMIT_WAIT_SECONDS,
         appraisal: TurnAppraisal | None = None,
     ) -> None:
         self._appraisal = appraisal
-        self._label_wait = label_wait_seconds
         self._ambient_blend_weights = ambient_blend_weights
         self._ambient_stimulus_gain = ambient_stimulus_gain
         self._citations_v2 = citations_v2
@@ -1228,24 +1223,12 @@ class AdvancedTurnService:
     ) -> AsyncIterator[TurnEvent]:
         pieces = _SENTENCE.split(answer.text)
         tokens = [TurnEvent(EVENT_TOKEN, {"delta": piece}) for piece in pieces]
-        try:
-            if answer.pending_label is None:
-                with self._telemetry.step(PERSIST_STEP):
-                    await self._store(request, record, answer, conversation)
-                self._observe_ttft(record, budget)
-                for token in tokens:
-                    yield token
-            else:
-                # The reply never waits for its label: it streams first, then emotion commits.
-                self._observe_ttft(record, budget)
-                for token in tokens:
-                    yield token
-                with self._telemetry.step(PERSIST_STEP):
-                    await self._store(request, record, answer, conversation)
-            yield await self._completed(request.owner, record, replayed=False, image=image)
-        finally:
-            if answer.pending_label is not None:
-                answer.pending_label.cancel()
+        with self._telemetry.step(PERSIST_STEP):
+            await self._store(request, record, answer, conversation)
+        self._observe_ttft(record, budget)
+        for token in tokens:
+            yield token
+        yield await self._completed(request.owner, record, replayed=False, image=image)
 
     def _observe_ttft(self, record: TurnRecord, budget: LLMCallBudget) -> None:
         """Splits first-token time by whether the turn used refine, web or vision (SLO-ADV-EXT)."""
@@ -1267,7 +1250,6 @@ class AdvancedTurnService:
         conversation: _Conversation,
     ) -> None:
         answer = self._appraised(answer, conversation.labelling)
-        answer = await self._labelled(answer)
         before = await self._emotion_before(request, answer)
         stored = await self._save(request, record, answer, conversation)
         if stored is not False:
@@ -1278,17 +1260,10 @@ class AdvancedTurnService:
         """Only a real answer carries the label to the commit; the rest keep none (EMO-005)."""
         if labelling is None:
             return answer
-        if answer.status != STATUS_ANSWERED or answer.abstained:
+        if answer.status not in CONVERSATIONAL_STATUSES or answer.abstained:
             labelling.cancel()
             return answer
         return replace(answer, sentiment=labelling.sentiment())
-
-    async def _labelled(self, answer: ComposedAnswer) -> ComposedAnswer:
-        """Waits a short, bounded time for the separate label; late or failed means no change."""
-        if answer.pending_label is None:
-            return answer
-        sentiment = await answer.pending_label.resolve(self._label_wait)
-        return replace(answer, sentiment=sentiment, pending_label=None)
 
     async def _save(
         self,

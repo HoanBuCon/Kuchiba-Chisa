@@ -13,16 +13,12 @@ from app.domain.services.persona_v2 import (
     GroundedContextBuilder,
     LabelledCompanionContextBuilder,
     LabelledGroundedContextBuilder,
-    UserActCompanionContextBuilder,
-    UserActGroundedContextBuilder,
 )
 
 BUILDERS = [
     ContextBuilder,
     CompanionContextBuilder,
     GroundedContextBuilder,
-    UserActCompanionContextBuilder,
-    UserActGroundedContextBuilder,
     LabelledCompanionContextBuilder,
     LabelledGroundedContextBuilder,
 ]
@@ -50,13 +46,7 @@ def test_stub_validates_against_the_builders_own_schema(builder: type[ContextBui
     validate_structured_output(_assistant_stub(builder), builder.get_response_schema())
 
 
-def test_user_act_stub_carries_a_neutral_act() -> None:
-    expected = {"user_act": "chitchat", "strength": "low"}
-    assert _assistant_stub(UserActCompanionContextBuilder)["sentiment"] == expected
-    assert _assistant_stub(UserActGroundedContextBuilder)["sentiment"] == expected
-
-
-def test_separate_labeller_stub_is_response_only() -> None:
+def test_labelled_stub_is_response_only() -> None:
     assert _assistant_stub(LabelledCompanionContextBuilder) == {"response": "Chào Senpai."}
     assert _assistant_stub(LabelledGroundedContextBuilder) == {"response": "Chào Senpai."}
 

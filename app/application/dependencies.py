@@ -50,25 +50,20 @@ def _ambient_stimulus_gain() -> float:
 
 
 def _build_composer(llm: Any, appraisal: bool) -> Any:
-    """The Composer and its builders for the flags: sentiment in the reply, or a separate label."""
+    """The Composer: the legacy reply with its sentiment, or a reply labelled by a separate call."""
     from app.domain.services.knowledge.composer import GroundedComposer
     from app.domain.services.persona_v2 import (
         CompanionContextBuilder,
         GroundedContextBuilder,
         LabelledCompanionContextBuilder,
         LabelledGroundedContextBuilder,
-        UserActCompanionContextBuilder,
-        UserActGroundedContextBuilder,
     )
 
-    separate = appraisal and settings.RESONA_V3_SEPARATE_LABELLER
-    if separate:
+    if appraisal:
         pair: tuple[ContextBuilder, ContextBuilder] = (
             LabelledGroundedContextBuilder(),
             LabelledCompanionContextBuilder(),
         )
-    elif appraisal:
-        pair = UserActGroundedContextBuilder(), UserActCompanionContextBuilder()
     else:
         pair = GroundedContextBuilder(), CompanionContextBuilder()
     grounded, companion = pair
@@ -81,8 +76,8 @@ def _build_composer(llm: Any, appraisal: bool) -> Any:
 
 
 def _turn_appraisal(llm: Any, telemetry: Any) -> Any:
-    """Labels the act before the reply when the separate labeller is on; else nothing (EMO-002)."""
-    if not (settings.RESONA_V3_APPRAISAL and settings.RESONA_V3_SEPARATE_LABELLER):
+    """Labels the act before the reply when appraisal is on; else nothing (EMO-002)."""
+    if not settings.RESONA_V3_APPRAISAL:
         return None
     from app.application.turn_appraisal import TurnAppraisal
     from app.domain.services.emotion_engine import EmotionEngine
@@ -98,7 +93,7 @@ def _turn_appraisal(llm: Any, telemetry: Any) -> Any:
         EmotionLabeller(llm, telemetry=telemetry),
         EmotionEngine(),
         flags,
-        settings.RESONA_LABELLER_COMMIT_WAIT_SECONDS,
+        settings.RESONA_LABEL_WAIT_SECONDS,
     )
 
 
@@ -1045,7 +1040,6 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         ),
         agent_limits=agent_limits,
         corrective=settings.ADV_CORRECTIVE,
-        label_wait_seconds=settings.RESONA_LABELLER_COMMIT_WAIT_SECONDS,
         appraisal=_turn_appraisal(container.llm, operational_telemetry),
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,

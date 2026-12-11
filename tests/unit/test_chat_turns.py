@@ -1254,87 +1254,10 @@ async def test_normal_turn_budget_is_two_calls() -> None:
     assert (budget.max_calls, budget.lane, budget.extended) == (2, "advanced", False)
 
 
-# --- the separate label never delays the reply (EMO-002) ----------------------------------------
+# --- the reply is streamed after the turn is stored (EMO-003) ---------------------------------
 
 
-class Labelled(Composer):
-    """Returns the reply at once with a label that finishes after `label_seconds`."""
-
-    def __init__(self, label_seconds: float) -> None:
-        super().__init__()
-        self.label_seconds = label_seconds
-        self.task = None
-
-    async def compose(self, question, evidence, **context):
-        from app.domain.services.emotion_labeller import LabelOutcome, PendingLabel
-
-        async def label():
-            await asyncio.sleep(self.label_seconds)
-            return LabelOutcome({"user_act": "affection", "strength": "high"})
-
-        self.task = asyncio.create_task(label())
-        return ComposedAnswer("Câu một. Câu hai.", False, pending_label=PendingLabel(self.task))
-
-
-class OrderedCommit(Commit):
-    def __init__(self, seen) -> None:
-        super().__init__()
-        self.seen = seen
-        self.tokens_before_commit = None
-
-    async def commit(self, record, owner, sentiment, **kwargs):
-        self.tokens_before_commit = len(self.seen)
-        return await super().commit(record, owner, sentiment, **kwargs)
-
-
-async def _run_labelled(composer, wait):
-    seen: list = []
-    commit = OrderedCommit(seen)
-    threads = Threads()
-    service = AdvancedTurnService(
-        threads, Flow(), composer, lock=Lock(), commit=commit, label_wait_seconds=wait
-    )
-    async for event in service.run(_request()):
-        if event.type == EVENT_TOKEN:
-            seen.append(event)
-    return commit, seen
-
-
-async def test_the_reply_streams_before_the_label_is_awaited_then_the_label_commits() -> None:
-    commit, seen = await _run_labelled(Labelled(0.05), wait=2.0)
-
-    assert len(seen) == 2 and commit.tokens_before_commit == 2
-    sentiment = commit.calls[0][2]
-    assert (sentiment["user_act"], sentiment["label_source"]) == ("affection", "labeller")
-
-
-async def test_a_label_slower_than_the_wait_commits_no_emotion_change_and_is_cancelled() -> None:
-    composer = Labelled(30)
-    started = asyncio.get_running_loop().time()
-
-    commit, seen = await _run_labelled(composer, wait=0.05)
-
-    assert asyncio.get_running_loop().time() - started < 2.0
-    assert commit.tokens_before_commit == len(seen) == 2
-    assert commit.calls[0][2] == {"label_source": "fallback", "label_reason": "timeout"}
-    assert composer.task.cancelled()
-
-
-async def test_an_abandoned_turn_cancels_the_pending_label() -> None:
-    composer = Labelled(30)
-    service = AdvancedTurnService(Threads(), Flow(), composer, label_wait_seconds=2.0)
-    events = service.run(_request())
-
-    async for event in events:
-        if event.type == EVENT_TOKEN:
-            break
-    await events.aclose()
-    await asyncio.sleep(0.05)
-
-    assert composer.task.done()
-
-
-async def test_without_a_pending_label_the_turn_stores_before_it_streams() -> None:
+async def test_the_turn_is_stored_before_it_streams() -> None:
     commit = Commit()
     service, _ = _locked_service(Lock(), commit=commit)
     stored_at_first_token = None

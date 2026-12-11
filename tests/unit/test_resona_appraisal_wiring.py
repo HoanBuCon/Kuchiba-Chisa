@@ -21,10 +21,7 @@ from app.domain.models.thread import TurnRecord
 from app.domain.services.community.ambient_manager import AmbientMoodManager
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.knowledge.composer import GroundedComposer
-from app.domain.services.persona_v2 import (
-    UserActCompanionContextBuilder,
-    UserActGroundedContextBuilder,
-)
+from app.domain.services.persona_v2 import CompanionContextBuilder, GroundedContextBuilder
 from app.domain.services.resona import appraisal
 from app.domain.services.resona.acts import Strength, UserAct
 from app.domain.services.resona.turn_update import build_mutation
@@ -205,7 +202,7 @@ async def _turn_through_the_gateway(monkeypatch, parsed, question, *, appraisal_
 
     gateway = Gateway()
     composer = GroundedComposer(
-        gateway, UserActGroundedContextBuilder(), companion_builder=UserActCompanionContextBuilder()
+        gateway, GroundedContextBuilder(), companion_builder=CompanionContextBuilder()
     )
     answer = await composer.compose_companion(
         question,
@@ -255,8 +252,6 @@ async def test_a_turn_commit_applies_the_models_act_end_to_end(monkeypatch) -> N
         monkeypatch, parsed, "Hôm nay anh mệt lắm"
     )
 
-    sentiment_schema = gateway.prompts[0].response_schema["properties"]["sentiment"]
-    assert set(sentiment_schema["properties"]) == {"user_act", "strength"}
     assert mutation.sadness > 0.0 and mutation.comfort > 0.0
     assert mutation.trust > 0.0 and mutation.trust_peak is not None
     labels = {

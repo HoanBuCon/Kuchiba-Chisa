@@ -332,3 +332,43 @@ def test_only_an_answered_reply_carries_the_label_to_the_commit() -> None:
     assert appraised(replace(answered, abstained=True), labelling).sentiment == {}
     assert Labelling.cancelled == 5
     assert appraised(answered, None) is answered
+
+
+class ReplyAndLabelLLM:
+    """One gateway fake for both calls, as the real Composer and labeller share it."""
+
+    async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
+        prompt.call_budget.reserve(prompt.purpose.value)
+        if prompt.purpose is LLMPurpose.EMOTION_LABELLING:
+            return LLMResponse(raw_content="{}", parsed=RUDE)
+        return LLMResponse(raw_content="{}", parsed={"response": "Dạ, Chisa nghe đây ạ."})
+
+
+async def test_the_real_composer_turn_carries_the_label_to_the_commit() -> None:
+    from app.domain.services.knowledge.composer import GroundedComposer
+    from app.domain.services.persona_v2 import (
+        LabelledCompanionContextBuilder,
+        LabelledGroundedContextBuilder,
+    )
+
+    llm = ReplyAndLabelLLM()
+    composer = GroundedComposer(
+        llm,
+        LabelledGroundedContextBuilder(),
+        companion_builder=LabelledCompanionContextBuilder(),
+    )
+    commit = Commit()
+    service = AdvancedTurnService(
+        Threads(),
+        Flow(),
+        composer,
+        personal=StoredPersonal(_stored()),
+        commit=commit,
+        lock=Lock(),
+        appraisal=TurnAppraisal(EmotionLabeller(llm), ENGINE, FLAGS, 1.0),
+    )
+
+    events = await _run(service, _request(COMPANION_MESSAGE))
+
+    assert events[-1].data["status"] == "companion"
+    assert commit.calls[0][2]["user_act"] == "rude"

@@ -32,12 +32,9 @@ from app.domain.services.persona_v2 import (
     user_act_sentiment_schema,
 )
 from app.domain.services.resona.acts import (
-    LABEL_REASON_KEY,
-    LABEL_SOURCE_KEY,
     REASON_BUSY,
     REASON_FAILED,
     REASON_TIMEOUT,
-    SOURCE_COMPOSER,
     SOURCE_FALLBACK,
     SOURCE_LABELLER,
     Strength,
@@ -187,38 +184,3 @@ class EmotionLabeller:
             return LabelOutcome(None, REASON_FAILED)
         act, strength = labels
         return LabelOutcome({"user_act": act.value, "strength": strength.value})
-
-
-class PendingLabel:
-    """A label still in flight when the reply is ready; it is awaited only when emotion commits."""
-
-    def __init__(
-        self, task: asyncio.Task[LabelOutcome], own_sentiment: Mapping[str, Any] | None = None
-    ) -> None:
-        self._task = task
-        self._own = own_sentiment
-
-    async def resolve(self, wait_seconds: float) -> Mapping[str, Any]:
-        """The turn's sentiment: the label, else the reply's own, else a marked no-change."""
-        outcome = await self._finished(wait_seconds)
-        if outcome.labels is not None:
-            return {**outcome.labels, LABEL_SOURCE_KEY: SOURCE_LABELLER}
-        if self._own:
-            return {**self._own, LABEL_SOURCE_KEY: SOURCE_COMPOSER}
-        return {LABEL_SOURCE_KEY: SOURCE_FALLBACK, LABEL_REASON_KEY: outcome.reason}
-
-    async def _finished(self, wait_seconds: float) -> LabelOutcome:
-        try:
-            return await asyncio.wait_for(asyncio.shield(self._task), timeout=wait_seconds)
-        except TimeoutError:
-            self.cancel()
-            return LabelOutcome(None, REASON_TIMEOUT)
-        except asyncio.CancelledError:
-            if self._task.cancelled():
-                return LabelOutcome(None, REASON_FAILED)
-            self.cancel()
-            raise
-
-    def cancel(self) -> None:
-        """Stops the call when the turn is abandoned; harmless once it has finished."""
-        self._task.cancel()

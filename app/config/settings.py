@@ -242,14 +242,13 @@ class Settings(BaseSettings):
     RESONA_V3_RELATIONSHIP: bool = False
     # RESONA v3 mood (EMO-001): a valence axis computed in code and directive hysteresis.
     RESONA_V3_MOOD: bool = False
-    # RESONA v3 appraisal (EMO-002): the Composer labels `{user_act, strength}` and code derives the
-    # emotion delta; off keeps the four-field sentiment and the legacy engine matrix.
+    # RESONA v3 appraisal (EMO-002): a separate persona-free call labels `{user_act, strength}` at
+    # the start of each turn and code derives the delta; off keeps the four-field sentiment in the
+    # reply and the legacy matrix. Costs one extra flash call per replied turn.
     RESONA_V3_APPRAISAL: bool = False
-    # RESONA v3 (EMO-002): a separate persona-free call labels the act, so the message cannot steer
-    # its own label; needs RESONA_V3_APPRAISAL and costs one extra flash call per replied turn.
-    RESONA_V3_SEPARATE_LABELLER: bool = False
-    # After the reply is streamed, the emotion commit waits this long for the label, then no change.
-    RESONA_LABELLER_COMMIT_WAIT_SECONDS: float = Field(default=3.0, ge=0.0, le=30.0)
+    # How long a turn waits, counted from its start, for that label before it answers on the stored
+    # state; the label is still committed if it arrives before the turn is stored (PERF-002).
+    RESONA_LABEL_WAIT_SECONDS: float = Field(default=1.0, ge=0.0, le=30.0)
     # Advanced RAG v2.1 S1+S2: the understanding call also plans sub-queries, searched in parallel.
     ADV_SUBQUERIES: bool = False
     # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.
