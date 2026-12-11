@@ -46,8 +46,8 @@ log = get_logger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
-# False once v1 chat routes are removed; gates the routes and the entity warm-up together.
-V1_CHAT_ROUTES_MOUNTED = True
+# False since ADR-0010 (v1 code stays until deletion); True rolls back, gating routes and warm-up.
+V1_CHAT_ROUTES_MOUNTED = False
 
 
 def chat_v2_configuration_errors(config: Settings) -> list[str]:

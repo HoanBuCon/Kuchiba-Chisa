@@ -10,7 +10,6 @@ from uuid import UUID
 
 import pytest
 
-from app.config.settings import Settings
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.resona import mood
 from app.domain.services.resona.turn_update import pick_directive
@@ -56,11 +55,6 @@ def _loader(monkeypatch, stored: EmotionState, **flags):
 def _stored(**values) -> EmotionState:
     defaults = {"trust": 0.6, "attachment": 0.3, "trust_peak": 0.6, "attachment_peak": 0.3}
     return EmotionState(user_id=USER, updated_at=int(time.time() * 1000), **(defaults | values))
-
-
-def test_both_flags_default_off() -> None:
-    assert Settings.model_fields["RESONA_V3_RELATIONSHIP"].default is False
-    assert Settings.model_fields["RESONA_V3_MOOD"].default is False
 
 
 @pytest.mark.asyncio

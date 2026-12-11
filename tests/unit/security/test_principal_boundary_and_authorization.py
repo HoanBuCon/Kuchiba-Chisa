@@ -132,8 +132,10 @@ async def test_protected_routes_reject_missing_or_invalid_credentials(client: As
 
 
 @pytest.mark.asyncio
-async def test_chat_route_requires_scope_before_resource_dependencies(client: AsyncClient) -> None:
-    response = await client.post(
+async def test_chat_route_requires_scope_before_resource_dependencies(
+    v1_client: AsyncClient,
+) -> None:
+    response = await v1_client.post(
         "/api/v1/chat",
         headers={"Authorization": f"Bearer {_token(subject_id='user-a', scopes=['chat:read'])}"},
         json={"message": "hello"},

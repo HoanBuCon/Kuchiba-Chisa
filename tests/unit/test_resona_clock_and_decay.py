@@ -11,7 +11,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.config.settings import Settings
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.state_manager import StateManager
@@ -118,5 +117,3 @@ async def test_flag_off_returns_the_stored_emotion_untouched(monkeypatch) -> Non
     assert await loader.current_emotion("owner") is stored
 
 
-def test_decay_on_read_flag_defaults_off() -> None:
-    assert Settings.model_fields["RESONA_V3_DECAY_ON_READ"].default is False

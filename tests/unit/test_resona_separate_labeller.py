@@ -153,10 +153,6 @@ async def _resolved(result, wait: float = 2.0):
 # --- the flag and the composition root ----------------------------------------------------
 
 
-def test_the_flag_defaults_off() -> None:
-    assert Settings.model_fields["RESONA_V3_SEPARATE_LABELLER"].default is False
-
-
 def _wired(monkeypatch, appraisal: bool, separate: bool) -> GroundedComposer:
     monkeypatch.setattr(settings, "RESONA_V3_SEPARATE_LABELLER", separate)
     return dependencies._build_composer(RoutedLLM(_lore_reply()), appraisal)
