@@ -1,3 +1,4 @@
+import time
 from typing import Callable, Optional
 
 from app.domain.entities.emotion import EmotionMutation
@@ -7,6 +8,7 @@ from app.domain.interfaces.session import IDbSession
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stage import PipelineStage
 from app.domain.services.emotion_engine import EmotionEngine
+from app.domain.services.resona import sitting
 
 
 class EmotionUpdateStage(PipelineStage):
@@ -44,6 +46,8 @@ class EmotionUpdateStage(PipelineStage):
         chisa_annoyed = chisa_sentiment.get("is_annoyed", False)
         chisa_flustered = chisa_sentiment.get("is_flustered", False)
         
+        # Read before the engine stamps the new time on the state.
+        reunion = sitting.reunion_fields(emotion, int(time.time() * 1000))
         delta = self.emotion_engine.update(
             emotion,
             sentiment_analysis=sentiment_analysis,
@@ -65,6 +69,7 @@ class EmotionUpdateStage(PipelineStage):
             shyness=delta.shyness,
             curiosity=delta.curiosity,
             comfort=delta.comfort,
+            **reunion,
         )
         emotion_repo = self.emotion_repo_factory(context.session)
         emotion = await emotion_repo.apply_mutation(

@@ -450,7 +450,7 @@ def _lone_offence(own: Snapshot, felt: Snapshot) -> Rung | None:
     return Rung.MILD_PLAYFUL_POUT if felt.trust >= LONE_OFFENCE_TRUST else Rung.MILD_ANNOYANCE
 
 
-def _empathic(own: Snapshot, felt: Snapshot) -> Rung | None:
+def _empathic(own: Snapshot, _felt: Snapshot) -> Rung | None:
     if not own.empathic:
         return None
     strong = own.sadness >= STEADY_SADNESS or own.trust >= CONFIDANT_TRUST
@@ -469,23 +469,23 @@ def _playful(own: Snapshot, felt: Snapshot) -> Rung | None:
     return Rung.POUTING_FRUSTRATION
 
 
-def _peak_family(own: Snapshot, felt: Snapshot) -> Rung | None:
+def _peak_family(_own: Snapshot, felt: Snapshot) -> Rung | None:
     return Rung.PEAK if _peak(felt) else None
 
 
-def _positive(own: Snapshot, felt: Snapshot) -> Rung | None:
+def _positive(_own: Snapshot, felt: Snapshot) -> Rung | None:
     return _first_match(_POSITIVE_RULES, felt)
 
 
-def _calm(own: Snapshot, felt: Snapshot) -> Rung | None:
+def _calm(_own: Snapshot, felt: Snapshot) -> Rung | None:
     return _first_match(_CALM_RULES, felt)
 
 
-def _guarded_baseline(own: Snapshot, felt: Snapshot) -> Rung | None:
+def _guarded_baseline(_own: Snapshot, felt: Snapshot) -> Rung | None:
     return Rung.GUARDED_SUSPICION if _guarded(felt) else None
 
 
-def _hurt_residue(own: Snapshot, felt: Snapshot) -> Rung | None:
+def _hurt_residue(own: Snapshot, _felt: Snapshot) -> Rung | None:
     return Rung.PENSIVE_MELANCHOLY if own.hurt_residue else None
 
 

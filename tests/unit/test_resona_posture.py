@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import random
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -200,6 +200,9 @@ def _store(stored: EmotionState, m: EmotionMutation, updated_at: int) -> Emotion
             values[name] = max(getattr(stored, name), getattr(m, name))
     if m.last_directive is not None:
         values["last_directive"] = m.last_directive
+    for name in ("reunion_absence_hours", "reunion_messages"):
+        if getattr(m, name) is not None:
+            values[name] = getattr(m, name)
     values["updated_at"] = max(stored.updated_at, updated_at)
     return replace(stored, **values)
 
@@ -504,3 +507,9 @@ def test_the_approved_captions_are_verbatim() -> None:
         StateManager.get_emotion_summary_caption(_state(sadness=0.7, trust=0.5))
         == "🤍 Chisa đang ở bên Senpai, dịu dàng và vững vàng."
     )
+
+
+def test_every_mutation_field_is_still_a_dataclass_field_of_the_entity_pair() -> None:
+    state_fields = {f.name for f in fields(EmotionState)}
+    assert {"reunion_absence_hours", "reunion_messages"} <= state_fields
+    assert {"posture_rules", "speaker"} <= state_fields

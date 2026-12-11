@@ -10,7 +10,7 @@ from typing import Any
 
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
-from app.domain.services.resona import acts, appraisal, mood, relationship
+from app.domain.services.resona import acts, appraisal, mood, relationship, sitting
 from app.domain.services.resona.intimacy import intimacy_tier
 from app.domain.services.state_manager import StateManager
 
@@ -112,6 +112,7 @@ def build_mutation(
     """
     now = int(time.time() * _MS_PER_SECOND) if now_ms is None else now_ms
     stored = replace(state)
+    reunion = sitting.reunion_fields(stored, now)
     if appraisal_on:
         labels = acts.appraisal_labels(sentiment)
         fields = _appraised_deltas(engine, state, labels, now, message)
@@ -120,6 +121,7 @@ def build_mutation(
     else:
         fields = _engine_deltas(engine, state, sentiment, now)
         act, strength = acts.act_and_strength(sentiment)
+    fields.update(reunion)
     if not (relationship_on or mood_on):
         return EmotionMutation(**fields)
     elapsed_sec = relationship.elapsed_seconds(stored.updated_at, now)

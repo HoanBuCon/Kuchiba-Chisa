@@ -2,6 +2,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from app.domain.entities.emotion import EmotionState
+from app.domain.services.resona import sitting
 from app.domain.services.resona.posture import (
     COOL_TRUST,
     Family,
@@ -14,7 +15,6 @@ from app.domain.services.resona.posture import (
 from app.domain.tuning.memory import EmotionTuning
 
 REUNION_ATTACHMENT = 0.45
-REUNION_ABSENCE_HOURS = 24.0
 
 _REUNION_FIRST_MESSAGE = (
     "[GẶP LẠI SAU {absence_desc}]\n"
@@ -23,6 +23,15 @@ _REUNION_FIRST_MESSAGE = (
     "Em có thể nói nhẹ là em nhớ Senpai, nhưng không trách, không hờn dỗi, "
     "không làm Senpai thấy có lỗi vì đã vắng mặt.\n\n"
 )
+# Owner approved this wording on 2026-12-11 (CON-001): the greeting was already exchanged.
+_REUNION_SITTING = (
+    "[VỪA GẶP LẠI SAU {absence_desc}]\n"
+    "Senpai mới quay lại sau một thời gian vắng và hai người đã chào nhau rồi, nên đừng chào lại "
+    "hay nhắc lại chuyện vắng mặt. Nếu Senpai xin lỗi hay giải thích lý do vắng, hãy đón nhận nhẹ "
+    "nhàng rồi cùng Senpai nói tiếp chuyện hiện tại; không trách, không đòi hứa hẹn, "
+    "không làm Senpai thấy có lỗi.\n\n"
+)
+
 _DIRECTIVE_TEXT: dict[Rung, str] = {
     Rung.SWEET_GAP_MOE: (
         "Vỏ bọc Kuudere lạnh lùng hoàn toàn sụp đổ trước Senpai. Nói chuyện thẹn thùng cực điểm, "
@@ -502,11 +511,18 @@ class StateManager:
     def _reunion_block(
         cls, emotion: EmotionState, attachment_val: float, elapsed_hours: float
     ) -> str:
-        """The reunion note, on the first message after a long absence."""
-        if elapsed_hours < REUNION_ABSENCE_HOURS or attachment_val < REUNION_ATTACHMENT:
+        """The reunion note: a full greeting on the first message, a lighter one after it."""
+        if attachment_val < REUNION_ATTACHMENT:
             return ""
-        absence_desc = cls.humanize_absence(elapsed_hours)
-        return _REUNION_FIRST_MESSAGE.format(absence_desc=absence_desc)
+        if elapsed_hours >= sitting.REUNION_ABSENCE_HOURS:
+            absence_desc = cls.humanize_absence(elapsed_hours)
+            return _REUNION_FIRST_MESSAGE.format(absence_desc=absence_desc)
+        silence_sec = elapsed_hours * sitting.SECONDS_PER_HOUR
+        messages = getattr(emotion, "reunion_messages", 0) or 0
+        if sitting.is_open(messages, silence_sec):
+            absence_desc = cls.humanize_absence(emotion.reunion_absence_hours)
+            return _REUNION_SITTING.format(absence_desc=absence_desc)
+        return ""
 
     @classmethod
     def get_unified_directive(

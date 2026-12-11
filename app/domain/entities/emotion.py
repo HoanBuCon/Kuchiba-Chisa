@@ -32,6 +32,9 @@ class EmotionState:
     negative_ratio: float = 0.00
     mood_valence: float = 0.00
     last_directive: str | None = None
+    # Reunion sitting (B4): the gap that opened it and the user messages sent since.
+    reunion_absence_hours: float = 0.00
+    reunion_messages: int = 0
     # Read view only, never stored: the RESONA v3 mood flag turns the cause-first posture rules on.
     posture_rules: bool = False
     # Read view only: the speaker's own state when `self` blends in a room's mood (guild turns).
@@ -63,3 +66,6 @@ class EmotionMutation:
     negative_ratio: float = 0.0
     mood_valence: float = 0.0
     last_directive: str | None = None
+    # Reunion sitting values are absolute; None leaves the stored value alone.
+    reunion_absence_hours: float | None = None
+    reunion_messages: int | None = None
