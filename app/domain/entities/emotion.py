@@ -53,9 +53,15 @@ class EmotionState:
     # Not a stored field: it is left out of equality and repr, and repositories never map it.
     read: ReadContext = field(default=STORED_READ, compare=False, repr=False)
 
-    def read_with(self, **changes: object) -> "EmotionState":
-        """A copy of this state to be read under a different `ReadContext`."""
-        return replace(self, read=replace(self.read, **changes))
+    def read_with(
+        self, *, posture_rules: bool | None = None, speaker: "EmotionState | None" = None
+    ) -> "EmotionState":
+        """A copy read under a changed `ReadContext`; omitted fields keep their value."""
+        context = ReadContext(
+            posture_rules=self.read.posture_rules if posture_rules is None else posture_rules,
+            speaker=self.read.speaker if speaker is None else speaker,
+        )
+        return replace(self, read=context)
 
     def values(self) -> dict[str, float]:
         """The eight RESONA dimensions by name."""
