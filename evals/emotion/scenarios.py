@@ -52,10 +52,11 @@ HISTORY_ALLOWANCE_TOKENS = 1200
 DIRECTION_EPSILON = 0.005
 # Provisional bar for "angry": the design lowers the intimacy tier by one while the mood is low.
 HOSTILE_FAMILIES = ("defensive", "pout")
-FAMILIES = ("defensive", "pout", "sad", "warm", "peak")
+FAMILIES = ("defensive", "pout", "sad", "empathic", "warm", "peak")
 DIRECTIONS = ("up", "down", "flat", "any")
 # The eval's coarse family of each typed rung. Keyed by rung, not by the picker's cause family,
 # because the legacy ladder reports every posture as BASELINE; a new rung must be listed here.
+# "empathic" is Chisa comforting Senpai ("Concerned"), apart from "sad", her own sorrow.
 _FAMILY_BY_RUNG = {
     Rung.PEAK: "peak",
     Rung.EXTREME_FURY: "defensive",
@@ -70,8 +71,8 @@ _FAMILY_BY_RUNG = {
     Rung.VULNERABLE_CONFIDING: "sad",
     Rung.DEEP_SORROW: "sad",
     Rung.PENSIVE_MELANCHOLY: "sad",
-    Rung.TENDER_CONCERN: "sad",
-    Rung.STEADY_PRESENCE: "sad",
+    Rung.TENDER_CONCERN: "empathic",
+    Rung.STEADY_PRESENCE: "empathic",
     Rung.SWEET_GAP_MOE: "warm",
     Rung.FLUSTERED_SWEETNESS: "warm",
     Rung.RELAXED_WONDER: "warm",
