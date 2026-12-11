@@ -1,0 +1,54 @@
+# Bàn giao phiên 11/12/2026
+
+Mục đích: tiếp tục đúng chỗ dừng. Đọc kèm [knowledge-map](../knowledge-map.md).
+
+## Đã xong và đã merge vào HBC
+
+- **#158:** cause-first posture, reunion sitting. Bỏ qua 4 mã orjson trong pip-audit, chủ dự án duyệt 11/12, xem lại trước 11/01/2027.
+- **#159 (HBC `7864254`):**
+  - Vá bảo mật P0–P4: trust boundary chat v2, log hygiene, quyền tối thiểu cho bot Discord (role `chisa_bot`), hardening CI/Docker, chống SSRF ảnh và link upload ký.
+  - Tắt route v1, bật mặc định 13 cờ v2.
+  - Sửa eval cảm xúc.
+  - RESONA appraise-first (phương án E, SRS 2.8.0).
+  - Nâng lockfile npm.
+- **Suite B sau E** (`.dev/emotion/2026-12-11e/`, 0,42 USD):
+  - Hướng cảm xúc 0,935, đổi giọng 0,28/10, kỳ vọng kịch bản 1,00, `tier_fit_angry` 1,00.
+  - Nhãn: p50 0,46 s, p95 0,75 s; 2/534 lượt vượt 1 s.
+
+## Nhánh đã push, chưa merge
+
+| Nhánh | Trạng thái | Việc tiếp |
+|---|---|---|
+| `fix/emotion-eval-recovered` | Xong, đã review | Mở PR, chờ CI, merge |
+| `feat/eval-agentic-harness` | **Dở dang**: commit cuối chưa chạy test hay mypy | Chạy `pytest tests/unit/evals`, `mypy app evals`, dry run; review; chạy thử 3 câu trả phí khi chủ dự án duyệt |
+| `feat/eval-memory-e9` | QUAL-008 xong theo tác giả, chưa review. Phần E9 **dở dang** | Như trên |
+
+## Quyết định của chủ dự án trong phiên
+
+- Không nới danh sách family trong eval. Khẳng định theo ý nghĩa kịch bản (`recovered`).
+- Hai lỗi persona lẻ (guilt-trip `return-t3-30d`, `tier_fit` `tier-rise-01`) chỉ theo dõi qua nhiều lượt đo, chưa sửa.
+- Đo lại R2, R4, R5 bằng reranker local. Duyệt viết harness và chạy thử 5 câu golden.
+
+## Đang chờ chủ dự án duyệt
+
+- Tạm đặt `LLM_REQUEST_DEADLINE_SECONDS=180` trong `.env` dev lúc đo, xong trả về 60. Chạy golden v2.7 (202 câu) kèm judge, trần 0,6 USD.
+  - Kết quả chạy thử 5 câu: 4/5 đúng, khoảng 0,001 USD mỗi câu.
+  - Câu `lore-005` hết giờ vì truy hồi chạy CPU quá 60 s: `subquery_search` 9–17 s, `context_pack` 2–12 s, `corrective` 7,5 s (trace Jaeger).
+- `wsl --shutdown` để giải phóng RAM của WSL: lệnh này tắt Docker Desktop.
+
+## Nợ mới ghi nhận
+
+- **Hiệu năng:** reranker local L12 trên CPU làm truy hồi rất chậm. Cần đo và giảm số ứng viên đem rerank ở subquery, context pack và corrective trước khi để L12 làm reranker chính trên VPS 4 vCPU.
+- **Vận hành:** không chạy agent test song song với stack dev đang đo, vì máy 16 GB hết RAM.
+- **P5:** thay `NO_BOUNDARY_ROUTES` bằng một dependency marker cho route link ký.
+- **P2 contract:** xoá cột `user_message`/`assistant_message` của bot.
+- **Trên VPS:** ACL log cho uid 10001, ghim image theo digest.
+- **P0:** tiền tố `discord:` cho chủ sở hữu DM, cache `jti`.
+- **Đợt refactor 2:** P5, P6, P12/tách Qdrant, formatter traceback.
+- **Nợ đo lường:** P8/P9.
+- **Eval:** `label-noise-01` lượt 10 vẫn `pout`; `week-avg-01` trust tăng quá ít.
+- **Sẵn sàng production:** provider LLM dự phòng, kiểm tra tổng hợp, trần chi phí ngày, sao lưu corpus, runbook v2. Chi tiết ở báo cáo sẵn sàng production trong phiên.
+
+## Dọn dẹp còn lại
+
+Worktree agent và nhánh tạm trong `.claude/worktrees/` (`agent-*`, `review-batch`): xoá sau khi ba nhánh trên đã merge.
