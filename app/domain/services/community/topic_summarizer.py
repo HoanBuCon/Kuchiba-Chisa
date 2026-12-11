@@ -75,7 +75,11 @@ class CommunityTopicSummarizer:
             await self.cache.set(key, str(count), ttl=self.SUMMARY_TTL_SECONDS)
             return count
         except Exception as e:
-            log.warning("Failed to increment channel message counter in Redis", channel_id=channel_id, error=str(e))
+            log.warning(
+                "Failed to increment channel message counter in Redis",
+                channel_id=channel_id,
+                error_type=type(e).__name__,
+            )
             return 1
 
     async def get_topic_summary(
@@ -89,7 +93,11 @@ class CommunityTopicSummarizer:
             summary = await self.cache.get(key)
             return summary.strip() if summary else None
         except Exception as e:
-            log.warning("Failed to fetch channel topic summary from Redis", channel_id=channel_id, error=str(e))
+            log.warning(
+                "Failed to fetch channel topic summary from Redis",
+                channel_id=channel_id,
+                error_type=type(e).__name__,
+            )
             return None
 
     async def get_rolling_buffer(
@@ -102,7 +110,11 @@ class CommunityTopicSummarizer:
             buf = await self.cache.get_json(self._buffer_key(channel_id, guild_id))
             return buf if isinstance(buf, list) else []
         except Exception as e:
-            log.warning("Failed to fetch channel rolling buffer from Redis", channel_id=channel_id, error=str(e))
+            log.warning(
+                "Failed to fetch channel rolling buffer from Redis",
+                channel_id=channel_id,
+                error_type=type(e).__name__,
+            )
             return []
 
     async def append_messages(
@@ -209,7 +221,11 @@ class CommunityTopicSummarizer:
                         ttl=self.SUMMARY_TTL_SECONDS,
                     )
         except Exception as e:
-            log.warning("Failed to append messages to Redis rolling buffer", channel_id=channel_id, error=str(e))
+            log.warning(
+                "Failed to append messages to Redis rolling buffer",
+                channel_id=channel_id,
+                error_type=type(e).__name__,
+            )
 
     async def summarize_channel_topic(
         self,

@@ -23,7 +23,7 @@ class Personal:
         self.loads.append((owner, is_guest, question))
         return PersonalContext(EmotionState(user_id=uuid4()), self.memories)
 
-    async def apply_sentiment(self, owner, sentiment):
+    async def apply_sentiment(self, owner, sentiment, message=None):
         self.sentiments.append((owner, sentiment))
 
     async def current_emotion(self, owner):

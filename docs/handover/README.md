@@ -27,6 +27,12 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-11 | RESONA | [Gán nhãn trước khi trả lời: prompt thấy tác động của chính tin nhắn (EMO-002, EMO-009, PERF-002)](2026-12-11_resona-appraise-first.md) |
+| 2026-12-11 | Đánh giá | [Bộ B: kỳ vọng hai tầng, họ đồng cảm, kỳ vọng trêu ở T1 (EMO-002, ADR-0010)](2026-12-11_emotion-eval-expectations.md) |
+| 2026-12-11 | R6 | [Tắt v1, bật mọi cờ v2 mặc định (R6-05a, ADR-0010, ADV-*)](2026-12-11_flags-v2-default.md) |
+| 2026-12-11 | Triển khai | [Siết CI (quyền token, ghim SHA, npm audit) và Docker (cap_drop, collector non-root) (STD-SEC-006, MON-006)](2026-12-11_p3-ci-docker-hardening.md) |
+| 2026-12-11 | Bảo mật | [P4: ảnh người dùng qua link ký, SSRF ảnh ghim IP (SEC-05, KNW-010)](2026-12-11_p4-image-ssrf.md) |
+| 2026-12-11 | SEC | [P0 ranh giới tin cậy: workload không chạm tài khoản web trên v2, SSE hoàn quota, token workload ngắn hạn (IAM-009, REL-007)](2026-12-11_p0-trust-boundary.md) |
 | 2026-12-11 | Persona | [Mô tả năng lực phân tích không trích dẫn từ ngữ của nó (CON-001, STD-AI-003)](2026-12-11_persona-ability-words.md) |
 | 2026-12-10 | RESONA | [Gọi gán nhãn `user_act` riêng, không persona, sau cờ `RESONA_V3_SEPARATE_LABELLER` (EMO-002, STD-AI-001, MON-013)](2026-12-10_resona-separate-labeller.md) |
 | 2026-12-10 | Web | [Định tuyến web của Advanced: hoãn tìm kiếm khi chỉ "có thể" cần, timeout kiên nhẫn (ADV-003, ADV-013)](2026-12-10_web-routing.md) |
@@ -139,3 +145,5 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-11 | LLM | [Lịch sử phát lại theo JSON của builder, hết trả lời rỗng từ lượt hai (EMO-002, ADV-013)](2026-12-11_history-reply-stub.md) |
 | 2026-12-11 | Cảm xúc | [Ghi chú không khí phòng phản ánh được tâm trạng phòng (EMO-006, CONV-005)](2026-12-11_resona-ambient-reflection.md) |
 | 2026-12-11 | Cảm xúc | [Tư thế theo nguyên nhân và phiên gặp lại (EMO-002, EMO-009, ADR-0010)](2026-12-11_resona-posture.md) |
+| 2026-12-11 | Log | [Danh sách cho phép khi che nhật ký, bỏ str(e), tắt pipeline logs OTEL (MON-013, STD-SEC-002)](2026-12-11_p1-log-hygiene.md) |
+| 2026-12-11 | Bảo mật | [Bot Discord tối thiểu quyền: role `chisa_bot`, TLS, bỏ nội dung tin nhắn (SEC-DATA-003, ADR-0006, MEM-007)](2026-12-11_p2-discord-least-privilege.md) |

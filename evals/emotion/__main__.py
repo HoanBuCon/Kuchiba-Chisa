@@ -390,8 +390,8 @@ async def _score_scenarios(args: argparse.Namespace, run: dict[str, Any]) -> int
         lambda earlier: judge.resume_units(earlier, loaded, records, args.judge_model),
     )
     reuse = {key: kept[key] for key in plan.reusable} if plan else {}
-    calls, worst_case = judge.estimate_judge_usd(records, price, reuse.keys())
-    to_run = Counter({judge.JUDGE_GROUP: calls})
+    calls, worst_case = judge.estimate_judge_usd(loaded, records, price, reuse.keys())
+    to_run = judge.pending_calls(loaded, records, reuse.keys())
     details = [f"  judge: {args.judge_model}", *(plan.lines(to_run) if plan else [])]
     what = f"Judge {args.judge_model}"
     if not _preflight(what, calls, len(reuse), worst_case, args, details):
@@ -400,7 +400,7 @@ async def _score_scenarios(args: argparse.Namespace, run: dict[str, Any]) -> int
         return 0
     budget, switch = BudgetTracker(args.max_usd), StopSwitch()
     async with httpx.AsyncClient(timeout=gateway.HTTP_TIMEOUT_SECONDS) as http:
-        verdicts, halted = await judge.run_judge(
+        verdicts, play_verdicts, halted = await judge.run_judge(
             _open_generator(args, http, args.judge_model),
             loaded,
             records,
@@ -411,6 +411,7 @@ async def _score_scenarios(args: argparse.Namespace, run: dict[str, Any]) -> int
             switch=switch,
         )
     run["verdicts"] = verdicts
+    run["play_verdicts"] = play_verdicts
     run["judge"] = {
         "model": args.judge_model,
         "spend_usd": budget.spent_usd,
@@ -418,7 +419,7 @@ async def _score_scenarios(args: argparse.Namespace, run: dict[str, Any]) -> int
         "fatal_error": switch.reason,
         **_resume_meta(args, previous, len(reuse)),
     }
-    run["metrics"] = judge.full_scores(records, verdicts, state_scores)
+    run["metrics"] = judge.full_scores(records, verdicts, state_scores, play_verdicts)
     target = args.run_file.with_suffix(".dryrun.json") if args.dry_run else args.run_file
     _write_json(target, run)
     sample = judge.manual_sample(verdicts)

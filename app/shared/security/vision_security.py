@@ -8,7 +8,6 @@ from __future__ import annotations
 import asyncio
 import io
 import os
-import socket
 import time
 import uuid
 from contextlib import suppress
@@ -22,7 +21,13 @@ from PIL import Image, ImageOps
 
 from app.config.settings import settings
 from app.infrastructure.logging.logger import get_logger
-from app.shared.security.network_destinations import is_forbidden_ip
+from app.shared.security.network_destinations import is_forbidden_ip, validate_public_destination
+from app.shared.security.pinned_target import (
+    PinnedTarget,
+    Resolver,
+    UnsafeDestinationError,
+    resolve_pinned_target,
+)
 from app.shared.utils.maintenance_tasks import MaintenanceTaskSupervisor
 
 log = get_logger(__name__)
@@ -81,50 +86,31 @@ class SecureImageFetcher:
         return is_forbidden_ip(ip_str)
 
     @classmethod
-    async def validate_url_and_resolve_ip(cls, url: str) -> tuple[str, str]:
-        parsed = urlparse(url)
-        if parsed.scheme not in ("https", "http"):
-            raise SSRFViolationError("Scheme must be HTTP or HTTPS")
-
-        hostname = parsed.hostname
+    async def pin_url(
+        cls, url: str, resolver: Resolver = validate_public_destination
+    ) -> PinnedTarget:
+        """Check the allowlist, then pin the request to one validated public address."""
+        hostname = urlparse(url).hostname
         if not hostname:
             raise SSRFViolationError("Invalid hostname in URL")
-
-        # 1. Enforce Domain Whitelist (Discord CDN)
-        # Note: Allow localhost or custom domain if explicitly configured in environment
-        is_trusted = hostname.lower() in TRUSTED_IMAGE_DOMAINS
-        if not is_trusted:
-            allow_all = os.getenv("VISION_ALLOW_ALL_DOMAINS", "false").lower() == "true"
-            if not allow_all:
-                log.warning("SSRF blocked: Domain not in whitelist", hostname=hostname)
-                raise SSRFViolationError(f"Domain '{hostname}' is not authorized")
-
-        # 2. DNS Pre-Resolution Check
-        loop = asyncio.get_running_loop()
+        if hostname.lower() not in TRUSTED_IMAGE_DOMAINS and not settings.VISION_ALLOW_ALL_DOMAINS:
+            log.warning("SSRF blocked: Domain not in whitelist", hostname=hostname)
+            raise SSRFViolationError(f"Domain '{hostname}' is not authorized")
         try:
-            addr_info = await loop.getaddrinfo(
-                hostname, parsed.port or (443 if parsed.scheme == "https" else 80),
-                family=socket.AF_UNSPEC, type=socket.SOCK_STREAM
-            )
-        except socket.gaierror as e:
-            raise SSRFViolationError(f"DNS Resolution failed for {hostname}: {str(e)}") from e
-
-        for _, _, _, _, sockaddr in addr_info:
-            ip = sockaddr[0]
-            if cls.is_ip_forbidden(ip):
-                # Only allow loopback if explicitly in development mode
-                is_dev = os.getenv("ENVIRONMENT", "production").lower() in ("development", "test")
-                if is_dev and (ip == "127.0.0.1" or ip == "::1"):
-                    continue
-                log.error("SSRF Attack blocked: Hostname resolved to forbidden IP", hostname=hostname, ip=ip)
-                raise SSRFViolationError(f"Access to private/restricted IP ({ip}) is strictly forbidden")
-
-        resolved_ip = addr_info[0][4][0]
-        return hostname, resolved_ip
+            return await resolve_pinned_target(url, resolver)
+        except UnsafeDestinationError as error:
+            log.error("SSRF Attack blocked: destination is not public", hostname=hostname)
+            raise SSRFViolationError(str(error)) from error
 
     @classmethod
-    async def fetch_image(cls, url: str, http_client: httpx.AsyncClient | None = None) -> bytes:
-        await cls.validate_url_and_resolve_ip(url)
+    async def fetch_image(
+        cls,
+        url: str,
+        http_client: httpx.AsyncClient | None = None,
+        resolver: Resolver = validate_public_destination,
+    ) -> bytes:
+        target = await cls.pin_url(url, resolver)
+        extensions = {"sni_hostname": target.sni_hostname} if target.sni_hostname else {}
 
         own_client = False
         client = http_client
@@ -133,7 +119,14 @@ class SecureImageFetcher:
             own_client = True
 
         try:
-            async with client.stream("GET", url, timeout=8.0, follow_redirects=False) as response:
+            async with client.stream(
+                "GET",
+                target.request_url,
+                headers={"Host": target.host_header},
+                timeout=8.0,
+                follow_redirects=False,
+                extensions=extensions,
+            ) as response:
                 if response.status_code != 200:
                     raise ImageValidationError(f"Failed to fetch image, HTTP status: {response.status_code}")
 

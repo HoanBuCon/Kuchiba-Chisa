@@ -188,7 +188,6 @@ export async function execute(client, interaction, discordUser) {
   const interactionId = await repositories.interactions.createFromContext(interaction, {
     coreUserId: discordUser.core_user_id,
     commandName: data.name,
-    userMessage: `/clear mode:${mode} scope:${scope}`,
     status: 'clearing',
     metadata: { source: 'discord', command: data.name, mode, scope },
   });
@@ -224,7 +223,6 @@ export async function execute(client, interaction, discordUser) {
       }
 
       await repositories.interactions.markSuccess(interactionId, {
-        assistantMessage: 'Server nuke completed',
         metadata: { mode: 'nuke', scope: 'all', cutoffTimestamp },
       });
 
@@ -254,7 +252,6 @@ export async function execute(client, interaction, discordUser) {
         }
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Community memory cleared for all',
           metadata: { mode: 'community', scope: 'all', cutoffTimestamp },
         });
 
@@ -271,7 +268,6 @@ export async function execute(client, interaction, discordUser) {
         });
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Community memory cleared for self',
           metadata: { mode: 'community', scope: 'self' },
         });
 
@@ -300,7 +296,6 @@ export async function execute(client, interaction, discordUser) {
         }
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Private memory cleared for all',
           metadata: { mode: 'private', scope: 'all' },
         });
 
@@ -313,7 +308,6 @@ export async function execute(client, interaction, discordUser) {
         await repositories.users.markCleared(discordUser.core_user_id);
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Private memory cleared for self',
           metadata: { mode: 'private', scope: 'self' },
         });
 
@@ -406,7 +400,6 @@ export async function executePrefix(client, message, argsText, discordUser) {
   const interactionId = await repositories.interactions.createFromContext(message, {
     coreUserId: discordUser.core_user_id,
     commandName: `${client.services.prefixCommandRunner?.prefix || 'c!'}clear`,
-    userMessage: `${client.services.prefixCommandRunner?.prefix || 'c!'}clear ${mode} ${scope}`,
     status: 'clearing',
     metadata: { source: 'discord', command: data.name, mode, scope, isPrefix: true },
   });
@@ -442,7 +435,6 @@ export async function executePrefix(client, message, argsText, discordUser) {
       }
 
       await repositories.interactions.markSuccess(interactionId, {
-        assistantMessage: 'Prefix NUKE completed',
         metadata: { mode: 'nuke', scope: 'all', cutoffTimestamp },
       });
 
@@ -472,7 +464,6 @@ export async function executePrefix(client, message, argsText, discordUser) {
         }
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Prefix community cleared for all',
           metadata: { mode: 'community', scope: 'all', cutoffTimestamp },
         });
 
@@ -489,7 +480,6 @@ export async function executePrefix(client, message, argsText, discordUser) {
         });
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Prefix community cleared for self',
           metadata: { mode: 'community', scope: 'self' },
         });
 
@@ -518,7 +508,6 @@ export async function executePrefix(client, message, argsText, discordUser) {
         }
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Prefix private cleared for all',
           metadata: { mode: 'private', scope: 'all' },
         });
 
@@ -531,7 +520,6 @@ export async function executePrefix(client, message, argsText, discordUser) {
         await repositories.users.markCleared(discordUser.core_user_id);
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Prefix private cleared for self',
           metadata: { mode: 'private', scope: 'self' },
         });
 

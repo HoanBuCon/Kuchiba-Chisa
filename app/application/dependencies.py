@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.chat_turns import AdvancedTurnService
 from app.application.entity_images import IMAGE_ROUTE_PREFIX, EntityImageService
-from app.application.security.signed_image_url import ImageUrlSigner
+from app.application.security.signed_image_url import UPLOAD_DOMAIN_TAG, ImageUrlSigner
+from app.application.uploaded_images import UPLOAD_ROUTE_PREFIX, UploadedImageService
 from app.config.settings import settings
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter
@@ -50,26 +51,20 @@ def _ambient_stimulus_gain() -> float:
 
 
 def _build_composer(llm: Any, appraisal: bool) -> Any:
-    """The Composer and its builders for the flags: sentiment in the reply, or a separate label."""
-    from app.domain.services.emotion_labeller import EmotionLabeller
+    """The Composer: the legacy reply with its sentiment, or a reply labelled by a separate call."""
     from app.domain.services.knowledge.composer import GroundedComposer
     from app.domain.services.persona_v2 import (
         CompanionContextBuilder,
         GroundedContextBuilder,
         LabelledCompanionContextBuilder,
         LabelledGroundedContextBuilder,
-        UserActCompanionContextBuilder,
-        UserActGroundedContextBuilder,
     )
 
-    separate = appraisal and settings.RESONA_V3_SEPARATE_LABELLER
-    if separate:
+    if appraisal:
         pair: tuple[ContextBuilder, ContextBuilder] = (
             LabelledGroundedContextBuilder(),
             LabelledCompanionContextBuilder(),
         )
-    elif appraisal:
-        pair = UserActGroundedContextBuilder(), UserActCompanionContextBuilder()
     else:
         pair = GroundedContextBuilder(), CompanionContextBuilder()
     grounded, companion = pair
@@ -78,7 +73,28 @@ def _build_composer(llm: Any, appraisal: bool) -> Any:
         grounded,
         companion_builder=companion,
         citations_v2=settings.CHAT_CITATIONS_V2,
-        labeller=EmotionLabeller(llm) if separate else None,
+    )
+
+
+def _turn_appraisal(llm: Any, telemetry: Any) -> Any:
+    """Labels the act before the reply when appraisal is on; else nothing (EMO-002)."""
+    if not settings.RESONA_V3_APPRAISAL:
+        return None
+    from app.application.turn_appraisal import TurnAppraisal
+    from app.domain.services.emotion_engine import EmotionEngine
+    from app.domain.services.emotion_labeller import EmotionLabeller
+    from app.domain.services.resona.turn_update import TurnFlags
+
+    flags = TurnFlags(
+        decay_on_read=settings.RESONA_V3_DECAY_ON_READ,
+        relationship_on=settings.RESONA_V3_RELATIONSHIP,
+        mood_on=settings.RESONA_V3_MOOD,
+    )
+    return TurnAppraisal(
+        EmotionLabeller(llm, telemetry=telemetry),
+        EmotionEngine(),
+        flags,
+        settings.RESONA_LABEL_WAIT_SECONDS,
     )
 
 
@@ -796,6 +812,19 @@ def get_entity_image_service() -> EntityImageService:
     )
 
 
+@lru_cache(maxsize=1)
+def get_uploaded_image_service() -> UploadedImageService:
+    """Signed links for user uploads; the stored /static/uploads URLs stay valid input."""
+    return UploadedImageService(
+        Path(settings.VISION_LOCAL_STORAGE_DIR),
+        ImageUrlSigner(
+            settings.SECRET_KEY, settings.IMAGE_URL_TTL_SECONDS, domain_tag=UPLOAD_DOMAIN_TAG
+        ),
+        settings.VISION_STORAGE_BASE_URL,
+        UPLOAD_ROUTE_PREFIX,
+    )
+
+
 log = logging.getLogger(__name__)
 
 _chat_turn_runtime: ChatTurnRuntime | None = None
@@ -1025,7 +1054,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         ),
         agent_limits=agent_limits,
         corrective=settings.ADV_CORRECTIVE,
-        label_wait_seconds=settings.RESONA_LABELLER_COMMIT_WAIT_SECONDS,
+        appraisal=_turn_appraisal(container.llm, operational_telemetry),
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,
             operational_telemetry,

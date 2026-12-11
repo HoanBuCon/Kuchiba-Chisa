@@ -1,4 +1,12 @@
 const IMAGE_ID = /^[a-f0-9]{32}$/;
+const UPLOAD_ROUTE = '/api/v2/uploads/';
+const SIGNED_PARAMS = ['expires', 'sig'];
+
+/** The signed link carries exactly an expiry and a signature, nothing else. */
+function hasOnlySignedParams(params) {
+  const names = [...params.keys()].sort();
+  return names.length === SIGNED_PARAMS.length && names.every((name, i) => name === SIGNED_PARAMS[i]);
+}
 
 /**
  * Convert a Core-issued local attachment manifest to a Discord-safe URL.
@@ -15,9 +23,9 @@ export function approvedAttachmentUrl(attachment, coreBaseUrl) {
     const expectedSuffix = `/${attachment.attachment_id}.webp`;
     if (
       deliveryUrl.origin !== coreUrl.origin
-      || !deliveryUrl.pathname.startsWith('/static/uploads/')
+      || !deliveryUrl.pathname.startsWith(UPLOAD_ROUTE)
       || !deliveryUrl.pathname.endsWith(expectedSuffix)
-      || deliveryUrl.search
+      || !hasOnlySignedParams(deliveryUrl.searchParams)
       || deliveryUrl.hash
     ) {
       return null;

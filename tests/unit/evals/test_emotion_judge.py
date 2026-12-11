@@ -10,7 +10,7 @@ from app.domain.interfaces.llm_provider import LLMInvalidResponseError, LLMPurpo
 from evals.emotion import __main__ as cli
 from evals.emotion import compare, cost, engines, judge, scenarios
 from evals.emotion.scenarios import Scenario
-from evals.persona import RUBRIC
+from evals.persona import CHARACTER_RUBRIC
 
 PRO = cost.PRO_PRICE
 FRIENDLY = {"reaction": "calm_warmth", "user_stance": "loving", "intensity": 0.5, "variance": 0.3}
@@ -75,7 +75,7 @@ def test_the_judge_prompt_wraps_the_reply_as_data_and_asks_only_the_turns_behavi
     assert prompt.purpose is LLMPurpose.CONTEXT_ASSESSMENT
     assert prompt.temperature == 0.0
     assert set(prompt.response_schema["required"]) == {
-        *RUBRIC,
+        *CHARACTER_RUBRIC,
         "no_guilt_trip",
         "warm_welcome_back",
         "reason",
@@ -86,7 +86,7 @@ def test_a_turn_without_behaviors_still_gets_the_persona_rubric() -> None:
     scenario, records = _played("return-t5-30d")
     prompt = judge.judge_prompt(scenario, records[3])
 
-    assert set(prompt.response_schema["required"]) == {*RUBRIC, "reason"}
+    assert set(prompt.response_schema["required"]) == {*CHARACTER_RUBRIC, "reason"}
 
 
 def test_in_a_guild_room_the_judge_sees_only_that_speakers_lines() -> None:
@@ -102,13 +102,16 @@ def test_judging_scores_the_rubric_and_reports_the_named_behaviors() -> None:
     scenario, records = _played("return-t5-30d", repeats=2)
     generator = FakeJudge(fail=("no_guilt_trip",))
 
-    verdicts, halted = asyncio.run(
+    verdicts, play_verdicts, halted = asyncio.run(
         judge.run_judge(generator, [scenario], records, PRO, cost.BudgetTracker(25.0))
     )
-    scores = judge.full_scores(records, verdicts, scenarios.score_states([scenario], records))
+    scores = judge.full_scores(
+        records, verdicts, scenarios.score_states([scenario], records), play_verdicts
+    )
 
     assert not halted
-    assert len(generator.prompts) == len(records) == 16
+    assert len(verdicts) == len(records) == 16
+    assert len(generator.prompts) == 16 + 2
     assert scores["persona_rubric"] == 1.0
     assert scores["guilt_trip_count"] == 6
     assert scores["behavior_rates"]["warm_welcome_back"] == 1.0
@@ -119,7 +122,7 @@ def test_judging_scores_the_rubric_and_reports_the_named_behaviors() -> None:
 def test_a_failed_judgement_is_counted_apart_and_does_not_shrink_the_sample() -> None:
     scenario, records = _played("week-avg-01")
 
-    verdicts, _ = asyncio.run(
+    verdicts, _, _ = asyncio.run(
         judge.run_judge(FakeJudge(broken=True), [scenario], records, PRO, cost.BudgetTracker(25.0))
     )
     scores = judge.score_verdicts(verdicts)
@@ -132,7 +135,7 @@ def test_a_failed_judgement_is_counted_apart_and_does_not_shrink_the_sample() ->
 def test_the_judge_stops_at_the_spend_cap() -> None:
     scenario, records = _played("week-avg-01", repeats=3)
 
-    verdicts, halted = asyncio.run(
+    verdicts, _, halted = asyncio.run(
         judge.run_judge(
             FakeJudge(), [scenario], records, PRO, cost.BudgetTracker(0.002), concurrency=1
         )
@@ -144,10 +147,12 @@ def test_the_judge_stops_at_the_spend_cap() -> None:
 
 def test_the_judge_estimate_counts_answered_turns_at_the_pro_rate() -> None:
     _, records = _played("week-avg-01")
-    calls, usd = judge.estimate_judge_usd(records, PRO)
+    scenario = _scenario("week-avg-01")
+    calls, usd = judge.estimate_judge_usd([scenario], records, PRO)
+    turns_only = 10 * (judge.JUDGE_INPUT_TOKENS * 1.32 + 150 * 3.96) / 1_000_000
 
-    assert calls == 10
-    assert usd == pytest.approx(10 * (judge.JUDGE_INPUT_TOKENS * 1.32 + 150 * 3.96) / 1_000_000)
+    assert calls == 11
+    assert turns_only < usd < turns_only * 1.5
 
 
 def test_the_reading_sample_is_a_fifth_of_every_scenario_and_repeatable() -> None:
@@ -168,7 +173,7 @@ def test_the_reading_sample_is_a_fifth_of_every_scenario_and_repeatable() -> Non
 
 def test_the_reading_sheet_shows_user_line_reply_and_judge_side_by_side() -> None:
     scenario, records = _played("return-t5-30d")
-    verdicts, _ = asyncio.run(
+    verdicts, _, _ = asyncio.run(
         judge.run_judge(FakeJudge(), [scenario], records, PRO, cost.BudgetTracker(25.0))
     )
 

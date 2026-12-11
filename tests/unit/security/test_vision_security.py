@@ -22,7 +22,7 @@ async def test_ssrf_blocked_on_private_ip():
     """Verify that private IP ranges and Cloud Metadata endpoints are strictly blocked."""
     with pytest.raises(SSRFViolationError):
         # Cloud metadata attempt
-        await SecureImageFetcher.validate_url_and_resolve_ip("http://169.254.169.254/latest/meta-data")
+        await SecureImageFetcher.pin_url("http://169.254.169.254/latest/meta-data")
 
 
 @pytest.mark.asyncio

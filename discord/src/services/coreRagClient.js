@@ -363,7 +363,8 @@ export class CoreRagClient {
   }
 
   async setMemoryConsent({ discordUserId, guildId = null, channelId = null, enabled, retentionDays }) {
-    const body = enabled ? { enabled: true, retention_days: retentionDays } : { enabled: false };
+    const flag = this.chatV2Enabled ? 'memory_enabled' : 'enabled';
+    const body = enabled ? { [flag]: true, retention_days: retentionDays } : { [flag]: false };
     return this.requestMemoryConsent({ discordUserId, guildId, channelId, method: 'PUT', body });
   }
 
@@ -374,12 +375,14 @@ export class CoreRagClient {
       channelId,
       scopes: ['chat:write'],
     });
-    const payload = await this.requestJson(this.buildUrl('/api/v1/chat/me/memory-consent'), {
+    const path = this.chatV2Enabled ? '/api/v2/me/preferences' : '/api/v1/chat/me/memory-consent';
+    const payload = await this.requestJson(this.buildUrl(path), {
       method,
       headers: { authorization: `Bearer ${workloadToken}` },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    return { enabled: payload.enabled === true, retentionDays: payload.retention_days ?? null };
+    const enabled = this.chatV2Enabled ? payload.memory_enabled : payload.enabled;
+    return { enabled: enabled === true, retentionDays: payload.retention_days ?? null };
   }
 
   async clearMemory(discordUserId, { guildId = null, channelId = null, scopes = ['chat:clear'] } = {}) {

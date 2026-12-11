@@ -107,7 +107,10 @@ def robust_parse_json(raw: str) -> dict[str, Any]:
         return {}
 
     if clean_text:
-        log.warning("Could not parse JSON object from LLM output. Wrapping text into response key.", raw_preview=raw_cleaned[:150])
+        log.warning(
+            "Could not parse JSON object from LLM output. Wrapping text into response key.",
+            raw_chars=len(raw_cleaned),
+        )
         return {"response": clean_text}
 
     return {}

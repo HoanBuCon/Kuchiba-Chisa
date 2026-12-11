@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,13 +14,20 @@ import yaml
 
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionState
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
+from app.domain.services.emotion_labeller import (
+    PREVIOUS_REPLY_MAX_CHARS,
+    labeller_prompt,
+    previous_assistant_reply,
+)
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.composer import COMPANION_TEMPERATURE, COMPANION_TRAITS
+from app.domain.services.resona.acts import appraisal_labels
 from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
 from app.domain.services.resona.posture import Rung
 from app.domain.services.state_manager import StateManager
 from evals.emotion import clock as fake_clock
 from evals.emotion.cost import (
+    CLASSIFIER_OUTPUT_TOKENS,
     COMPOSER_OUTPUT_TOKENS,
     BudgetExceededError,
     BudgetTracker,
@@ -40,7 +48,7 @@ from evals.emotion.resilience import (
 from evals.emotion.resume import Unit, is_settled, pinned_circadian, schema_json, short_hash
 
 SCENARIOS_PATH = Path("data/evaluations/emotion/scenarios.yaml")
-EXPECTED_SCENARIOS = 36
+EXPECTED_SCENARIOS = 37
 MIN_TURNS, MAX_TURNS = 8, 15
 DEFAULT_REPEATS = 3
 DEFAULT_CONCURRENCY = 4
@@ -52,10 +60,11 @@ HISTORY_ALLOWANCE_TOKENS = 1200
 DIRECTION_EPSILON = 0.005
 # Provisional bar for "angry": the design lowers the intimacy tier by one while the mood is low.
 HOSTILE_FAMILIES = ("defensive", "pout")
-FAMILIES = ("defensive", "pout", "sad", "warm", "peak")
+FAMILIES = ("defensive", "pout", "sad", "empathic", "warm", "peak")
 DIRECTIONS = ("up", "down", "flat", "any")
 # The eval's coarse family of each typed rung. Keyed by rung, not by the picker's cause family,
 # because the legacy ladder reports every posture as BASELINE; a new rung must be listed here.
+# "empathic" is Chisa comforting Senpai ("Concerned"), apart from "sad", her own sorrow.
 _FAMILY_BY_RUNG = {
     Rung.PEAK: "peak",
     Rung.EXTREME_FURY: "defensive",
@@ -70,8 +79,8 @@ _FAMILY_BY_RUNG = {
     Rung.VULNERABLE_CONFIDING: "sad",
     Rung.DEEP_SORROW: "sad",
     Rung.PENSIVE_MELANCHOLY: "sad",
-    Rung.TENDER_CONCERN: "sad",
-    Rung.STEADY_PRESENCE: "sad",
+    Rung.TENDER_CONCERN: "empathic",
+    Rung.STEADY_PRESENCE: "empathic",
     Rung.SWEET_GAP_MOE: "warm",
     Rung.FLUSTERED_SWEETNESS: "warm",
     Rung.RELAXED_WONDER: "warm",
@@ -280,6 +289,56 @@ def _turn_sentiment(
     return parsed.get("sentiment")
 
 
+@dataclass(frozen=True)
+class TurnLabel:
+    """The label a turn is played with, where it came from, and what the call cost."""
+
+    sentiment: Mapping[str, Any] | None
+    source: str
+    seconds: float | None = None
+    usd: float = 0.0
+
+
+async def _label_before_reply(
+    generator: Generator,
+    engine: Engine,
+    turn: Turn,
+    history: list[dict[str, str]],
+    price: Price,
+    budget: BudgetTracker,
+) -> TurnLabel:
+    """Production's order: a scripted label, else the persona-free labeller, before the reply."""
+    if turn.sentiment is not None:
+        return TurnLabel(engine.script(turn.sentiment), "scripted")
+    prompt = labeller_prompt(turn.say, previous_assistant_reply(history))
+    started = time.perf_counter()
+    try:
+        response = await generator.generate(prompt)
+    except LLMError:
+        return TurnLabel(None, "failed", time.perf_counter() - started)
+    seconds = time.perf_counter() - started
+    budget.charge(price, response)
+    parsed = appraisal_labels(response.parsed)
+    sentiment = {"user_act": parsed[0].value, "strength": parsed[1].value} if parsed else None
+    return TurnLabel(
+        sentiment, "labeller" if sentiment else "failed", seconds, usage_cost_usd(price, response)
+    )
+
+
+async def _turn_label(
+    generator: Generator,
+    engine: Engine,
+    turn: Turn,
+    history: list[dict[str, str]],
+    price: Price,
+    budget: BudgetTracker,
+) -> TurnLabel:
+    """Labels first for an engine that does, else the label arrives inside the reply."""
+    if engine.labels_first:
+        return await _label_before_reply(generator, engine, turn, history, price, budget)
+    return TurnLabel(None, "scripted" if turn.sentiment is not None else "model")
+
+
 async def play(
     generator: Generator,
     scenario: Scenario,
@@ -304,13 +363,20 @@ async def play(
             history = histories.setdefault(turn.speaker, [])
             before = _dimensions(state)
             tier_before = engine.tier(state, now_ms)
-            inputs = engine.prompt_inputs(state, turn.ambient, room, now_ms)
+            label = await _turn_label(generator, engine, turn, history, price, budget)
+            inputs = engine.prompt_inputs(
+                state, turn.ambient, room, now_ms, label.sentiment, turn.say
+            )
             prompt_tier = live_intimacy_tier(inputs.emotion)
             prompt = _composer_prompt(scenario, engine, inputs, history, turn)
             family_used = directive_family(inputs.emotion)
+            started = time.perf_counter()
             outcome, parsed = await _reply(generator, prompt, price, budget)
+            reply_seconds = time.perf_counter() - started
             reply = str(parsed.get("response", ""))
-            sentiment = _turn_sentiment(engine, turn, parsed)
+            sentiment = label.sentiment if engine.labels_first else _turn_sentiment(
+                engine, turn, parsed
+            )
             if sentiment:
                 engine.apply(state, sentiment, message=turn.say, now_ms=now_ms, room=room)
             history += [
@@ -325,7 +391,10 @@ async def play(
                     "speaker": turn.speaker,
                     "reply": reply,
                     "sentiment": sentiment,
-                    "sentiment_source": "scripted" if turn.sentiment is not None else "model",
+                    "sentiment_source": label.source,
+                    "label_seconds": label.seconds,
+                    "reply_seconds": reply_seconds,
+                    "label_usd": label.usd,
                     "before": before,
                     "after": _dimensions(state),
                     "tier_before": tier_before,
@@ -393,6 +462,27 @@ def resume_units(
     return units, plays
 
 
+def _label_estimate(
+    scenarios: Sequence[Scenario],
+    repeats: int,
+    price: Price,
+    engine: Engine,
+    skipped: Collection[PlayKey],
+) -> tuple[int, float]:
+    """Label calls before the reply (scripted turns need none) and their worst-case cost."""
+    if not engine.labels_first:
+        return 0, 0.0
+    calls = sum(
+        sum(turn.sentiment is None for turn in scenario.turns)
+        for scenario in scenarios
+        for repeat in range(repeats)
+        if (scenario.id, repeat) not in skipped
+    )
+    longest = max((turn.say for scenario in scenarios for turn in scenario.turns), key=len)
+    probe = labeller_prompt(longest, "x" * PREVIOUS_REPLY_MAX_CHARS)
+    return calls, worst_case_usd(price, calls, prompt_tokens(probe), CLASSIFIER_OUTPUT_TOKENS)
+
+
 def estimate_usd(
     scenarios: Sequence[Scenario],
     repeats: int,
@@ -416,7 +506,8 @@ def estimate_usd(
     usd = worst_case_usd(
         price, calls, skeleton_tokens + HISTORY_ALLOWANCE_TOKENS, COMPOSER_OUTPUT_TOKENS
     )
-    return calls, usd
+    label_calls, label_usd = _label_estimate(scenarios, repeats, price, played, skipped)
+    return calls + label_calls, usd + label_usd
 
 
 async def run_scenarios(

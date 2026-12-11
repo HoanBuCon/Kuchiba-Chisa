@@ -29,15 +29,16 @@ Quyết định gốc của chủ dự án (SRS, "Quyết định đã chốt"):
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Người dùng đang chạy trên | Mặc định **v2** sau R6-05a; v1 (`/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat`) còn lại làm đường lùi |
+| Người dùng đang chạy trên | Mặc định **v2** sau R6-05a; v1 (`/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat`) còn mã làm đường lùi nhưng **không gắn route** mặc định (`V1_CHAT_ROUTES_MOUNTED=False`, ADR-0010, 11/12) |
 | v2 | Code R2–R5 và các tiên quyết R6 (ảnh, community, preferences, clear) xong, **mặc định đã bật** (R6-05a): `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot); lùi về v1 bằng đặt biến đó là `false`. Chưa xoá code v1 (chờ soak ≥ 7 ngày) |
+| Cờ v2 | Từ 11/12 (ADR-0010) bật mặc định: `RESONA_V3_*`, `ADV_SUBQUERIES/CONTEXT_PACKER/PARENT_EXPANSION/CORRECTIVE/WEB`, `ENTITY_LINK_HAN_VIET`, `MEMORY_REFLECTION_ENABLED`. `ADV_WEB` vẫn không chạy khi `ENABLE_PAID_SEARCH=false` hoặc thiếu khoá Tavily |
 | Lộ trình | R0, R1, R3 xong |
-| R2, R4, R5 | Code xong, **chưa đo cổng thoát** (KNW-009 đã có, tắt sau `ENTITY_LINK_HAN_VIET`) |
+| R2, R4, R5 | Code xong, **chưa đo cổng thoát** (KNW-009 đã có, bật mặc định sau `ENTITY_LINK_HAN_VIET=true` theo ADR-0010) |
 | R6 | Đang làm: xong P1–P5, R6-01…R6-04 (#133, #134); tiếp theo R6-05a lật cờ và soak. Xem [`handover/2026-12-07_handover-tong-hop.md`](handover/2026-12-07_handover-tong-hop.md) |
 | Cổng thoát R2 | Xem [`r2-plan.md`](r2-plan.md): chưa có lượt đo hợp lệ; xem mục 17 |
 | Corpus đang dùng (dev) | `2026.12.04-1`: Tier A+B, 20.970 chunk, 2.947 trang, 8.670 thực thể; `item` và `location` chỉ vào kho cấu trúc. Chọn bằng `KNOWLEDGE_CORPUS_VERSION` |
 | Hoàn tác corpus | Đặt `KNOWLEDGE_CORPUS_VERSION=2026.11.04-1` trong `.env`, rồi `make dev-stop` và `make dev-start` |
-| Trí nhớ | Mặc định bật cho thành viên (365 ngày), khách luôn tắt; reflection hằng tuần (MEM-010) có sẵn sau `MEMORY_REFLECTION_ENABLED=false` |
+| Trí nhớ | Mặc định bật cho thành viên (365 ngày), khách luôn tắt; reflection hằng tuần (MEM-010) bật mặc định (`MEMORY_REFLECTION_ENABLED=true`, ADR-0010) |
 | Lệnh | Mọi thứ qua `make` (xem [`CONTRIBUTING.md`](CONTRIBUTING.md)); script `./chisa` không còn |
 | Nợ kỹ thuật đã ghi | PERF-003 (TTFT) chờ VPS; xem mục 17 |
 
@@ -72,7 +73,7 @@ Postgres    Qdrant 1.20    Redis          Inference svc       LLM Gateway
 |---|---|
 | LangGraph cho làn Agentic (ADR-0005; bộ điều phối và Advanced là Python thuần) | Đã dùng cho vòng plan-act-check (R4, #124) |
 | Sự kiện qua **Redis Streams**, nối lại SSE được | SSE trả thẳng từ route; chưa nối lại được (CH-001 chưa đủ) |
-| Outbox, job memory/summary/reflection cho v2 | Đã có outbox, job trích xuất trí nhớ, job summary cuộn và reflection hằng tuần cập nhật core memory (MEM-010, tắt mặc định) |
+| Outbox, job memory/summary/reflection cho v2 | Đã có outbox, job trích xuất trí nhớ, job summary cuộn và reflection hằng tuần cập nhật core memory (MEM-010, bật mặc định theo ADR-0010) |
 | Agentic subgraph, evidence ledger, interrupt | Có từ R4 (xem mục 17); lượt bị hạ về Advanced khi thiếu vai trò hoặc kênh đặt trần |
 | RBAC 4 vai trò, Discord OAuth, Admin MFA | Có từ R3 (cùng tài khoản email/Google và phiên ẩn danh); Discord OAuth tắt chờ tên miền |
 | Celery | Không dùng; hàng đợi bền tự viết |
@@ -114,7 +115,7 @@ Quy tắc lớp (SRS 3.5.3, import-linter kiểm trong CI): `domain` không impo
    - thiếu bằng chứng thì mở rộng một lần sang thoại (ADV-007).
 8. **Composer:** danh sách do server trình bày (không gọi LLM); còn lại LLM viết câu trả lời tự do `{response, sentiment}` qua `GroundedContextBuilder` từ các nguồn đánh số (đoạn kho rồi kết quả web, mỗi nguồn kèm tầng) và ghi `[n]` sau câu dựa vào nguồn. Server (`guardrails/natural_answer.py`) bỏ `[n]` không có nguồn, bỏ câu có tên riêng hoặc con số lạ, đánh số lại theo thứ tự xuất hiện; không còn câu nào hoặc không có nguồn nào thì abstain (SRS 2.6.0).
 9. **Guard ranh giới an toàn** (`safety_boundaries.py`): lời tình dục rõ ràng → câu từ chối; dấu hiệu tự hại mà câu trả lời chưa chỉ tới người giúp → nối lời nhắn hỗ trợ.
-10. **Lưu** `thread_turns` (citation snapshot, số lời gọi LLM, làn) → **RESONA** cập nhật cảm xúc đúng một lần cho lượt đã lưu → stream `token` theo câu → `turn.completed` (`response`, `citations`, `emotions`, `emotion_caption`).
+10. **Lưu** `thread_turns` (citation snapshot, số lời gọi LLM, làn) → **RESONA** cập nhật cảm xúc đúng một lần cho lượt đã lưu (nhãn hành vi do bộ gán nhãn riêng gán từ đầu lượt, được chờ tối đa `RESONA_LABEL_WAIT_SECONDS` trước Composer để prompt đã thấy tác động của tin nhắn; xem `app/application/turn_appraisal.py`) → stream `token` theo câu → `turn.completed` (`response`, `citations`, `emotions`, `emotion_caption`).
 
 Ngân sách: tối đa **2 lời gọi LLM** mỗi lượt (dịch + Composer), hạn 30 giây.
 
@@ -153,7 +154,7 @@ structured: infobox của toàn wiki ─► Postgres kb_entities, kb_aliases, kb
 | `persona_v2.py` | Persona v2 (chủ dự án duyệt 04/11): lõi nguyên văn từ v1 (test so từng dòng, hash nội dung) + quy tắc "anh" là Senpai, ngọt ngào theo độ thân thiết, ranh giới an toàn, quy tắc từng làn. Chỉ runtime v2 dùng |
 | `chisa_voice.py` | Câu cố định do server viết theo giọng Chisa (PER-005): abstain, khung trích dẫn, lỗi, từ chối an toàn |
 | RESONA | `emotion_engine.py`, `state_manager.py`: 8 chiều cảm xúc, mức Trust/Attachment, chỉ thị hành vi đưa vào prompt |
-| Trí nhớ | Core memory (Postgres, sửa tay qua `/api/v2/me/memory/core`); recall từ Qdrant `memories`. Thành viên bật mặc định (365 ngày, SRS v2.3.2), tắt thì xoá; khách luôn tắt (`resolve_memory_policy`). Reflection hằng tuần (MEM-010) sau `MEMORY_REFLECTION_ENABLED=false`. `/memory` trên Discord tách theo (Discord ID, guild) và chọn lời cho máy chủ hay tin nhắn riêng |
+| Trí nhớ | Core memory (Postgres, sửa tay qua `/api/v2/me/memory/core`); recall từ Qdrant `memories`. Thành viên bật mặc định (365 ngày, SRS v2.3.2), tắt thì xoá; khách luôn tắt (`resolve_memory_policy`). Reflection hằng tuần (MEM-010) bật mặc định (`MEMORY_REFLECTION_ENABLED=true`). `/memory` trên Discord tách theo (Discord ID, guild) và chọn lời cho máy chủ hay tin nhắn riêng |
 
 Xưng hô bất biến: Chisa xưng "Em", gọi người dùng "Senpai" (PER-003).
 
@@ -170,8 +171,8 @@ Xưng hô bất biến: Chisa xưng "Em", gọi người dùng "Senpai" (PER-003
 | Nhóm | Đường dẫn |
 |---|---|
 | Auth (v1, dùng chung) | `/api/v1/auth/*`: register, login, verify-email, password, Google/Discord OAuth, anonymous-session, guest-transfer (IAM-008), refresh, logout, capabilities |
-| Chat v1 | `/api/v1/chat`, `/chat/stream`, `/chat/history/{id}`, `/chat/emotions/{id}`, `/chat/clear/{id}`, memory-consent |
-| Cộng đồng v1 | `/api/v1/community/chat`, `/community/clear/{guild}` |
+| Chat v1 (không gắn mặc định) | `/api/v1/chat`, `/chat/stream`, `/chat/history/{id}`, `/chat/emotions/{id}`, `/chat/clear/{id}`, memory-consent |
+| Cộng đồng v1 (không gắn mặc định) | `/api/v1/community/chat`, `/community/clear/{guild}` |
 | Ingestion admin | `sources`, `releases/{id}/publish`, `reconcile`, `rollback` (dưới `/api/v1`) |
 | v2 | `POST /api/v2/chat/turns` (SSE), `/api/v2/threads[/{id}][/turns]`, `/api/v2/me/memory/core` |
 

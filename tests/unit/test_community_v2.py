@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.dependencies import get_chat_admission_control
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMResponse
 from app.domain.interfaces.personal_context import PersonalContext
@@ -32,6 +33,7 @@ from app.domain.services.knowledge.composer import GroundedComposer
 from app.domain.services.persona_v2 import CompanionContextBuilder, GroundedContextBuilder
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.cache.redis.community_context import RedisCommunityContext
+from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.security import (
     get_current_principal,
     get_effective_permissions,
@@ -78,7 +80,7 @@ class Personal:
     async def load(self, owner, *, is_guest, question):
         return PersonalContext(self.emotion)
 
-    async def apply_sentiment(self, owner, sentiment):
+    async def apply_sentiment(self, owner, sentiment, message=None):
         return None
 
     async def current_emotion(self, owner):
@@ -218,7 +220,12 @@ async def test_the_turn_updates_the_shared_topic_and_mood_once() -> None:
     assert turn["question"] == "Chào mọi người"
     assert turn["answer"] == "Dạ, em nghe nè."
     assert set(turn["ambient_delta"]) == {
-        "joy", "sadness", "irritation", "shyness", "curiosity", "comfort"
+        "joy",
+        "sadness",
+        "irritation",
+        "shyness",
+        "curiosity",
+        "comfort",
     }
     assert "Binh" not in str(turn)
 
@@ -268,6 +275,13 @@ class Runtime:
     channel_ceilings = NoCeilings()
 
 
+class _NoAccounts:
+    """No web account exists, so the workload boundary lets every Discord owner through."""
+
+    async def ensure_workload_target_allowed(self, *_args):
+        return None
+
+
 @pytest.fixture
 def client(monkeypatch) -> TestClient:
     async def runtime():
@@ -283,6 +297,8 @@ def client(monkeypatch) -> TestClient:
     app = FastAPI()
     app.include_router(chat_v2.router, prefix="/api/v2")
     app.dependency_overrides[get_effective_permissions] = guest_permissions
+    app.dependency_overrides[get_chat_admission_control] = _NoAccounts
+    app.dependency_overrides[get_db_session] = lambda: None
     return TestClient(app)
 
 
@@ -368,7 +384,6 @@ def test_the_transcript_is_capped(client) -> None:
 
     assert _post(client, _principal(), _body(recent_messages=lines)).status_code == 422
     assert _post(client, _principal(), _body(recent_messages=too_long)).status_code == 422
-
 
 
 # The Redis-backed adapter: load degrades to empty, record feeds the store and the summary.
@@ -496,7 +511,12 @@ async def test_a_queue_failure_does_not_break_the_turn() -> None:
 # Ambient mood (EMO-006): the room gets only the turn's stimulus; it may blend, not overwrite.
 
 BLEND_WEIGHTS = {
-    "joy": 0.5, "sadness": 0.4, "irritation": 0.3, "shyness": 0.2, "curiosity": 0.5, "comfort": 0.5
+    "joy": 0.5,
+    "sadness": 0.4,
+    "irritation": 0.3,
+    "shyness": 0.2,
+    "curiosity": 0.5,
+    "comfort": 0.5,
 }
 
 

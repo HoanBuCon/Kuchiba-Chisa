@@ -104,6 +104,7 @@ class HistogramSignal(StrEnum):
     DEPENDENCY_DURATION = "chisa.dependency.duration"
     AGENT_TURN_DURATION = "chisa.agent.turn.duration"
     WEB_SEARCH_DURATION = "chisa.web.search.duration"
+    RESONA_LABEL_DURATION = "chisa.resona.label.duration"
 
 
 class GaugeSignal(StrEnum):

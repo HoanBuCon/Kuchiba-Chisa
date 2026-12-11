@@ -77,7 +77,7 @@ class UserStateCache:
         except Exception as e:
             log.warning(
                 "Failed to read user state from Redis cache, falling back to SQL",
-                error=str(e),
+                error_type=type(e).__name__,
                 user_id=str(user_id),
             )
             return None
@@ -109,7 +109,7 @@ class UserStateCache:
         except Exception as e:
             log.warning(
                 "Failed to save user state to Redis cache",
-                error=str(e),
+                error_type=type(e).__name__,
                 user_id=str(user_id),
             )
 
@@ -155,6 +155,6 @@ class UserStateCache:
         except Exception as e:
             log.warning(
                 "Failed to invalidate user state cache in Redis",
-                error=str(e),
+                error_type=type(e).__name__,
                 user_id=str(user_id),
             )

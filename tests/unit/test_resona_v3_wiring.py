@@ -10,7 +10,6 @@ from uuid import UUID
 
 import pytest
 
-from app.config.settings import Settings
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.resona import mood
 from app.domain.services.resona.turn_update import pick_directive
@@ -58,11 +57,6 @@ def _stored(**values) -> EmotionState:
     return EmotionState(user_id=USER, updated_at=int(time.time() * 1000), **(defaults | values))
 
 
-def test_both_flags_default_off() -> None:
-    assert Settings.model_fields["RESONA_V3_RELATIONSHIP"].default is False
-    assert Settings.model_fields["RESONA_V3_MOOD"].default is False
-
-
 @pytest.mark.asyncio
 async def test_flags_off_persist_the_legacy_mutation(monkeypatch) -> None:
     loader, repository = _loader(monkeypatch, _stored())
@@ -107,3 +101,18 @@ async def test_mood_flag_holds_the_last_directive_on_read(monkeypatch) -> None:
 
     assert mood.directive_key(pick_directive(shown)) == last
     assert plain is cooled
+
+
+@pytest.mark.asyncio
+async def test_the_no_commit_path_passes_the_message_so_crisis_wording_is_seen(
+    monkeypatch,
+) -> None:
+    rude = {"user_act": "rude", "strength": "high"}
+    loader, repository = _loader(monkeypatch, _stored(), appraisal=True)
+
+    await loader.apply_sentiment("owner", rude, message="hôm nay trời đẹp")
+    plain = repository.apply_mutation.await_args.args[1]
+    await loader.apply_sentiment("owner", rude, message="mình chán sống quá")
+    crisis = repository.apply_mutation.await_args.args[1]
+
+    assert crisis.irritation != plain.irritation

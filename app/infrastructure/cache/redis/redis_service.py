@@ -59,7 +59,7 @@ class RedisService(ICacheProvider):
             result = await self._client.ping()
             return result is True or result == b"PONG" or result == "PONG"
         except Exception as e:
-            log.error("Redis health check failed", error=str(e))
+            log.error("Redis health check failed", error_type=type(e).__name__)
             return False
 
     # ── String / JSON ─────────────────────────────────────────────
@@ -157,7 +157,11 @@ class RedisService(ICacheProvider):
                 await self._client.delete(key)
                 deleted += 1
         except Exception as e:
-            log.warning("Failed to delete pattern in Redis", pattern=pattern, error=str(e))
+            log.warning(
+                "Failed to delete pattern in Redis",
+                pattern=pattern,
+                error_type=type(e).__name__,
+            )
         return deleted
 
     async def exists(self, key: str) -> bool:
@@ -335,7 +339,11 @@ class RedisService(ICacheProvider):
             else:
                 return False
         except Exception as e:
-            log.warning("Redis release_lock failed, ignoring", lock_key=lock_key, error=str(e))
+            log.warning(
+                "Redis release_lock failed, ignoring",
+                lock_key=lock_key,
+                error_type=type(e).__name__,
+            )
             return False
 
     async def renew_lock(self, lock_key: str, token: str, ttl: int) -> bool:

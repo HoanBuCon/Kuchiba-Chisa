@@ -5,11 +5,12 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from admission_fakes import AllowAllAdmission
 from authz_fakes import NOW, FakeRepo, MemoryCache, RecordingAudit
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.application.dependencies import get_authz_service
+from app.application.dependencies import get_authz_service, get_chat_admission_control
 from app.application.security.authorization import AuthorizationError, AuthorizationPolicy
 from app.application.security.authz_service import AuthzService
 from app.application.security.memory_subject import memory_subject, memory_subject_uuid
@@ -103,6 +104,7 @@ def _turn_as(subject_id: str, role: Role = Role.CHIA_CON, channel_id: str = CHAN
     app.include_router(chat_v2.router, prefix="/api/v2")
     app.dependency_overrides[get_current_principal] = lambda: _bot(subject_id, channel_id)
     app.dependency_overrides[get_authz_service] = lambda: service
+    app.dependency_overrides[get_chat_admission_control] = AllowAllAdmission
     app.dependency_overrides[get_db_session] = lambda: None
     body = {"message": "hi", "turn_id": str(uuid.uuid4())}
     response = TestClient(app).post("/api/v2/chat/turns", json=body)

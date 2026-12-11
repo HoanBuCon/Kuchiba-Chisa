@@ -264,29 +264,6 @@
         "title": "AnonymousSessionResponse",
         "type": "object"
       },
-      "AttachmentManifestOut": {
-        "additionalProperties": false,
-        "description": "An opaque evidence identifier plus a server-issued delivery URL.",
-        "properties": {
-          "attachment_id": {
-            "pattern": "^[a-f0-9]{32}$",
-            "title": "Attachment Id",
-            "type": "string"
-          },
-          "delivery_url": {
-            "maxLength": 2048,
-            "minLength": 1,
-            "title": "Delivery Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "attachment_id",
-          "delivery_url"
-        ],
-        "title": "AttachmentManifestOut",
-        "type": "object"
-      },
       "AuditEventView": {
         "properties": {
           "action": {
@@ -519,145 +496,6 @@
         "title": "ChatMode",
         "type": "string"
       },
-      "ChatRequest": {
-        "additionalProperties": false,
-        "description": "Untrusted chat content only; identity comes from ``PrincipalContext``.",
-        "properties": {
-          "images": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 4,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional list of image URLs or Base64 Data URIs",
-            "title": "Images"
-          },
-          "is_ephemeral_reference": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": false,
-            "description": "True if images are from referenced community messages without permanent saving",
-            "title": "Is Ephemeral Reference"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "maxLength": 4000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": "",
-            "description": "The message text from the user",
-            "title": "Message"
-          }
-        },
-        "title": "ChatRequest",
-        "type": "object"
-      },
-      "ChatResponse": {
-        "properties": {
-          "attached_images": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/AttachmentManifestOut"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Server-approved retrieved-image attachment manifests",
-            "title": "Attached Images"
-          },
-          "citations": {
-            "description": "Server-validated evidence IDs supporting the response",
-            "items": {
-              "type": "string"
-            },
-            "title": "Citations",
-            "type": "array"
-          },
-          "emotion_caption": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Dynamic psychological summary caption of Chisa's emotion state",
-            "title": "Emotion Caption"
-          },
-          "emotions": {
-            "anyOf": [
-              {
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Current emotional state of Chisa",
-            "title": "Emotions"
-          },
-          "images_processed": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Metadata of processed images",
-            "title": "Images Processed"
-          },
-          "loop_thinking_activated": {
-            "default": false,
-            "description": "True if the Loop Thinking Agent was activated during this request",
-            "title": "Loop Thinking Activated",
-            "type": "boolean"
-          },
-          "response": {
-            "description": "The generated response from Chisa",
-            "title": "Response",
-            "type": "string"
-          },
-          "user_id": {
-            "description": "Echoes back the user_id for tracking",
-            "title": "User Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "response",
-          "user_id"
-        ],
-        "title": "ChatResponse",
-        "type": "object"
-      },
       "CodeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -714,153 +552,6 @@
         "title": "CommunityBody",
         "type": "object"
       },
-      "CommunityChatRequest": {
-        "additionalProperties": false,
-        "description": "Community content carried by a verified Discord workload envelope.\n\nActor, tenant, and channel claims are deliberately excluded: they are\ntaken only from the verified workload credential at the route boundary.",
-        "properties": {
-          "images": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 4,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional list of image URLs or Base64 Data URIs",
-            "title": "Images"
-          },
-          "is_ephemeral_reference": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": false,
-            "description": "True if images are from referenced community messages without permanent saving",
-            "title": "Is Ephemeral Reference"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "maxLength": 4000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": "",
-            "description": "User message addressing Chisa",
-            "title": "Message"
-          },
-          "recent_messages": {
-            "description": "Recent channel transcript",
-            "items": {
-              "$ref": "#/components/schemas/CommunityMessageIn"
-            },
-            "maxItems": 20,
-            "title": "Recent Messages",
-            "type": "array"
-          }
-        },
-        "title": "CommunityChatRequest",
-        "type": "object"
-      },
-      "CommunityChatResponse": {
-        "properties": {
-          "attached_images": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/AttachmentManifestOut"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Server-approved retrieved-image attachment manifests",
-            "title": "Attached Images"
-          },
-          "citations": {
-            "description": "Server-validated evidence IDs supporting the response",
-            "items": {
-              "type": "string"
-            },
-            "title": "Citations",
-            "type": "array"
-          },
-          "emotion_caption": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Dynamic psychological summary caption",
-            "title": "Emotion Caption"
-          },
-          "emotions": {
-            "description": "Updated emotion state with current speaker",
-            "title": "Emotions",
-            "type": "object"
-          },
-          "execution_time_ms": {
-            "default": 0.0,
-            "description": "Pipeline execution duration in milliseconds",
-            "title": "Execution Time Ms",
-            "type": "number"
-          },
-          "images_processed": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Metadata of processed images",
-            "title": "Images Processed"
-          },
-          "response": {
-            "description": "Chisa's reply in the community channel",
-            "title": "Response",
-            "type": "string"
-          },
-          "sentiment": {
-            "anyOf": [
-              {
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Sentiment analysis of interaction",
-            "title": "Sentiment"
-          }
-        },
-        "required": [
-          "response"
-        ],
-        "title": "CommunityChatResponse",
-        "type": "object"
-      },
       "CommunityLineBody": {
         "additionalProperties": false,
         "description": "One channel message the bot saw; content is untrusted and never carries identity.",
@@ -910,88 +601,6 @@
           "content"
         ],
         "title": "CommunityLineBody",
-        "type": "object"
-      },
-      "CommunityMessageIn": {
-        "additionalProperties": false,
-        "properties": {
-          "content": {
-            "description": "Text content of the message",
-            "maxLength": 4000,
-            "title": "Content",
-            "type": "string"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "ISO timestamp string",
-            "title": "Created At"
-          },
-          "is_bot": {
-            "default": false,
-            "description": "True if message is from a bot/assistant",
-            "title": "Is Bot",
-            "type": "boolean"
-          },
-          "message_id": {
-            "default": "",
-            "description": "Unique Discord/Platform message ID",
-            "maxLength": 128,
-            "title": "Message Id",
-            "type": "string"
-          },
-          "reply_to_content": {
-            "anyOf": [
-              {
-                "maxLength": 1000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Snippet of message being replied to",
-            "title": "Reply To Content"
-          },
-          "reply_to_speaker": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Username of user being replied to",
-            "title": "Reply To Speaker"
-          },
-          "speaker_id": {
-            "description": "ID of the user who sent the message",
-            "maxLength": 128,
-            "title": "Speaker Id",
-            "type": "string"
-          },
-          "speaker_name": {
-            "description": "Display name / Username of the speaker",
-            "maxLength": 128,
-            "title": "Speaker Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "speaker_id",
-          "speaker_name",
-          "content"
-        ],
-        "title": "CommunityMessageIn",
         "type": "object"
       },
       "CoreMemory": {
@@ -1566,71 +1175,6 @@
         ],
         "title": "LoreCollection",
         "type": "string"
-      },
-      "MemoryConsentRequest": {
-        "additionalProperties": false,
-        "description": "Authenticated principal's explicit long-term-memory preference.",
-        "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "retention_days": {
-            "anyOf": [
-              {
-                "maximum": 365.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retention Days"
-          }
-        },
-        "required": [
-          "enabled"
-        ],
-        "title": "MemoryConsentRequest",
-        "type": "object"
-      },
-      "MemoryConsentResponse": {
-        "properties": {
-          "consented_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Consented At"
-          },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "retention_days": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retention Days"
-          }
-        },
-        "required": [
-          "enabled",
-          "retention_days",
-          "consented_at"
-        ],
-        "title": "MemoryConsentResponse",
-        "type": "object"
       },
       "MemoryFactView": {
         "properties": {
@@ -3364,431 +2908,6 @@
         ]
       }
     },
-    "/api/v1/chat": {
-      "post": {
-        "description": "Primary endpoint for User <-> AI interactions scoped by verified identity.",
-        "operationId": "chat_endpoint_api_v1_chat_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChatRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChatResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Chat Endpoint",
-        "tags": [
-          "Chat"
-        ]
-      }
-    },
-    "/api/v1/chat/clear/{user_id}": {
-      "delete": {
-        "description": "Wipes all conversation memory (STM + LTM) and resets emotion/stats for a user.\nTriggered by the /clear command in the frontend.",
-        "operationId": "clear_user_memory_api_v1_chat_clear__user_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "pattern": "^[a-zA-Z0-9_\\-\\:]+$",
-              "title": "User Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Clear User Memory",
-        "tags": [
-          "Chat"
-        ]
-      }
-    },
-    "/api/v1/chat/emotions/{user_id}": {
-      "get": {
-        "description": "Retrieves the current emotional state of Chisa for the frontend UI.",
-        "operationId": "get_emotions_api_v1_chat_emotions__user_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "pattern": "^[a-zA-Z0-9_\\-\\:]+$",
-              "title": "User Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "title": "Response Get Emotions Api V1 Chat Emotions  User Id  Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Emotions",
-        "tags": [
-          "Chat"
-        ]
-      }
-    },
-    "/api/v1/chat/history/{user_id}": {
-      "get": {
-        "description": "Retrieves recent conversation history to prepopulate the frontend.",
-        "operationId": "get_chat_history_api_v1_chat_history__user_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "maxLength": 128,
-              "minLength": 1,
-              "pattern": "^[a-zA-Z0-9_\\-\\:]+$",
-              "title": "User Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "title": "Response Get Chat History Api V1 Chat History  User Id  Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Chat History",
-        "tags": [
-          "Chat"
-        ]
-      }
-    },
-    "/api/v1/chat/me/memory-consent": {
-      "get": {
-        "description": "Read only the verified principal's long-term-memory preference.",
-        "operationId": "get_memory_consent_api_v1_chat_me_memory_consent_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemoryConsentResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Memory Consent",
-        "tags": [
-          "Chat"
-        ]
-      },
-      "put": {
-        "description": "Persist explicit consent; revocation removes active long-term vector memory.",
-        "operationId": "set_memory_consent_api_v1_chat_me_memory_consent_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MemoryConsentRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemoryConsentResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Set Memory Consent",
-        "tags": [
-          "Chat"
-        ]
-      }
-    },
-    "/api/v1/chat/stream": {
-      "post": {
-        "description": "SSE stream for realtime loop-thinking updates — web clients only.",
-        "operationId": "chat_stream_endpoint_api_v1_chat_stream_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChatRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Chat Stream Endpoint",
-        "tags": [
-          "Chat"
-        ]
-      }
-    },
-    "/api/v1/community/chat": {
-      "post": {
-        "description": "Process tenant-scoped Discord community chat from a workload JWT.",
-        "operationId": "community_chat_endpoint_api_v1_community_chat_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CommunityChatRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommunityChatResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Community Chat Endpoint",
-        "tags": [
-          "Community",
-          "community"
-        ]
-      }
-    },
-    "/api/v1/community/clear/{guild_id}": {
-      "delete": {
-        "description": "Clear only resources authorized by the verified Discord tenant context.",
-        "operationId": "clear_community_memory_endpoint_api_v1_community_clear__guild_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "guild_id",
-            "required": true,
-            "schema": {
-              "title": "Guild Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "scope",
-            "required": false,
-            "schema": {
-              "default": "all",
-              "enum": [
-                "all",
-                "self"
-              ],
-              "title": "Scope",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "channel_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Channel Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "user_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "User Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Clear Community Memory Endpoint",
-        "tags": [
-          "Community",
-          "community"
-        ]
-      }
-    },
     "/api/v2/admin/accounts/{account_id}/roles/chia-con/grant": {
       "post": {
         "operationId": "grant_chia_con_api_v2_admin_accounts__account_id__roles_chia_con_grant_post",
@@ -5323,6 +4442,65 @@
           }
         },
         "summary": "List Thread Turns",
+        "tags": [
+          "Chat v2"
+        ]
+      }
+    },
+    "/api/v2/uploads/{relative_path}": {
+      "get": {
+        "description": "Authorised by the signature alone; the old public /static/uploads mount is gone.",
+        "operationId": "get_uploaded_image_api_v2_uploads__relative_path__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relative_path",
+            "required": true,
+            "schema": {
+              "title": "Relative Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expires",
+            "required": true,
+            "schema": {
+              "title": "Expires",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sig",
+            "required": true,
+            "schema": {
+              "title": "Sig",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Uploaded Image",
         "tags": [
           "Chat v2"
         ]

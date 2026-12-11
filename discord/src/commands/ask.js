@@ -150,7 +150,7 @@ export async function execute(client, interaction, discordUser) {
   const interactionId = await repositories.interactions.createFromContext(interaction, {
     coreUserId: discordUser.core_user_id,
     commandName: data.name,
-    userMessage: question,
+    messageLength: question.length,
     metadata: { source: 'discord', command: data.name, images_count: images.length },
   });
 
@@ -193,7 +193,7 @@ export async function execute(client, interaction, discordUser) {
     }
 
     await repositories.interactions.markSuccess(interactionId, {
-      assistantMessage: result.response,
+      responseLength: result.response?.length ?? null,
       metadata: { emotions: result.emotions, source: 'core-rag' },
     });
 
@@ -259,7 +259,7 @@ export async function executePrefix(client, message, question, discordUser, opti
   const interactionId = await repositories.interactions.createFromContext(message, {
     coreUserId: discordUser.core_user_id,
     commandName: `${client.services.prefixCommandRunner?.prefix || 'c!'}ask`,
-    userMessage: finalQuestion,
+    messageLength: finalQuestion.length,
     metadata: { source: 'discord', command: data.name, mode: 'prefix', images_count: images.length },
   });
 
@@ -304,7 +304,7 @@ export async function executePrefix(client, message, question, discordUser, opti
     }
 
     await repositories.interactions.markSuccess(interactionId, {
-      assistantMessage: result.response,
+      responseLength: result.response?.length ?? null,
       metadata: { emotions: result.emotions, source: 'core-rag', mode: 'prefix' },
     });
 

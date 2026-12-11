@@ -23,12 +23,15 @@ receivers:
   docker_stats:
     endpoint: tcp://docker-socket-proxy:2375
     collection_interval: 60s
-  filelog/docker:
-    include: [/var/lib/docker/containers/*/*-json.log]
-    start_at: end
-    operators:
-      - type: container
-        format: docker
+  # Container log shipping is OFF (MON-013, STD-SEC-002): raw docker json logs carry free-text
+  # bodies the attribute processors cannot scrub. Re-enable only after a filter processor keeps
+  # WARN+ records with allowlisted structured fields (see log_redaction.py).
+  # filelog/docker:
+  #   include: [/var/lib/docker/containers/*/*-json.log]
+  #   start_at: end
+  #   operators:
+  #     - type: container
+  #       format: docker
 
 processors:
   memory_limiter:
@@ -95,7 +98,4 @@ service:
       receivers: [otlp, hostmetrics, docker_stats]
       processors: [memory_limiter, resourcedetection, batch]
       exporters: [otlphttp]
-    logs:
-      receivers: [filelog/docker]
-      processors: [memory_limiter, attributes/redact, batch]
-      exporters: [otlphttp]
+    # logs pipeline intentionally absent, see the filelog/docker note above.

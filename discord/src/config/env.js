@@ -1,5 +1,7 @@
 import dotenv from 'dotenv';
 
+import { resolveSslMode } from '../database/ssl.js';
+
 dotenv.config();
 try {
   dotenv.config({ path: new URL('../../.env', import.meta.url) });
@@ -63,7 +65,8 @@ export const env = {
   },
   database: {
     url: required('DATABASE_URL'),
-    ssl: parseBoolean(process.env.DATABASE_SSL, false),
+    sslMode: resolveSslMode(process.env.DATABASE_SSL_MODE, process.env.DATABASE_SSL),
+    sslCaFile: process.env.DATABASE_SSL_CA_FILE ?? '',
   },
   coreRag: {
     baseUrl: trimTrailingSlash(process.env.CORE_RAG_BASE_URL ?? 'http://localhost:8000'),

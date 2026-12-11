@@ -37,7 +37,12 @@ class MemoryRetriever:
                 score_threshold=0.4
             )
         except Exception as e:
-            log.error("Failed to query user memories from Qdrant", user_id=user_id, conversation_id=conversation_id, error=str(e))
+            log.error(
+                "Failed to query user memories from Qdrant",
+                user_id=user_id,
+                conversation_id=conversation_id,
+                error_type=type(e).__name__,
+            )
             return []
 
         if not candidates:

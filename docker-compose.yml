@@ -23,6 +23,10 @@ networks:
   # Egress for the telemetry collector only (SRS v2 §13.2).
   chisa_monitor:
     driver: bridge
+  # OTLP from app/worker to the collector; keeps the collector off chisa_data (Postgres, Redis).
+  chisa_telemetry:
+    driver: bridge
+    internal: true
 
 volumes:
   postgres_data:
@@ -38,6 +42,9 @@ secrets:
     file: ${POSTGRES_PASSWORD_FILE:?POSTGRES_PASSWORD_FILE must reference a provisioned secret file}
   redis_password:
     file: ${REDIS_PASSWORD_FILE:?REDIS_PASSWORD_FILE must reference a provisioned secret file}
+  # Password of the least-privilege `chisa_bot` Postgres role, applied by the Alembic migration (SEC-2).
+  chisa_bot_password:
+    file: ${CHISA_BOT_PASSWORD_FILE:?CHISA_BOT_PASSWORD_FILE must reference a provisioned secret file}
 
 # ─── Services ─────────────────────────────────────────────────────────────────
 
@@ -189,6 +196,10 @@ services:
       dockerfile: Dockerfile
       target: production
     container_name: chisa_app
+    # Least privilege (STD-SEC-006): drop every capability, forbid setuid escalation.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging: *default-logging
     env_file: .env
@@ -216,6 +227,7 @@ services:
     networks:
       - chisa_edge
       - chisa_data
+      - chisa_telemetry
     deploy:
       resources:
         limits:
@@ -247,6 +259,10 @@ services:
       dockerfile: Dockerfile
       target: production
     container_name: chisa_worker
+    # Least privilege (STD-SEC-006): drop every capability, forbid setuid escalation.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging: *default-logging
     env_file: .env
@@ -269,6 +285,7 @@ services:
       - redis_password
     networks:
       - chisa_data
+      - chisa_telemetry
     healthcheck:
       disable: true
     deploy:
@@ -302,6 +319,10 @@ services:
       context: ./discord
       dockerfile: Dockerfile
     container_name: chisa_discord_bot
+    # Least privilege (STD-SEC-006): drop every capability, forbid setuid escalation.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging: *default-logging
     env_file: .env
@@ -310,11 +331,13 @@ services:
       CORE_RAG_CHAT_PATH: /api/v1/chat
       CORE_RAG_CHAT_V2: ${CORE_RAG_CHAT_V2:-true}
       CORE_RAG_CLEAR_PATH_TEMPLATE: /api/v1/chat/clear/{user_id}
+      # Plaintext on the internal chisa_data network; verified TLS needs DATABASE_SSL_CA_FILE (SEC-2).
+      DATABASE_SSL_MODE: disable
     networks:
       - chisa_edge
       - chisa_data
     secrets:
-      - postgres_password
+      - chisa_bot_password
     deploy:
       resources:
         limits:
@@ -331,7 +354,7 @@ services:
       - /bin/sh
       - -ec
       - >-
-        export DATABASE_URL="$$(node -e 'const fs = require("fs"); process.stdout.write("postgresql://chisa:" + encodeURIComponent(fs.readFileSync("/run/secrets/postgres_password", "utf8").trim()) + "@postgres:5432/chisa_db")')";
+        export DATABASE_URL="$$(node -e 'const fs = require("fs"); process.stdout.write("postgresql://chisa_bot:" + encodeURIComponent(fs.readFileSync("/run/secrets/chisa_bot_password", "utf8").trim()) + "@postgres:5432/chisa_db")')";
         exec node src/index.js
 
 
@@ -342,6 +365,12 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: chisa_web
+    # Least privilege (STD-SEC-006): drop every capability, forbid setuid escalation.
+    cap_drop: [ALL]
+    # Caddy binds 80/443 inside the container.
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging: *default-logging
     environment:
@@ -433,17 +462,25 @@ services:
     restart: unless-stopped
     logging: *default-logging
     command: ["--config=/etc/otelcol/config.yaml"]
-    # Root is required to read host filesystem stats and Docker JSON logs (read-only mounts).
-    user: "0:0"
+    # Non-root. Docker JSON logs are root:root 0640 by default, so the host must grant read access
+    # to this uid/gid (for example `setfacl -R -m g:${OTEL_LOG_GID:-10001}:rX /var/lib/docker/containers`)
+    # and OTEL_LOG_GID must match; without it the filelog receiver logs permission errors only.
+    user: "10001:${OTEL_LOG_GID:-10001}"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
     environment:
       MONITORING_OTLP_ENDPOINT: ${MONITORING_OTLP_ENDPOINT:?MONITORING_OTLP_ENDPOINT must point at the hosted OTLP backend}
       MONITORING_OTLP_AUTHORIZATION: ${MONITORING_OTLP_AUTHORIZATION:?MONITORING_OTLP_AUTHORIZATION must hold the backend auth header}
     volumes:
       - ./deploy/otel/collector.yaml:/etc/otelcol/config.yaml:ro
-      - /:/hostfs:ro
+      # Only what hostmetrics reads (root_path: /hostfs); never the whole host filesystem.
+      - /proc:/hostfs/proc:ro
+      - /sys:/hostfs/sys:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
     networks:
-      - chisa_data
+      - chisa_telemetry
       - chisa_monitor
     depends_on:
       - docker-socket-proxy
@@ -462,9 +499,11 @@ services:
     env_file: .env
     environment:
       APP_LOG_FILE: ""
+      CHISA_BOT_DB_PASSWORD_FILE: /run/secrets/chisa_bot_password
     secrets:
       - postgres_password
       - redis_password
+      - chisa_bot_password
     networks:
       - chisa_data
     depends_on:
@@ -477,4 +516,5 @@ services:
         export DATABASE_URL="$$(python -c 'from pathlib import Path; from urllib.parse import quote; print("postgresql+asyncpg://chisa:" + quote(Path("/run/secrets/postgres_password").read_text().strip(), safe="") + "@postgres:5432/chisa_db")')";
         export REDIS_PASSWORD="$$(cat /run/secrets/redis_password)";
         python -m alembic upgrade head;
+        python -m app.ops.ensure_db_roles;
         python -m alembic current

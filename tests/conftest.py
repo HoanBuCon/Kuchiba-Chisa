@@ -272,6 +272,19 @@ async def client() -> AsyncClient:
         yield ac
 
 
+@pytest_asyncio.fixture
+async def v1_client(monkeypatch: pytest.MonkeyPatch) -> AsyncClient:
+    """Client on an app with the v1 chat routes mounted, which the default app no longer has."""
+    from app import main
+
+    monkeypatch.setattr(main, "V1_CHAT_ROUTES_MOUNTED", True)
+    async with AsyncClient(
+        transport=ASGITransport(app=main.create_app()),
+        base_url="http://testserver",
+    ) as ac:
+        yield ac
+
+
 @pytest_asyncio.fixture(scope="session")
 async def isolated_postgres() -> AsyncIterator[None]:
     """Verify that Alembic has prepared the disposable PostgreSQL test database."""

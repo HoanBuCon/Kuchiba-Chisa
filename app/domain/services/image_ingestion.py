@@ -102,12 +102,12 @@ class ImageIngestionService:
             except VisionSecurityError as sec_err:
                 log.warning(
                     "Image ingestion security violation",
-                    error=str(sec_err),
+                    error_type=type(sec_err).__name__,
                     item_index=idx,
                 )
                 continue
             except Exception as err:
-                log.error("Image ingestion failure", error=str(err), item_index=idx)
+                log.error("Image ingestion failure", error_type=type(err).__name__, item_index=idx)
                 continue
 
         return processed_images

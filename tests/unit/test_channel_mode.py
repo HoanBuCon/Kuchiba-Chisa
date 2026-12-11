@@ -8,10 +8,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.dependencies import get_chat_admission_control
 from app.domain.models.rbac import ROLE_PERMISSIONS, Role
 from app.domain.models.thread import ChatMode, DowngradeReason, Thread, resolve_mode
 from app.domain.services.chisa_voice import AGENTIC_CHANNEL_CAPPED_NOTICE
 from app.domain.value_objects.principal import PrincipalContext
+from app.infrastructure.database.engine import get_db_session
 from app.infrastructure.security.jwt_authenticator import JwtAuthenticator
 from app.interface.api.dependencies.security import (
     get_current_principal,
@@ -76,6 +78,13 @@ class Runtime:
         self.channel_ceilings = ceilings
 
 
+class _NoAccounts:
+    """No web account exists, so the workload boundary lets every Discord owner through."""
+
+    async def ensure_workload_target_allowed(self, *_args):
+        return None
+
+
 def _client(monkeypatch, principal, permissions, runtime) -> TestClient:
     async def get_runtime():
         return runtime
@@ -86,6 +95,8 @@ def _client(monkeypatch, principal, permissions, runtime) -> TestClient:
     app.include_router(chat_v2.router, prefix="/api/v2")
     app.dependency_overrides[get_current_principal] = lambda: principal
     app.dependency_overrides[get_effective_permissions] = lambda: permissions
+    app.dependency_overrides[get_chat_admission_control] = _NoAccounts
+    app.dependency_overrides[get_db_session] = lambda: None
     return TestClient(app)
 
 
