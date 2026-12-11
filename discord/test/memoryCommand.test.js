@@ -194,7 +194,7 @@ test('/memory is rate limited before Core is called', async () => {
   assert.equal(client.asked.set.length, 0);
 });
 
-test('the Core client sends the consent with a guild-scoped workload token', async (t) => {
+test('the v1 rollback client sends the consent to the v1 route with a guild-scoped workload token', async (t) => {
   const original = globalThis.fetch;
   const seen = [];
   globalThis.fetch = async (url, options) => {
@@ -203,6 +203,7 @@ test('the Core client sends the consent with a guild-scoped workload token', asy
   };
   t.after(() => { globalThis.fetch = original; });
   const client = new CoreRagClient();
+  client.chatV2Enabled = false;
 
   const consent = await client.setMemoryConsent({
     discordUserId: USER_ID, guildId: 'guild-1', enabled: true, retentionDays: 365,
@@ -217,5 +218,28 @@ test('the Core client sends the consent with a guild-scoped workload token', asy
   assert.equal(seen[2].options.method, 'GET');
   assert.equal(seen[2].options.body, undefined);
   assert.match(seen[0].options.headers.authorization, /^Bearer .+/);
+  assert.deepEqual(consent, { enabled: true, retentionDays: 365 });
+});
+
+test('the v2 client reads and writes the consent on /api/v2/me/preferences', async (t) => {
+  const original = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, options) => {
+    seen.push({ url, options });
+    return new Response('{"memory_enabled":true,"retention_days":365,"consented_at":null}', { status: 200 });
+  };
+  t.after(() => { globalThis.fetch = original; });
+  const client = new CoreRagClient();
+  client.chatV2Enabled = true;
+
+  const consent = await client.setMemoryConsent({
+    discordUserId: USER_ID, guildId: 'guild-1', enabled: true, retentionDays: 365,
+  });
+  await client.setMemoryConsent({ discordUserId: USER_ID, guildId: 'guild-1', enabled: false });
+
+  assert.match(seen[0].url, /\/api\/v2\/me\/preferences$/);
+  assert.equal(seen[0].options.method, 'PUT');
+  assert.deepEqual(JSON.parse(seen[0].options.body), { memory_enabled: true, retention_days: 365 });
+  assert.deepEqual(JSON.parse(seen[1].options.body), { memory_enabled: false });
   assert.deepEqual(consent, { enabled: true, retentionDays: 365 });
 });

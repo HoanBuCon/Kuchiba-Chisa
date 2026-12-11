@@ -10,7 +10,6 @@ from app.application.security.json_schema import (
     StructuredOutputValidationError,
     validate_structured_output,
 )
-from app.config.settings import Settings
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMResponse
 from app.domain.models.evidence import (
@@ -50,10 +49,6 @@ def _sentiment_schema(builder) -> dict:
 
 def _reply(sentiment) -> dict:
     return {"response": "Dạ Senpai.", "sentiment": sentiment}
-
-
-def test_flag_defaults_off() -> None:
-    assert Settings.model_fields["RESONA_V3_APPRAISAL"].default is False
 
 
 @pytest.mark.parametrize("builder", OLD_BUILDERS)

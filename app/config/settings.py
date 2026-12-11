@@ -109,7 +109,7 @@ class Settings(BaseSettings):
     DEEPSEEK_TIMEOUT: int = 60
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
     DEEP_THINKING: bool = True
-    # â”€â”€ Request admission limits (SEC-05 / SEC-API-003) â”€â”€
+    # ── Request admission limits (SEC-05 / SEC-API-003) ──
     CHAT_MAX_MESSAGE_CHARS: int = Field(default=4_000, ge=1, le=20_000)
     COMMUNITY_MAX_HISTORY_MESSAGES: int = Field(default=20, ge=1, le=100)
     COMMUNITY_MAX_MESSAGE_CHARS: int = Field(default=4_000, ge=1, le=20_000)
@@ -148,7 +148,6 @@ class Settings(BaseSettings):
     INFERENCE_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0, le=60)
     INFERENCE_MAX_BATCH: int = Field(default=8, ge=1, le=64)
     INTENT_SEMANTIC_THRESHOLD: float = 0.65
-    INTENT_ENABLE_L3_SEMANTIC: bool = True
     # RAG-05 remote reranking is opt-in until a provider key and data-processing
     # approval are explicitly provisioned. Local artifacts remain explicit too.
     RERANKER_PROVIDER: Literal["disabled", "voyage", "jina", "cohere", "local"] = "disabled"
@@ -236,30 +235,30 @@ class Settings(BaseSettings):
     # KNOWLEDGE_CORPUS_VERSION when on.
     CHAT_V2_ENABLED: bool = True
     # RESONA v3 (EMO-009): prompt and caption show emotion decayed to now; the DB row is untouched.
-    RESONA_V3_DECAY_ON_READ: bool = False
+    RESONA_V3_DECAY_ON_READ: bool = True
     # RESONA v3 (EMO-001, EMO-008): trust and attachment follow behaviour-act buckets, a negative
     # ratio and a peak-based absence floor; off keeps the legacy engine deltas.
-    RESONA_V3_RELATIONSHIP: bool = False
+    RESONA_V3_RELATIONSHIP: bool = True
     # RESONA v3 mood (EMO-001): a valence axis computed in code and directive hysteresis.
-    RESONA_V3_MOOD: bool = False
+    RESONA_V3_MOOD: bool = True
     # RESONA v3 appraisal (EMO-002): the Composer labels `{user_act, strength}` and code derives the
     # emotion delta; off keeps the four-field sentiment and the legacy engine matrix.
-    RESONA_V3_APPRAISAL: bool = False
+    RESONA_V3_APPRAISAL: bool = True
     # RESONA v3 (EMO-002): a separate persona-free call labels the act, so the message cannot steer
     # its own label; needs RESONA_V3_APPRAISAL and costs one extra flash call per replied turn.
-    RESONA_V3_SEPARATE_LABELLER: bool = False
+    RESONA_V3_SEPARATE_LABELLER: bool = True
     # After the reply is streamed, the emotion commit waits this long for the label, then no change.
     RESONA_LABELLER_COMMIT_WAIT_SECONDS: float = Field(default=3.0, ge=0.0, le=30.0)
     # Advanced RAG v2.1 S1+S2: the understanding call also plans sub-queries, searched in parallel.
-    ADV_SUBQUERIES: bool = False
+    ADV_SUBQUERIES: bool = True
     # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.
-    ADV_CONTEXT_PACKER: bool = False
-    ADV_PARENT_EXPANSION: bool = False
+    ADV_CONTEXT_PACKER: bool = True
+    ADV_PARENT_EXPANSION: bool = True
     # Advanced RAG v2.1 slice S4 (ADV-007, ADV-012): a deterministic widening, then one Refine call.
-    ADV_CORRECTIVE: bool = False
+    ADV_CORRECTIVE: bool = True
     # RESONA v3 ambient (EMO-006): prompt mood = baseline + personal deviation + weight * room
     # deviation; off keeps the room mood overwriting the speaker's channels.
-    RESONA_V3_AMBIENT_BLEND: bool = False
+    RESONA_V3_AMBIENT_BLEND: bool = True
     RESONA_AMBIENT_WEIGHT_JOY: float = Field(default=0.5, ge=0.0, le=1.0)
     RESONA_AMBIENT_WEIGHT_SADNESS: float = Field(default=0.4, ge=0.0, le=1.0)
     RESONA_AMBIENT_WEIGHT_IRRITATION: float = Field(default=0.3, ge=0.0, le=1.0)
@@ -270,7 +269,7 @@ class Settings(BaseSettings):
     # Advanced RAG v2.1 S5 (ADV-013): web snippets as untrusted context, never canon; theory
     # questions always search, canon ones only on a stated need. Needs ENABLE_PAID_SEARCH and a
     # search key; hosts outside the tier lists are dropped.
-    ADV_WEB: bool = False
+    ADV_WEB: bool = True
     # Legacy allowlist: when changed from this default it replaces the tier lists below (wiki tier).
     ADV_WEB_ALLOWED_DOMAINS: str = "wutheringwaves.kurogames.com,wutheringwaves.fandom.com"
     # Web trust tiers (citations v2); community entries are host/path-prefix, e.g. reddit.com/r/X.
@@ -320,8 +319,8 @@ class Settings(BaseSettings):
     AGENT_MAX_RESULT_CHARS: int = Field(default=320, ge=80, le=2_000)
     # The corpus release v2 answers from, until automated publishing arrives in I5.
     KNOWLEDGE_CORPUS_VERSION: str = ""
-    # Unverified Han-Viet aliases (KNW-009): enable only after the entity-linking eval allows it.
-    ENTITY_LINK_HAN_VIET: bool = False
+    # Unverified Han-Viet aliases (KNW-009); on by default, turn off if the linking eval regresses.
+    ENTITY_LINK_HAN_VIET: bool = True
     CHAT_MESSAGE_RATE_LIMIT_PER_MINUTE: int = Field(default=10, ge=1, le=600)
     QUOTA_WEB_ANON_PER_SUBJECT_DAILY: int = Field(default=30, ge=1)
     QUOTA_WEB_ANON_PER_IP_DAILY: int = Field(default=100, ge=1)
@@ -350,8 +349,8 @@ class Settings(BaseSettings):
     WORKER_HEARTBEAT_INTERVAL_SECONDS: float = Field(default=300.0, ge=30.0, le=3_600.0)
     WORKER_RETRY_BASE_SECONDS: float = Field(default=2.0, ge=0.1, le=300.0)
     WORKER_RETRY_MAX_SECONDS: float = Field(default=300.0, ge=1.0, le=3_600.0)
-    # Off by default: it costs one LLM call per active member each week (MEM-010).
-    MEMORY_REFLECTION_ENABLED: bool = False
+    # On by default (ADR-0010); it costs one LLM call per active member each week (MEM-010).
+    MEMORY_REFLECTION_ENABLED: bool = True
     MEMORY_REFLECTION_CHECK_INTERVAL_SECONDS: float = Field(default=3_600.0, ge=60.0, le=86_400.0)
     # Guest threads live 30 days by default (SEC-DATA-003); on by default because it is erasure.
     GUEST_RETENTION_ENABLED: bool = True
