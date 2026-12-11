@@ -17,6 +17,7 @@ import structlog
 
 from app.application.agent_bulkhead import AgentBulkhead, BulkheadLease
 from app.application.entity_images import EntityImageService
+from app.application.turn_appraisal import TurnAppraisal, TurnLabelling
 from app.application.turn_steps import (
     COMPOSE,
     CORRECTIVE,
@@ -112,6 +113,7 @@ from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import (
+    STATUS_ANSWERED,
     WEB_KIND,
     ComposedAnswer,
     web_citation,
@@ -360,6 +362,8 @@ class _Conversation:
     uncovered_tokens: int
     history: list[TurnRecord]
     summary: ThreadSummary | None
+    # The message's label in flight, when the turn appraises before it replies (EMO-002).
+    labelling: TurnLabelling | None = None
 
 
 @dataclass(frozen=True)
@@ -577,7 +581,9 @@ class AdvancedTurnService:
         ambient_blend_weights: Mapping[str, float] | None = None,
         ambient_stimulus_gain: float = 1.0,
         label_wait_seconds: float = DEFAULT_LABEL_COMMIT_WAIT_SECONDS,
+        appraisal: TurnAppraisal | None = None,
     ) -> None:
+        self._appraisal = appraisal
         self._label_wait = label_wait_seconds
         self._ambient_blend_weights = ambient_blend_weights
         self._ambient_stimulus_gain = ambient_stimulus_gain
@@ -722,8 +728,10 @@ class AdvancedTurnService:
             return
         with self._telemetry.step(LOAD_CONVERSATION_STEP):
             conversation = await self._conversation(thread.id)
+        labelling = self._begin_labelling(request, conversation, budget)
+        conversation = replace(conversation, labelling=labelling)
         # Understanding and retrieval do not need the person's context, so it loads beside them.
-        personal = asyncio.create_task(self._personal_context(request))
+        personal = asyncio.create_task(self._personal_context(request, labelling))
         try:
             async for event in self._answer(
                 request, thread, decision, budget, conversation, personal
@@ -731,8 +739,17 @@ class AdvancedTurnService:
                 yield event
         finally:
             personal.cancel()
+            if labelling is not None:
+                labelling.cancel()
             # Awaited so a failure in the losing branch is consumed, not left unretrieved.
             await asyncio.gather(personal, return_exceptions=True)
+
+    def _begin_labelling(
+        self, request: TurnRequest, conversation: _Conversation, budget: LLMCallBudget
+    ) -> TurnLabelling | None:
+        if self._appraisal is None or self._personal is None:
+            return None
+        return self._appraisal.begin(request.message, _history(conversation.history), budget)
 
     async def _prepare(
         self, request: TurnRequest, thread: Thread, budget: LLMCallBudget
@@ -1249,11 +1266,22 @@ class AdvancedTurnService:
         answer: ComposedAnswer,
         conversation: _Conversation,
     ) -> None:
+        answer = self._appraised(answer, conversation.labelling)
         answer = await self._labelled(answer)
         before = await self._emotion_before(request, answer)
         stored = await self._save(request, record, answer, conversation)
         if stored is not False:
             await self._record_community(request, record, answer, before)
+
+    @staticmethod
+    def _appraised(answer: ComposedAnswer, labelling: TurnLabelling | None) -> ComposedAnswer:
+        """Only a real answer carries the label to the commit; the rest keep none (EMO-005)."""
+        if labelling is None:
+            return answer
+        if answer.status != STATUS_ANSWERED or answer.abstained:
+            labelling.cancel()
+            return answer
+        return replace(answer, sentiment=labelling.sentiment())
 
     async def _labelled(self, answer: ComposedAnswer) -> ComposedAnswer:
         """Waits a short, bounded time for the separate label; late or failed means no change."""
@@ -1642,13 +1670,17 @@ class AdvancedTurnService:
             emotion, ambient, self._ambient_blend_weights
         )
 
-    async def _personal_context(self, request: TurnRequest) -> PersonalContext:
+    async def _personal_context(
+        self, request: TurnRequest, labelling: TurnLabelling | None
+    ) -> PersonalContext:
         if self._personal is None:
             return PersonalContext(EmotionState(user_id=uuid4()))
         with self._telemetry.step(LOAD_PERSONAL_STEP):
-            return await self._personal.load(
+            loaded = await self._personal.load(
                 request.owner, is_guest=request.is_guest, question=request.message
             )
+        # The wait is outside the load step, so its trace stays the load itself.
+        return loaded if labelling is None else await labelling.preview(loaded)
 
     def _record(
         self,

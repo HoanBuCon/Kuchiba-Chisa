@@ -14,6 +14,8 @@ class PersonalContext:
     emotion: EmotionState
     memories: tuple[str, ...] = ()
     degraded: tuple[str, ...] = field(default=())
+    # The row as stored, before any read adjustment: what a label is applied to for the preview.
+    stored_emotion: EmotionState | None = None
 
 
 @dataclass(frozen=True)

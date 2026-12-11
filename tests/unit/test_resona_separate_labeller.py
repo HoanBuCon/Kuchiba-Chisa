@@ -168,7 +168,7 @@ def _wired(monkeypatch, appraisal: bool, separate: bool) -> GroundedComposer:
         (False, False, GroundedContextBuilder, False),
         (False, True, GroundedContextBuilder, False),
         (True, False, UserActGroundedContextBuilder, False),
-        (True, True, LabelledGroundedContextBuilder, True),
+        (True, True, LabelledGroundedContextBuilder, False),
     ],
 )
 def test_the_labeller_needs_both_flags(monkeypatch, appraisal, separate, builder, labelled) -> None:

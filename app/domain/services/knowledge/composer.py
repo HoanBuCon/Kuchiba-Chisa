@@ -86,6 +86,9 @@ def _link(item: Evidence) -> str | None:
     return source_id if source_id.startswith(HTTP_SCHEMES) else None
 
 
+STATUS_ANSWERED = "answered"
+
+
 @dataclass(frozen=True)
 class ComposedAnswer:
     text: str
@@ -94,7 +97,7 @@ class ComposedAnswer:
     sentiment: Mapping[str, Any] = field(default_factory=dict)
     # Machine-readable outcome: answered, listed, no_evidence, invalid_output,
     # empty_output, unsupported_answer or output_leakage.
-    status: str = "answered"
+    status: str = STATUS_ANSWERED
     # The tier the prompt was built with; the boundary guard reads it, and K0 is the strict default.
     intimacy: IntimacyTier = IntimacyTier.K0
     # A separate label still in flight; the turn awaits it at the emotion commit, never before.

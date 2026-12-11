@@ -74,17 +74,16 @@ class PostgresPersonalContext:
         user_id = normalize_user_id(owner)
         async with self._sessions() as session:
             await SqlAlchemyUserRepository(session).get_or_create_user(user_id)
-            emotion = self._as_read(
-                await SqlAlchemyEmotionRepository(session).get_emotion_state(user_id)
-            )
+            stored = await SqlAlchemyEmotionRepository(session).get_emotion_state(user_id)
+            emotion = self._as_read(stored)
             policy = await resolve_memory_policy(
                 SqlAlchemyPrivacyPreferenceRepository(session), user_id, is_guest=is_guest
             )
             await session.commit()
         if not policy.allows_long_term_memory:
-            return PersonalContext(emotion)
+            return PersonalContext(emotion, stored_emotion=stored)
         memories, degraded = await self._memories(owner, str(user_id), emotion, question)
-        return PersonalContext(emotion, memories, degraded)
+        return PersonalContext(emotion, memories, degraded, stored)
 
     async def _memories(
         self, owner: str, user_id: str, emotion: EmotionState, question: str

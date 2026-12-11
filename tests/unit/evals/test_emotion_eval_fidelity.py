@@ -2,23 +2,35 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
+from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.turn_appraisal import TurnAppraisal
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMPurpose, LLMResponse
+from app.domain.interfaces.personal_context import PersonalContext
 from app.domain.services.emotion_engine import EmotionEngine
-from app.domain.services.emotion_labeller import LABELLER_SYSTEM, labeller_prompt
-from app.domain.services.knowledge.composer import COMPANION_TRAITS
+from app.domain.services.emotion_labeller import LABELLER_SYSTEM, EmotionLabeller, labeller_prompt
+from app.domain.services.knowledge.composer import COMPANION_TRAITS, ComposedAnswer
 from app.domain.services.persona_loader import persona_loader
 from app.domain.services.resona.posture import Rung
-from app.domain.services.resona.turn_update import TurnFlags, appraised_view, pick_directive
+from app.domain.services.resona.turn_update import (
+    TurnFlags,
+    apply_in_memory,
+    appraised_view,
+    build_mutation,
+    pick_directive,
+    read_state,
+)
 from evals.emotion import clock as fake_clock
 from evals.emotion import cost, engines, judge, resume, scenarios
 from evals.emotion.scenarios import Scenario
 from evals.persona import CHARACTER_RUBRIC, RUBRIC
+from tests.unit.test_chat_turns import Flow, Threads
 
 FLAGS = TurnFlags(decay_on_read=True, relationship_on=True, mood_on=True)
 NEUTRAL = {"reaction": "neutral", "user_stance": "neutral", "intensity": 0.3, "variance": 0.0}
@@ -540,3 +552,109 @@ def test_the_estimate_adds_one_label_call_per_unscripted_turn() -> None:
     assert labelled[0] == 32
     assert scenarios._label_estimate([scenario], 2, price, engines.ResonaV2Engine(), ())[1] > 0
     assert scenarios._label_estimate([scenario], 2, price, engines.CurrentEngine(), ()) == (0, 0.0)
+
+
+class _StatefulPersonal:
+    """A stored row that the commit moves, read as production reads it."""
+
+    def __init__(self, stored: EmotionState, clock: fake_clock.FakeClock) -> None:
+        self.stored = stored
+        self.clock = clock
+
+    async def load(self, owner, *, is_guest, question):
+        shown = read_state(EmotionEngine(), self.stored, FLAGS, int(self.clock.now * 1000))
+        return PersonalContext(shown, stored_emotion=self.stored)
+
+    async def apply_sentiment(self, owner, sentiment, message=None):
+        return None
+
+    async def current_emotion(self, owner):
+        return self.stored
+
+
+class _MovingCommit:
+    def __init__(self, personal: _StatefulPersonal) -> None:
+        self.personal = personal
+
+    async def commit(self, record, owner, sentiment, **kwargs):
+        working = replace(self.personal.stored)
+        mutation = build_mutation(
+            EmotionEngine(),
+            working,
+            sentiment,
+            relationship_on=True,
+            mood_on=True,
+            appraisal_on=True,
+            message=record.question,
+            now_ms=int(self.personal.clock.now * 1000),
+        )
+        self.personal.stored = apply_in_memory(self.personal.stored, mutation, working.updated_at)
+        return True
+
+
+class _LabelsInOrder:
+    def __init__(self, acts: list[str]) -> None:
+        self._acts = iter(acts)
+
+    async def generate(self, prompt):
+        prompt.call_budget.reserve(prompt.purpose.value)
+        parsed = {"user_act": next(self._acts), "strength": "high"}
+        return LLMResponse(raw_content="{}", parsed=parsed)
+
+
+class _FamilyComposer:
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    async def compose_companion(self, question, **context):
+        self.seen.append(scenarios.directive_family(context["emotion"]))
+        return ComposedAnswer("Dạ.", False)
+
+
+def _service_families(chain: list[str], says: list[str], stored: EmotionState) -> list[str]:
+    clock = fake_clock.FakeClock()
+    personal = _StatefulPersonal(stored, clock)
+    composer = _FamilyComposer()
+    service = AdvancedTurnService(
+        Threads(),
+        Flow(),
+        composer,
+        personal=personal,
+        commit=_MovingCommit(personal),
+        appraisal=TurnAppraisal(
+            EmotionLabeller(_LabelsInOrder(chain)), EmotionEngine(), FLAGS, 5.0
+        ),
+    )
+
+    async def play() -> None:
+        with fake_clock.install(), fake_clock.use_clock(clock):
+            for say in says:
+                clock.advance(30.0)
+                request = TurnRequest(owner="u", channel="web", message=say, turn_id=uuid4())
+                async for _ in service.run(request):
+                    pass
+
+    asyncio.run(play())
+    return composer.seen
+
+
+def test_the_harness_and_the_service_show_the_same_posture_turn_by_turn() -> None:
+    chain = ["rude", "rude", "rude", "apology", "apology", "chitchat", "chitchat", "affection"]
+    says = [f"Tin nhắn số {n}, anh nói chuyện với em." for n in range(len(chain))]
+    start = {"trust": 0.9, "attachment": 0.8}
+    stored = EmotionState(
+        user_id=UUID(int=1),
+        updated_at=int(fake_clock.START_EPOCH_SECONDS * 1000),
+        trust_peak=0.9,
+        attachment_peak=0.8,
+        **start,
+    )
+    turns = tuple(
+        scenarios.Turn(say, 30.0, sentiment={"user_act": act, "strength": "high"})
+        for say, act in zip(says, chain, strict=True)
+    )
+    chain_scenario = Scenario("chain", "g", "t", "e", turns, (), start=start)
+    harness = [r["family_used"] for r in _play_resona(chain_scenario, RecordingLLM())]
+
+    assert _service_families(chain, says, stored) == harness
+    assert len(set(harness)) > 1

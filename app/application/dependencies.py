@@ -49,9 +49,8 @@ def _ambient_stimulus_gain() -> float:
     return settings.RESONA_AMBIENT_STIMULUS_GAIN if settings.RESONA_V3_AMBIENT_BLEND else 1.0
 
 
-def _build_composer(llm: Any, appraisal: bool, telemetry: Any = None) -> Any:
+def _build_composer(llm: Any, appraisal: bool) -> Any:
     """The Composer and its builders for the flags: sentiment in the reply, or a separate label."""
-    from app.domain.services.emotion_labeller import EmotionLabeller
     from app.domain.services.knowledge.composer import GroundedComposer
     from app.domain.services.persona_v2 import (
         CompanionContextBuilder,
@@ -78,7 +77,28 @@ def _build_composer(llm: Any, appraisal: bool, telemetry: Any = None) -> Any:
         grounded,
         companion_builder=companion,
         citations_v2=settings.CHAT_CITATIONS_V2,
-        labeller=EmotionLabeller(llm, telemetry=telemetry) if separate else None,
+    )
+
+
+def _turn_appraisal(llm: Any, telemetry: Any) -> Any:
+    """Labels the act before the reply when the separate labeller is on; else nothing (EMO-002)."""
+    if not (settings.RESONA_V3_APPRAISAL and settings.RESONA_V3_SEPARATE_LABELLER):
+        return None
+    from app.application.turn_appraisal import TurnAppraisal
+    from app.domain.services.emotion_engine import EmotionEngine
+    from app.domain.services.emotion_labeller import EmotionLabeller
+    from app.domain.services.resona.turn_update import TurnFlags
+
+    flags = TurnFlags(
+        decay_on_read=settings.RESONA_V3_DECAY_ON_READ,
+        relationship_on=settings.RESONA_V3_RELATIONSHIP,
+        mood_on=settings.RESONA_V3_MOOD,
+    )
+    return TurnAppraisal(
+        EmotionLabeller(llm, telemetry=telemetry),
+        EmotionEngine(),
+        flags,
+        settings.RESONA_LABELLER_COMMIT_WAIT_SECONDS,
     )
 
 
@@ -946,7 +966,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         web_available=advanced_web is not None,
     )
     appraisal = settings.RESONA_V3_APPRAISAL
-    composer = _build_composer(container.llm, appraisal, operational_telemetry)
+    composer = _build_composer(container.llm, appraisal)
     threads = PostgresThreadStore(AsyncSessionFactory)
     core_memory = PostgresCoreMemoryStore(AsyncSessionFactory)
     personal = PostgresPersonalContext(
@@ -1026,6 +1046,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         agent_limits=agent_limits,
         corrective=settings.ADV_CORRECTIVE,
         label_wait_seconds=settings.RESONA_LABELLER_COMMIT_WAIT_SECONDS,
+        appraisal=_turn_appraisal(container.llm, operational_telemetry),
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,
             operational_telemetry,
