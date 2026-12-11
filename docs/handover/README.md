@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-11 | Đánh giá | [Bộ đo QUAL-008 (trí nhớ nhiều phiên) và E9 (entity linking có/không Hán-Việt) (QUAL-008, KNW-009)](2026-12-11_eval-memory-e9.md) |
 | 2026-12-11 | RESONA | [Gán nhãn trước khi trả lời: prompt thấy tác động của chính tin nhắn (EMO-002, EMO-009, PERF-002)](2026-12-11_resona-appraise-first.md) |
 | 2026-12-11 | Đánh giá | [Bộ B: kỳ vọng hai tầng, họ đồng cảm, kỳ vọng trêu ở T1 (EMO-002, ADR-0010)](2026-12-11_emotion-eval-expectations.md) |
 | 2026-12-11 | R6 | [Tắt v1, bật mọi cờ v2 mặc định (R6-05a, ADR-0010, ADV-*)](2026-12-11_flags-v2-default.md) |

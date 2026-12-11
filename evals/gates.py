@@ -110,3 +110,32 @@ def evaluate_memory_gates(
             )
         )
     return gates
+
+
+# E9 (KNW-009): Han-Viet aliases may link only if the eval shows they add no confusion.
+NO_CONFUSION_FLOOR = 1.0
+
+
+def _clean_rate(bad: int, total: int, metric: str) -> GateResult:
+    value = None if total == 0 else 1 - bad / total
+    return GateResult(
+        category="entity_link",
+        metric=metric,
+        floor=NO_CONFUSION_FLOOR,
+        value=value,
+        n_scored=total,
+        passed=None if value is None else value >= NO_CONFUSION_FLOOR,
+        blocking=total >= MIN_BLOCKING_SAMPLE,
+    )
+
+
+def evaluate_entity_link_gates(
+    controls: int, new_wrong: int, retrieval: tuple[int, int] | None = None
+) -> list[GateResult]:
+    """`retrieval` is (questions measured, questions whose first right page ranks lower)."""
+    gates = [_clean_rate(new_wrong, controls, "KNW-009 questions without a new wrong link")]
+    if retrieval is not None:
+        gates.append(
+            _clean_rate(retrieval[1], retrieval[0], "KNW-009 questions without regression")
+        )
+    return gates

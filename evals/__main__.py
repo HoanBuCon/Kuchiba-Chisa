@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 
 from evals.dataset import Category, GoldenCase, GoldenSet, Split, load_golden_set
+from evals.entity_link import cli as entity_link_cli
 from evals.memory import cli as memory_cli
 from evals.report import write_report
 from evals.runner import run_golden_set
@@ -46,6 +47,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     memory_cli.register(commands)
+    entity_link_cli.register(commands)
     return parser
 
 
@@ -102,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
         return int(handler(args))
     golden = load_golden_set(args.dataset)
     if args.command == "validate":
-        return _validate(golden) or memory_cli.describe()
+        return _validate(golden) or memory_cli.describe() or entity_link_cli.describe()
     return asyncio.run(_run(golden, args))
 
 

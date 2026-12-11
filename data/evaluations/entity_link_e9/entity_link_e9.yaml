@@ -1,0 +1,3611 @@
+# E9 query set (KNW-009), generated from the entity store; never edit by hand.
+# Han-Viet readings come from the stored Chinese names; the frames carry no names.
+# Every query is unverified until the owner reads the set.
+dataset_version: entity-link-e9-0.1
+corpus_version: 2026.12.04-1
+generated_by: python -m evals entity-link build
+frames:
+- '{name} là ai?'
+- Cho em hỏi về {name} với
+- '{name} có vai trò gì trong câu chuyện?'
+queries:
+- id: e9-variant-001
+  kind: variant
+  style: accented
+  query: Tư Nhuộm là ai?
+  entity: Siran
+  surface: Tư Nhuộm
+  split: dev
+  source_language: Chinese (S)
+  source_name: 思染
+  verified: false
+- id: e9-variant-002
+  kind: variant
+  style: plain
+  query: tu nhuom là ai?
+  entity: Siran
+  surface: tu nhuom
+  split: dev
+  source_language: Chinese (S)
+  source_name: 思染
+  verified: false
+- id: e9-canonical-001
+  kind: canonical
+  style: canonical
+  query: Siran là ai?
+  entity: Siran
+  surface: Siran
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-003
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Nhật Linh với
+  entity: Soliskin
+  surface: Nhật Linh
+  split: dev
+  source_language: Chinese (S)
+  source_name: 日灵
+  verified: false
+- id: e9-variant-004
+  kind: variant
+  style: plain
+  query: Cho em hỏi về nhat linh với
+  entity: Soliskin
+  surface: nhat linh
+  split: dev
+  source_language: Chinese (S)
+  source_name: 日灵
+  verified: false
+- id: e9-canonical-002
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Soliskin với
+  entity: Soliskin
+  surface: Soliskin
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-005
+  kind: variant
+  style: accented
+  query: Góc Đấu Sĩ Huấn Luyện có vai trò gì trong câu chuyện?
+  entity: Gladiator Training
+  surface: Góc Đấu Sĩ Huấn Luyện
+  split: dev
+  source_language: Chinese (T)
+  source_name: 角鬥士訓練
+  verified: false
+- id: e9-variant-006
+  kind: variant
+  style: plain
+  query: goc dau si huan luyen có vai trò gì trong câu chuyện?
+  entity: Gladiator Training
+  surface: goc dau si huan luyen
+  split: dev
+  source_language: Chinese (T)
+  source_name: 角鬥士訓練
+  verified: false
+- id: e9-canonical-003
+  kind: canonical
+  style: canonical
+  query: Gladiator Training có vai trò gì trong câu chuyện?
+  entity: Gladiator Training
+  surface: Gladiator Training
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-007
+  kind: variant
+  style: accented
+  query: Lăng Phong là ai?
+  entity: Lingfeng
+  surface: Lăng Phong
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 凌風
+  verified: false
+- id: e9-variant-008
+  kind: variant
+  style: plain
+  query: lang phong là ai?
+  entity: Lingfeng
+  surface: lang phong
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 凌風
+  verified: false
+- id: e9-canonical-004
+  kind: canonical
+  style: canonical
+  query: Lingfeng là ai?
+  entity: Lingfeng
+  surface: Lingfeng
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-009
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Chỉ Hữu Ngã Nhất Nhân Đào Thoát với
+  entity: I Alone Survived
+  surface: Chỉ Hữu Ngã Nhất Nhân Đào Thoát
+  split: dev
+  source_language: Chinese (S)
+  source_name: 只有我一人逃脱
+  verified: false
+- id: e9-variant-010
+  kind: variant
+  style: plain
+  query: Cho em hỏi về chi huu nga nhat nhan dao thoat với
+  entity: I Alone Survived
+  surface: chi huu nga nhat nhan dao thoat
+  split: dev
+  source_language: Chinese (S)
+  source_name: 只有我一人逃脱
+  verified: false
+- id: e9-canonical-005
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về I Alone Survived với
+  entity: I Alone Survived
+  surface: I Alone Survived
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-011
+  kind: variant
+  style: accented
+  query: Lạc Uyên Nam Khâu có vai trò gì trong câu chuyện?
+  entity: Southern Yuan Hills
+  surface: Lạc Uyên Nam Khâu
+  split: dev
+  source_language: Chinese (T)
+  source_name: 落淵南丘
+  verified: false
+- id: e9-variant-012
+  kind: variant
+  style: plain
+  query: lac uyen nam khau có vai trò gì trong câu chuyện?
+  entity: Southern Yuan Hills
+  surface: lac uyen nam khau
+  split: dev
+  source_language: Chinese (T)
+  source_name: 落淵南丘
+  verified: false
+- id: e9-canonical-006
+  kind: canonical
+  style: canonical
+  query: Southern Yuan Hills có vai trò gì trong câu chuyện?
+  entity: Southern Yuan Hills
+  surface: Southern Yuan Hills
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-013
+  kind: variant
+  style: accented
+  query: Lộ Hơi Nhãi là ai?
+  entity: Lucielle
+  surface: Lộ Hơi Nhãi
+  split: dev
+  source_language: Chinese (T)
+  source_name: 露希爾
+  verified: false
+- id: e9-variant-014
+  kind: variant
+  style: plain
+  query: lo hoi nhai là ai?
+  entity: Lucielle
+  surface: lo hoi nhai
+  split: dev
+  source_language: Chinese (T)
+  source_name: 露希爾
+  verified: false
+- id: e9-canonical-007
+  kind: canonical
+  style: canonical
+  query: Lucielle là ai?
+  entity: Lucielle
+  surface: Lucielle
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-015
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Phất Rặc Rặc với
+  entity: Phrolova
+  surface: Phất Rặc Rặc
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 弗洛洛
+  verified: false
+- id: e9-variant-016
+  kind: variant
+  style: plain
+  query: Cho em hỏi về phat rac rac với
+  entity: Phrolova
+  surface: phat rac rac
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 弗洛洛
+  verified: false
+- id: e9-canonical-008
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Phrolova với
+  entity: Phrolova
+  surface: Phrolova
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-017
+  kind: variant
+  style: accented
+  query: Minh Đồ Dạ Hàng Chi Đăng có vai trò gì trong câu chuyện?
+  entity: Lamp of Nether Road
+  surface: Minh Đồ Dạ Hàng Chi Đăng
+  split: dev
+  source_language: Chinese (S)
+  source_name: 冥途夜行之灯
+  verified: false
+- id: e9-variant-018
+  kind: variant
+  style: plain
+  query: minh do da hang chi dang có vai trò gì trong câu chuyện?
+  entity: Lamp of Nether Road
+  surface: minh do da hang chi dang
+  split: dev
+  source_language: Chinese (S)
+  source_name: 冥途夜行之灯
+  verified: false
+- id: e9-canonical-009
+  kind: canonical
+  style: canonical
+  query: Lamp of Nether Road có vai trò gì trong câu chuyện?
+  entity: Lamp of Nether Road
+  surface: Lamp of Nether Road
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-019
+  kind: variant
+  style: accented
+  query: Từ Bi Tiết Sứ là ai?
+  entity: Sacerdos
+  surface: Từ Bi Tiết Sứ
+  split: dev
+  source_language: Chinese (T)
+  source_name: 慈悲節使
+  verified: false
+- id: e9-variant-020
+  kind: variant
+  style: plain
+  query: tu bi tiet su là ai?
+  entity: Sacerdos
+  surface: tu bi tiet su
+  split: dev
+  source_language: Chinese (T)
+  source_name: 慈悲節使
+  verified: false
+- id: e9-canonical-010
+  kind: canonical
+  style: canonical
+  query: Sacerdos là ai?
+  entity: Sacerdos
+  surface: Sacerdos
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-021
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Ấn Tạo với
+  entity: Crafting
+  surface: Ấn Tạo
+  split: dev
+  source_language: Chinese (S)
+  source_name: 印造
+  verified: false
+- id: e9-variant-022
+  kind: variant
+  style: plain
+  query: Cho em hỏi về an tao với
+  entity: Crafting
+  surface: an tao
+  split: dev
+  source_language: Chinese (S)
+  source_name: 印造
+  verified: false
+- id: e9-canonical-011
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Crafting với
+  entity: Crafting
+  surface: Crafting
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-023
+  kind: variant
+  style: accented
+  query: Lăng Dương có vai trò gì trong câu chuyện?
+  entity: Lingyang
+  surface: Lăng Dương
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 凌陽
+  verified: false
+- id: e9-variant-024
+  kind: variant
+  style: plain
+  query: lang duong có vai trò gì trong câu chuyện?
+  entity: Lingyang
+  surface: lang duong
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 凌陽
+  verified: false
+- id: e9-canonical-012
+  kind: canonical
+  style: canonical
+  query: Lingyang có vai trò gì trong câu chuyện?
+  entity: Lingyang
+  surface: Lingyang
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-025
+  kind: variant
+  style: accented
+  query: Gieo Xờm Khúc là ai?
+  entity: Lullaby
+  surface: Gieo Xờm Khúc
+  split: dev
+  source_language: Chinese (T)
+  source_name: 搖籃曲
+  verified: false
+- id: e9-variant-026
+  kind: variant
+  style: plain
+  query: gieo xom khuc là ai?
+  entity: Lullaby
+  surface: gieo xom khuc
+  split: dev
+  source_language: Chinese (T)
+  source_name: 搖籃曲
+  verified: false
+- id: e9-canonical-013
+  kind: canonical
+  style: canonical
+  query: Lullaby là ai?
+  entity: Lullaby
+  surface: Lullaby
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-027
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Ngải Lộ Na với
+  entity: Aluna
+  surface: Ngải Lộ Na
+  split: dev
+  source_language: Chinese (S)
+  source_name: 艾露娜
+  verified: false
+- id: e9-variant-028
+  kind: variant
+  style: plain
+  query: Cho em hỏi về ngai lo na với
+  entity: Aluna
+  surface: ngai lo na
+  split: dev
+  source_language: Chinese (S)
+  source_name: 艾露娜
+  verified: false
+- id: e9-canonical-014
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Aluna với
+  entity: Aluna
+  surface: Aluna
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-029
+  kind: variant
+  style: accented
+  query: Công Cộng Thanh Hài có vai trò gì trong câu chuyện?
+  entity: Common Echo
+  surface: Công Cộng Thanh Hài
+  split: dev
+  source_language: Chinese (T)
+  source_name: 公共聲骸
+  verified: false
+- id: e9-variant-030
+  kind: variant
+  style: plain
+  query: cong cong thanh hai có vai trò gì trong câu chuyện?
+  entity: Common Echo
+  surface: cong cong thanh hai
+  split: dev
+  source_language: Chinese (T)
+  source_name: 公共聲骸
+  verified: false
+- id: e9-canonical-015
+  kind: canonical
+  style: canonical
+  query: Common Echo có vai trò gì trong câu chuyện?
+  entity: Common Echo
+  surface: Common Echo
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-031
+  kind: variant
+  style: accented
+  query: Ám Triều Tướng Ánh Đích Lê Minh là ai?
+  entity: Dawn Breaks on Dark Tides
+  surface: Ám Triều Tướng Ánh Đích Lê Minh
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 暗潮將映的黎明
+  verified: false
+- id: e9-variant-032
+  kind: variant
+  style: plain
+  query: am trieu tuong anh dich le minh là ai?
+  entity: Dawn Breaks on Dark Tides
+  surface: am trieu tuong anh dich le minh
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 暗潮將映的黎明
+  verified: false
+- id: e9-canonical-016
+  kind: canonical
+  style: canonical
+  query: Dawn Breaks on Dark Tides là ai?
+  entity: Dawn Breaks on Dark Tides
+  surface: Dawn Breaks on Dark Tides
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-033
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Vắng Lệ với
+  entity: Yongli
+  surface: Vắng Lệ
+  split: dev
+  source_language: Chinese (T)
+  source_name: 永勵
+  verified: false
+- id: e9-variant-034
+  kind: variant
+  style: plain
+  query: Cho em hỏi về vang le với
+  entity: Yongli
+  surface: vang le
+  split: dev
+  source_language: Chinese (T)
+  source_name: 永勵
+  verified: false
+- id: e9-canonical-017
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Yongli với
+  entity: Yongli
+  surface: Yongli
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-035
+  kind: variant
+  style: accented
+  query: Xuất Công Nhật Đích Ách Vận có vai trò gì trong câu chuyện?
+  entity: Misfortune on a Workday
+  surface: Xuất Công Nhật Đích Ách Vận
+  split: dev
+  source_language: Chinese (T)
+  source_name: 出工日的厄運
+  verified: false
+- id: e9-variant-036
+  kind: variant
+  style: plain
+  query: xuat cong nhat dich ach van có vai trò gì trong câu chuyện?
+  entity: Misfortune on a Workday
+  surface: xuat cong nhat dich ach van
+  split: dev
+  source_language: Chinese (T)
+  source_name: 出工日的厄運
+  verified: false
+- id: e9-canonical-018
+  kind: canonical
+  style: canonical
+  query: Misfortune on a Workday có vai trò gì trong câu chuyện?
+  entity: Misfortune on a Workday
+  surface: Misfortune on a Workday
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-037
+  kind: variant
+  style: accented
+  query: Liên Vận Chòi Cốt là ai?
+  entity: Starward Riseway
+  surface: Liên Vận Chòi Cốt
+  split: dev
+  source_language: Chinese (T)
+  source_name: 聯運椎骨
+  verified: false
+- id: e9-variant-038
+  kind: variant
+  style: plain
+  query: lien van choi cot là ai?
+  entity: Starward Riseway
+  surface: lien van choi cot
+  split: dev
+  source_language: Chinese (T)
+  source_name: 聯運椎骨
+  verified: false
+- id: e9-canonical-019
+  kind: canonical
+  style: canonical
+  query: Starward Riseway là ai?
+  entity: Starward Riseway
+  surface: Starward Riseway
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-039
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Lộ Hơi Nể với
+  entity: Lucielle
+  surface: Lộ Hơi Nể
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 露希尔
+  verified: false
+- id: e9-variant-040
+  kind: variant
+  style: plain
+  query: Cho em hỏi về lo hoi ne với
+  entity: Lucielle
+  surface: lo hoi ne
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 露希尔
+  verified: false
+- id: e9-canonical-020
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Lucielle với
+  entity: Lucielle
+  surface: Lucielle
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-041
+  kind: variant
+  style: accented
+  query: Cảnh Nhen có vai trò gì trong câu chuyện?
+  entity: Jingran
+  surface: Cảnh Nhen
+  split: dev
+  source_language: Chinese (S)
+  source_name: 景燃
+  verified: false
+- id: e9-variant-042
+  kind: variant
+  style: plain
+  query: canh nhen có vai trò gì trong câu chuyện?
+  entity: Jingran
+  surface: canh nhen
+  split: dev
+  source_language: Chinese (S)
+  source_name: 景燃
+  verified: false
+- id: e9-canonical-021
+  kind: canonical
+  style: canonical
+  query: Jingran có vai trò gì trong câu chuyện?
+  entity: Jingran
+  surface: Jingran
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-043
+  kind: variant
+  style: accented
+  query: Võ Lạc Không Trần Chi Ca là ai?
+  entity: Song of Feathered Trace
+  surface: Võ Lạc Không Trần Chi Ca
+  split: dev
+  source_language: Chinese (T)
+  source_name: 羽落空塵之歌
+  verified: false
+- id: e9-variant-044
+  kind: variant
+  style: plain
+  query: vo lac khong tran chi ca là ai?
+  entity: Song of Feathered Trace
+  surface: vo lac khong tran chi ca
+  split: dev
+  source_language: Chinese (T)
+  source_name: 羽落空塵之歌
+  verified: false
+- id: e9-canonical-022
+  kind: canonical
+  style: canonical
+  query: Song of Feathered Trace là ai?
+  entity: Song of Feathered Trace
+  surface: Song of Feathered Trace
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-045
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Sáng Tác Trưng Tập Hoạt Động với
+  entity: Wuthering Waves Fan Creation Event
+  surface: Sáng Tác Trưng Tập Hoạt Động
+  split: dev
+  source_language: Chinese (T)
+  source_name: 創作徵集活動
+  verified: false
+- id: e9-variant-046
+  kind: variant
+  style: plain
+  query: Cho em hỏi về sang tac trung tap hoat dong với
+  entity: Wuthering Waves Fan Creation Event
+  surface: sang tac trung tap hoat dong
+  split: dev
+  source_language: Chinese (T)
+  source_name: 創作徵集活動
+  verified: false
+- id: e9-canonical-023
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Wuthering Waves Fan Creation Event với
+  entity: Wuthering Waves Fan Creation Event
+  surface: Wuthering Waves Fan Creation Event
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-047
+  kind: variant
+  style: accented
+  query: Địch Nhân có vai trò gì trong câu chuyện?
+  entity: Enemy
+  surface: Địch Nhân
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 敵人
+  verified: false
+- id: e9-variant-048
+  kind: variant
+  style: plain
+  query: dich nhan có vai trò gì trong câu chuyện?
+  entity: Enemy
+  surface: dich nhan
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 敵人
+  verified: false
+- id: e9-canonical-024
+  kind: canonical
+  style: canonical
+  query: Enemy có vai trò gì trong câu chuyện?
+  entity: Enemy
+  surface: Enemy
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-049
+  kind: variant
+  style: accented
+  query: Kị Viêm là ai?
+  entity: Jiyan
+  surface: Kị Viêm
+  split: dev
+  source_language: Chinese (S)
+  source_name: 忌炎
+  verified: false
+- id: e9-variant-050
+  kind: variant
+  style: plain
+  query: ki viem là ai?
+  entity: Jiyan
+  surface: ki viem
+  split: dev
+  source_language: Chinese (S)
+  source_name: 忌炎
+  verified: false
+- id: e9-canonical-025
+  kind: canonical
+  style: canonical
+  query: Jiyan là ai?
+  entity: Jiyan
+  surface: Jiyan
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-051
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Vô Ngôn Hối Hận với
+  entity: Unspoken Rue
+  surface: Vô Ngôn Hối Hận
+  split: dev
+  source_language: Chinese (T)
+  source_name: 無言悔恨
+  verified: false
+- id: e9-variant-052
+  kind: variant
+  style: plain
+  query: Cho em hỏi về vo ngon hoi han với
+  entity: Unspoken Rue
+  surface: vo ngon hoi han
+  split: dev
+  source_language: Chinese (T)
+  source_name: 無言悔恨
+  verified: false
+- id: e9-canonical-026
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Unspoken Rue với
+  entity: Unspoken Rue
+  surface: Unspoken Rue
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-053
+  kind: variant
+  style: accented
+  query: Đế Na có vai trò gì trong câu chuyện?
+  entity: Tina
+  surface: Đế Na
+  split: dev
+  source_language: Chinese (S)
+  source_name: 蒂娜
+  verified: false
+- id: e9-variant-054
+  kind: variant
+  style: plain
+  query: de na có vai trò gì trong câu chuyện?
+  entity: Tina
+  surface: de na
+  split: dev
+  source_language: Chinese (S)
+  source_name: 蒂娜
+  verified: false
+- id: e9-canonical-027
+  kind: canonical
+  style: canonical
+  query: Tina có vai trò gì trong câu chuyện?
+  entity: Tina
+  surface: Tina
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-055
+  kind: variant
+  style: accented
+  query: Lấp Cổ Na Đích Chung Đoan là ai?
+  entity: Ragunna Terminal
+  surface: Lấp Cổ Na Đích Chung Đoan
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 拉古那的終端
+  verified: false
+- id: e9-variant-056
+  kind: variant
+  style: plain
+  query: lap co na dich chung doan là ai?
+  entity: Ragunna Terminal
+  surface: lap co na dich chung doan
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 拉古那的終端
+  verified: false
+- id: e9-canonical-028
+  kind: canonical
+  style: canonical
+  query: Ragunna Terminal là ai?
+  entity: Ragunna Terminal
+  surface: Ragunna Terminal
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-057
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Bất Khả Năng Đích Thí Luyện với
+  entity: The Impossible Trial
+  surface: Bất Khả Năng Đích Thí Luyện
+  split: dev
+  source_language: Chinese (T)
+  source_name: 不可能的試煉
+  verified: false
+- id: e9-variant-058
+  kind: variant
+  style: plain
+  query: Cho em hỏi về bat kha nang dich thi luyen với
+  entity: The Impossible Trial
+  surface: bat kha nang dich thi luyen
+  split: dev
+  source_language: Chinese (T)
+  source_name: 不可能的試煉
+  verified: false
+- id: e9-canonical-029
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về The Impossible Trial với
+  entity: The Impossible Trial
+  surface: The Impossible Trial
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-059
+  kind: variant
+  style: accented
+  query: Thư Bách Lôi có vai trò gì trong câu chuyện?
+  entity: Schubert
+  surface: Thư Bách Lôi
+  split: dev
+  source_language: Chinese (S)
+  source_name: 舒柏雷
+  verified: false
+- id: e9-variant-060
+  kind: variant
+  style: plain
+  query: thu bach loi có vai trò gì trong câu chuyện?
+  entity: Schubert
+  surface: thu bach loi
+  split: dev
+  source_language: Chinese (S)
+  source_name: 舒柏雷
+  verified: false
+- id: e9-canonical-030
+  kind: canonical
+  style: canonical
+  query: Schubert có vai trò gì trong câu chuyện?
+  entity: Schubert
+  surface: Schubert
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-061
+  kind: variant
+  style: accented
+  query: Ô Ô Xí Vạch Thất là ai?
+  entity: Lollo Campaign, Set Sail VII
+  surface: Ô Ô Xí Vạch Thất
+  split: dev
+  source_language: Chinese (T)
+  source_name: 嗚嗚企劃 ・ 七
+  verified: false
+- id: e9-variant-062
+  kind: variant
+  style: plain
+  query: o o xi vach that là ai?
+  entity: Lollo Campaign, Set Sail VII
+  surface: o o xi vach that
+  split: dev
+  source_language: Chinese (T)
+  source_name: 嗚嗚企劃 ・ 七
+  verified: false
+- id: e9-canonical-031
+  kind: canonical
+  style: canonical
+  query: Lollo Campaign, Set Sail VII là ai?
+  entity: Lollo Campaign, Set Sail VII
+  surface: Lollo Campaign, Set Sail VII
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-063
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Hoang Thạch Cao Địa với
+  entity: Desorock Highland
+  surface: Hoang Thạch Cao Địa
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 荒石高地
+  verified: false
+- id: e9-variant-064
+  kind: variant
+  style: plain
+  query: Cho em hỏi về hoang thach cao dia với
+  entity: Desorock Highland
+  surface: hoang thach cao dia
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 荒石高地
+  verified: false
+- id: e9-canonical-032
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Desorock Highland với
+  entity: Desorock Highland
+  surface: Desorock Highland
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-065
+  kind: variant
+  style: accented
+  query: An Na có vai trò gì trong câu chuyện?
+  entity: Anna
+  surface: An Na
+  split: dev
+  source_language: Chinese (S)
+  source_name: 安娜
+  verified: false
+- id: e9-variant-066
+  kind: variant
+  style: plain
+  query: an na có vai trò gì trong câu chuyện?
+  entity: Anna
+  surface: an na
+  split: dev
+  source_language: Chinese (S)
+  source_name: 安娜
+  verified: false
+- id: e9-canonical-033
+  kind: canonical
+  style: canonical
+  query: Anna có vai trò gì trong câu chuyện?
+  entity: Anna
+  surface: Anna
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-067
+  kind: variant
+  style: accented
+  query: Nghịch Quang Dược Thái Chi Ước là ai?
+  entity: Pact of Neonlight Leap
+  surface: Nghịch Quang Dược Thái Chi Ước
+  split: dev
+  source_language: Chinese (T)
+  source_name: 逆光躍彩之約
+  verified: false
+- id: e9-variant-068
+  kind: variant
+  style: plain
+  query: nghich quang duoc thai chi uoc là ai?
+  entity: Pact of Neonlight Leap
+  surface: nghich quang duoc thai chi uoc
+  split: dev
+  source_language: Chinese (T)
+  source_name: 逆光躍彩之約
+  verified: false
+- id: e9-canonical-034
+  kind: canonical
+  style: canonical
+  query: Pact of Neonlight Leap là ai?
+  entity: Pact of Neonlight Leap
+  surface: Pact of Neonlight Leap
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-069
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Tuần Hồi Lốp Thủ với
+  entity: Aero Predator
+  surface: Tuần Hồi Lốp Thủ
+  split: dev
+  source_language: Chinese (T)
+  source_name: 巡徊獵手
+  verified: false
+- id: e9-variant-070
+  kind: variant
+  style: plain
+  query: Cho em hỏi về tuan hoi lop thu với
+  entity: Aero Predator
+  surface: tuan hoi lop thu
+  split: dev
+  source_language: Chinese (T)
+  source_name: 巡徊獵手
+  verified: false
+- id: e9-canonical-035
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Aero Predator với
+  entity: Aero Predator
+  surface: Aero Predator
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-071
+  kind: variant
+  style: accented
+  query: Hoán Thủ Bằng Chứng có vai trò gì trong câu chuyện?
+  entity: Convene Token
+  surface: Hoán Thủ Bằng Chứng
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 喚取憑證
+  verified: false
+- id: e9-variant-072
+  kind: variant
+  style: plain
+  query: hoan thu bang chung có vai trò gì trong câu chuyện?
+  entity: Convene Token
+  surface: hoan thu bang chung
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 喚取憑證
+  verified: false
+- id: e9-canonical-036
+  kind: canonical
+  style: canonical
+  query: Convene Token có vai trò gì trong câu chuyện?
+  entity: Convene Token
+  surface: Convene Token
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-073
+  kind: variant
+  style: accented
+  query: Tương Lịa Yếu là ai?
+  entity: Xiangli Yao
+  surface: Tương Lịa Yếu
+  split: dev
+  source_language: Chinese (S)
+  source_name: 相里要
+  verified: false
+- id: e9-variant-074
+  kind: variant
+  style: plain
+  query: tuong lia yeu là ai?
+  entity: Xiangli Yao
+  surface: tuong lia yeu
+  split: dev
+  source_language: Chinese (S)
+  source_name: 相里要
+  verified: false
+- id: e9-canonical-037
+  kind: canonical
+  style: canonical
+  query: Xiangli Yao là ai?
+  entity: Xiangli Yao
+  surface: Xiangli Yao
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-075
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Đặc Cấp Năng Nguồn Hạch Tâm với
+  entity: Premium Energy Core
+  surface: Đặc Cấp Năng Nguồn Hạch Tâm
+  split: dev
+  source_language: Chinese (T)
+  source_name: 特級能源核心
+  verified: false
+- id: e9-variant-076
+  kind: variant
+  style: plain
+  query: Cho em hỏi về dac cap nang nguon hach tam với
+  entity: Premium Energy Core
+  surface: dac cap nang nguon hach tam
+  split: dev
+  source_language: Chinese (T)
+  source_name: 特級能源核心
+  verified: false
+- id: e9-canonical-038
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Premium Energy Core với
+  entity: Premium Energy Core
+  surface: Premium Energy Core
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-077
+  kind: variant
+  style: accented
+  query: Rặc Luân Tá có vai trò gì trong câu chuyện?
+  entity: Lorenzo
+  surface: Rặc Luân Tá
+  split: dev
+  source_language: Chinese (T)
+  source_name: 洛倫佐
+  verified: false
+- id: e9-variant-078
+  kind: variant
+  style: plain
+  query: rac luan ta có vai trò gì trong câu chuyện?
+  entity: Lorenzo
+  surface: rac luan ta
+  split: dev
+  source_language: Chinese (T)
+  source_name: 洛倫佐
+  verified: false
+- id: e9-canonical-039
+  kind: canonical
+  style: canonical
+  query: Lorenzo có vai trò gì trong câu chuyện?
+  entity: Lorenzo
+  surface: Lorenzo
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-079
+  kind: variant
+  style: accented
+  query: Thết Định là ai?
+  entity: Lore
+  surface: Thết Định
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 設定
+  verified: false
+- id: e9-variant-080
+  kind: variant
+  style: plain
+  query: thet dinh là ai?
+  entity: Lore
+  surface: thet dinh
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 設定
+  verified: false
+- id: e9-canonical-040
+  kind: canonical
+  style: canonical
+  query: Lore là ai?
+  entity: Lore
+  surface: Lore
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-081
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Nhen Thiêu Đích Tâm với
+  entity: Flames of Heart
+  surface: Nhen Thiêu Đích Tâm
+  split: dev
+  source_language: Chinese (T)
+  source_name: 燃燒的心
+  verified: false
+- id: e9-variant-082
+  kind: variant
+  style: plain
+  query: Cho em hỏi về nhen thieu dich tam với
+  entity: Flames of Heart
+  surface: nhen thieu dich tam
+  split: dev
+  source_language: Chinese (T)
+  source_name: 燃燒的心
+  verified: false
+- id: e9-canonical-041
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Flames of Heart với
+  entity: Flames of Heart
+  surface: Flames of Heart
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-083
+  kind: variant
+  style: accented
+  query: Đồng Đồng có vai trò gì trong câu chuyện?
+  entity: Tongtong
+  surface: Đồng Đồng
+  split: dev
+  source_language: Chinese (S)
+  source_name: 童童
+  verified: false
+- id: e9-variant-084
+  kind: variant
+  style: plain
+  query: dong dong có vai trò gì trong câu chuyện?
+  entity: Tongtong
+  surface: dong dong
+  split: dev
+  source_language: Chinese (S)
+  source_name: 童童
+  verified: false
+- id: e9-canonical-042
+  kind: canonical
+  style: canonical
+  query: Tongtong có vai trò gì trong câu chuyện?
+  entity: Tongtong
+  surface: Tongtong
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-085
+  kind: variant
+  style: accented
+  query: Bỉ Ngàn Đích Ai Ca là ai?
+  entity: Stygian Lacrimosa
+  surface: Bỉ Ngàn Đích Ai Ca
+  split: dev
+  source_language: Chinese (S)
+  source_name: 彼岸的哀歌
+  verified: false
+- id: e9-variant-086
+  kind: variant
+  style: plain
+  query: bi ngan dich ai ca là ai?
+  entity: Stygian Lacrimosa
+  surface: bi ngan dich ai ca
+  split: dev
+  source_language: Chinese (S)
+  source_name: 彼岸的哀歌
+  verified: false
+- id: e9-canonical-043
+  kind: canonical
+  style: canonical
+  query: Stygian Lacrimosa là ai?
+  entity: Stygian Lacrimosa
+  surface: Stygian Lacrimosa
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-087
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Trung Khúc Thai Địa với
+  entity: Central Plains
+  surface: Trung Khúc Thai Địa
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 中曲台地
+  verified: false
+- id: e9-variant-088
+  kind: variant
+  style: plain
+  query: Cho em hỏi về trung khuc thai dia với
+  entity: Central Plains
+  surface: trung khuc thai dia
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 中曲台地
+  verified: false
+- id: e9-canonical-044
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Central Plains với
+  entity: Central Plains
+  surface: Central Plains
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-089
+  kind: variant
+  style: accented
+  query: Ngải Ả có vai trò gì trong câu chuyện?
+  entity: I.YA
+  surface: Ngải Ả
+  split: dev
+  source_language: Chinese (T)
+  source_name: 艾婭
+  verified: false
+- id: e9-variant-090
+  kind: variant
+  style: plain
+  query: ngai a có vai trò gì trong câu chuyện?
+  entity: I.YA
+  surface: ngai a
+  split: dev
+  source_language: Chinese (T)
+  source_name: 艾婭
+  verified: false
+- id: e9-canonical-045
+  kind: canonical
+  style: canonical
+  query: I.YA có vai trò gì trong câu chuyện?
+  entity: I.YA
+  surface: I.YA
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-091
+  kind: variant
+  style: accented
+  query: Thính Hoán Ngữ Nghĩa Chi Nguyện là ai?
+  entity: Sound of True Name
+  surface: Thính Hoán Ngữ Nghĩa Chi Nguyện
+  split: dev
+  source_language: Chinese (T)
+  source_name: 聽喚語義之願
+  verified: false
+- id: e9-variant-092
+  kind: variant
+  style: plain
+  query: thinh hoan ngu nghia chi nguyen là ai?
+  entity: Sound of True Name
+  surface: thinh hoan ngu nghia chi nguyen
+  split: dev
+  source_language: Chinese (T)
+  source_name: 聽喚語義之願
+  verified: false
+- id: e9-canonical-046
+  kind: canonical
+  style: canonical
+  query: Sound of True Name là ai?
+  entity: Sound of True Name
+  surface: Sound of True Name
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-093
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Đạp Quang Thú với
+  entity: Lightcrusher
+  surface: Đạp Quang Thú
+  split: dev
+  source_language: Chinese (T)
+  source_name: 踏光獸
+  verified: false
+- id: e9-variant-094
+  kind: variant
+  style: plain
+  query: Cho em hỏi về dap quang thu với
+  entity: Lightcrusher
+  surface: dap quang thu
+  split: dev
+  source_language: Chinese (T)
+  source_name: 踏光獸
+  verified: false
+- id: e9-canonical-047
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Lightcrusher với
+  entity: Lightcrusher
+  surface: Lightcrusher
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-095
+  kind: variant
+  style: accented
+  query: Địa Khu có vai trò gì trong câu chuyện?
+  entity: Area
+  surface: Địa Khu
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 地區
+  verified: false
+- id: e9-variant-096
+  kind: variant
+  style: plain
+  query: dia khu có vai trò gì trong câu chuyện?
+  entity: Area
+  surface: dia khu
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 地區
+  verified: false
+- id: e9-canonical-048
+  kind: canonical
+  style: canonical
+  query: Area có vai trò gì trong câu chuyện?
+  entity: Area
+  surface: Area
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-097
+  kind: variant
+  style: accented
+  query: An Khả là ai?
+  entity: Encore
+  surface: An Khả
+  split: dev
+  source_language: Chinese (S)
+  source_name: 安可
+  verified: false
+- id: e9-variant-098
+  kind: variant
+  style: plain
+  query: an kha là ai?
+  entity: Encore
+  surface: an kha
+  split: dev
+  source_language: Chinese (S)
+  source_name: 安可
+  verified: false
+- id: e9-canonical-049
+  kind: canonical
+  style: canonical
+  query: Encore là ai?
+  entity: Encore
+  surface: Encore
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-099
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Cao Cấp Năng Nguồn Hạch Tâm với
+  entity: Advanced Energy Core
+  surface: Cao Cấp Năng Nguồn Hạch Tâm
+  split: dev
+  source_language: Chinese (T)
+  source_name: 高級能源核心
+  verified: false
+- id: e9-variant-100
+  kind: variant
+  style: plain
+  query: Cho em hỏi về cao cap nang nguon hach tam với
+  entity: Advanced Energy Core
+  surface: cao cap nang nguon hach tam
+  split: dev
+  source_language: Chinese (T)
+  source_name: 高級能源核心
+  verified: false
+- id: e9-canonical-050
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Advanced Energy Core với
+  entity: Advanced Energy Core
+  surface: Advanced Energy Core
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-101
+  kind: variant
+  style: accented
+  query: Mã Lợi Nặc có vai trò gì trong câu chuyện?
+  entity: Marino
+  surface: Mã Lợi Nặc
+  split: dev
+  source_language: Chinese (T)
+  source_name: 馬利諾
+  verified: false
+- id: e9-variant-102
+  kind: variant
+  style: plain
+  query: ma loi nac có vai trò gì trong câu chuyện?
+  entity: Marino
+  surface: ma loi nac
+  split: dev
+  source_language: Chinese (T)
+  source_name: 馬利諾
+  verified: false
+- id: e9-canonical-051
+  kind: canonical
+  style: canonical
+  query: Marino có vai trò gì trong câu chuyện?
+  entity: Marino
+  surface: Marino
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-103
+  kind: variant
+  style: accented
+  query: Thế Bác Hội là ai?
+  entity: World Expo
+  surface: Thế Bác Hội
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 世博会
+  verified: false
+- id: e9-variant-104
+  kind: variant
+  style: plain
+  query: the bac hoi là ai?
+  entity: World Expo
+  surface: the bac hoi
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 世博会
+  verified: false
+- id: e9-canonical-052
+  kind: canonical
+  style: canonical
+  query: World Expo là ai?
+  entity: World Expo
+  surface: World Expo
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-105
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Khấu Thiên Quan với
+  entity: Truthseeker's Pass (Quest)
+  surface: Khấu Thiên Quan
+  split: dev
+  source_language: Chinese (T)
+  source_name: 叩天關
+  verified: false
+- id: e9-variant-106
+  kind: variant
+  style: plain
+  query: Cho em hỏi về khau thien quan với
+  entity: Truthseeker's Pass (Quest)
+  surface: khau thien quan
+  split: dev
+  source_language: Chinese (T)
+  source_name: 叩天關
+  verified: false
+- id: e9-canonical-053
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Truthseeker's Pass (Quest) với
+  entity: Truthseeker's Pass (Quest)
+  surface: Truthseeker's Pass (Quest)
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-107
+  kind: variant
+  style: accented
+  query: Hàng Phong có vai trò gì trong câu chuyện?
+  entity: Xingfeng
+  surface: Hàng Phong
+  split: dev
+  source_language: Chinese (T)
+  source_name: 行風
+  verified: false
+- id: e9-variant-108
+  kind: variant
+  style: plain
+  query: hang phong có vai trò gì trong câu chuyện?
+  entity: Xingfeng
+  surface: hang phong
+  split: dev
+  source_language: Chinese (T)
+  source_name: 行風
+  verified: false
+- id: e9-canonical-054
+  kind: canonical
+  style: canonical
+  query: Xingfeng có vai trò gì trong câu chuyện?
+  entity: Xingfeng
+  surface: Xingfeng
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-109
+  kind: variant
+  style: accented
+  query: Hoan Nghênh Lai Đáo Đồng Háo Hội là ai?
+  entity: Welcome to the Fan Club
+  surface: Hoan Nghênh Lai Đáo Đồng Háo Hội
+  split: dev
+  source_language: Chinese (T)
+  source_name: 歡迎來到同好會
+  verified: false
+- id: e9-variant-110
+  kind: variant
+  style: plain
+  query: hoan nghenh lai dao dong hao hoi là ai?
+  entity: Welcome to the Fan Club
+  surface: hoan nghenh lai dao dong hao hoi
+  split: dev
+  source_language: Chinese (T)
+  source_name: 歡迎來到同好會
+  verified: false
+- id: e9-canonical-055
+  kind: canonical
+  style: canonical
+  query: Welcome to the Fan Club là ai?
+  entity: Welcome to the Fan Club
+  surface: Welcome to the Fan Club
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-111
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Hãm Túc Lưu Xuyên với
+  entity: Stagnant Run
+  surface: Hãm Túc Lưu Xuyên
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 陷足流川
+  verified: false
+- id: e9-variant-112
+  kind: variant
+  style: plain
+  query: Cho em hỏi về ham tuc luu xuyen với
+  entity: Stagnant Run
+  surface: ham tuc luu xuyen
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 陷足流川
+  verified: false
+- id: e9-canonical-056
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Stagnant Run với
+  entity: Stagnant Run
+  surface: Stagnant Run
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-113
+  kind: variant
+  style: accented
+  query: Triệt Không Minh Lôi có vai trò gì trong câu chuyện?
+  entity: Void Thunder
+  surface: Triệt Không Minh Lôi
+  split: dev
+  source_language: Chinese (T)
+  source_name: 徹空冥雷
+  verified: false
+- id: e9-variant-114
+  kind: variant
+  style: plain
+  query: triet khong minh loi có vai trò gì trong câu chuyện?
+  entity: Void Thunder
+  surface: triet khong minh loi
+  split: dev
+  source_language: Chinese (T)
+  source_name: 徹空冥雷
+  verified: false
+- id: e9-canonical-057
+  kind: canonical
+  style: canonical
+  query: Void Thunder có vai trò gì trong câu chuyện?
+  entity: Void Thunder
+  surface: Void Thunder
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-115
+  kind: variant
+  style: accented
+  query: Thông Hàng Đăng Ngẫu là ai?
+  entity: Traffic Illuminator
+  surface: Thông Hàng Đăng Ngẫu
+  split: dev
+  source_language: Chinese (S)
+  source_name: 通行灯偶
+  verified: false
+- id: e9-variant-116
+  kind: variant
+  style: plain
+  query: thong hang dang ngau là ai?
+  entity: Traffic Illuminator
+  surface: thong hang dang ngau
+  split: dev
+  source_language: Chinese (S)
+  source_name: 通行灯偶
+  verified: false
+- id: e9-canonical-058
+  kind: canonical
+  style: canonical
+  query: Traffic Illuminator là ai?
+  entity: Traffic Illuminator
+  surface: Traffic Illuminator
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-117
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Vũ Khí Kinh Nghiệm với
+  entity: Weapon EXP
+  surface: Vũ Khí Kinh Nghiệm
+  split: dev
+  source_language: Chinese (T)
+  source_name: 武器經驗
+  verified: false
+- id: e9-variant-118
+  kind: variant
+  style: plain
+  query: Cho em hỏi về vu khi kinh nghiem với
+  entity: Weapon EXP
+  surface: vu khi kinh nghiem
+  split: dev
+  source_language: Chinese (T)
+  source_name: 武器經驗
+  verified: false
+- id: e9-canonical-059
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Weapon EXP với
+  entity: Weapon EXP
+  surface: Weapon EXP
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-119
+  kind: variant
+  style: accented
+  query: Thu Thuỷ có vai trò gì trong câu chuyện?
+  entity: Aalto
+  surface: Thu Thuỷ
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 秋水
+  verified: false
+- id: e9-variant-120
+  kind: variant
+  style: plain
+  query: thu thuy có vai trò gì trong câu chuyện?
+  entity: Aalto
+  surface: thu thuy
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 秋水
+  verified: false
+- id: e9-canonical-060
+  kind: canonical
+  style: canonical
+  query: Aalto có vai trò gì trong câu chuyện?
+  entity: Aalto
+  surface: Aalto
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-121
+  kind: variant
+  style: accented
+  query: Trung Cấp Năng Nguồn Hạch Tâm là ai?
+  entity: Medium Energy Core
+  surface: Trung Cấp Năng Nguồn Hạch Tâm
+  split: dev
+  source_language: Chinese (T)
+  source_name: 中級能源核心
+  verified: false
+- id: e9-variant-122
+  kind: variant
+  style: plain
+  query: trung cap nang nguon hach tam là ai?
+  entity: Medium Energy Core
+  surface: trung cap nang nguon hach tam
+  split: dev
+  source_language: Chinese (T)
+  source_name: 中級能源核心
+  verified: false
+- id: e9-canonical-061
+  kind: canonical
+  style: canonical
+  query: Medium Energy Core là ai?
+  entity: Medium Energy Core
+  surface: Medium Energy Core
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-123
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Tra Đặc với
+  entity: Chase
+  surface: Tra Đặc
+  split: dev
+  source_language: Chinese (S)
+  source_name: 查特
+  verified: false
+- id: e9-variant-124
+  kind: variant
+  style: plain
+  query: Cho em hỏi về tra dac với
+  entity: Chase
+  surface: tra dac
+  split: dev
+  source_language: Chinese (S)
+  source_name: 查特
+  verified: false
+- id: e9-canonical-062
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Chase với
+  entity: Chase
+  surface: Chase
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-125
+  kind: variant
+  style: accented
+  query: Thế Giới Bác Lãm Hội có vai trò gì trong câu chuyện?
+  entity: World Expo
+  surface: Thế Giới Bác Lãm Hội
+  split: dev
+  source_language: Chinese (T)
+  source_name: 世界博覽會
+  verified: false
+- id: e9-variant-126
+  kind: variant
+  style: plain
+  query: the gioi bac lam hoi có vai trò gì trong câu chuyện?
+  entity: World Expo
+  surface: the gioi bac lam hoi
+  split: dev
+  source_language: Chinese (T)
+  source_name: 世界博覽會
+  verified: false
+- id: e9-canonical-063
+  kind: canonical
+  style: canonical
+  query: World Expo có vai trò gì trong câu chuyện?
+  entity: World Expo
+  surface: World Expo
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-127
+  kind: variant
+  style: accented
+  query: Vạn Tượng Tân Thanh Thượng là ai?
+  entity: 'Utterance of Marvels: I'
+  surface: Vạn Tượng Tân Thanh Thượng
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 萬像新聲・上
+  verified: false
+- id: e9-variant-128
+  kind: variant
+  style: plain
+  query: van tuong tan thanh thuong là ai?
+  entity: 'Utterance of Marvels: I'
+  surface: van tuong tan thanh thuong
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 萬像新聲・上
+  verified: false
+- id: e9-canonical-064
+  kind: canonical
+  style: canonical
+  query: 'Utterance of Marvels: I là ai?'
+  entity: 'Utterance of Marvels: I'
+  surface: 'Utterance of Marvels: I'
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-129
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Dương Minh với
+  entity: Yangming
+  surface: Dương Minh
+  split: dev
+  source_language: Chinese (T)
+  source_name: 陽明
+  verified: false
+- id: e9-variant-130
+  kind: variant
+  style: plain
+  query: Cho em hỏi về duong minh với
+  entity: Yangming
+  surface: duong minh
+  split: dev
+  source_language: Chinese (T)
+  source_name: 陽明
+  verified: false
+- id: e9-canonical-065
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Yangming với
+  entity: Yangming
+  surface: Yangming
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-131
+  kind: variant
+  style: accented
+  query: Ô Ô Đạo Hàng Xí Vạch Nhất có vai trò gì trong câu chuyện?
+  entity: 'Lollo Campaign: Navigation I'
+  surface: Ô Ô Đạo Hàng Xí Vạch Nhất
+  split: dev
+  source_language: Chinese (T)
+  source_name: 嗚嗚導航企劃・一
+  verified: false
+- id: e9-variant-132
+  kind: variant
+  style: plain
+  query: o o dao hang xi vach nhat có vai trò gì trong câu chuyện?
+  entity: 'Lollo Campaign: Navigation I'
+  surface: o o dao hang xi vach nhat
+  split: dev
+  source_language: Chinese (T)
+  source_name: 嗚嗚導航企劃・一
+  verified: false
+- id: e9-canonical-066
+  kind: canonical
+  style: canonical
+  query: 'Lollo Campaign: Navigation I có vai trò gì trong câu chuyện?'
+  entity: 'Lollo Campaign: Navigation I'
+  surface: 'Lollo Campaign: Navigation I'
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-133
+  kind: variant
+  style: accented
+  query: Kim Châu Thành là ai?
+  entity: Jinzhou
+  surface: Kim Châu Thành
+  split: dev
+  source_language: Chinese (S)
+  source_name: 今州城
+  verified: false
+- id: e9-variant-134
+  kind: variant
+  style: plain
+  query: kim chau thanh là ai?
+  entity: Jinzhou
+  surface: kim chau thanh
+  split: dev
+  source_language: Chinese (S)
+  source_name: 今州城
+  verified: false
+- id: e9-canonical-067
+  kind: canonical
+  style: canonical
+  query: Jinzhou là ai?
+  entity: Jinzhou
+  surface: Jinzhou
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-135
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Cao Thiên Cộng Tấu Chi Khúc với
+  entity: Empyrean Anthem
+  surface: Cao Thiên Cộng Tấu Chi Khúc
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 高天共奏之曲
+  verified: false
+- id: e9-variant-136
+  kind: variant
+  style: plain
+  query: Cho em hỏi về cao thien cong tau chi khuc với
+  entity: Empyrean Anthem
+  surface: cao thien cong tau chi khuc
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 高天共奏之曲
+  verified: false
+- id: e9-canonical-068
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Empyrean Anthem với
+  entity: Empyrean Anthem
+  surface: Empyrean Anthem
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-137
+  kind: variant
+  style: accented
+  query: Tiểu Dực Long Khí Động có vai trò gì trong câu chuyện?
+  entity: Aero Drake
+  surface: Tiểu Dực Long Khí Động
+  split: dev
+  source_language: Chinese (T)
+  source_name: 小翼龍·氣動
+  verified: false
+- id: e9-variant-138
+  kind: variant
+  style: plain
+  query: tieu duc long khi dong có vai trò gì trong câu chuyện?
+  entity: Aero Drake
+  surface: tieu duc long khi dong
+  split: dev
+  source_language: Chinese (T)
+  source_name: 小翼龍·氣動
+  verified: false
+- id: e9-canonical-069
+  kind: canonical
+  style: canonical
+  query: Aero Drake có vai trò gì trong câu chuyện?
+  entity: Aero Drake
+  surface: Aero Drake
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-139
+  kind: variant
+  style: accented
+  query: Giám Sát Viện là ai?
+  entity: Censorate
+  surface: Giám Sát Viện
+  split: dev
+  source_language: Chinese (T)
+  source_name: 監察院
+  verified: false
+- id: e9-variant-140
+  kind: variant
+  style: plain
+  query: giam sat vien là ai?
+  entity: Censorate
+  surface: giam sat vien
+  split: dev
+  source_language: Chinese (T)
+  source_name: 監察院
+  verified: false
+- id: e9-canonical-070
+  kind: canonical
+  style: canonical
+  query: Censorate là ai?
+  entity: Censorate
+  surface: Censorate
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-141
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Ngâm Lâm với
+  entity: Yinlin
+  surface: Ngâm Lâm
+  split: dev
+  source_language: Chinese (S)
+  source_name: 吟霖
+  verified: false
+- id: e9-variant-142
+  kind: variant
+  style: plain
+  query: Cho em hỏi về ngam lam với
+  entity: Yinlin
+  surface: ngam lam
+  split: dev
+  source_language: Chinese (S)
+  source_name: 吟霖
+  verified: false
+- id: e9-canonical-071
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Yinlin với
+  entity: Yinlin
+  surface: Yinlin
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-143
+  kind: variant
+  style: accented
+  query: Sơ Cấp Năng Nguồn Hạch Tâm có vai trò gì trong câu chuyện?
+  entity: Basic Energy Core
+  surface: Sơ Cấp Năng Nguồn Hạch Tâm
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 初級能源核心
+  verified: false
+- id: e9-variant-144
+  kind: variant
+  style: plain
+  query: so cap nang nguon hach tam có vai trò gì trong câu chuyện?
+  entity: Basic Energy Core
+  surface: so cap nang nguon hach tam
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 初級能源核心
+  verified: false
+- id: e9-canonical-072
+  kind: canonical
+  style: canonical
+  query: Basic Energy Core có vai trò gì trong câu chuyện?
+  entity: Basic Energy Core
+  surface: Basic Energy Core
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-145
+  kind: variant
+  style: accented
+  query: Đại Nhân là ai?
+  entity: The Excellency
+  surface: Đại Nhân
+  split: dev
+  source_language: Chinese (S)
+  source_name: 大人
+  verified: false
+- id: e9-variant-146
+  kind: variant
+  style: plain
+  query: dai nhan là ai?
+  entity: The Excellency
+  surface: dai nhan
+  split: dev
+  source_language: Chinese (S)
+  source_name: 大人
+  verified: false
+- id: e9-canonical-073
+  kind: canonical
+  style: canonical
+  query: The Excellency là ai?
+  entity: The Excellency
+  surface: The Excellency
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-147
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Tà Ác Chướng Khí với
+  entity: Evil Miasma
+  surface: Tà Ác Chướng Khí
+  split: dev
+  source_language: Chinese (T)
+  source_name: 邪惡瘴氣
+  verified: false
+- id: e9-variant-148
+  kind: variant
+  style: plain
+  query: Cho em hỏi về ta ac chuong khi với
+  entity: Evil Miasma
+  surface: ta ac chuong khi
+  split: dev
+  source_language: Chinese (T)
+  source_name: 邪惡瘴氣
+  verified: false
+- id: e9-canonical-074
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Evil Miasma với
+  entity: Evil Miasma
+  surface: Evil Miasma
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-149
+  kind: variant
+  style: accented
+  query: Nghịch Phong Tốc Vận có vai trò gì trong câu chuyện?
+  entity: 'Dreamscape Odyssey: Against All Odds'
+  surface: Nghịch Phong Tốc Vận
+  split: dev
+  source_language: Chinese (T)
+  source_name: 逆風速運
+  verified: false
+- id: e9-variant-150
+  kind: variant
+  style: plain
+  query: nghich phong toc van có vai trò gì trong câu chuyện?
+  entity: 'Dreamscape Odyssey: Against All Odds'
+  surface: nghich phong toc van
+  split: dev
+  source_language: Chinese (T)
+  source_name: 逆風速運
+  verified: false
+- id: e9-canonical-075
+  kind: canonical
+  style: canonical
+  query: 'Dreamscape Odyssey: Against All Odds có vai trò gì trong câu chuyện?'
+  entity: 'Dreamscape Odyssey: Against All Odds'
+  surface: 'Dreamscape Odyssey: Against All Odds'
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-151
+  kind: variant
+  style: accented
+  query: Nhất Tâm là ai?
+  entity: Yixin
+  surface: Nhất Tâm
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 一心
+  verified: false
+- id: e9-variant-152
+  kind: variant
+  style: plain
+  query: nhat tam là ai?
+  entity: Yixin
+  surface: nhat tam
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 一心
+  verified: false
+- id: e9-canonical-076
+  kind: canonical
+  style: canonical
+  query: Yixin là ai?
+  entity: Yixin
+  surface: Yixin
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-153
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Kim Bài Suy Tiu Viên Tứ với
+  entity: 'Ace Salesman: IV'
+  surface: Kim Bài Suy Tiu Viên Tứ
+  split: dev
+  source_language: Chinese (T)
+  source_name: 金牌推銷員・四
+  verified: false
+- id: e9-variant-154
+  kind: variant
+  style: plain
+  query: Cho em hỏi về kim bai suy tiu vien tu với
+  entity: 'Ace Salesman: IV'
+  surface: kim bai suy tiu vien tu
+  split: dev
+  source_language: Chinese (T)
+  source_name: 金牌推銷員・四
+  verified: false
+- id: e9-canonical-077
+  kind: canonical
+  style: canonical
+  query: 'Cho em hỏi về Ace Salesman: IV với'
+  entity: 'Ace Salesman: IV'
+  surface: 'Ace Salesman: IV'
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-155
+  kind: variant
+  style: accented
+  query: Gia Lấp Nhãi Quán Giai có vai trò gì trong câu chuyện?
+  entity: Mount Gjallar
+  surface: Gia Lấp Nhãi Quán Giai
+  split: dev
+  source_language: Chinese (T)
+  source_name: 加拉爾冠階
+  verified: false
+- id: e9-variant-156
+  kind: variant
+  style: plain
+  query: gia lap nhai quan giai có vai trò gì trong câu chuyện?
+  entity: Mount Gjallar
+  surface: gia lap nhai quan giai
+  split: dev
+  source_language: Chinese (T)
+  source_name: 加拉爾冠階
+  verified: false
+- id: e9-canonical-078
+  kind: canonical
+  style: canonical
+  query: Mount Gjallar có vai trò gì trong câu chuyện?
+  entity: Mount Gjallar
+  surface: Mount Gjallar
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-157
+  kind: variant
+  style: accented
+  query: Thử Gian Vắng Trú Chi Quang là ai?
+  entity: Eternal Radiance
+  surface: Thử Gian Vắng Trú Chi Quang
+  split: dev
+  source_language: Chinese (T)
+  source_name: 此間永駐之光
+  verified: false
+- id: e9-variant-158
+  kind: variant
+  style: plain
+  query: thu gian vang tru chi quang là ai?
+  entity: Eternal Radiance
+  surface: thu gian vang tru chi quang
+  split: dev
+  source_language: Chinese (T)
+  source_name: 此間永駐之光
+  verified: false
+- id: e9-canonical-079
+  kind: canonical
+  style: canonical
+  query: Eternal Radiance là ai?
+  entity: Eternal Radiance
+  surface: Eternal Radiance
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-159
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Vinh Quang Tiết Sứ với
+  entity: Capitaneus
+  surface: Vinh Quang Tiết Sứ
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 榮光節使
+  verified: false
+- id: e9-variant-160
+  kind: variant
+  style: plain
+  query: Cho em hỏi về vinh quang tiet su với
+  entity: Capitaneus
+  surface: vinh quang tiet su
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 榮光節使
+  verified: false
+- id: e9-canonical-080
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Capitaneus với
+  entity: Capitaneus
+  surface: Capitaneus
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-161
+  kind: variant
+  style: accented
+  query: Thanh Hài Kĩ Năng Thương Hại Gia Thâm có vai trò gì trong câu chuyện?
+  entity: Echo Skill DMG Amplification
+  surface: Thanh Hài Kĩ Năng Thương Hại Gia Thâm
+  split: dev
+  source_language: Chinese (T)
+  source_name: 聲骸技能傷害加深
+  verified: false
+- id: e9-variant-162
+  kind: variant
+  style: plain
+  query: thanh hai ki nang thuong hai gia tham có vai trò gì trong câu chuyện?
+  entity: Echo Skill DMG Amplification
+  surface: thanh hai ki nang thuong hai gia tham
+  split: dev
+  source_language: Chinese (T)
+  source_name: 聲骸技能傷害加深
+  verified: false
+- id: e9-canonical-081
+  kind: canonical
+  style: canonical
+  query: Echo Skill DMG Amplification có vai trò gì trong câu chuyện?
+  entity: Echo Skill DMG Amplification
+  surface: Echo Skill DMG Amplification
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-163
+  kind: variant
+  style: accented
+  query: Đăng Đăng là ai?
+  entity: Lumi
+  surface: Đăng Đăng
+  split: dev
+  source_language: Chinese (S)
+  source_name: 灯灯
+  verified: false
+- id: e9-variant-164
+  kind: variant
+  style: plain
+  query: dang dang là ai?
+  entity: Lumi
+  surface: dang dang
+  split: dev
+  source_language: Chinese (S)
+  source_name: 灯灯
+  verified: false
+- id: e9-canonical-082
+  kind: canonical
+  style: canonical
+  query: Lumi là ai?
+  entity: Lumi
+  surface: Lumi
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-165
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Đồ Lịa Áo với
+  entity: Tulio
+  surface: Đồ Lịa Áo
+  split: dev
+  source_language: Chinese (T)
+  source_name: 圖里奧
+  verified: false
+- id: e9-variant-166
+  kind: variant
+  style: plain
+  query: Cho em hỏi về do lia ao với
+  entity: Tulio
+  surface: do lia ao
+  split: dev
+  source_language: Chinese (T)
+  source_name: 圖里奧
+  verified: false
+- id: e9-canonical-083
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Tulio với
+  entity: Tulio
+  surface: Tulio
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-167
+  kind: variant
+  style: accented
+  query: Trung Xu Tín Bêu có vai trò gì trong câu chuyện?
+  entity: Resonance Nexus
+  surface: Trung Xu Tín Bêu
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 中樞信標
+  verified: false
+- id: e9-variant-168
+  kind: variant
+  style: plain
+  query: trung xu tin beu có vai trò gì trong câu chuyện?
+  entity: Resonance Nexus
+  surface: trung xu tin beu
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 中樞信標
+  verified: false
+- id: e9-canonical-084
+  kind: canonical
+  style: canonical
+  query: Resonance Nexus có vai trò gì trong câu chuyện?
+  entity: Resonance Nexus
+  surface: Resonance Nexus
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-169
+  kind: variant
+  style: accented
+  query: Na Thần Thánh Vi Phong Thì Thường Xuy Nhập là ai?
+  entity: The Sacred Breeze So Often Breathes
+  surface: Na Thần Thánh Vi Phong Thì Thường Xuy Nhập
+  split: dev
+  source_language: Chinese (T)
+  source_name: 那神聖微風時常吹入
+  verified: false
+- id: e9-variant-170
+  kind: variant
+  style: plain
+  query: na than thanh vi phong thi thuong xuy nhap là ai?
+  entity: The Sacred Breeze So Often Breathes
+  surface: na than thanh vi phong thi thuong xuy nhap
+  split: dev
+  source_language: Chinese (T)
+  source_name: 那神聖微風時常吹入
+  verified: false
+- id: e9-canonical-085
+  kind: canonical
+  style: canonical
+  query: The Sacred Breeze So Often Breathes là ai?
+  entity: The Sacred Breeze So Often Breathes
+  surface: The Sacred Breeze So Often Breathes
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-171
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Ba Phổ với
+  entity: Poppe
+  surface: Ba Phổ
+  split: dev
+  source_language: Chinese (S)
+  source_name: 波普
+  verified: false
+- id: e9-variant-172
+  kind: variant
+  style: plain
+  query: Cho em hỏi về ba pho với
+  entity: Poppe
+  surface: ba pho
+  split: dev
+  source_language: Chinese (S)
+  source_name: 波普
+  verified: false
+- id: e9-canonical-086
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Poppe với
+  entity: Poppe
+  surface: Poppe
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-173
+  kind: variant
+  style: accented
+  query: Kim Hoàng Đích Con Trùng có vai trò gì trong câu chuyện?
+  entity: Golden Insect
+  surface: Kim Hoàng Đích Con Trùng
+  split: dev
+  source_language: Chinese (S)
+  source_name: 金黄的昆虫
+  verified: false
+- id: e9-variant-174
+  kind: variant
+  style: plain
+  query: kim hoang dich con trung có vai trò gì trong câu chuyện?
+  entity: Golden Insect
+  surface: kim hoang dich con trung
+  split: dev
+  source_language: Chinese (S)
+  source_name: 金黄的昆虫
+  verified: false
+- id: e9-canonical-087
+  kind: canonical
+  style: canonical
+  query: Golden Insect có vai trò gì trong câu chuyện?
+  entity: Golden Insect
+  surface: Golden Insect
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-175
+  kind: variant
+  style: accented
+  query: Lấp Cổ Na Thành là ai?
+  entity: Ragunna City
+  surface: Lấp Cổ Na Thành
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 拉古那城
+  verified: false
+- id: e9-variant-176
+  kind: variant
+  style: plain
+  query: lap co na thanh là ai?
+  entity: Ragunna City
+  surface: lap co na thanh
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 拉古那城
+  verified: false
+- id: e9-canonical-088
+  kind: canonical
+  style: canonical
+  query: Ragunna City là ai?
+  entity: Ragunna City
+  surface: Ragunna City
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-177
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Ngưng Dạ Bạch Sương với
+  entity: Freezing Frost
+  surface: Ngưng Dạ Bạch Sương
+  split: dev
+  source_language: Chinese (S)
+  source_name: 凝夜白霜
+  verified: false
+- id: e9-variant-178
+  kind: variant
+  style: plain
+  query: Cho em hỏi về ngung da bach suong với
+  entity: Freezing Frost
+  surface: ngung da bach suong
+  split: dev
+  source_language: Chinese (S)
+  source_name: 凝夜白霜
+  verified: false
+- id: e9-canonical-089
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Freezing Frost với
+  entity: Freezing Frost
+  surface: Freezing Frost
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-179
+  kind: variant
+  style: accented
+  query: Tiểu Dực Long Lạnh Ngưng có vai trò gì trong câu chuyện?
+  entity: Glacio Drake
+  surface: Tiểu Dực Long Lạnh Ngưng
+  split: dev
+  source_language: Chinese (T)
+  source_name: 小翼龍·冷凝
+  verified: false
+- id: e9-variant-180
+  kind: variant
+  style: plain
+  query: tieu duc long lanh ngung có vai trò gì trong câu chuyện?
+  entity: Glacio Drake
+  surface: tieu duc long lanh ngung
+  split: dev
+  source_language: Chinese (T)
+  source_name: 小翼龍·冷凝
+  verified: false
+- id: e9-canonical-090
+  kind: canonical
+  style: canonical
+  query: Glacio Drake có vai trò gì trong câu chuyện?
+  entity: Glacio Drake
+  surface: Glacio Drake
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-181
+  kind: variant
+  style: accented
+  query: Đạo Dẫn Nhậm Vụ là ai?
+  entity: Tutorial Quest
+  surface: Đạo Dẫn Nhậm Vụ
+  split: dev
+  source_language: Chinese (T)
+  source_name: 道引任務
+  verified: false
+- id: e9-variant-182
+  kind: variant
+  style: plain
+  query: dao dan nham vu là ai?
+  entity: Tutorial Quest
+  surface: dao dan nham vu
+  split: dev
+  source_language: Chinese (T)
+  source_name: 道引任務
+  verified: false
+- id: e9-canonical-091
+  kind: canonical
+  style: canonical
+  query: Tutorial Quest là ai?
+  entity: Tutorial Quest
+  surface: Tutorial Quest
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-183
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Mạc Đặc Phỉ với
+  entity: Mortefi
+  surface: Mạc Đặc Phỉ
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 莫特斐
+  verified: false
+- id: e9-variant-184
+  kind: variant
+  style: plain
+  query: Cho em hỏi về mac dac phi với
+  entity: Mortefi
+  surface: mac dac phi
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 莫特斐
+  verified: false
+- id: e9-canonical-092
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Mortefi với
+  entity: Mortefi
+  surface: Mortefi
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-185
+  kind: variant
+  style: accented
+  query: Áo Qua có vai trò gì trong câu chuyện?
+  entity: Ogo
+  surface: Áo Qua
+  split: dev
+  source_language: Chinese (T)
+  source_name: 奧戈
+  verified: false
+- id: e9-variant-186
+  kind: variant
+  style: plain
+  query: ao qua có vai trò gì trong câu chuyện?
+  entity: Ogo
+  surface: ao qua
+  split: dev
+  source_language: Chinese (T)
+  source_name: 奧戈
+  verified: false
+- id: e9-canonical-093
+  kind: canonical
+  style: canonical
+  query: Ogo có vai trò gì trong câu chuyện?
+  entity: Ogo
+  surface: Ogo
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-187
+  kind: variant
+  style: accented
+  query: Hắc Thạch là ai?
+  entity: Tacetite
+  surface: Hắc Thạch
+  split: dev
+  source_language: Chinese (S)
+  source_name: 黑石
+  verified: false
+- id: e9-variant-188
+  kind: variant
+  style: plain
+  query: hac thach là ai?
+  entity: Tacetite
+  surface: hac thach
+  split: dev
+  source_language: Chinese (S)
+  source_name: 黑石
+  verified: false
+- id: e9-canonical-094
+  kind: canonical
+  style: canonical
+  query: Tacetite là ai?
+  entity: Tacetite
+  surface: Tacetite
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-189
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Tiện Năng Tại Như Kim Tẩu Hướng Mùi Lai với
+  entity: Advance toward the Future from Today
+  surface: Tiện Năng Tại Như Kim Tẩu Hướng Mùi Lai
+  split: dev
+  source_language: Chinese (T)
+  source_name: 便能在如今走向未來
+  verified: false
+- id: e9-variant-190
+  kind: variant
+  style: plain
+  query: Cho em hỏi về tien nang tai nhu kim tau huong mui lai với
+  entity: Advance toward the Future from Today
+  surface: tien nang tai nhu kim tau huong mui lai
+  split: dev
+  source_language: Chinese (T)
+  source_name: 便能在如今走向未來
+  verified: false
+- id: e9-canonical-095
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Advance toward the Future from Today với
+  entity: Advance toward the Future from Today
+  surface: Advance toward the Future from Today
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-191
+  kind: variant
+  style: accented
+  query: Ngọc Lộ có vai trò gì trong câu chuyện?
+  entity: Gyokuro
+  surface: Ngọc Lộ
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 玉露
+  verified: false
+- id: e9-variant-192
+  kind: variant
+  style: plain
+  query: ngoc lo có vai trò gì trong câu chuyện?
+  entity: Gyokuro
+  surface: ngoc lo
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 玉露
+  verified: false
+- id: e9-canonical-096
+  kind: canonical
+  style: canonical
+  query: Gyokuro có vai trò gì trong câu chuyện?
+  entity: Gyokuro
+  surface: Gyokuro
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-193
+  kind: variant
+  style: accented
+  query: Thanh Nhẫn Kỳ Hiệp là ai?
+  entity: Hero of the Leap
+  surface: Thanh Nhẫn Kỳ Hiệp
+  split: dev
+  source_language: Chinese (T)
+  source_name: 清刃奇俠
+  verified: false
+- id: e9-variant-194
+  kind: variant
+  style: plain
+  query: thanh nhan ky hiep là ai?
+  entity: Hero of the Leap
+  surface: thanh nhan ky hiep
+  split: dev
+  source_language: Chinese (T)
+  source_name: 清刃奇俠
+  verified: false
+- id: e9-canonical-097
+  kind: canonical
+  style: canonical
+  query: Hero of the Leap là ai?
+  entity: Hero of the Leap
+  surface: Hero of the Leap
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-195
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Oán Điểu Rạch với
+  entity: Whining Aix's Mire
+  surface: Oán Điểu Rạch
+  split: dev
+  source_language: Chinese (T)
+  source_name: 怨鳥澤
+  verified: false
+- id: e9-variant-196
+  kind: variant
+  style: plain
+  query: Cho em hỏi về oan dieu rach với
+  entity: Whining Aix's Mire
+  surface: oan dieu rach
+  split: dev
+  source_language: Chinese (T)
+  source_name: 怨鳥澤
+  verified: false
+- id: e9-canonical-098
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Whining Aix's Mire với
+  entity: Whining Aix's Mire
+  surface: Whining Aix's Mire
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-197
+  kind: variant
+  style: accented
+  query: Ẩn Thế Hồi Quang có vai trò gì trong câu chuyện?
+  entity: Rejuvenating Glow
+  surface: Ẩn Thế Hồi Quang
+  split: dev
+  source_language: Chinese (T)
+  source_name: 隱世回光
+  verified: false
+- id: e9-variant-198
+  kind: variant
+  style: plain
+  query: an the hoi quang có vai trò gì trong câu chuyện?
+  entity: Rejuvenating Glow
+  surface: an the hoi quang
+  split: dev
+  source_language: Chinese (T)
+  source_name: 隱世回光
+  verified: false
+- id: e9-canonical-099
+  kind: canonical
+  style: canonical
+  query: Rejuvenating Glow có vai trò gì trong câu chuyện?
+  entity: Rejuvenating Glow
+  surface: Rejuvenating Glow
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-199
+  kind: variant
+  style: accented
+  query: Ngu Kim Ấu Nham là ai?
+  entity: Golden Junrock
+  surface: Ngu Kim Ấu Nham
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 愚金幼岩
+  verified: false
+- id: e9-variant-200
+  kind: variant
+  style: plain
+  query: ngu kim au nham là ai?
+  entity: Golden Junrock
+  surface: ngu kim au nham
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 愚金幼岩
+  verified: false
+- id: e9-canonical-100
+  kind: canonical
+  style: canonical
+  query: Golden Junrock là ai?
+  entity: Golden Junrock
+  surface: Golden Junrock
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-201
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Lạnh Khước Thì Gian với
+  entity: Cooldown
+  surface: Lạnh Khước Thì Gian
+  split: dev
+  source_language: Chinese (T)
+  source_name: 冷卻時間
+  verified: false
+- id: e9-variant-202
+  kind: variant
+  style: plain
+  query: Cho em hỏi về lanh khuoc thi gian với
+  entity: Cooldown
+  surface: lanh khuoc thi gian
+  split: dev
+  source_language: Chinese (T)
+  source_name: 冷卻時間
+  verified: false
+- id: e9-canonical-101
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Cooldown với
+  entity: Cooldown
+  surface: Cooldown
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-203
+  kind: variant
+  style: accented
+  query: Thú Ngàn Nhân có vai trò gì trong câu chuyện?
+  entity: Shorekeeper
+  surface: Thú Ngàn Nhân
+  split: dev
+  source_language: Chinese (S)
+  source_name: 守岸人
+  verified: false
+- id: e9-variant-204
+  kind: variant
+  style: plain
+  query: thu ngan nhan có vai trò gì trong câu chuyện?
+  entity: Shorekeeper
+  surface: thu ngan nhan
+  split: dev
+  source_language: Chinese (S)
+  source_name: 守岸人
+  verified: false
+- id: e9-canonical-102
+  kind: canonical
+  style: canonical
+  query: Shorekeeper có vai trò gì trong câu chuyện?
+  entity: Shorekeeper
+  surface: Shorekeeper
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-205
+  kind: variant
+  style: accented
+  query: Buổi Thi là ai?
+  entity: Bei Shi
+  surface: Buổi Thi
+  split: dev
+  source_language: Chinese (T)
+  source_name: 貝詩
+  verified: false
+- id: e9-variant-206
+  kind: variant
+  style: plain
+  query: buoi thi là ai?
+  entity: Bei Shi
+  surface: buoi thi
+  split: dev
+  source_language: Chinese (T)
+  source_name: 貝詩
+  verified: false
+- id: e9-canonical-103
+  kind: canonical
+  style: canonical
+  query: Bei Shi là ai?
+  entity: Bei Shi
+  surface: Bei Shi
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-207
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Ám Triều với
+  entity: Dark Tide
+  surface: Ám Triều
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 暗潮
+  verified: false
+- id: e9-variant-208
+  kind: variant
+  style: plain
+  query: Cho em hỏi về am trieu với
+  entity: Dark Tide
+  surface: am trieu
+  split: holdout
+  source_language: Chinese (S)
+  source_name: 暗潮
+  verified: false
+- id: e9-canonical-104
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Dark Tide với
+  entity: Dark Tide
+  surface: Dark Tide
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-209
+  kind: variant
+  style: accented
+  query: Vô Gian Địa Ngục có vai trò gì trong câu chuyện?
+  entity: 'Dreamscape Odyssey: Neverending Inferno'
+  surface: Vô Gian Địa Ngục
+  split: dev
+  source_language: Chinese (T)
+  source_name: 無間地獄
+  verified: false
+- id: e9-variant-210
+  kind: variant
+  style: plain
+  query: vo gian dia nguc có vai trò gì trong câu chuyện?
+  entity: 'Dreamscape Odyssey: Neverending Inferno'
+  surface: vo gian dia nguc
+  split: dev
+  source_language: Chinese (T)
+  source_name: 無間地獄
+  verified: false
+- id: e9-canonical-105
+  kind: canonical
+  style: canonical
+  query: 'Dreamscape Odyssey: Neverending Inferno có vai trò gì trong câu chuyện?'
+  entity: 'Dreamscape Odyssey: Neverending Inferno'
+  surface: 'Dreamscape Odyssey: Neverending Inferno'
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-211
+  kind: variant
+  style: accented
+  query: Đường Đường là ai?
+  entity: Tangtang
+  surface: Đường Đường
+  split: dev
+  source_language: Chinese (S)
+  source_name: 塘塘
+  verified: false
+- id: e9-variant-212
+  kind: variant
+  style: plain
+  query: duong duong là ai?
+  entity: Tangtang
+  surface: duong duong
+  split: dev
+  source_language: Chinese (S)
+  source_name: 塘塘
+  verified: false
+- id: e9-canonical-106
+  kind: canonical
+  style: canonical
+  query: Tangtang là ai?
+  entity: Tangtang
+  surface: Tangtang
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-213
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Quang Đích Lai Xử với
+  entity: Where Light Takes Shape
+  surface: Quang Đích Lai Xử
+  split: dev
+  source_language: Chinese (T)
+  source_name: 光的來處
+  verified: false
+- id: e9-variant-214
+  kind: variant
+  style: plain
+  query: Cho em hỏi về quang dich lai xu với
+  entity: Where Light Takes Shape
+  surface: quang dich lai xu
+  split: dev
+  source_language: Chinese (T)
+  source_name: 光的來處
+  verified: false
+- id: e9-canonical-107
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Where Light Takes Shape với
+  entity: Where Light Takes Shape
+  surface: Where Light Takes Shape
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-215
+  kind: variant
+  style: accented
+  query: Vô Quang Chi Chùm có vai trò gì trong câu chuyện?
+  entity: Dim Forest
+  surface: Vô Quang Chi Chùm
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 無光之森
+  verified: false
+- id: e9-variant-216
+  kind: variant
+  style: plain
+  query: vo quang chi chum có vai trò gì trong câu chuyện?
+  entity: Dim Forest
+  surface: vo quang chi chum
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 無光之森
+  verified: false
+- id: e9-canonical-108
+  kind: canonical
+  style: canonical
+  query: Dim Forest có vai trò gì trong câu chuyện?
+  entity: Dim Forest
+  surface: Dim Forest
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-217
+  kind: variant
+  style: accented
+  query: Khinh Vân Xuất Nguyệt là ai?
+  entity: Moonlit Clouds
+  surface: Khinh Vân Xuất Nguyệt
+  split: dev
+  source_language: Chinese (T)
+  source_name: 輕雲出月
+  verified: false
+- id: e9-variant-218
+  kind: variant
+  style: plain
+  query: khinh van xuat nguyet là ai?
+  entity: Moonlit Clouds
+  surface: khinh van xuat nguyet
+  split: dev
+  source_language: Chinese (T)
+  source_name: 輕雲出月
+  verified: false
+- id: e9-canonical-109
+  kind: canonical
+  style: canonical
+  query: Moonlit Clouds là ai?
+  entity: Moonlit Clouds
+  surface: Moonlit Clouds
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-219
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Phù Linh Ngẫu Hải Đức với
+  entity: Chop Chop Headless
+  surface: Phù Linh Ngẫu Hải Đức
+  split: dev
+  source_language: Chinese (S)
+  source_name: 浮灵偶・海德
+  verified: false
+- id: e9-variant-220
+  kind: variant
+  style: plain
+  query: Cho em hỏi về phu linh ngau hai duc với
+  entity: Chop Chop Headless
+  surface: phu linh ngau hai duc
+  split: dev
+  source_language: Chinese (S)
+  source_name: 浮灵偶・海德
+  verified: false
+- id: e9-canonical-110
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Chop Chop Headless với
+  entity: Chop Chop Headless
+  surface: Chop Chop Headless
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-221
+  kind: variant
+  style: accented
+  query: Kĩ Năng Thương Hại có vai trò gì trong câu chuyện?
+  entity: Damage
+  surface: Kĩ Năng Thương Hại
+  split: dev
+  source_language: Chinese (T)
+  source_name: 技能傷害
+  verified: false
+- id: e9-variant-222
+  kind: variant
+  style: plain
+  query: ki nang thuong hai có vai trò gì trong câu chuyện?
+  entity: Damage
+  surface: ki nang thuong hai
+  split: dev
+  source_language: Chinese (T)
+  source_name: 技能傷害
+  verified: false
+- id: e9-canonical-111
+  kind: canonical
+  style: canonical
+  query: Damage có vai trò gì trong câu chuyện?
+  entity: Damage
+  surface: Damage
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-223
+  kind: variant
+  style: accented
+  query: Uyên Vũ là ai?
+  entity: Yuanwu
+  surface: Uyên Vũ
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 淵武
+  verified: false
+- id: e9-variant-224
+  kind: variant
+  style: plain
+  query: uyen vu là ai?
+  entity: Yuanwu
+  surface: uyen vu
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 淵武
+  verified: false
+- id: e9-canonical-112
+  kind: canonical
+  style: canonical
+  query: Yuanwu là ai?
+  entity: Yuanwu
+  surface: Yuanwu
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-225
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Hàng Viễn với
+  entity: Xingyuan
+  surface: Hàng Viễn
+  split: dev
+  source_language: Chinese (S)
+  source_name: 行远
+  verified: false
+- id: e9-variant-226
+  kind: variant
+  style: plain
+  query: Cho em hỏi về hang vien với
+  entity: Xingyuan
+  surface: hang vien
+  split: dev
+  source_language: Chinese (S)
+  source_name: 行远
+  verified: false
+- id: e9-canonical-113
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Xingyuan với
+  entity: Xingyuan
+  surface: Xingyuan
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-227
+  kind: variant
+  style: accented
+  query: Hồi Âm có vai trò gì trong câu chuyện?
+  entity: Remnant
+  surface: Hồi Âm
+  split: dev
+  source_language: Chinese (S)
+  source_name: 回音
+  verified: false
+- id: e9-variant-228
+  kind: variant
+  style: plain
+  query: hoi am có vai trò gì trong câu chuyện?
+  entity: Remnant
+  surface: hoi am
+  split: dev
+  source_language: Chinese (S)
+  source_name: 回音
+  verified: false
+- id: e9-canonical-114
+  kind: canonical
+  style: canonical
+  query: Remnant có vai trò gì trong câu chuyện?
+  entity: Remnant
+  surface: Remnant
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-229
+  kind: variant
+  style: accented
+  query: Viễn Hàng Tinh là ai?
+  entity: The Star That Voyages Far
+  surface: Viễn Hàng Tinh
+  split: dev
+  source_language: Chinese (S)
+  source_name: 远航星
+  verified: false
+- id: e9-variant-230
+  kind: variant
+  style: plain
+  query: vien hang tinh là ai?
+  entity: The Star That Voyages Far
+  surface: vien hang tinh
+  split: dev
+  source_language: Chinese (S)
+  source_name: 远航星
+  verified: false
+- id: e9-canonical-115
+  kind: canonical
+  style: canonical
+  query: The Star That Voyages Far là ai?
+  entity: The Star That Voyages Far
+  surface: The Star That Voyages Far
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-231
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Y Ngói Nhãi với
+  entity: Ivar
+  surface: Y Ngói Nhãi
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 伊瓦爾
+  verified: false
+- id: e9-variant-232
+  kind: variant
+  style: plain
+  query: Cho em hỏi về y ngoi nhai với
+  entity: Ivar
+  surface: y ngoi nhai
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 伊瓦爾
+  verified: false
+- id: e9-canonical-116
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Ivar với
+  entity: Ivar
+  surface: Ivar
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-233
+  kind: variant
+  style: accented
+  query: Suy Diễn Đích Biên Giới có vai trò gì trong câu chuyện?
+  entity: Boundary of Deduction
+  surface: Suy Diễn Đích Biên Giới
+  split: dev
+  source_language: Chinese (T)
+  source_name: 推演的邊界
+  verified: false
+- id: e9-variant-234
+  kind: variant
+  style: plain
+  query: suy dien dich bien gioi có vai trò gì trong câu chuyện?
+  entity: Boundary of Deduction
+  surface: suy dien dich bien gioi
+  split: dev
+  source_language: Chinese (T)
+  source_name: 推演的邊界
+  verified: false
+- id: e9-canonical-117
+  kind: canonical
+  style: canonical
+  query: Boundary of Deduction có vai trò gì trong câu chuyện?
+  entity: Boundary of Deduction
+  surface: Boundary of Deduction
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-235
+  kind: variant
+  style: accented
+  query: Thì Khích Phế Đô là ai?
+  entity: Chronorift Metropolis
+  surface: Thì Khích Phế Đô
+  split: dev
+  source_language: Chinese (T)
+  source_name: 時隙廢都
+  verified: false
+- id: e9-variant-236
+  kind: variant
+  style: plain
+  query: thi khich phe do là ai?
+  entity: Chronorift Metropolis
+  surface: thi khich phe do
+  split: dev
+  source_language: Chinese (T)
+  source_name: 時隙廢都
+  verified: false
+- id: e9-canonical-118
+  kind: canonical
+  style: canonical
+  query: Chronorift Metropolis là ai?
+  entity: Chronorift Metropolis
+  surface: Chronorift Metropolis
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-237
+  kind: variant
+  style: accented
+  query: Cho em hỏi về Tức Giới Đồng Điều Chi Luật với
+  entity: Law of Harmony
+  surface: Tức Giới Đồng Điều Chi Luật
+  split: dev
+  source_language: Chinese (T)
+  source_name: 息界同調之律
+  verified: false
+- id: e9-variant-238
+  kind: variant
+  style: plain
+  query: Cho em hỏi về tuc gioi dong dieu chi luat với
+  entity: Law of Harmony
+  surface: tuc gioi dong dieu chi luat
+  split: dev
+  source_language: Chinese (T)
+  source_name: 息界同調之律
+  verified: false
+- id: e9-canonical-119
+  kind: canonical
+  style: canonical
+  query: Cho em hỏi về Law of Harmony với
+  entity: Law of Harmony
+  surface: Law of Harmony
+  split: dev
+  source_language: ''
+  source_name: ''
+  verified: false
+- id: e9-variant-239
+  kind: variant
+  style: accented
+  query: Đạt Ni Ả có vai trò gì trong câu chuyện?
+  entity: Denia
+  surface: Đạt Ni Ả
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 達妮婭
+  verified: false
+- id: e9-variant-240
+  kind: variant
+  style: plain
+  query: dat ni a có vai trò gì trong câu chuyện?
+  entity: Denia
+  surface: dat ni a
+  split: holdout
+  source_language: Chinese (T)
+  source_name: 達妮婭
+  verified: false
+- id: e9-canonical-120
+  kind: canonical
+  style: canonical
+  query: Denia có vai trò gì trong câu chuyện?
+  entity: Denia
+  surface: Denia
+  split: holdout
+  source_language: ''
+  source_name: ''
+  verified: false
