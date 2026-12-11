@@ -159,3 +159,70 @@ def test_runtime_log_calls_do_not_pass_raw_content_fields() -> None:
             if leaked:
                 offenders.append(f"{normalized}:{node.lineno} {leaked}")
     assert offenders == []
+
+
+def test_unknown_string_fields_are_masked_by_default() -> None:
+    event = redact_log_fields(
+        None,
+        "info",
+        {
+            "event": "Something happened",
+            "payload": SECRET_TEXT,
+            "error": SECRET_TEXT,
+            "nested": ["a"],
+            "extra": {"failure_class": "TimeoutError", "detail": SECRET_TEXT},
+        },
+    )
+
+    assert event["payload"] == f"[redacted:{len(SECRET_TEXT)} chars]"
+    assert event["error"] == f"[redacted:{len(SECRET_TEXT)} chars]"
+    assert event["nested"] == "[redacted:1 items]"
+    assert event["extra"]["failure_class"] == "TimeoutError"
+    assert event["extra"]["detail"] == f"[redacted:{len(SECRET_TEXT)} chars]"
+
+
+def test_allowlisted_metadata_fields_stay_visible() -> None:
+    event = redact_log_fields(
+        None,
+        "info",
+        {
+            "event": "ok",
+            "collection": "lore_canon",
+            "error_type": "TimeoutError",
+            "thread_id": "t-1",
+            "model": "gemini-x",
+            "latency_ms": 12.5,
+            "has_images": False,
+            "failure_class": "ConnectError",
+        },
+    )
+
+    assert event["collection"] == "lore_canon"
+    assert event["error_type"] == "TimeoutError"
+    assert event["thread_id"] == "t-1"
+    assert event["model"] == "gemini-x"
+    assert event["failure_class"] == "ConnectError"
+
+
+def test_secret_names_stay_masked_even_with_safe_shapes() -> None:
+    fields = {"event": "x", "api_key_id": "abc", "refresh_token": "tok"}
+    event = redact_log_fields(None, "info", fields)
+
+    assert event["api_key_id"].startswith("[redacted")
+    assert event["refresh_token"].startswith("[redacted")
+
+
+def test_memory_extractor_conflict_log_carries_no_content() -> None:
+    source = Path("app/domain/services/memory_extractor.py").read_text(encoding="utf-8")
+
+    assert "new_content=content" not in source
+    assert "new_content_chars=len(content)" in source
+
+
+def test_otel_collector_does_not_export_container_logs() -> None:
+    import yaml
+
+    config = yaml.safe_load(Path("deploy/otel/collector.yaml").read_text(encoding="utf-8"))
+
+    assert "logs" not in config["service"]["pipelines"]
+    assert "filelog/docker" not in config["receivers"]

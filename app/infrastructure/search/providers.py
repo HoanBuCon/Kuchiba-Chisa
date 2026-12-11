@@ -80,7 +80,7 @@ class TavilySearchProvider(ISearchProvider):
             log.warning("Tavily Search timed out")
             raise
         except Exception as ex:
-            log.warning("Tavily Search failed", error=str(ex))
+            log.warning("Tavily Search failed", error_type=type(ex).__name__)
         return None
 
 class SerperSearchProvider(ISearchProvider):
@@ -117,7 +117,7 @@ class SerperSearchProvider(ISearchProvider):
             log.warning("Serper Search timed out")
             raise
         except Exception as ex:
-            log.warning("Serper Search failed", error=str(ex))
+            log.warning("Serper Search failed", error_type=type(ex).__name__)
         return None
 
 class DDGScraperSearchProvider(ISearchProvider):
@@ -207,6 +207,10 @@ class DDGScraperSearchProvider(ISearchProvider):
                             log.info("DDG search succeeded ✓", endpoint=ep, count=len(snippets))
                             return SearchResult(snippets=snippets, urls=urls, provider=self.name)
                 except Exception as ex:
-                    log.warning("DDG search attempt failed", endpoint=ep, error=str(ex))
+                    log.warning(
+                        "DDG search attempt failed",
+                        endpoint=ep,
+                        error_type=type(ex).__name__,
+                    )
 
         return None

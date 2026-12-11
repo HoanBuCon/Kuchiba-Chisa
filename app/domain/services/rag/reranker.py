@@ -26,7 +26,7 @@ class KeywordOverlapReranker:
             else:
                 log.warning("reranker_config.yaml not found, using empty config", path=str(config_path))
         except Exception as e:
-            log.error("Failed to load reranker config", error=str(e))
+            log.error("Failed to load reranker config", error_type=type(e).__name__)
 
     def tokenize(self, text: str) -> list[str]:
         if not text:

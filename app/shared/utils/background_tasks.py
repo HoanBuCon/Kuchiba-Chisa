@@ -70,7 +70,6 @@ class BackgroundTaskManager:
             log.error(
                 "Background task failed",
                 task_name=task_name,
-                error=str(exc),
                 error_type=type(exc).__name__,
             )
 

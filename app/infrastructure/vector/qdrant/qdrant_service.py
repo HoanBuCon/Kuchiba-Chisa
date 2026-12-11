@@ -243,7 +243,7 @@ class QdrantService(IVectorStore):
             readiness = await self.validate_active_collections()
             return all(result.ready for result in readiness.values())
         except Exception as e:
-            log.error("Qdrant health check failed", error=str(e))
+            log.error("Qdrant health check failed", error_type=type(e).__name__)
             return False
 
     # ── Collection Management ──────────────────────────────────────
@@ -362,7 +362,11 @@ class QdrantService(IVectorStore):
                     )
                 log.info("Qdrant payload indexes created", collection=name)
             except Exception as e:
-                log.error("Failed to create payload indexes", collection=name, error=str(e))
+                log.error(
+                    "Failed to create payload indexes",
+                    collection=name,
+                    error_type=type(e).__name__,
+                )
 
     async def prepare_versioned_collection(
         self,
@@ -727,7 +731,7 @@ class QdrantService(IVectorStore):
                             "Qdrant payload index already exists or could not be created",
                             collection=self._active_collection_name(col),
                             field=f,
-                            error=str(exc),
+                            error_type=type(exc).__name__,
                         )
 
         # Ensure memories collection has indexes on user_id and conversation_id for fast isolation
@@ -745,7 +749,7 @@ class QdrantService(IVectorStore):
                         "Qdrant payload index already exists or could not be created",
                         collection=self._active_collection_name(COLLECTION_MEMORIES),
                         field=f,
-                        error=str(exc),
+                        error_type=type(exc).__name__,
                     )
 
         # Ensure guild_memories collection has indexes on guild_id, memory_type, and expires_at
@@ -763,7 +767,7 @@ class QdrantService(IVectorStore):
                         "Qdrant payload index already exists or could not be created",
                         collection=self._active_collection_name(COLLECTION_GUILD_MEMORIES),
                         field=f,
-                        error=str(exc),
+                        error_type=type(exc).__name__,
                     )
             try:
                 from qdrant_client.http.models import PayloadSchemaType as PST
@@ -778,7 +782,7 @@ class QdrantService(IVectorStore):
                     "Qdrant payload index already exists or could not be created",
                     collection=self._active_collection_name(COLLECTION_GUILD_MEMORIES),
                     field="expires_at",
-                    error=str(exc),
+                    error_type=type(exc).__name__,
                 )
 
         # Ensure image_memories collection has indexes on user_id, guild_id, image_id, tags, created_at
@@ -796,7 +800,7 @@ class QdrantService(IVectorStore):
                         "Qdrant payload index already exists or could not be created",
                         collection=self._active_collection_name(COLLECTION_IMAGE_MEMORIES),
                         field=f,
-                        error=str(exc),
+                        error_type=type(exc).__name__,
                     )
             try:
                 from qdrant_client.http.models import PayloadSchemaType as PST
@@ -811,7 +815,7 @@ class QdrantService(IVectorStore):
                     "Qdrant payload index already exists or could not be created",
                     collection=self._active_collection_name(COLLECTION_IMAGE_MEMORIES),
                     field="created_at",
-                    error=str(exc),
+                    error_type=type(exc).__name__,
                 )
         log.info("Qdrant payload indexes ensured across all collections ✓")
 

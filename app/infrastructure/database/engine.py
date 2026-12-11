@@ -91,7 +91,7 @@ async def check_database_health() -> bool:
             await verify_database_schema_revision(session)
         return True
     except SchemaRevisionMismatchError as exc:
-        log.error("Database schema revision check failed", error=str(exc))
+        log.error("Database schema revision check failed", error_type=type(exc).__name__)
         return False
     except Exception as e:
         log.error("Database health check failed", error_type=type(e).__name__)
