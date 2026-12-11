@@ -26,7 +26,12 @@ from app.interface.api.routes import chat_v2
 WEB_ACCOUNT = str(uuid4())
 DISCORD_USER = "discord-user-1"
 SOME_ID = str(uuid4())
-NO_BOUNDARY_ROUTES = {"/images/{sha256}", "/channels/mode-ceiling"}
+# Signed links authorise by their URL signature, and the ceiling is channel config, not owner data.
+NO_BOUNDARY_ROUTES = {
+    "/images/{sha256}",
+    "/uploads/{relative_path:path}",
+    "/channels/mode-ceiling",
+}
 
 
 class Admission:
