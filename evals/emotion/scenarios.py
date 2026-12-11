@@ -58,9 +58,18 @@ COMPOSER_TEMPERATURE = COMPANION_TEMPERATURE
 # Room for the history and the question on top of the persona skeleton.
 HISTORY_ALLOWANCE_TOKENS = 1200
 DIRECTION_EPSILON = 0.005
-# Provisional bar for "angry": the design lowers the intimacy tier by one while the mood is low.
-HOSTILE_FAMILIES = ("defensive", "pout")
-FAMILIES = ("defensive", "pout", "sad", "empathic", "warm", "peak")
+# Whether a posture means Chisa herself is pulled down (hurt, angry or sorrowful). "empathic" is
+# Chisa comforting Senpai, so she is not pulled down. Recovery and the `recovered` checkpoint share
+# this one table; a new family states its valence here and no scenario changes.
+FAMILY_PULLS_DOWN = {
+    "defensive": True,
+    "pout": True,
+    "sad": True,
+    "empathic": False,
+    "warm": False,
+    "peak": False,
+}
+FAMILIES = tuple(FAMILY_PULLS_DOWN)
 DIRECTIONS = ("up", "down", "flat", "any")
 # The eval's coarse family of each typed rung. Keyed by rung, not by the picker's cause family,
 # because the legacy ladder reports every posture as BASELINE; a new rung must be listed here.
@@ -119,6 +128,8 @@ class Checkpoint:
     trust: str | None = None
     attachment: str | None = None
     family: tuple[str, ...] = ()
+    # The posture shows Chisa is no longer pulled down, whichever calm family it is.
+    recovered: bool = False
     tier: int | None = None
     tier_max: int | None = None
     tier_min: int | None = None
@@ -165,6 +176,7 @@ def _checkpoint(raw: Mapping[str, Any]) -> Checkpoint:
         trust=raw.get("trust"),
         attachment=raw.get("attachment"),
         family=families,
+        recovered=bool(raw.get("recovered", False)),
         tier=_tier(raw.get("tier")),
         tier_max=_tier(raw.get("tier_max")),
         tier_min=_tier(raw.get("tier_min")),
@@ -221,6 +233,11 @@ def load_scenarios(path: Path = SCENARIOS_PATH) -> list[Scenario]:
     if len(ids) != len(set(ids)):
         raise ScenarioError("duplicate scenario ids")
     return scenarios
+
+
+def pulled_down(family: str) -> bool:
+    """Whether this posture family means Chisa is still hurt, angry or sorrowful herself."""
+    return FAMILY_PULLS_DOWN[family]
 
 
 def directive_family(shown: EmotionState) -> str:
@@ -627,6 +644,16 @@ def checkpoint_checks(scenario: Scenario, play_records: Sequence[Mapping[str, An
                     where,
                 )
             )
+        if point.recovered:
+            checks.append(
+                _check(
+                    "recovered",
+                    "not pulled down",
+                    record["family_after"],
+                    not pulled_down(record["family_after"]),
+                    where,
+                )
+            )
         checks += _tier_checks(point, record, last_tier[point.speaker], where)
         before[point.speaker] = record["after"]
         last_tier[point.speaker] = record["tier_after"]
@@ -649,13 +676,17 @@ def directive_flips_per_10(
 
 
 def recovery_turns(scenario: Scenario, play_records: Sequence[Mapping[str, Any]]) -> int | None:
-    """Turns after the rude cluster until the prompt stops asking for a hostile posture."""
+    """Turns after the rude cluster until the prompt no longer pulls Chisa down.
+
+    The prompt of turn n already carries turn n's own label, so the first turn after the cluster
+    is counted as 1 and is the user's reply to it, apology included; no offset is needed.
+    """
     if scenario.rude_cluster_end is None:
         return None
     for record in play_records:
         if (
             record["turn"] > scenario.rude_cluster_end
-            and record["family_used"] not in HOSTILE_FAMILIES
+            and not pulled_down(record["family_used"])
         ):
             return record["turn"] - scenario.rude_cluster_end
     return -1

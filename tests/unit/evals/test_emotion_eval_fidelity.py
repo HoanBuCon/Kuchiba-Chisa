@@ -480,7 +480,7 @@ def test_the_prompt_already_carries_the_posture_of_the_turns_own_label() -> None
 
     first = records[0]
     assert first["family_used"] == first["family_after"]
-    assert first["family_used"] in scenarios.HOSTILE_FAMILIES
+    assert scenarios.pulled_down(first["family_used"])
     assert records[0]["sentiment"] == {"user_act": "rude", "strength": "high"}
 
 

@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from functools import cache
 from typing import Any
 
@@ -273,6 +274,74 @@ def test_recovery_counts_turns_until_the_posture_stops_being_hostile() -> None:
     assert scenarios.recovery_turns(scenario, records) == 2
     never = [{"turn": i + 1, "family_used": "defensive"} for i in range(9)]
     assert scenarios.recovery_turns(scenario, never) == -1
+
+
+def _recovery_play(families: list[str]) -> list[dict]:
+    zeros = {"trust": 0.5, "attachment": 0.5, "irritation": 0.0}
+    return [
+        {
+            "scenario": "confide-02",
+            "repeat": 0,
+            "speaker": "A",
+            "turn": i + 1,
+            "family_used": family,
+            "family_after": family,
+            "before": zeros,
+            "after": zeros,
+            "tier_before": 1,
+            "tier_after": 1,
+        }
+        for i, family in enumerate(families)
+    ]
+
+
+def _recovered_checks(final_family: str) -> list[dict]:
+    scenario = replace(
+        _all()["confide-02"], checkpoints=(scenarios.Checkpoint(after=8, recovered=True),)
+    )
+    play = _recovery_play(["warm"] * 7 + [final_family])
+    return scenarios.checkpoint_checks(scenario, play)
+
+
+@pytest.mark.parametrize("family", ["warm", "peak", "empathic"])
+def test_a_recovered_checkpoint_accepts_any_family_that_is_not_pulled_down(family: str) -> None:
+    (check,) = _recovered_checks(family)
+
+    assert check["kind"] == "recovered"
+    assert check["ok"]
+
+
+@pytest.mark.parametrize("family", ["sad", "pout", "defensive"])
+def test_a_recovered_checkpoint_rejects_a_family_that_pulls_her_down(family: str) -> None:
+    (check,) = _recovered_checks(family)
+
+    assert not check["ok"]
+    assert check["actual"] == family
+
+
+def test_every_family_states_whether_it_pulls_her_down() -> None:
+    assert set(scenarios._FAMILY_BY_RUNG.values()) <= set(scenarios.FAMILY_PULLS_DOWN)
+    assert tuple(scenarios.FAMILY_PULLS_DOWN) == scenarios.FAMILIES
+
+
+def test_a_new_calm_family_recovers_without_touching_a_scenario(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(scenarios.FAMILY_PULLS_DOWN, "serene", False)
+
+    (check,) = _recovered_checks("serene")
+
+    assert check["ok"]
+
+
+def test_recovery_and_the_recovered_checkpoint_share_one_definition() -> None:
+    scenario = _all()["troll-apology-01"]
+    records = [
+        {"turn": i + 1, "family_used": f}
+        for i, f in enumerate(["warm"] * 4 + ["defensive", "sad", "empathic", "warm"])
+    ]
+
+    assert scenarios.recovery_turns(scenario, records) == 2
 
 
 def test_the_spend_cap_drops_the_plays_it_cuts_and_reports_it() -> None:
