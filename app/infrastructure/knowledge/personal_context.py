@@ -22,7 +22,7 @@ from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.guardrails import ContentSource, GuardAction, InjectionGuard
 from app.domain.services.memory_policy_resolution import resolve_memory_policy
 from app.domain.services.rag.retriever_memory import MemoryRetriever
-from app.domain.services.resona.turn_update import build_mutation, hold_for_read
+from app.domain.services.resona.turn_update import TurnFlags, build_mutation, read_state
 from app.infrastructure.database.repositories.emotion_repository import (
     SqlAlchemyEmotionRepository,
 )
@@ -64,12 +64,11 @@ class PostgresPersonalContext:
         self._core_memory = core_memory
         self._engine = engine or EmotionEngine()
         self._guard = injection_guard or InjectionGuard()
-        self._decay_on_read = decay_on_read
+        self._flags = TurnFlags(decay_on_read, relationship, mood)
 
     def _as_read(self, emotion: EmotionState) -> EmotionState:
         """The state as it stands now (EMO-009); the stored row is never rewritten by a read."""
-        current = self._engine.decayed(emotion) if self._decay_on_read else emotion
-        return hold_for_read(current) if self._mood else current
+        return read_state(self._engine, emotion, self._flags)
 
     async def load(self, owner: str, *, is_guest: bool, question: str) -> PersonalContext:
         user_id = normalize_user_id(owner)
@@ -156,7 +155,9 @@ class PostgresPersonalContext:
             log.warning("Recalled memories dropped", dropped=len(recalled) - len(kept))
         return kept
 
-    async def apply_sentiment(self, owner: str, sentiment: Mapping[str, Any]) -> None:
+    async def apply_sentiment(
+        self, owner: str, sentiment: Mapping[str, Any], message: str | None = None
+    ) -> None:
         user_id = normalize_user_id(owner)
         async with self._sessions() as session:
             repository = SqlAlchemyEmotionRepository(session)
@@ -168,6 +169,7 @@ class PostgresPersonalContext:
                 relationship_on=self._relationship,
                 mood_on=self._mood,
                 appraisal_on=self._appraisal,
+                message=message,
             )
             await repository.apply_mutation(user_id, mutation, updated_at=emotion.updated_at)
             await session.commit()

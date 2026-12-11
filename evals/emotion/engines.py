@@ -8,14 +8,14 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from app.config.settings import settings
-from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
+from app.domain.entities.emotion import EmotionState
 from app.domain.services.community.ambient_manager import AMBIENT_CHANNELS, AmbientMoodManager
 from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.persona_v2 import CompanionContextBuilder, UserActCompanionContextBuilder
 from app.domain.services.resona import acts, sitting
 from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
-from app.domain.services.resona.turn_update import build_mutation, hold_for_read
+from app.domain.services.resona.turn_update import apply_in_memory, build_mutation, hold_for_read
 
 _ANONYMOUS = UUID(int=0)
 _MS_PER_SECOND = 1000
@@ -121,37 +121,6 @@ def ambient_weights() -> dict[str, float]:
     }
 
 
-def store_mutation(
-    stored: EmotionState, mutation: EmotionMutation, updated_at: int
-) -> EmotionState:
-    """In-memory twin of SqlAlchemyEmotionRepository.apply_mutation (the SQL cannot run here)."""
-
-    def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
-        return max(low, min(high, value))
-
-    values: dict[str, Any] = {
-        name: clamp(getattr(stored, name) + getattr(mutation, name)) for name in EMOTION_DIMENSIONS
-    }
-    values["bond_bucket_trust"] = clamp(stored.bond_bucket_trust + mutation.bond_bucket_trust)
-    values["bond_bucket_attachment"] = clamp(
-        stored.bond_bucket_attachment + mutation.bond_bucket_attachment
-    )
-    values["negative_ratio"] = clamp(stored.negative_ratio + mutation.negative_ratio)
-    values["mood_valence"] = clamp(stored.mood_valence + mutation.mood_valence, -1.0, 1.0)
-    if mutation.trust_peak is not None:
-        values["trust_peak"] = max(stored.trust_peak, mutation.trust_peak)
-    if mutation.attachment_peak is not None:
-        values["attachment_peak"] = max(stored.attachment_peak, mutation.attachment_peak)
-    if mutation.last_directive is not None:
-        values["last_directive"] = mutation.last_directive
-    if mutation.reunion_absence_hours is not None:
-        values["reunion_absence_hours"] = mutation.reunion_absence_hours
-    if mutation.reunion_messages is not None:
-        values["reunion_messages"] = mutation.reunion_messages
-    values["updated_at"] = max(stored.updated_at, updated_at)
-    return replace(stored, **values)
-
-
 class ResonaV2Engine:
     """A turn as production runs it with every RESONA flag on: decay on read, bond, mood,
     appraisal and the room blend. The model labels `{user_act, strength}`; state moves through
@@ -214,7 +183,7 @@ class ResonaV2Engine:
             message=message,
             now_ms=now_ms,
         )
-        moved = store_mutation(stored, mutation, state.updated_at)
+        moved = apply_in_memory(stored, mutation, state.updated_at)
         for column in fields(moved):
             setattr(state, column.name, getattr(moved, column.name))
         if room is not None:

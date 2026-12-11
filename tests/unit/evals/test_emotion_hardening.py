@@ -17,6 +17,7 @@ from app.domain.interfaces.llm_provider import (
     LLMTokenOverflowError,
     StructuredPrompt,
 )
+from app.domain.services.resona.turn_update import apply_in_memory
 from evals.emotion import __main__ as cli
 from evals.emotion import (
     cost,
@@ -398,7 +399,7 @@ def test_the_in_memory_store_matches_the_simulator_twin_of_the_repository() -> N
         trust=0.2, attachment=-0.5, trust_peak=0.95, mood_valence=0.9, last_directive="k"
     )
 
-    assert engines.store_mutation(stored, mutation, 7) == sim_apply_mutation(
+    assert apply_in_memory(stored, mutation, 7) == sim_apply_mutation(
         replace(stored), mutation, 7
     )
 

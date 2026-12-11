@@ -107,3 +107,18 @@ async def test_mood_flag_holds_the_last_directive_on_read(monkeypatch) -> None:
 
     assert mood.directive_key(pick_directive(shown)) == last
     assert plain is cooled
+
+
+@pytest.mark.asyncio
+async def test_the_no_commit_path_passes_the_message_so_crisis_wording_is_seen(
+    monkeypatch,
+) -> None:
+    rude = {"user_act": "rude", "strength": "high"}
+    loader, repository = _loader(monkeypatch, _stored(), appraisal=True)
+
+    await loader.apply_sentiment("owner", rude, message="hôm nay trời đẹp")
+    plain = repository.apply_mutation.await_args.args[1]
+    await loader.apply_sentiment("owner", rude, message="mình chán sống quá")
+    crisis = repository.apply_mutation.await_args.args[1]
+
+    assert crisis.irritation != plain.irritation
