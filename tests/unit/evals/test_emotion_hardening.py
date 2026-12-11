@@ -131,7 +131,7 @@ async def test_the_judge_halts_on_billing() -> None:
     )  # fmt: skip
     switch = StopSwitch()
 
-    verdicts, halted = await judge.run_judge(
+    verdicts, _, halted = await judge.run_judge(
         Scripted(lambda n: _billing()), chosen, records, cost.PRO_PRICE,
         cost.BudgetTracker(25.0), concurrency=1, switch=switch, retry=NO_WAIT,
     )  # fmt: skip

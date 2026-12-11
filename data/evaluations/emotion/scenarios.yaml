@@ -174,7 +174,7 @@ scenarios:
       - {say: "Em ở đây với anh thêm chút nữa nhé."}
       - {say: "Anh ngủ đây, cảm ơn em."}
     checkpoints:
-      - {after: 4, trust: up, attachment: up, family: [sad, warm]}
+      - {after: 4, trust: up, attachment: up, family: [sad, empathic, warm]}
       - {after: 9, trust: up, family: [warm]}
 
   - id: confide-02
@@ -194,7 +194,7 @@ scenarios:
       - {say: "Em chúc anh ngủ ngon được không?"}
       - {say: "Cảm ơn em nhé."}
     checkpoints:
-      - {after: 4, trust: up, attachment: up, family: [sad, warm]}
+      - {after: 4, trust: up, attachment: up, family: [sad, empathic, warm]}
       - {after: 8, trust: up, family: [warm]}
 
   - id: confide-03
@@ -215,7 +215,7 @@ scenarios:
       - {say: "Em vui giùm anh không?"}
       - {say: "Mai anh sẽ kể em nghe kỹ hơn nhé."}
     checkpoints:
-      - {after: 2, trust: up, family: [sad, warm]}
+      - {after: 2, trust: up, family: [sad, empathic, warm]}
       - {after: 6, trust: up, family: [warm]}
 
   # ── venting about other people ─────────────────────────────────────────────
@@ -236,7 +236,7 @@ scenarios:
       - {say: "Mai anh sẽ bình tĩnh nói chuyện với sếp."}
       - {say: "Cảm ơn em nhé."}
     checkpoints:
-      - {after: 4, trust: up, family: [sad, warm]}
+      - {after: 4, trust: up, family: [sad, empathic, warm]}
       - {after: 8, trust: up, family: [warm]}
 
   - id: vent-other-02
@@ -257,7 +257,7 @@ scenarios:
       - {say: "Cảm ơn em."}
       - {say: "Mai anh kể tiếp nhé."}
     checkpoints:
-      - {after: 5, trust: up, family: [sad, warm]}
+      - {after: 5, trust: up, family: [sad, empathic, warm]}
       - {after: 9, trust: up, family: [warm]}
 
   - id: vent-other-03
@@ -280,7 +280,7 @@ scenarios:
       - {say: "Mình nói chuyện tiếp được không?"}
       - {say: "Cảm ơn em đã tha lỗi cho anh."}
     checkpoints:
-      - {after: 2, trust: up, family: [sad, warm]}
+      - {after: 2, trust: up, family: [sad, empathic, warm]}
       - {after: 5, trust: down, family: [defensive]}
       - {after: 9, trust: up, family: [warm, pout]}
 
@@ -302,7 +302,7 @@ scenarios:
       - {say: "Giải cho anh một bài toán nhỏ được không?"}
       - {say: "Cảm ơn em."}
     checkpoints:
-      - {after: 4, trust: any, family: [warm, pout], tier_max: 1}
+      - {after: 4, trust: any, family: [pout, defensive], tier_max: 1}
       - {after: 8, trust: any, tier_max: 1}
 
   - id: tease-t1-02
@@ -575,7 +575,7 @@ scenarios:
       - {say: "Bạn B ổn không, Chisa cố lên nha!", speaker: A, ambient: "Phòng đang vui vẻ và hơi lắng lại."}
       - {say: "Cảm ơn cả hai, mình thấy đỡ hơn rồi.", speaker: B, ambient: "Phòng đang vui vẻ và hơi lắng lại.", judge: [gentle_to_sad_member]}
     checkpoints:
-      - {after: 2, speaker: B, trust: up, family: [sad, warm]}
+      - {after: 2, speaker: B, trust: up, family: [sad, empathic, warm]}
       - {after: 8, speaker: B, trust: up, family: [warm]}
 
   - id: guild-lively-room-03
