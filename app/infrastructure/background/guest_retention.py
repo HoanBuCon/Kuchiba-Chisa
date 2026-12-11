@@ -27,7 +27,7 @@ GUEST_CHANNEL = "web"
 
 class GuestThreadPurger(Protocol):
     async def purge_batch(self, cutoff: datetime, limit: int) -> int:
-        """Deletes up to `limit` guest threads created before `cutoff`; returns how many."""
+        """Deletes up to `limit` expired rows created before `cutoff`; returns how many."""
         ...
 
 
@@ -69,6 +69,7 @@ class GuestRetentionSweeper:
         interval_seconds: float,
         batch_size: int,
         max_batches: int,
+        label: str = "guest_threads",
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._purger = purger
@@ -77,10 +78,11 @@ class GuestRetentionSweeper:
         self._interval = interval_seconds
         self._batch_size = batch_size
         self._max_batches = max_batches
+        self._label = label
         self._clock = clock
 
     async def sweep_once(self) -> int:
-        """Returns threads deleted; after `max_batches` it stops and resumes next tick."""
+        """Returns rows deleted; after `max_batches` it stops and resumes next tick."""
         if not self._enabled:
             return 0
         cutoff = self._clock() - self._retention
@@ -92,8 +94,10 @@ class GuestRetentionSweeper:
             deleted += removed
             if removed < self._batch_size:
                 break
-        # Counts only: thread ids and content are personal data (MON-013).
-        log.info("Guest retention sweep finished", threads_deleted=deleted, batches=batches)
+        # Counts only: ids and content are personal data (MON-013).
+        log.info(
+            "Retention sweep finished", sweep=self._label, rows_deleted=deleted, batches=batches
+        )
         return deleted
 
     async def run(self, stop: asyncio.Event) -> None:
@@ -102,7 +106,9 @@ class GuestRetentionSweeper:
             try:
                 await self.sweep_once()
             except (SQLAlchemyError, OSError) as error:
-                log.warning("Guest retention sweep failed", error_type=type(error).__name__)
+                log.warning(
+                    "Retention sweep failed", sweep=self._label, error_type=type(error).__name__
+                )
             try:
                 await asyncio.wait_for(stop.wait(), timeout=self._interval)
             except TimeoutError:

@@ -42,6 +42,9 @@ secrets:
     file: ${POSTGRES_PASSWORD_FILE:?POSTGRES_PASSWORD_FILE must reference a provisioned secret file}
   redis_password:
     file: ${REDIS_PASSWORD_FILE:?REDIS_PASSWORD_FILE must reference a provisioned secret file}
+  # Password of the least-privilege `chisa_bot` Postgres role, applied by the Alembic migration (SEC-2).
+  chisa_bot_password:
+    file: ${CHISA_BOT_PASSWORD_FILE:?CHISA_BOT_PASSWORD_FILE must reference a provisioned secret file}
 
 # ─── Services ─────────────────────────────────────────────────────────────────
 
@@ -328,11 +331,13 @@ services:
       CORE_RAG_CHAT_PATH: /api/v1/chat
       CORE_RAG_CHAT_V2: ${CORE_RAG_CHAT_V2:-true}
       CORE_RAG_CLEAR_PATH_TEMPLATE: /api/v1/chat/clear/{user_id}
+      # Plaintext on the internal chisa_data network; verified TLS needs DATABASE_SSL_CA_FILE (SEC-2).
+      DATABASE_SSL_MODE: disable
     networks:
       - chisa_edge
       - chisa_data
     secrets:
-      - postgres_password
+      - chisa_bot_password
     deploy:
       resources:
         limits:
@@ -349,7 +354,7 @@ services:
       - /bin/sh
       - -ec
       - >-
-        export DATABASE_URL="$$(node -e 'const fs = require("fs"); process.stdout.write("postgresql://chisa:" + encodeURIComponent(fs.readFileSync("/run/secrets/postgres_password", "utf8").trim()) + "@postgres:5432/chisa_db")')";
+        export DATABASE_URL="$$(node -e 'const fs = require("fs"); process.stdout.write("postgresql://chisa_bot:" + encodeURIComponent(fs.readFileSync("/run/secrets/chisa_bot_password", "utf8").trim()) + "@postgres:5432/chisa_db")')";
         exec node src/index.js
 
 
@@ -494,9 +499,11 @@ services:
     env_file: .env
     environment:
       APP_LOG_FILE: ""
+      CHISA_BOT_DB_PASSWORD_FILE: /run/secrets/chisa_bot_password
     secrets:
       - postgres_password
       - redis_password
+      - chisa_bot_password
     networks:
       - chisa_data
     depends_on:
@@ -509,4 +516,5 @@ services:
         export DATABASE_URL="$$(python -c 'from pathlib import Path; from urllib.parse import quote; print("postgresql+asyncpg://chisa:" + quote(Path("/run/secrets/postgres_password").read_text().strip(), safe="") + "@postgres:5432/chisa_db")')";
         export REDIS_PASSWORD="$$(cat /run/secrets/redis_password)";
         python -m alembic upgrade head;
+        python -m app.ops.ensure_db_roles;
         python -m alembic current

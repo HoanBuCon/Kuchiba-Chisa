@@ -360,6 +360,9 @@ class Settings(BaseSettings):
     GUEST_RETENTION_INTERVAL_SECONDS: float = Field(default=3_600.0, ge=60.0, le=86_400.0)
     GUEST_RETENTION_BATCH_SIZE: int = Field(default=200, ge=1, le=5_000)
     GUEST_RETENTION_MAX_BATCHES_PER_SWEEP: int = Field(default=50, ge=1, le=1_000)
+    # Discord interaction log (metadata only) shares the sweep cadence above (SEC-3).
+    DISCORD_INTERACTION_RETENTION_ENABLED: bool = True
+    DISCORD_INTERACTION_RETENTION_DAYS: int = Field(default=30, ge=1, le=365)
 
     # ── Prompt Budget ──────────────────────────────────────────
     PROMPT_BUDGET_SMALL_TALK: int = 5000

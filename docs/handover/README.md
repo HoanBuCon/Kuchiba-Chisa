@@ -144,3 +144,4 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-11 | Cảm xúc | [Ghi chú không khí phòng phản ánh được tâm trạng phòng (EMO-006, CONV-005)](2026-12-11_resona-ambient-reflection.md) |
 | 2026-12-11 | Cảm xúc | [Tư thế theo nguyên nhân và phiên gặp lại (EMO-002, EMO-009, ADR-0010)](2026-12-11_resona-posture.md) |
 | 2026-12-11 | Log | [Danh sách cho phép khi che nhật ký, bỏ str(e), tắt pipeline logs OTEL (MON-013, STD-SEC-002)](2026-12-11_p1-log-hygiene.md) |
+| 2026-12-11 | Bảo mật | [Bot Discord tối thiểu quyền: role `chisa_bot`, TLS, bỏ nội dung tin nhắn (SEC-DATA-003, ADR-0006, MEM-007)](2026-12-11_p2-discord-least-privilege.md) |
