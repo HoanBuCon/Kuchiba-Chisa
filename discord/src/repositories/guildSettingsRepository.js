@@ -21,12 +21,15 @@ export class GuildSettingsRepository {
     );
   }
 
-  async disableAllChannels(guildId) {
-    await this.pool.query(
+  // Returns the removed channel IDs so the caller can evict its cache and notify each channel.
+  async disableAllChisaChannels(guildId) {
+    const res = await this.pool.query(
       `DELETE FROM guild_settings
-       WHERE discord_guild_id = $1`,
+       WHERE discord_guild_id = $1
+       RETURNING chisa_channel_id`,
       [guildId]
     );
+    return res.rows.map((row) => row.chisa_channel_id);
   }
 
   async getAllSettings() {
