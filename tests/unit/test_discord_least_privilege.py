@@ -71,6 +71,8 @@ def _bot_sql_tables() -> set[str]:
 
 
 def test_grants_cover_exactly_the_tables_the_bot_queries(role_migration: ModuleType) -> None:
+    # An image without the bot sources would compare against nothing and hide drift.
+    assert any(BOT_SOURCE.rglob("*.js")), f"bot sources missing at {BOT_SOURCE}"
     assert set(role_migration.BOT_TABLE_PRIVILEGES) == _bot_sql_tables()
 
 

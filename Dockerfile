@@ -78,5 +78,7 @@ COPY --chown=chisa:chisa tests/ ./tests/
 COPY --chown=chisa:chisa evals/ ./evals/
 COPY --chown=chisa:chisa docker-compose.yml docker-compose.dev.yml .dockerignore ./
 COPY --chown=chisa:chisa scripts/ ./scripts/
+# The bot's database-role grants are checked against the SQL its sources run.
+COPY --chown=chisa:chisa discord/src/ ./discord/src/
 
 USER chisa
