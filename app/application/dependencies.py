@@ -49,7 +49,7 @@ def _ambient_stimulus_gain() -> float:
     return settings.RESONA_AMBIENT_STIMULUS_GAIN if settings.RESONA_V3_AMBIENT_BLEND else 1.0
 
 
-def _build_composer(llm: Any, appraisal: bool) -> Any:
+def _build_composer(llm: Any, appraisal: bool, telemetry: Any = None) -> Any:
     """The Composer and its builders for the flags: sentiment in the reply, or a separate label."""
     from app.domain.services.emotion_labeller import EmotionLabeller
     from app.domain.services.knowledge.composer import GroundedComposer
@@ -78,7 +78,7 @@ def _build_composer(llm: Any, appraisal: bool) -> Any:
         grounded,
         companion_builder=companion,
         citations_v2=settings.CHAT_CITATIONS_V2,
-        labeller=EmotionLabeller(llm) if separate else None,
+        labeller=EmotionLabeller(llm, telemetry=telemetry) if separate else None,
     )
 
 
@@ -946,7 +946,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         web_available=advanced_web is not None,
     )
     appraisal = settings.RESONA_V3_APPRAISAL
-    composer = _build_composer(container.llm, appraisal)
+    composer = _build_composer(container.llm, appraisal, operational_telemetry)
     threads = PostgresThreadStore(AsyncSessionFactory)
     core_memory = PostgresCoreMemoryStore(AsyncSessionFactory)
     personal = PostgresPersonalContext(

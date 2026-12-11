@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -19,6 +20,11 @@ from app.domain.interfaces.llm_provider import (
     LLMPurpose,
     LLMTimeoutError,
     StructuredPrompt,
+)
+from app.domain.interfaces.observability import (
+    HistogramSignal,
+    IOperationalTelemetry,
+    TelemetryDimensions,
 )
 from app.domain.services.persona_v2 import (
     LABELING_PRINCIPLE,
@@ -121,21 +127,52 @@ class EmotionLabeller:
     """Labels one message through the gateway; a failure yields no label, never an exception."""
 
     def __init__(
-        self, llm: BaseLLMAdapter, timeout_seconds: float = LABELLER_TIMEOUT_SECONDS
+        self,
+        llm: BaseLLMAdapter,
+        timeout_seconds: float = LABELLER_TIMEOUT_SECONDS,
+        telemetry: IOperationalTelemetry | None = None,
     ) -> None:
         self._llm = llm
         self._timeout = timeout_seconds
+        self._telemetry = telemetry
 
     def start(
-        self, message: str, previous_reply: str | None, budget: LLMCallBudget
+        self,
+        message: str,
+        previous_reply: str | None,
+        budget: LLMCallBudget,
+        lane: str | None = None,
     ) -> asyncio.Task[LabelOutcome]:
         """Runs the label beside the reply; the task never raises."""
-        return asyncio.create_task(self.label(message, previous_reply, budget))
+        return asyncio.create_task(self.label(message, previous_reply, budget, lane))
 
     async def label(
-        self, message: str, previous_reply: str | None, budget: LLMCallBudget
+        self,
+        message: str,
+        previous_reply: str | None,
+        budget: LLMCallBudget,
+        lane: str | None = None,
     ) -> LabelOutcome:
         """`{user_act, strength}`, or the reason the call failed, timed out or was unreadable."""
+        started = time.perf_counter()
+        outcome = await self._call(message, previous_reply, budget)
+        self._observe(started, outcome, lane)
+        return outcome
+
+    def _observe(self, started: float, outcome: LabelOutcome, lane: str | None) -> None:
+        """Latency only, by lane and whether a label came back; no content (MON-013)."""
+        if self._telemetry is None:
+            return
+        source = SOURCE_LABELLER if outcome.labels is not None else SOURCE_FALLBACK
+        self._telemetry.observe(
+            HistogramSignal.RESONA_LABEL_DURATION,
+            time.perf_counter() - started,
+            TelemetryDimensions(lane=lane, source=source),
+        )
+
+    async def _call(
+        self, message: str, previous_reply: str | None, budget: LLMCallBudget
+    ) -> LabelOutcome:
         prompt = labeller_prompt(message, previous_reply, budget)
         try:
             async with asyncio.timeout(self._timeout):
