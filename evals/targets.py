@@ -6,7 +6,7 @@ import asyncio
 import json
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol
 from uuid import uuid4
 
@@ -25,6 +25,7 @@ _V2_PAGE = re.compile(r"^wiki:(\d+):|^kb:[^:]+:[^:]+:(\d+)$")
 _ABSTAINED_STATUSES = frozenset(
     {"no_evidence", "invalid_output", "output_leakage", "input_blocked"}
 )
+STATUS_INTERRUPTED = "interrupted"
 
 
 class TargetError(Exception):
@@ -46,6 +47,8 @@ class Observation:
     cost_usd: float | None = None
     # (tool, status) of every `agent.step` event; None when the target exposes no step events.
     steps: tuple[tuple[str, str], ...] | None = None
+    # True when the turn stopped to ask the user (AGT-008); None when the target cannot say.
+    interrupted: bool | None = None
     raw: dict[str, object] = field(default_factory=dict)
 
 
@@ -134,25 +137,54 @@ class HttpChatV2Target:
 
     name = "chisa-v2-http"
 
-    def __init__(self, client: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        bearer_token: str | None = None,
+        mode_override: str | None = None,
+    ) -> None:
         self._client = client
+        # A caller-supplied token (for example a Chia-con account) replaces the anonymous guest.
+        self._bearer_token = bearer_token
+        # Sent as the API's own `mode_override` field (MODE-002); None keeps the server default.
+        self._mode_override = mode_override
+        if mode_override:
+            self.name = f"{self.name}-{mode_override}"
 
     async def answer(self, case: GoldenCase) -> Observation:
         if case.sessions > 1:
             raise UnsupportedCaseError("anonymous sessions cannot span multiple conversations")
-        headers = {"Authorization": f"Bearer {await self._anonymous_token()}"}
+        headers = {"Authorization": f"Bearer {self._bearer_token or await self._anonymous_token()}"}
         thread_id: object = None
         events: list[tuple[str, dict[str, object]]] = []
         latency_ms = 0.0
+        turn_ids: list[str] = []
         for turn in case.turns:
             body = {"message": turn.message, "turn_id": str(uuid4())}
             if thread_id:
                 body["thread_id"] = str(thread_id)
+            if self._mode_override:
+                body["mode_override"] = self._mode_override
+            turn_ids.append(body["turn_id"])
             started = time.perf_counter()
             events = await self._turn(body, headers)
             latency_ms = (time.perf_counter() - started) * 1000
             thread_id = next((d["thread_id"] for e, d in events if e == "turn.started"), thread_id)
-        return self._observation(events, latency_ms)
+            self._require_requested_mode(events)
+        observation = self._observation(events, latency_ms)
+        # The ids let a wrapper look up what the server stored for these turns (COST-001).
+        raw = {**observation.raw, "thread_id": str(thread_id), "turn_ids": turn_ids}
+        return replace(observation, raw=raw)
+
+    def _require_requested_mode(self, events: list[tuple[str, dict[str, object]]]) -> None:
+        """A silent downgrade would score Advanced answers as if Agentic had run."""
+        started = next((d for e, d in events if e == "turn.started"), None)
+        if not self._mode_override or started is None:
+            return
+        if started.get("mode_effective") != self._mode_override:
+            reason = started.get("downgrade_reason")
+            raise TargetError(f"mode {self._mode_override} not applied ({reason})")
 
     @staticmethod
     def _observation(events: list[tuple[str, dict[str, object]]], latency_ms: float) -> Observation:
@@ -168,6 +200,7 @@ class HttpChatV2Target:
             abstained=final.get("status") in _ABSTAINED_STATUSES,
             latency_ms=latency_ms,
             steps=steps,
+            interrupted=final.get("status") == STATUS_INTERRUPTED,
             raw={"citations": citations, "status": final.get("status")},
         )
 

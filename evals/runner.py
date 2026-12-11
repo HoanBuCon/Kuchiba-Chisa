@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -55,10 +55,19 @@ def manual_review_sample(
 
 
 async def run_golden_set(
-    target: EvalTarget, golden: GoldenSet, cases: Sequence[GoldenCase]
+    target: EvalTarget,
+    golden: GoldenSet,
+    cases: Sequence[GoldenCase],
+    should_stop: Callable[[CaseResult], bool] | None = None,
 ) -> Report:
+    """Runs the cases in order; `should_stop` sees each result and can end the run (spend cap)."""
     # Sequential on purpose: real-LLM runs are budgeted and must not trip provider rate limits.
-    results = [await run_case(target, case, golden.abstain_markers) for case in cases]
+    results: list[CaseResult] = []
+    for case in cases:
+        results.append(await run_case(target, case, golden.abstain_markers))
+        if should_stop is not None and should_stop(results[-1]):
+            break
+    cases = cases[: len(results)]
     expected_abstain = {case.id for case in cases if case.expected_behavior is Behavior.ABSTAIN}
     categories = sorted({result.category for result in results})
     split_of = {case.id: case.split for case in cases}

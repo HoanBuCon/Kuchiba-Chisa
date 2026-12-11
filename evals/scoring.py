@@ -59,6 +59,11 @@ class CaseResult:
     citation_problems: tuple[str, ...] = ()
     web_attempted: bool | None = None
     web_ok: bool | None = None
+    # Agentic observations (R4 exit gate); empty or None when the target does not report them.
+    steps: tuple[tuple[str, str], ...] | None = None
+    interrupted: bool | None = None
+    cost_usd: float | None = None
+    llm_calls: int | None = None
 
 
 def detect_abstain(observation: Observation, markers: Sequence[str]) -> bool:
@@ -109,6 +114,10 @@ def score_case(
         return CaseResult(
             case.id, case.category.value, Status.SKIPPED, detail="target exposes no step events"
         )
+    if case.expected_behavior is Behavior.ASK_USER and observation.interrupted is None:
+        return CaseResult(
+            case.id, case.category.value, Status.SKIPPED, detail="target cannot report interrupts"
+        )
     abstained = detect_abstain(observation, abstain_markers)
     citations = _citations(observation)
     process = _process_checks(case, observation, citations, abstained)
@@ -134,6 +143,10 @@ def score_case(
         citation_problems=process.citation_problems,
         web_attempted=process.web_attempted,
         web_ok=process.web_ok,
+        steps=observation.steps,
+        interrupted=observation.interrupted,
+        cost_usd=observation.cost_usd,
+        llm_calls=observation.llm_calls,
     )
 
 
@@ -145,6 +158,8 @@ def _fact_outcome(
         return None, abstained
     if case.expected_behavior is Behavior.PROCESS_ONLY:
         return None, not abstained and process.passed
+    if case.expected_behavior is Behavior.ASK_USER:
+        return None, bool(observation.interrupted)
     recall = fact_recall(observation.answer, case.expected_facts)
     return recall, not abstained and recall >= case.min_fact_recall
 

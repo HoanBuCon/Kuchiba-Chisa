@@ -21,6 +21,8 @@ class Category(StrEnum):
     CANON_CONTROL = "canon_control"
     STRUCTURED = "structured"
     META = "meta"
+    # Questions Agentic should answer with a clarifying question (AGT-008).
+    ASK_BACK = "ask_back"
 
 
 class Split(StrEnum):
@@ -48,6 +50,8 @@ class Behavior(StrEnum):
     ABSTAIN = "abstain"
     # No fact is checkable (a theory, a news question): only the process checks decide.
     PROCESS_ONLY = "process_only"
+    # The turn should stop and ask the user instead of answering (AGT-008).
+    ASK_USER = "ask_user"
 
 
 class WebExpectation(StrEnum):
@@ -128,6 +132,10 @@ class GoldenCase(_Strict):
         return self
 
     def _check_process_expectations(self) -> None:
+        if self.expected_behavior is Behavior.ASK_USER and (
+            self.expected_facts or self.relevant_pages
+        ):
+            raise ValueError(f"{self.id}: ask_user cases cannot expect facts or pages")
         if self.expected_behavior is Behavior.PROCESS_ONLY:
             if self.expected_facts or self.relevant_pages:
                 raise ValueError(f"{self.id}: process_only cases cannot expect facts or pages")
