@@ -153,7 +153,8 @@ discord_interactions = Table(
     Column("discord_channel_name", Text, nullable=True),
     Column("discord_message_id", Text, nullable=True),
     Column("command_name", Text, nullable=False),
-    Column("user_message", Text, nullable=False),
+    # Legacy column: no longer written (ADR-0006, MEM-007); dropped in a later contract release.
+    Column("user_message", Text, nullable=True),
     Column("assistant_message", Text, nullable=True),
     Column("status", Text, server_default=text("'pending'::text"), nullable=False),
     Column("error_message", Text, nullable=True),

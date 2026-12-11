@@ -62,6 +62,23 @@ test('mappings are deleted only after every erasure step completed', async () =>
   assert.deepEqual(mappingDelete.params, ['g1', ['u1', 'u2']]);
 });
 
+test('a completed guild erasure also removes the guild interaction log (TG-4)', async () => {
+  const { repositories, deleted } = fakeRepositories(['u1']);
+  await eraseGuildMembers({
+    guildId: 'g1', includeCommunity: false, coreRagClient: fakeCore().client, repositories, logger: silentLogger,
+  });
+  const interactionDelete = deleted.find((d) => d.sql.includes('discord_interactions'));
+  assert.deepEqual(interactionDelete.params, ['g1']);
+});
+
+test('an incomplete guild erasure keeps the interaction log for the retry (TG-4)', async () => {
+  const { repositories, deleted } = fakeRepositories(['u1']);
+  await eraseGuildMembers({
+    guildId: 'g1', includeCommunity: false, coreRagClient: fakeCore({ failUser: 'u1' }).client, repositories, logger: silentLogger,
+  });
+  assert.equal(deleted.some((d) => d.sql.includes('discord_interactions')), false);
+});
+
 test('erasure targets every member by Discord user id within this guild', async () => {
   const { repositories, deleted } = fakeRepositories(['u1', 'u2']);
   const core = fakeCore();

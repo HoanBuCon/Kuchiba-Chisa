@@ -27,6 +27,12 @@ from app.infrastructure.background.core_memory_consolidation_handler import (
     ConsolidationJobScheduler,
     CoreMemoryConsolidationJobHandler,
 )
+from app.infrastructure.background.discord_interaction_retention import (
+    SWEEP_LABEL as DISCORD_INTERACTION_SWEEP_LABEL,
+)
+from app.infrastructure.background.discord_interaction_retention import (
+    PostgresDiscordInteractionPurger,
+)
 from app.infrastructure.background.guest_retention import (
     GuestRetentionSweeper,
     PostgresGuestThreadPurger,
@@ -211,6 +217,18 @@ async def run_worker() -> None:
             max_batches=settings.GUEST_RETENTION_MAX_BATCHES_PER_SWEEP,
         ).run(guest_retention_stop)
     )
+    interaction_retention_stop = asyncio.Event()
+    interaction_retention = asyncio.create_task(
+        GuestRetentionSweeper(
+            PostgresDiscordInteractionPurger(AsyncSessionFactory),
+            enabled=settings.DISCORD_INTERACTION_RETENTION_ENABLED,
+            retention_days=settings.DISCORD_INTERACTION_RETENTION_DAYS,
+            interval_seconds=settings.GUEST_RETENTION_INTERVAL_SECONDS,
+            batch_size=settings.GUEST_RETENTION_BATCH_SIZE,
+            max_batches=settings.GUEST_RETENTION_MAX_BATCHES_PER_SWEEP,
+            label=DISCORD_INTERACTION_SWEEP_LABEL,
+        ).run(interaction_retention_stop)
+    )
     try:
         await worker.run()
     finally:
@@ -220,6 +238,8 @@ async def run_worker() -> None:
         await reflection
         guest_retention_stop.set()
         await guest_retention
+        interaction_retention_stop.set()
+        await interaction_retention
         await _stop_heartbeat(heartbeat)
         await redis_service.disconnect()
         await qdrant_service.disconnect()

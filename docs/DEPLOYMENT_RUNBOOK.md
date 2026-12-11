@@ -58,6 +58,7 @@ cd /opt/chisa
 install -d -m 700 secrets
 openssl rand -base64 32 | tr -d '\n' > secrets/postgres_password
 openssl rand -base64 32 | tr -d '\n' > secrets/redis_password
+openssl rand -base64 32 | tr -d '\n' > secrets/chisa_bot_password
 chmod 600 secrets/*
 cp .env.production.example .env
 chmod 600 .env
@@ -71,7 +72,19 @@ chmod 600 .env
   `openssl rand -base64 48`, **ba giá trị khác nhau**.
 - `QDRANT_API_KEY`: `openssl rand -base64 32`.
 - `POSTGRES_PASSWORD_FILE=./secrets/postgres_password`,
-  `REDIS_PASSWORD_FILE=./secrets/redis_password`.
+  `REDIS_PASSWORD_FILE=./secrets/redis_password`,
+  `CHISA_BOT_PASSWORD_FILE=./secrets/chisa_bot_password`.
+- Bot Discord kết nối Postgres bằng role `chisa_bot` (chỉ có quyền trên `discord_users`,
+  `guild_settings`, `guild_clear_cutoffs`, `discord_interactions`), không dùng user `chisa`.
+  Role và mật khẩu được migration `c5e7a9b1d3f6` tạo khi chạy `migrate` (service này đọc
+  secret `chisa_bot_password`), nên **phải tạo file secret trước khi nâng cấp** và chạy
+  `migrate` trước khi khởi động lại `discord`. Đổi mật khẩu về sau (migration không chạy lại):
+  `ALTER ROLE chisa_bot PASSWORD '<mới>'` trong psql rồi cập nhật file secret và khởi động lại
+  `discord`. Kiểm quyền: `\dp discord_*` và `\dp guild_*` trong psql.
+- Hop Postgres của bot: mặc định `DATABASE_SSL_MODE=disable` vì chạy trên mạng Docker nội bộ
+  `chisa_data` (không có cổng ra host). Nếu Postgres đặt ngoài mạng này, dùng
+  `DATABASE_SSL_MODE=verify-full` kèm `DATABASE_SSL_CA_FILE`; không còn chế độ "mã hoá nhưng không
+  xác thực" và `DATABASE_SSL=true` cũ bị từ chối khi khởi động.
 - `CORE_RAG_WORKLOAD_JWT_SECRET`: **bằng đúng** `DISCORD_WORKLOAD_JWT_SECRET` (bot ký
   workload token, Core xác minh). `DATABASE_URL` của bot và app được tính từ Docker
   secret trong lệnh khởi động service, không đặt trong `.env`.

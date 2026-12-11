@@ -58,7 +58,7 @@ def test_compose_keeps_data_services_internal_and_uses_runtime_secrets() -> None
     )
     assert services["redis"]["secrets"] == ["redis_password"]
     assert services["app"]["secrets"] == ["postgres_password", "redis_password"]
-    assert services["discord"]["secrets"] == ["postgres_password"]
+    assert services["discord"]["secrets"] == ["chisa_bot_password"]
     assert services["qdrant"]["environment"]["QDRANT__SERVICE__API_KEY"].startswith(
         "${QDRANT_API_KEY:"
     )

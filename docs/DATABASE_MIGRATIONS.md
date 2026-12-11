@@ -26,6 +26,21 @@ they differ.
 8. Start services and verify readiness. A revision mismatch is a deployment
    failure; do not repair it from application startup.
 
+## Expand and contract for bot-owned columns
+
+The Discord bot is deployed separately from the schema, so a column it writes is retired in
+two releases: the expand release stops writing it and relaxes constraints (`b4d6f8a0c2e5` made
+`discord_interactions.user_message` nullable), and a later contract release drops it. Never drop
+the column in the same release that stops writing it.
+
+## Database roles
+
+Revision `c5e7a9b1d3f6` creates the `chisa_bot` role. The login password is read from the file
+named by `CHISA_BOT_DB_PASSWORD_FILE` (Docker secret `chisa_bot_password` in the `migrate`
+service); when unset the role is `NOLOGIN`, which keeps fresh development and test databases
+migratable. The statement that sets the password is sent to the server, so do not enable
+`log_statement=all` during a migration.
+
 ## Rollback and downgrade limitations
 
 An Alembic downgrade is not automatically safe. Before release, classify each
