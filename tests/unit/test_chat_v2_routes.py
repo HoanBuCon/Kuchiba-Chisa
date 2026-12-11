@@ -89,6 +89,9 @@ def client(monkeypatch) -> TestClient:
     app.dependency_overrides[get_current_principal] = lambda: PRINCIPAL
     app.dependency_overrides[get_effective_permissions] = guest_permissions
     app.dependency_overrides[chat_v2.get_entity_image_service] = FreshImages
+    # The workload boundary check would otherwise look accounts up in a real database.
+    app.dependency_overrides[get_chat_admission_control] = AllowedTargets
+    app.dependency_overrides[get_db_session] = lambda: None
     return TestClient(app)
 
 
@@ -487,9 +490,7 @@ async def test_leaving_after_a_failure_refunds_only_once(monkeypatch) -> None:
 
 
 async def test_leaving_after_a_replay_refunds_only_once(monkeypatch) -> None:
-    stream, admission = await _open_stream(
-        monkeypatch, SequencedTurns([_completed(replayed=True)])
-    )
+    stream, admission = await _open_stream(monkeypatch, SequencedTurns([_completed(replayed=True)]))
 
     await anext(stream)
     with pytest.raises(asyncio.CancelledError):
@@ -551,6 +552,8 @@ def test_images_and_reference_flag_reach_the_turn_request(client, monkeypatch) -
     assert response.status_code == 200
     assert seen[0].images == (url,)
     assert seen[0].is_ephemeral_reference is True
+
+
 class MemoryStore:
     """Stands in for the erasure use case: memory is filed per owner key, so scope is the key."""
 
@@ -572,6 +575,9 @@ class AllowedTargets:
 
     async def ensure_workload_target_allowed(self, session, principal, target):
         self.targets.append(target)
+
+    async def refund(self, reservation):
+        return None
 
 
 def _clear_client(client, monkeypatch, store, principal) -> AllowedTargets:
