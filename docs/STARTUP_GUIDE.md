@@ -31,6 +31,7 @@
 
 Bot Discord (tùy chọn): trong `discord/.env` cần `DISCORD_TOKEN`, `DISCORD_CLIENT_ID` và
 `CORE_RAG_WORKLOAD_JWT_SECRET` (**bằng đúng** `DISCORD_WORKLOAD_JWT_SECRET` trong `.env` gốc).
+Bot dev kết nối Postgres local bằng `DATABASE_URL` trong `discord/.env` (user dev); role `chisa_bot` chỉ dùng ở production Compose, nên dev không cần cấp thêm mật khẩu.
 Kiểm tra cấu hình bất cứ lúc nào: `make dev-check [ARGS="--discord"]` (chỉ in tên biến thiếu, không in giá trị).
 
 **Chạy**

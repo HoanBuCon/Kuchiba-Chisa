@@ -18,6 +18,7 @@ from app.infrastructure.background.discord_interaction_retention import (
     PostgresDiscordInteractionPurger,
 )
 from app.infrastructure.database.models.owned_schema import discord_interactions
+from app.ops import ensure_db_roles
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSIONS = ROOT / "alembic_migrations" / "versions"
@@ -84,10 +85,12 @@ def test_grants_are_table_level_and_never_broad(role_migration: ModuleType) -> N
     assert "guild_clear_cutoffs" in statements[0]
 
 
-def test_upgrade_without_password_file_creates_a_nologin_role(
-    role_migration: ModuleType, monkeypatch: pytest.MonkeyPatch
+def test_migration_creates_a_nologin_role_and_reads_no_secret(
+    role_migration: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.delenv("CHISA_BOT_DB_PASSWORD_FILE", raising=False)
+    secret = tmp_path / "pw"
+    secret.write_text("hunter2-secret", encoding="utf-8")
+    monkeypatch.setenv("CHISA_BOT_DB_PASSWORD_FILE", str(secret))
     recorder = RecordingOp()
     monkeypatch.setattr(role_migration, "op", recorder)
 
@@ -96,38 +99,106 @@ def test_upgrade_without_password_file_creates_a_nologin_role(
     joined = "\n".join(recorder.statements)
     assert "CREATE ROLE chisa_bot NOLOGIN NOSUPERUSER" in joined
     assert "IF NOT EXISTS" in joined
-    assert "LOGIN PASSWORD" not in joined
     assert "GRANT USAGE ON SEQUENCE" in joined
+    assert "PASSWORD" not in joined.upper()
+    assert "hunter2" not in joined
+    source = (next(VERSIONS.glob("c5e7a9b1d3f6_*.py"))).read_text(encoding="utf-8")
+    assert "environ" not in source
 
 
-def test_upgrade_applies_the_secret_file_password_server_side(
-    role_migration: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_role_name_matches_between_migration_and_provisioning(role_migration: ModuleType) -> None:
+    assert ensure_db_roles.BOT_ROLE == role_migration.BOT_ROLE
+
+
+class FakeSession:
+    def __init__(self, store: list[str]) -> None:
+        self._store = store
+        self.committed = False
+
+    async def __aenter__(self) -> FakeSession:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+    async def execute(self, statement: Any, params: dict[str, str]) -> Any:
+        self._store.append(f"build:{params['password']}")
+        result = MagicMock()
+        password = params["password"]
+        result.scalar_one.return_value = f"ALTER ROLE chisa_bot LOGIN PASSWORD '{password}'"
+        return result
+
+    async def connection(self) -> Any:
+        connection = MagicMock()
+
+        async def exec_driver_sql(sql: str) -> None:
+            self._store.append(sql)
+
+        connection.exec_driver_sql = exec_driver_sql
+        return connection
+
+    async def commit(self) -> None:
+        self.committed = True
+
+
+async def test_provisioning_sets_login_only_when_a_secret_is_present(tmp_path: Path) -> None:
     secret = tmp_path / "chisa_bot_password"
     secret.write_text("pa:ss'word\n", encoding="utf-8")
-    monkeypatch.setenv("CHISA_BOT_DB_PASSWORD_FILE", str(secret))
-    bind = MagicMock()
-    bind.execute.return_value.scalar_one.return_value = "ALTER ROLE chisa_bot LOGIN PASSWORD 'x'"
-    recorder = RecordingOp(bind)
-    monkeypatch.setattr(role_migration, "op", recorder)
+    executed: list[str] = []
 
-    role_migration.upgrade()
+    enabled = await ensure_db_roles.ensure_bot_role_login(
+        lambda: FakeSession(executed), str(secret)
+    )
 
-    quoted, params = bind.execute.call_args.args
-    assert "%L" in str(quoted)
-    assert params == {"password": "pa:ss'word"}
-    bind.exec_driver_sql.assert_called_once_with("ALTER ROLE chisa_bot LOGIN PASSWORD 'x'")
-    assert all("pa:ss" not in statement for statement in recorder.statements)
+    assert enabled is True
+    assert executed == [
+        "build:pa:ss'word",
+        "ALTER ROLE chisa_bot LOGIN PASSWORD 'pa:ss'word'",
+    ]
 
 
-def test_empty_password_file_is_treated_as_unset(
-    role_migration: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+async def test_provisioning_is_idempotent_and_follows_rotation(tmp_path: Path) -> None:
+    secret = tmp_path / "chisa_bot_password"
+    executed: list[str] = []
+    secret.write_text("first", encoding="utf-8")
+    await ensure_db_roles.ensure_bot_role_login(lambda: FakeSession(executed), str(secret))
+    await ensure_db_roles.ensure_bot_role_login(lambda: FakeSession(executed), str(secret))
+    secret.write_text("second", encoding="utf-8")
+    await ensure_db_roles.ensure_bot_role_login(lambda: FakeSession(executed), str(secret))
+
+    alters = [sql for sql in executed if sql.startswith("ALTER ROLE")]
+    assert [sql.split("'")[1] for sql in alters] == ["first", "first", "second"]
+
+
+@pytest.mark.parametrize("content", [None, "", "\n"])
+async def test_missing_or_empty_secret_leaves_the_role_nologin(
+    tmp_path: Path, content: str | None
 ) -> None:
-    secret = tmp_path / "empty"
-    secret.write_text("\n", encoding="utf-8")
-    monkeypatch.setenv("CHISA_BOT_DB_PASSWORD_FILE", str(secret))
+    executed: list[str] = []
+    path = None
+    if content is not None:
+        file = tmp_path / "pw"
+        file.write_text(content, encoding="utf-8")
+        path = str(file)
 
-    assert role_migration.read_login_password() is None
+    enabled = await ensure_db_roles.ensure_bot_role_login(lambda: FakeSession(executed), path)
+
+    assert enabled is False
+    assert executed == []
+
+
+async def test_provisioning_logs_never_contain_the_password(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = tmp_path / "pw"
+    secret.write_text("hunter2-secret", encoding="utf-8")
+    log = MagicMock()
+    monkeypatch.setattr(ensure_db_roles, "log", log)
+
+    await ensure_db_roles.ensure_bot_role_login(lambda: FakeSession([]), str(secret))
+    await ensure_db_roles.ensure_bot_role_login(lambda: FakeSession([]), None)
+
+    assert "hunter2" not in repr(log.mock_calls)
 
 
 def test_migration_chain_is_linear_and_ordered() -> None:
@@ -165,6 +236,9 @@ def test_compose_runs_the_bot_as_chisa_bot_with_its_own_secret() -> None:
     migrate = compose["services"]["migrate"]
     assert "chisa_bot_password" in migrate["secrets"]
     assert migrate["environment"]["CHISA_BOT_DB_PASSWORD_FILE"] == "/run/secrets/chisa_bot_password"
+    steps = " ".join(migrate["command"])
+    assert steps.index("alembic upgrade head") < steps.index("app.ops.ensure_db_roles")
+    assert steps.index("app.ops.ensure_db_roles") < steps.index("alembic current")
 
 
 async def test_purger_deletes_only_rows_older_than_the_cutoff_in_a_bounded_batch() -> None:

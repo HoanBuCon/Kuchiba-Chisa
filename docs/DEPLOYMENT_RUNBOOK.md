@@ -76,11 +76,11 @@ chmod 600 .env
   `CHISA_BOT_PASSWORD_FILE=./secrets/chisa_bot_password`.
 - Bot Discord kết nối Postgres bằng role `chisa_bot` (chỉ có quyền trên `discord_users`,
   `guild_settings`, `guild_clear_cutoffs`, `discord_interactions`), không dùng user `chisa`.
-  Role và mật khẩu được migration `c5e7a9b1d3f6` tạo khi chạy `migrate` (service này đọc
-  secret `chisa_bot_password`), nên **phải tạo file secret trước khi nâng cấp** và chạy
-  `migrate` trước khi khởi động lại `discord`. Đổi mật khẩu về sau (migration không chạy lại):
-  `ALTER ROLE chisa_bot PASSWORD '<mới>'` trong psql rồi cập nhật file secret và khởi động lại
-  `discord`. Kiểm quyền: `\dp discord_*` và `\dp guild_*` trong psql.
+  Migration `c5e7a9b1d3f6` chỉ tạo role (`NOLOGIN`) và GRANT; không đọc secret. Mật khẩu được đặt
+  bởi `python -m app.ops.ensure_db_roles`, chạy sau `alembic upgrade head` ở **mỗi lần** chạy
+  `migrate` (đọc secret `chisa_bot_password`). Thiếu hoặc rỗng secret thì role giữ `NOLOGIN` và
+  có cảnh báo trong log (không in giá trị). Xoay mật khẩu: đổi nội dung file secret, chạy lại
+  `migrate`, rồi khởi động lại `discord`. Kiểm quyền: `\dp discord_*` và `\dp guild_*` trong psql.
 - Hop Postgres của bot: mặc định `DATABASE_SSL_MODE=disable` vì chạy trên mạng Docker nội bộ
   `chisa_data` (không có cổng ra host). Nếu Postgres đặt ngoài mạng này, dùng
   `DATABASE_SSL_MODE=verify-full` kèm `DATABASE_SSL_CA_FILE`; không còn chế độ "mã hoá nhưng không

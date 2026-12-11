@@ -35,11 +35,13 @@ the column in the same release that stops writing it.
 
 ## Database roles
 
-Revision `c5e7a9b1d3f6` creates the `chisa_bot` role. The login password is read from the file
-named by `CHISA_BOT_DB_PASSWORD_FILE` (Docker secret `chisa_bot_password` in the `migrate`
-service); when unset the role is `NOLOGIN`, which keeps fresh development and test databases
-migratable. The statement that sets the password is sent to the server, so do not enable
-`log_statement=all` during a migration.
+Revision `c5e7a9b1d3f6` creates the `chisa_bot` role as `NOLOGIN` with its table grants; migrations
+read no secrets. `python -m app.ops.ensure_db_roles` runs after `alembic upgrade head` on every
+`migrate` run and, when the file named by `CHISA_BOT_DB_PASSWORD_FILE` (Docker secret
+`chisa_bot_password`) is present and non-empty, issues `ALTER ROLE chisa_bot LOGIN PASSWORD` with a
+server-quoted literal. Without the secret the role stays `NOLOGIN` and a warning is logged, so fresh
+development and test databases still migrate. Rotation is: change the secret, rerun `migrate`. The
+statement reaches the server, so do not enable `log_statement=all` while it runs.
 
 ## Rollback and downgrade limitations
 

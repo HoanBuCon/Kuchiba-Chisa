@@ -484,4 +484,5 @@ services:
         export DATABASE_URL="$$(python -c 'from pathlib import Path; from urllib.parse import quote; print("postgresql+asyncpg://chisa:" + quote(Path("/run/secrets/postgres_password").read_text().strip(), safe="") + "@postgres:5432/chisa_db")')";
         export REDIS_PASSWORD="$$(cat /run/secrets/redis_password)";
         python -m alembic upgrade head;
+        python -m app.ops.ensure_db_roles;
         python -m alembic current

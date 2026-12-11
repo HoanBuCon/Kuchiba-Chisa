@@ -1,18 +1,14 @@
 """Create the least-privilege Postgres role for the Discord bot (SEC-2).
 
 The bot only touches four adapter tables, so it gets table-level grants on exactly those and nothing
-else. The login password comes from the file named by CHISA_BOT_DB_PASSWORD_FILE (a Docker secret);
-without it the role is created NOLOGIN, which is safe and lets a fresh dev or test database migrate.
+else. The role is NOLOGIN here: migrations read no secrets, and `python -m app.ops.ensure_db_roles`
+sets the login password from the Docker secret on every `migrate` run.
 
 Revision ID: c5e7a9b1d3f6
 Revises: b4d6f8a0c2e5
 Create Date: 2026-12-11
 """
 
-import os
-from pathlib import Path
-
-import sqlalchemy as sa
 from alembic import op
 
 revision = "c5e7a9b1d3f6"
@@ -21,7 +17,6 @@ branch_labels = None
 depends_on = None
 
 BOT_ROLE = "chisa_bot"
-PASSWORD_FILE_ENV = "CHISA_BOT_DB_PASSWORD_FILE"
 
 # Exactly what discord/src/{repositories,security} reads and writes; a test keeps this list honest.
 BOT_TABLE_PRIVILEGES = {
@@ -55,10 +50,6 @@ BEGIN
 END $$
 """
 
-SET_LOGIN_PASSWORD = (
-    f"SELECT format('ALTER ROLE {BOT_ROLE} LOGIN PASSWORD %L', CAST(:password AS text))"
-)
-
 
 def table_grant_statements() -> list[str]:
     """Reset then grant, so rerunning converges on the declared privileges."""
@@ -71,26 +62,11 @@ def table_grant_statements() -> list[str]:
     return statements
 
 
-def read_login_password() -> str | None:
-    path = os.environ.get(PASSWORD_FILE_ENV)
-    if not path:
-        return None
-    return Path(path).read_text(encoding="utf-8").strip() or None
-
-
 def upgrade() -> None:
     op.execute(CREATE_ROLE_IF_ABSENT)
     for statement in table_grant_statements():
         op.execute(statement)
     op.execute(GRANT_SEQUENCE_USAGE)
-
-    password = read_login_password()
-    if password is None:
-        return
-    # %L quotes server-side; driver SQL stops text() reading ':' in the literal as a bind.
-    bind = op.get_bind()
-    alter = bind.execute(sa.text(SET_LOGIN_PASSWORD), {"password": password}).scalar_one()
-    bind.exec_driver_sql(alter)
 
 
 def downgrade() -> None:

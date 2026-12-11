@@ -6,7 +6,7 @@ This document operationalizes `SEC-07`, `SEC-DATA-003`, `SEC-DATA-004`, and `TD-
 
 Provision `POSTGRES_PASSWORD_FILE`, `REDIS_PASSWORD_FILE`, and `QDRANT_API_KEY` from the deployment secret manager. The two file variables must reference files outside version control; `secrets/` is intentionally ignored. Never place production values in `.env`, a Compose file, logs, or a database URL committed to source.
 
-The Discord bot connects as the dedicated `chisa_bot` Postgres role, whose password is the `CHISA_BOT_PASSWORD_FILE` secret and which holds table-level grants on the four adapter tables only (SEC-2). Alembic revision `c5e7a9b1d3f6` creates the role (idempotent; `NOLOGIN` when the secret is not mounted) and `migrate` mounts the secret for it. The `chisa` owner password is never mounted into the bot.
+The Discord bot connects as the dedicated `chisa_bot` Postgres role, whose password is the `CHISA_BOT_PASSWORD_FILE` secret and which holds table-level grants on the four adapter tables only (SEC-2). Alembic revision `c5e7a9b1d3f6` creates the role (idempotent, `NOLOGIN`, no secret access); `python -m app.ops.ensure_db_roles` then sets the login password from the secret on every `migrate` run, so rotating it is a secret change plus a `migrate` rerun. The `chisa` owner password is never mounted into the bot.
 
 The bot-to-Postgres hop stays plaintext on the internal `chisa_data` network (`DATABASE_SSL_MODE=disable`); outside that network use `verify-full` with `DATABASE_SSL_CA_FILE`. Unverified TLS is not supported.
 
