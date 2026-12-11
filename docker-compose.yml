@@ -23,6 +23,10 @@ networks:
   # Egress for the telemetry collector only (SRS v2 §13.2).
   chisa_monitor:
     driver: bridge
+  # OTLP from app/worker to the collector; keeps the collector off chisa_data (Postgres, Redis).
+  chisa_telemetry:
+    driver: bridge
+    internal: true
 
 volumes:
   postgres_data:
@@ -189,6 +193,10 @@ services:
       dockerfile: Dockerfile
       target: production
     container_name: chisa_app
+    # Least privilege (STD-SEC-006): drop every capability, forbid setuid escalation.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging: *default-logging
     env_file: .env
@@ -216,6 +224,7 @@ services:
     networks:
       - chisa_edge
       - chisa_data
+      - chisa_telemetry
     deploy:
       resources:
         limits:
@@ -247,6 +256,10 @@ services:
       dockerfile: Dockerfile
       target: production
     container_name: chisa_worker
+    # Least privilege (STD-SEC-006): drop every capability, forbid setuid escalation.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging: *default-logging
     env_file: .env
@@ -269,6 +282,7 @@ services:
       - redis_password
     networks:
       - chisa_data
+      - chisa_telemetry
     healthcheck:
       disable: true
     deploy:
@@ -302,6 +316,10 @@ services:
       context: ./discord
       dockerfile: Dockerfile
     container_name: chisa_discord_bot
+    # Least privilege (STD-SEC-006): drop every capability, forbid setuid escalation.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging: *default-logging
     env_file: .env
@@ -342,6 +360,12 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: chisa_web
+    # Least privilege (STD-SEC-006): drop every capability, forbid setuid escalation.
+    cap_drop: [ALL]
+    # Caddy binds 80/443 inside the container.
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging: *default-logging
     environment:
@@ -433,17 +457,25 @@ services:
     restart: unless-stopped
     logging: *default-logging
     command: ["--config=/etc/otelcol/config.yaml"]
-    # Root is required to read host filesystem stats and Docker JSON logs (read-only mounts).
-    user: "0:0"
+    # Non-root. Docker JSON logs are root:root 0640 by default, so the host must grant read access
+    # to this uid/gid (for example `setfacl -R -m g:${OTEL_LOG_GID:-10001}:rX /var/lib/docker/containers`)
+    # and OTEL_LOG_GID must match; without it the filelog receiver logs permission errors only.
+    user: "10001:${OTEL_LOG_GID:-10001}"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
     environment:
       MONITORING_OTLP_ENDPOINT: ${MONITORING_OTLP_ENDPOINT:?MONITORING_OTLP_ENDPOINT must point at the hosted OTLP backend}
       MONITORING_OTLP_AUTHORIZATION: ${MONITORING_OTLP_AUTHORIZATION:?MONITORING_OTLP_AUTHORIZATION must hold the backend auth header}
     volumes:
       - ./deploy/otel/collector.yaml:/etc/otelcol/config.yaml:ro
-      - /:/hostfs:ro
+      # Only what hostmetrics reads (root_path: /hostfs); never the whole host filesystem.
+      - /proc:/hostfs/proc:ro
+      - /sys:/hostfs/sys:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
     networks:
-      - chisa_data
+      - chisa_telemetry
       - chisa_monitor
     depends_on:
       - docker-socket-proxy
