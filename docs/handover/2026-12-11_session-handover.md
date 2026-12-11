@@ -60,3 +60,30 @@ Worktree agent và nhánh tạm trong `.claude/worktrees/` (`agent-*`, `review-b
   - Bot chỉ đổi khoá `discord_users` thành `CHANNEL_<id>` (`discord/src/events/messageCreate.js`), còn `ask()` vẫn gửi guild ID thật làm `tenantId` (`discord/src/commands/ask.js`, `discord/src/services/coreRagClient.js`). Core khoá theo (Discord ID, guild), nên Private và Semi-Private trong cùng server dùng chung ký ức.
   - Hướng sửa đã duyệt: một hàm duy nhất suy ra phạm vi ký ức từ chế độ kênh (Private → theo kênh; Semi-Private, Community → guild; DM → DM). Mọi lời gọi Core (`ask`, `askV2`, `/memory`, `/clear`, consent) lấy `tenantId` từ hàm này. Thêm test chứng minh hai chế độ không thấy ký ức của nhau.
   - Giao Sonnet medium ở phiên sau.
+
+## Yêu cầu mới của chủ dự án (12/12): cảm xúc chung theo server
+
+**Phạm vi:** chỉ kênh Semi-Private và Community. Tuyệt đối không áp dụng cho Private.
+
+**Mục tiêu**
+- Chisa bị trêu ở Community thì sang Semi-Private vẫn đang giận.
+- Footer hiển thị cảm xúc chung.
+
+**Ràng buộc**
+- Tách hai bộ `joy`, `sadness`, `irritation`, `shyness`, `curiosity`, `comfort`: bộ **chung** theo server, và bộ **riêng** theo từng người.
+- Cảm xúc chung không bao giờ làm thay đổi chỉ số riêng của người khác. Ví dụ A quát thì trust và attachment của Chisa với B không đổi.
+- Chung và riêng phải ăn khớp: A quát làm Chisa giận, B vẫn dỗ được để Chisa vui trở lại.
+
+**Việc tiếp**
+1. Giao agent Opus nghiên cứu và đề xuất thiết kế. Các điểm cần giải quyết:
+   - quy tắc ai được làm thay đổi bộ chung, bộ riêng; tác động chéo;
+   - quy tắc lắng dịu (decay);
+   - chống một người kéo tâm trạng cả server (giới hạn đóng góp mỗi người);
+   - quy tắc chọn tư thế "giận chung nhưng không giận Senpai" (dựa trên cause-first posture);
+   - ảnh hưởng tới mức thân mật;
+   - hiển thị footer;
+   - mở rộng Suite B cho kịch bản nhiều người.
+2. Sửa SRS (EMO-*, CONV-005) và ADR-0010 khi chủ dự án duyệt.
+3. Code bằng Sonnet. Kiểm tra bằng test thuộc tính (property test): chỉ số riêng của B bất biến trước hành vi của A.
+
+**Liên quan:** không khí phòng hiện có (`app/domain/services/community/ambient_manager.py`) đang khoá theo (guild, kênh), và docstring ghi "cấp server" lệch với code.
