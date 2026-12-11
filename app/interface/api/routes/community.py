@@ -10,7 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.dependencies import get_chat_engine, get_clear_community_memory_use_case
+from app.application.dependencies import (
+    get_chat_engine,
+    get_clear_community_memory_use_case,
+    get_uploaded_image_service,
+)
 from app.application.security.authorization import AuthorizationError, AuthorizationPolicy
 from app.domain.entities.community import CommunityMessage
 from app.domain.interfaces.llm_provider import LLMRateLimitError, LLMTimeoutError
@@ -24,6 +28,7 @@ from app.interface.api.dependencies.chat_admission import (
     deny_workload_account_target,
 )
 from app.interface.api.dependencies.security import CurrentPrincipal, require_scope
+from app.interface.api.schemas.attachments import signed_attachment_manifests
 from app.interface.api.schemas.community import CommunityChatRequest, CommunityChatResponse
 from app.shared.utils.user_identity import normalize_user_id
 
@@ -109,7 +114,9 @@ async def community_chat_endpoint(
         reply_text = execution.reply_text
         updated_emotions = execution.emotions
         images_processed = execution.images_processed
-        attached_images = execution.attached_images
+        attached_images = signed_attachment_manifests(
+            execution.attached_images, get_uploaded_image_service()
+        )
         citation_ids = execution.citation_ids
         await session.commit()
 

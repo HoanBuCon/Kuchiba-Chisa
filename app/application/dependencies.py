@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.chat_turns import AdvancedTurnService
 from app.application.entity_images import IMAGE_ROUTE_PREFIX, EntityImageService
-from app.application.security.signed_image_url import ImageUrlSigner
+from app.application.security.signed_image_url import UPLOAD_DOMAIN_TAG, ImageUrlSigner
+from app.application.uploaded_images import UPLOAD_ROUTE_PREFIX, UploadedImageService
 from app.config.settings import settings
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
 from app.domain.interfaces.llm_provider import BaseLLMAdapter
@@ -793,6 +794,19 @@ def get_entity_image_service() -> EntityImageService:
         FileImageVault(Path(settings.INGESTION_DATA_DIR)),
         ImageUrlSigner(settings.SECRET_KEY, settings.IMAGE_URL_TTL_SECONDS),
         IMAGE_ROUTE_PREFIX,
+    )
+
+
+@lru_cache(maxsize=1)
+def get_uploaded_image_service() -> UploadedImageService:
+    """Signed links for user uploads; the stored /static/uploads URLs stay valid input."""
+    return UploadedImageService(
+        Path(settings.VISION_LOCAL_STORAGE_DIR),
+        ImageUrlSigner(
+            settings.SECRET_KEY, settings.IMAGE_URL_TTL_SECONDS, domain_tag=UPLOAD_DOMAIN_TAG
+        ),
+        settings.VISION_STORAGE_BASE_URL,
+        UPLOAD_ROUTE_PREFIX,
     )
 
 

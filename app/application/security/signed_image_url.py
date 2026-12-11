@@ -9,13 +9,19 @@ from collections.abc import Callable
 
 # Separates this use of the shared secret from every other signature made with it.
 DOMAIN_TAG = b"entity-image-url-v1"
+# A link for one resource kind never verifies for another, even under the same secret.
+UPLOAD_DOMAIN_TAG = b"user-upload-url-v1"
 
 
 class ImageUrlSigner:
     def __init__(
-        self, secret: str, ttl_seconds: int, clock: Callable[[], float] = time.time
+        self,
+        secret: str,
+        ttl_seconds: int,
+        clock: Callable[[], float] = time.time,
+        domain_tag: bytes = DOMAIN_TAG,
     ) -> None:
-        self._key = hmac.new(secret.encode("utf-8"), DOMAIN_TAG, hashlib.sha256).digest()
+        self._key = hmac.new(secret.encode("utf-8"), domain_tag, hashlib.sha256).digest()
         self._ttl = ttl_seconds
         self._clock = clock
 

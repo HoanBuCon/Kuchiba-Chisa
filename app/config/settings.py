@@ -121,6 +121,8 @@ class Settings(BaseSettings):
     VISION_MAX_IMAGE_URL_CHARS: int = Field(default=2_048, ge=64, le=16_384)
     VISION_MAX_TOTAL_DECODED_BYTES: int = Field(default=40 * 1024 * 1024, ge=1_024)
     API_MAX_REQUEST_BODY_BYTES: int = Field(default=60 * 1024 * 1024, ge=1_024)
+    # Lifts the Discord CDN allowlist for image URLs; never allowed in production (SEC-05).
+    VISION_ALLOW_ALL_DOMAINS: bool = False
     VISION_STORAGE_MAX_MB: int = 1024
     VISION_STORAGE_BACKEND: str = "local"  # "local" | "s3" | "r2" | "minio" | "cloudinary"
     VISION_LOCAL_STORAGE_DIR: str = "app/static/uploads"
@@ -486,6 +488,8 @@ class Settings(BaseSettings):
             raise ValueError("LOG_UNSAFE_CONTENT_DEBUG is only allowed in development")
         self._validate_turnstile()
         if self.is_prod:
+            if self.VISION_ALLOW_ALL_DOMAINS:
+                raise ValueError("VISION_ALLOW_ALL_DOMAINS must be disabled in production")
             protected_secrets = (
                 self.SECRET_KEY,
                 self.JWT_SECRET,
