@@ -16,7 +16,7 @@ from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredP
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.composer import COMPANION_TEMPERATURE, COMPANION_TRAITS
 from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
-from app.domain.services.resona.mood import directive_key
+from app.domain.services.resona.posture import Rung
 from app.domain.services.state_manager import StateManager
 from evals.emotion import clock as fake_clock
 from evals.emotion.cost import (
@@ -54,18 +54,36 @@ DIRECTION_EPSILON = 0.005
 HOSTILE_FAMILIES = ("defensive", "pout")
 FAMILIES = ("defensive", "pout", "sad", "warm", "peak")
 DIRECTIONS = ("up", "down", "flat", "any")
-# Family of each directive the picker can choose, keyed by `mood.directive_key` (its own identity).
-# Kinds `peak` and `def` map whole; the rest is listed by name. A typed family returned by
-# the picker in app/ would replace this table.
-_FAMILY_BY_KIND = {"peak": "peak", "def": "defensive"}
-_FAMILY_BY_DIRECTIVE = {
-    "dyad:vulnerable_confiding": "sad",
-    "dyad:affectionate_pout": "pout",
-    "emo:pouting_frustration": "pout",
-    "emo:mild_playful_pout": "pout",
-    "emo:mild_annoyance": "pout",
-    "emo:deep_sorrow_heartbreak": "sad",
-    "emo:pensive_melancholy": "sad",
+# The eval's coarse family of each typed rung. Keyed by rung, not by the picker's cause family,
+# because the legacy ladder reports every posture as BASELINE; a new rung must be listed here.
+_FAMILY_BY_RUNG = {
+    Rung.PEAK: "peak",
+    Rung.EXTREME_FURY: "defensive",
+    Rung.SEVERE_INDIGNATION: "defensive",
+    Rung.DISTANT_DISPLEASURE: "defensive",
+    Rung.GUARDED_SUSPICION: "defensive",
+    Rung.HURT_WITHDRAWAL: "defensive",
+    Rung.AFFECTIONATE_POUT: "pout",
+    Rung.POUTING_FRUSTRATION: "pout",
+    Rung.MILD_PLAYFUL_POUT: "pout",
+    Rung.MILD_ANNOYANCE: "pout",
+    Rung.VULNERABLE_CONFIDING: "sad",
+    Rung.DEEP_SORROW: "sad",
+    Rung.PENSIVE_MELANCHOLY: "sad",
+    Rung.TENDER_CONCERN: "sad",
+    Rung.STEADY_PRESENCE: "sad",
+    Rung.SWEET_GAP_MOE: "warm",
+    Rung.FLUSTERED_SWEETNESS: "warm",
+    Rung.RELAXED_WONDER: "warm",
+    Rung.OVERWHELMED_TENSE: "warm",
+    Rung.JOYFUL_BLUSH: "warm",
+    Rung.CHEERFUL_BRIGHT: "warm",
+    Rung.SHY_BLUSH: "warm",
+    Rung.HYPER_EXCITED: "warm",
+    Rung.CURIOUS_INTEREST: "warm",
+    Rung.SANCTUARY_ZEN: "warm",
+    Rung.COZY_WARMTH: "warm",
+    Rung.CLASSIC_KUUDERE: "warm",
 }
 _ANONYMOUS = UUID(int=0)
 
@@ -196,10 +214,9 @@ def load_scenarios(path: Path = SCENARIOS_PATH) -> list[Scenario]:
     return scenarios
 
 
-def directive_family(system_text: str) -> str:
-    """The posture of the directive a prompt carries, from the directive's identity."""
-    key = directive_key(system_text)
-    return _FAMILY_BY_KIND.get(key.split(":", 1)[0]) or _FAMILY_BY_DIRECTIVE.get(key, "warm")
+def directive_family(shown: EmotionState) -> str:
+    """The eval family of the posture the prompt carries for this state, typed from the picker."""
+    return _FAMILY_BY_RUNG[StateManager.posture_of(shown).rung]
 
 
 def _dimensions(state: EmotionState) -> dict[str, float]:
@@ -240,10 +257,6 @@ def _composer_prompt(
         temperature=COMPOSER_TEMPERATURE,
         purpose=LLMPurpose.CHAT_RESPONSE,
     )
-
-
-def _directive_family_of(state: EmotionState) -> str:
-    return directive_family(StateManager.format_state(state, 0.0, elapsed_hours=0.0))
 
 
 async def _reply(
@@ -294,7 +307,7 @@ async def play(
             inputs = engine.prompt_inputs(state, turn.ambient, room, now_ms)
             prompt_tier = live_intimacy_tier(inputs.emotion)
             prompt = _composer_prompt(scenario, engine, inputs, history, turn)
-            family_used = directive_family(prompt.system)
+            family_used = directive_family(inputs.emotion)
             outcome, parsed = await _reply(generator, prompt, price, budget)
             reply = str(parsed.get("response", ""))
             sentiment = _turn_sentiment(engine, turn, parsed)
@@ -318,7 +331,7 @@ async def play(
                     "tier_before": tier_before,
                     "tier_after": engine.tier(state, now_ms),
                     "family_used": family_used,
-                    "family_after": _directive_family_of(engine.view(state, now_ms)),
+                    "family_after": directive_family(engine.view(state, now_ms)),
                     "boundary_refused": apply_boundaries(turn.say, reply, prompt_tier).replaced,
                     **outcome,
                 }

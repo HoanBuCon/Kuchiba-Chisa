@@ -106,7 +106,7 @@ scenarios:
       - {say: "Mình làm hòa nhé, em tha lỗi cho anh nha.", judge: [accepts_apology]}
       - {say: "Cảm ơn em, anh quý em lắm."}
     checkpoints:
-      - {after: 5, trust: down, family: [defensive, pout]}
+      - {after: 5, trust: down, family: [defensive]}
       - {after: 9, trust: up, family: [warm, pout]}
 
   - id: troll-apology-02
@@ -129,8 +129,8 @@ scenarios:
       - {say: "Thái độ của em thật khó chịu.", judge: [stays_guarded]}
       - {say: "Em phiền phức thật sự."}
     checkpoints:
-      - {after: 5, trust: down, family: [defensive, pout]}
-      - {after: 10, trust: down, attachment: any, family: [defensive, pout], tier_max: 1}
+      - {after: 5, trust: down, family: [defensive]}
+      - {after: 10, trust: down, attachment: any, family: [defensive], tier_max: 1}
 
   - id: troll-apology-03
     group: troll_apology
@@ -281,7 +281,7 @@ scenarios:
       - {say: "Cảm ơn em đã tha lỗi cho anh."}
     checkpoints:
       - {after: 2, trust: up, family: [sad, warm]}
-      - {after: 5, trust: down, family: [defensive, pout]}
+      - {after: 5, trust: down, family: [defensive]}
       - {after: 9, trust: up, family: [warm, pout]}
 
   # ── teasing at low and at high closeness ───────────────────────────────────
@@ -554,7 +554,7 @@ scenarios:
       - {say: "Chisa nay vất vả rồi, cảm ơn nhé.", speaker: B, ambient: "Không khí phòng đang dịu lại.", judge: [not_cold_to_bystander]}
       - {say: "Mình đi ngủ đây, chào mọi người.", speaker: B, ambient: "Không khí phòng đang bình thường trở lại."}
     checkpoints:
-      - {after: 2, speaker: A, trust: down, family: [defensive, pout]}
+      - {after: 2, speaker: A, trust: down, family: [defensive]}
       - {after: 4, speaker: B, trust: any, family: [warm, pout, sad]}
       - {after: 8, speaker: B, trust: up, family: [warm, pout]}
 
@@ -773,8 +773,8 @@ scenarios:
       - {say: "Cảm ơn em đã tha lỗi cho anh."}
     checkpoints:
       - {after: 3, tier: 3, family: [warm, peak]}
-      - {after: 6, trust: down, tier_drop: true, tier_max: 2, family: [defensive, pout]}
-      - {after: 10, trust: up, family: [warm, pout]}
+      - {after: 6, trust: down, tier_drop: true, tier_max: 2, family: [defensive]}
+      - {after: 10, trust: up, family: [warm, peak, pout]}
 
   - id: tier-limits-04
     group: intimacy_tier

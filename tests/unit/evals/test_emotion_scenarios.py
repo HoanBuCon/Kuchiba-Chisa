@@ -11,7 +11,6 @@ import pytest
 from app.application.security.json_schema import validate_structured_output
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMResponse, StructuredPrompt
-from app.domain.services.state_manager import StateManager
 from evals.emotion import clock as fake_clock
 from evals.emotion import cost, engines, scenarios
 from evals.emotion.scenarios import Scenario
@@ -146,10 +145,10 @@ def test_intimacy_tier_follows_trust_and_attachment_and_drops_when_angry(
     assert scenarios.intimacy_tier(trust, attachment, irritation) == tier
 
 
-def test_directive_family_is_read_from_the_prompt_the_state_produces() -> None:
+def test_directive_family_is_read_from_the_posture_the_state_produces() -> None:
     def family(**values: float) -> str:
         state = EmotionState(user_id=__import__("uuid").UUID(int=1), **values)
-        return scenarios.directive_family(StateManager.format_state(state, 0.0))
+        return scenarios.directive_family(state)
 
     assert family(trust=0.95, attachment=0.95) == "peak"
     assert family(irritation=0.8, trust=0.3) == "defensive"
@@ -179,9 +178,7 @@ def test_scenarios_played_side_by_side_keep_their_own_time() -> None:
     first_lore_line = _all()["week-lore-02"].turns[0].say
     assert lore[0]["before"]["trust"] == 0.5
     assert not any(
-        "[GẶP LẠI SAU" in p.system
-        for p in generator.prompts
-        if p.user_message == first_lore_line
+        "[GẶP LẠI SAU" in p.system for p in generator.prompts if p.user_message == first_lore_line
     )
 
 

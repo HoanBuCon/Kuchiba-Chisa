@@ -1,39 +1,23 @@
 """Suite B fidelity fixes: directive family, companion profile, seeded peaks, judge context."""
 
 import asyncio
-import itertools
 import json
 from typing import Any
 from uuid import UUID
+
+import pytest
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMResponse
 from app.domain.services.knowledge.composer import COMPANION_TRAITS
 from app.domain.services.persona_loader import persona_loader
-from app.domain.services.resona.mood import directive_key
-from app.domain.services.state_manager import StateManager
+from app.domain.services.resona.posture import Rung
 from evals.emotion import clock as fake_clock
 from evals.emotion import cost, engines, judge, scenarios
 from evals.emotion.scenarios import Scenario
 from evals.persona import CHARACTER_RUBRIC, RUBRIC
 
 NEUTRAL = {"reaction": "neutral", "user_stance": "neutral", "intensity": 0.3, "variance": 0.0}
-LEVELS = (0.0, 0.25, 0.5, 0.65, 0.75, 0.95)
-# Directives that default to warm on purpose; a new one must be listed here or in the table.
-WARM_DIRECTIVES = {
-    "dyad:sweet_gap_moe",
-    "dyad:flustered_sweetness",
-    "dyad:relaxed_wonder",
-    "emo:joyful_blush_sweet_fondness",
-    "emo:cheerful_bright",
-    "emo:shy_blush_logic_masking_b3",
-    "emo:hyper_excited_intellectual_explorer_c4",
-    "emo:curious_intellectual_interest_c2_c3",
-    "emo:absolute_havoc_sanctuary_zen_s4",
-    "emo:cozy_warmth_s3",
-    "emo:overwhelmed_tense_s1",
-    "base:classic_kuudere",
-}
 
 
 class FakeComposer:
@@ -71,8 +55,7 @@ def _played(scenario_id: str, composer: FakeComposer | None = None):
 
 
 def _prompt_family(**values: float) -> str:
-    state = EmotionState(user_id=UUID(int=1), **values)
-    return scenarios.directive_family(StateManager.format_state(state, 0.0))
+    return scenarios.directive_family(EmotionState(user_id=UUID(int=1), **values))
 
 
 def test_a_dyad_directive_gets_its_own_family_instead_of_warm() -> None:
@@ -82,25 +65,67 @@ def test_a_dyad_directive_gets_its_own_family_instead_of_warm() -> None:
     assert _prompt_family(shyness=0.9, attachment=0.7, trust=0.6) == "warm"
 
 
-def test_every_directive_the_picker_can_choose_has_a_deliberate_family() -> None:
-    seen: set[str] = set()
-    for trust, attachment, irritation, sadness, joy, shyness in itertools.product(LEVELS, repeat=6):
-        state = EmotionState(
-            user_id=UUID(int=1),
-            trust=trust,
-            attachment=attachment,
-            irritation=irritation,
-            sadness=sadness,
-            joy=joy,
-            shyness=shyness,
-            curiosity=0.8,
-            comfort=0.8,
-        )
-        seen.add(directive_key(StateManager.format_state(state, 0.0)))
-    by_kind = {key for key in seen if key.split(":", 1)[0] in scenarios._FAMILY_BY_KIND}
-    defaulted = seen - set(scenarios._FAMILY_BY_DIRECTIVE) - by_kind
+def test_every_rung_the_picker_can_choose_has_a_family() -> None:
+    assert set(scenarios._FAMILY_BY_RUNG) == set(Rung)
 
-    assert defaulted <= WARM_DIRECTIVES
+
+def test_the_family_follows_the_v3_posture_when_the_state_is_read_under_its_rules() -> None:
+    hostile = EmotionState(
+        user_id=UUID(int=1), negative_ratio=0.4, irritation=0.5, trust=0.8, attachment=0.4
+    )
+    assert scenarios.directive_family(hostile) == "pout"
+    assert scenarios.directive_family(hostile.read_with(posture_rules=True)) == "defensive"
+    empathic = EmotionState(user_id=UUID(int=1), sadness=0.4, trust=0.5)
+    assert scenarios.directive_family(empathic.read_with(posture_rules=True)) == "sad"
+
+
+def test_the_current_engine_opens_the_reunion_sitting_like_production() -> None:
+    engine = engines.CurrentEngine()
+    clock = fake_clock.FakeClock()
+    state = EmotionState(user_id=UUID(int=1), updated_at=int(clock.now * 1000))
+    seen = []
+    with fake_clock.use_clock(clock):
+        for gap in (48 * 3600.0, 60.0, 3600.0):
+            clock.advance(gap)
+            engine.apply(state, NEUTRAL, message="hi", now_ms=int(clock.now * 1000), room=None)
+            seen.append(state.reunion_messages)
+    assert seen == [1, 2, 0]
+    assert state.reunion_absence_hours == 0.0
+
+
+def test_the_resona_engine_stores_the_reunion_sitting_columns() -> None:
+    engine = engines.ResonaV2Engine()
+    state = EmotionState(user_id=UUID(int=1), updated_at=1)
+    engine.apply(state, engine.script(NEUTRAL), message="hi", now_ms=48 * 3_600_000, room=None)
+    assert state.reunion_messages == 1
+    assert state.reunion_absence_hours == pytest.approx(48.0, abs=0.01)
+
+
+def test_the_fake_clock_drives_the_sitting_note_in_the_second_prompt() -> None:
+    composer = FakeComposer()
+    scenario = Scenario(
+        "sitting",
+        "g",
+        "t",
+        "e",
+        tuple(scenarios.Turn("hi", gap) for gap in (48 * 3600.0, 60.0, 3600.0)),
+        (),
+        start={"trust": 0.9, "attachment": 0.9},
+    )
+    asyncio.run(
+        scenarios.run_scenarios(
+            composer,
+            [scenario],
+            1,
+            engines.CurrentEngine(),
+            cost.FLASH_PRICE,
+            cost.BudgetTracker(25.0),
+        )
+    )
+    first, second, third = (p.system for p in composer.prompts)
+    assert "[GẶP LẠI SAU" in first
+    assert "[VỪA GẶP LẠI SAU" in second
+    assert "GẶP LẠI SAU" not in third
 
 
 def test_the_composer_prompt_carries_the_companion_profile_like_production() -> None:

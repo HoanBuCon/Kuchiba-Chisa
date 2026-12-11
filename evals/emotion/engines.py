@@ -13,7 +13,7 @@ from app.domain.services.community.ambient_manager import AMBIENT_CHANNELS, Ambi
 from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.persona_v2 import CompanionContextBuilder, UserActCompanionContextBuilder
-from app.domain.services.resona import acts
+from app.domain.services.resona import acts, sitting
 from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
 from app.domain.services.resona.turn_update import build_mutation, hold_for_read
 
@@ -100,7 +100,10 @@ class CurrentEngine:
         now_ms: int,
         room: Room | None,
     ) -> None:
-        self._engine.update(state, sentiment_analysis=dict(sentiment))
+        # Read before the engine stamps the new time on the state, as the production stage does.
+        for column, value in sitting.reunion_fields(state, now_ms).items():
+            setattr(state, column, value)
+        self._engine.update(state, sentiment_analysis=dict(sentiment), now_ms=now_ms)
 
     def tier(self, state: EmotionState, now_ms: int) -> int:
         return intimacy_tier(state.trust, state.attachment, state.irritation)
@@ -141,6 +144,10 @@ def store_mutation(
         values["attachment_peak"] = max(stored.attachment_peak, mutation.attachment_peak)
     if mutation.last_directive is not None:
         values["last_directive"] = mutation.last_directive
+    if mutation.reunion_absence_hours is not None:
+        values["reunion_absence_hours"] = mutation.reunion_absence_hours
+    if mutation.reunion_messages is not None:
+        values["reunion_messages"] = mutation.reunion_messages
     values["updated_at"] = max(stored.updated_at, updated_at)
     return replace(stored, **values)
 
@@ -172,7 +179,7 @@ class ResonaV2Engine:
             if room.stored
             else {}
         )
-        blended = replace(shown)
+        blended = shown.read_with(speaker=shown)
         AmbientMoodManager.blend_ambient_into_emotion(blended, ambient, self._weights)
         note = AmbientMoodManager.describe_ambient_mood(
             ambient or None, AmbientMoodManager.SHIFT_LEVELS
