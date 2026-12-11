@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -12,6 +13,10 @@ import jwt
 from app.config.settings import settings
 from app.domain.interfaces.accounts import IAccountTokenIssuer
 from app.domain.value_objects.principal import PrincipalAuthentication, PrincipalContext
+
+# The bot mints 120 s tokens; the margin keeps a leaked secret from forging long-lived ones.
+WORKLOAD_MAX_LIFETIME_SECONDS = 300
+WORKLOAD_CLOCK_SKEW_SECONDS = 60
 
 
 class AuthenticationError(Exception):
@@ -67,17 +72,32 @@ class JwtAuthenticator(IAccountTokenIssuer):
                 algorithms=[settings.JWT_ALGORITHM],
                 audience=settings.JWT_AUDIENCE,
                 issuer=issuer,
-                options={"require": ["exp", "iat", "sub"]},
+                # Workload iat is bounded by _require_short_lived, which tolerates small skew.
+                options={"require": ["exp", "iat", "sub"], "verify_iat": token_use != "workload"},
             )
         except jwt.PyJWTError as error:
             raise AuthenticationError("credential verification failed") from error
 
         if claims.get("token_use") != token_use:
             raise AuthenticationError("credential type changed during verification")
+        if token_use == "workload":
+            self._require_short_lived(claims)
         source = claims.get("source")
         if source != expected_source:
             raise AuthenticationError("credential source is invalid")
         return self._principal_from_claims(claims, str(token_use), expected_source)
+
+    @staticmethod
+    def _require_short_lived(claims: dict[str, Any]) -> None:
+        """The bot signs its own tokens, so Core bounds their lifetime itself (IAM-009)."""
+        issued_at, expires_at = claims.get("iat"), claims.get("exp")
+        numbers = (int, float)
+        if not isinstance(issued_at, numbers) or not isinstance(expires_at, numbers):
+            raise AuthenticationError("workload credential timestamps are invalid")
+        if expires_at - issued_at > WORKLOAD_MAX_LIFETIME_SECONDS:
+            raise AuthenticationError("workload credential lives too long")
+        if issued_at - time.time() > WORKLOAD_CLOCK_SKEW_SECONDS:
+            raise AuthenticationError("workload credential is issued in the future")
 
     def issue_anonymous_web_session(self, subject_id: str) -> str:
         """Issues a short-lived, least-privilege web session signed by this service.

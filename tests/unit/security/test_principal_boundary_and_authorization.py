@@ -17,7 +17,12 @@ from pydantic import ValidationError
 from app.config.settings import settings
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.cache.redis.redis_service import redis_service
-from app.infrastructure.security.jwt_authenticator import AuthenticationError, jwt_authenticator
+from app.infrastructure.security.jwt_authenticator import (
+    WORKLOAD_CLOCK_SKEW_SECONDS,
+    WORKLOAD_MAX_LIFETIME_SECONDS,
+    AuthenticationError,
+    jwt_authenticator,
+)
 from app.interface.api.routes import chat, community
 from app.interface.api.schemas.chat import ChatRequest
 from app.interface.api.schemas.community import CommunityChatRequest
@@ -426,3 +431,50 @@ async def test_anonymous_session_minting_has_bounded_pre_auth_fallback(
     assert first[0] is True
     assert second[0] is True
     assert third[0] is False
+
+
+def _workload_token(*, issued_offset: int, lifetime: int) -> str:
+    now = int(time.time()) + issued_offset
+    claims = {
+        "sub": "discord-user-1",
+        "scopes": ["chat:write"],
+        "token_use": "workload",
+        "source": "discord",
+        "iss": settings.DISCORD_WORKLOAD_JWT_ISSUER,
+        "aud": settings.JWT_AUDIENCE,
+        "iat": now,
+        "exp": now + lifetime,
+    }
+    return jwt.encode(claims, settings.DISCORD_WORKLOAD_JWT_SECRET, algorithm="HS256")
+
+
+def test_workload_token_with_the_bots_lifetime_is_accepted() -> None:
+    principal = jwt_authenticator.authenticate_token(_workload_token(issued_offset=0, lifetime=120))
+
+    assert principal.kind == "workload"
+
+
+def test_workload_token_at_the_lifetime_ceiling_is_accepted() -> None:
+    token = _workload_token(issued_offset=0, lifetime=WORKLOAD_MAX_LIFETIME_SECONDS)
+
+    assert jwt_authenticator.authenticate_token(token).kind == "workload"
+
+
+def test_workload_token_living_longer_than_the_ceiling_is_rejected() -> None:
+    token = _workload_token(issued_offset=0, lifetime=WORKLOAD_MAX_LIFETIME_SECONDS + 1)
+
+    with pytest.raises(AuthenticationError):
+        jwt_authenticator.authenticate_token(token)
+
+
+def test_workload_token_issued_far_in_the_future_is_rejected() -> None:
+    token = _workload_token(issued_offset=WORKLOAD_CLOCK_SKEW_SECONDS + 30, lifetime=120)
+
+    with pytest.raises(AuthenticationError):
+        jwt_authenticator.authenticate_token(token)
+
+
+def test_workload_token_issued_within_clock_skew_is_accepted() -> None:
+    token = _workload_token(issued_offset=WORKLOAD_CLOCK_SKEW_SECONDS - 30, lifetime=120)
+
+    assert jwt_authenticator.authenticate_token(token).kind == "workload"

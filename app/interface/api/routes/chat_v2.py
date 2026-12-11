@@ -24,7 +24,6 @@ from app.application.chat_turns import (
     TurnRequest,
 )
 from app.application.dependencies import (
-    get_chat_admission_control,
     get_chat_turn_runtime,
     get_clear_user_memory_use_case,
     get_entity_image_service,
@@ -47,6 +46,7 @@ from app.domain.services.core_memory import CoreMemory
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
+from app.infrastructure.logging.logger import get_logger
 from app.interface.api.dependencies.chat_admission import (
     Admission,
     admit_chat,
@@ -60,9 +60,10 @@ from app.interface.middlewares.observability import mark_stream_first_token
 CHANNEL_ADMIN_SCOPE = "channel:mode:admin"
 COMMUNITY_SCOPE = "community:write"
 router = APIRouter(tags=["Chat v2"])
-Writer = Annotated[PrincipalContext, Depends(require_scope("chat:write"))]
+log = get_logger(__name__)
 ChannelAdmin = Annotated[PrincipalContext, Depends(require_scope(CHANNEL_ADMIN_SCOPE))]
 Chatter = Annotated[frozenset[Permission], Depends(require_permission(Permission.CHAT_WRITE))]
+CODE_INTERNAL_ERROR = "internal_error"
 CODE_NOT_ENTITLED = "mode_not_entitled"
 CODE_CAPPED_BY_CHANNEL = "mode_capped_by_channel"
 MAX_MESSAGE_CHARS = 4000
@@ -300,6 +301,21 @@ def _require_member(principal: PrincipalContext) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account required")
 
 
+async def _owner_principal(
+    principal: Annotated[PrincipalContext, Depends(require_scope("chat:write"))],
+    admission: Admission,
+    # Function scope closes the session before a stream starts, so no connection is held open.
+    session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],
+) -> PrincipalContext:
+    """A Discord workload credential never acts for a registered web account (IAM-009)."""
+    await deny_workload_account_target(admission, session, principal, principal.subject_id)
+    return principal
+
+
+# Every route that acts for an owner takes this one, so the boundary cannot be skipped per route.
+Writer = Annotated[PrincipalContext, Depends(_owner_principal)]
+
+
 def _enabled() -> None:
     if not settings.CHAT_V2_ENABLED:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
@@ -321,7 +337,8 @@ async def _require_human_for_guest_first_turn(
         return
     if body.thread_id is not None:
         runtime = await get_chat_turn_runtime()
-        if await runtime.threads.recent_turns(body.thread_id, 1):
+        owned = await runtime.threads.get(body.thread_id, _owner(principal)) is not None
+        if owned and await runtime.threads.recent_turns(body.thread_id, 1):
             return
     await enforce_human_check(http_request, check)
 
@@ -338,8 +355,14 @@ async def create_turn(
     permissions: Chatter,
 ) -> StreamingResponse:
     community = _community_request(principal, body.community)
-    reservation = await admit_chat(admission, principal, http_request)
     runtime = await get_chat_turn_runtime()
+    # Ownership is settled before the quota is charged, so a wrong thread id costs nothing.
+    if (
+        body.thread_id is not None
+        and await runtime.threads.get(body.thread_id, _owner(principal)) is None
+    ):
+        raise _not_found()
+    reservation = await admit_chat(admission, principal, http_request)
     request = TurnRequest(
         owner=_owner(principal),
         channel=principal.source,
@@ -359,12 +382,6 @@ async def create_turn(
         if body.reference
         else None,
     )
-    if (
-        body.thread_id is not None
-        and await runtime.threads.get(body.thread_id, _owner(principal)) is None
-    ):
-        raise _not_found()
-
     charge = _QuotaCharge(admission, reservation)
 
     async def events() -> AsyncIterator[str]:
@@ -386,6 +403,11 @@ async def create_turn(
                 EVENT_FAILED,
                 {"code": type(error).__name__, "message": TURN_BUSY if busy else TURN_FAILED},
             )
+        except Exception as error:  # noqa: BLE001 - any failure must still close the stream
+            # Anything unexpected still ends the stream cleanly and gives the quota back (REL-007).
+            log.error("Chat turn stream failed", error_type=type(error).__name__)
+            await charge.refund()
+            yield _sse(EVENT_FAILED, {"code": CODE_INTERNAL_ERROR, "message": TURN_FAILED})
         except (asyncio.CancelledError, GeneratorExit):
             # The client left; a turn that was never stored gave it nothing to keep (REL-007).
             await charge.refund_unless_kept()
@@ -613,12 +635,10 @@ async def clear_channel_memory(
     principal: Writer,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     clear_use_case: Annotated[Any, Depends(get_clear_user_memory_use_case)],
-    admission: Annotated[Any, Depends(get_chat_admission_control)],
 ) -> Response:
     """Discord `/clear`: erases everything filed under this (guild, user) or DM, no other scope."""
     if principal.kind != WORKLOAD_KIND:
         raise _not_found()
-    await deny_workload_account_target(admission, session, principal, principal.subject_id)
     result = await clear_use_case.execute(session, _owner(principal))
     if result["status"] != "completed":
         return Response(status_code=status.HTTP_202_ACCEPTED)
