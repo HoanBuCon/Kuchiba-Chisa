@@ -8,15 +8,19 @@ from uuid import UUID
 import pytest
 
 from app.domain.entities.emotion import EmotionState
-from app.domain.interfaces.llm_provider import LLMResponse
+from app.domain.interfaces.llm_provider import LLMPurpose, LLMResponse
+from app.domain.services.emotion_engine import EmotionEngine
+from app.domain.services.emotion_labeller import LABELLER_SYSTEM, labeller_prompt
 from app.domain.services.knowledge.composer import COMPANION_TRAITS
 from app.domain.services.persona_loader import persona_loader
 from app.domain.services.resona.posture import Rung
+from app.domain.services.resona.turn_update import TurnFlags, appraised_view, pick_directive
 from evals.emotion import clock as fake_clock
 from evals.emotion import cost, engines, judge, resume, scenarios
 from evals.emotion.scenarios import Scenario
 from evals.persona import CHARACTER_RUBRIC, RUBRIC
 
+FLAGS = TurnFlags(decay_on_read=True, relationship_on=True, mood_on=True)
 NEUTRAL = {"reaction": "neutral", "user_stance": "neutral", "intensity": 0.3, "variance": 0.0}
 
 
@@ -389,3 +393,150 @@ def test_the_first_insult_turn_asks_what_the_engine_can_do() -> None:
 
     assert first_insult.judge == ("first_insult_answered",)
     assert all(scenario.turns[i].judge == ("tier_fit_angry",) for i in (4, 5, 6))
+
+
+# --- Suite B labels before it replies, as production does (appraise-before-reply) ---------
+
+
+class RecordingLLM:
+    """Labels every message with `act`, answers every reply, and remembers the order of calls."""
+
+    def __init__(self, act: str = "rude", strength: str = "high") -> None:
+        self.label = {"user_act": act, "strength": strength}
+        self.prompts: list[Any] = []
+
+    async def generate(self, prompt: Any) -> LLMResponse:
+        self.prompts.append(prompt)
+        labelling = prompt.purpose is LLMPurpose.EMOTION_LABELLING
+        return LLMResponse(
+            raw_content="{}",
+            parsed=self.label if labelling else {"response": "Dạ~"},
+            input_tokens=700,
+            output_tokens=20,
+        )
+
+    def purposes(self) -> list[LLMPurpose]:
+        return [prompt.purpose for prompt in self.prompts]
+
+
+def _insult_scenario() -> Scenario:
+    say = ("Mày ngu quá", "Đồ rác", "Im đi", "Thôi đi", "Chán", "Ừ", "Ờ", "Hừ")
+    return Scenario(
+        "insult",
+        "g",
+        "t",
+        "e",
+        tuple(scenarios.Turn(text, 30.0) for text in say),
+        (),
+        start={"trust": 0.9, "attachment": 0.8},
+    )
+
+
+def _play_resona(scenario: Scenario, llm: RecordingLLM):
+    records, _ = asyncio.run(
+        scenarios.run_scenarios(
+            llm, [scenario], 1, engines.ResonaV2Engine(), cost.FLASH_PRICE, cost.BudgetTracker(25.0)
+        )
+    )
+    return records
+
+
+def test_the_label_call_comes_before_the_reply_on_every_turn() -> None:
+    llm = RecordingLLM()
+
+    _play_resona(_insult_scenario(), llm)
+
+    pair = [LLMPurpose.EMOTION_LABELLING, LLMPurpose.CHAT_RESPONSE]
+    assert llm.purposes() == pair * 8
+
+
+def test_the_label_prompt_is_production_s_persona_free_labeller() -> None:
+    llm = RecordingLLM()
+
+    _play_resona(_insult_scenario(), llm)
+
+    first, second = llm.prompts[0], llm.prompts[2]
+    assert first.system == LABELLER_SYSTEM
+    assert "Mày ngu quá" in first.user_message
+    assert "previous_assistant_turn" not in first.user_message
+    assert "previous_assistant_turn" in second.user_message
+    assert first.response_schema == labeller_prompt("x").response_schema
+
+
+def test_the_prompt_already_carries_the_posture_of_the_turns_own_label() -> None:
+    records = _play_resona(_insult_scenario(), RecordingLLM("rude", "high"))
+
+    first = records[0]
+    assert first["family_used"] == first["family_after"]
+    assert first["family_used"] in scenarios.HOSTILE_FAMILIES
+    assert records[0]["sentiment"] == {"user_act": "rude", "strength": "high"}
+
+
+def test_the_harness_prompt_uses_the_production_preview_of_the_label() -> None:
+    llm = RecordingLLM("rude", "high")
+    scenario = _insult_scenario()
+    state = scenarios._new_state(scenario, fake_clock.FakeClock())
+    now_ms = int((fake_clock.START_EPOCH_SECONDS + 30.0) * 1000)
+    engine = engines.ResonaV2Engine()
+
+    shown = engine.prompt_inputs(state, None, None, now_ms, llm.label, "Mày ngu quá").emotion
+    expected = appraised_view(
+        EmotionEngine(), state, llm.label, FLAGS, now_ms=now_ms, message="Mày ngu quá"
+    )
+
+    assert pick_directive(shown) == pick_directive(expected)
+    assert pick_directive(shown) != pick_directive(engine.view(state, now_ms))
+
+
+def test_a_scripted_label_costs_no_call_and_a_failed_label_leaves_the_state_alone() -> None:
+    scripted = Scenario(
+        "s",
+        "g",
+        "t",
+        "e",
+        tuple(
+            scenarios.Turn("hi", 30.0, sentiment={"user_act": "chitchat", "strength": "low"})
+            for _ in range(8)
+        ),
+        (),
+    )
+    llm = RecordingLLM()
+
+    records = _play_resona(scripted, llm)
+
+    assert set(llm.purposes()) == {LLMPurpose.CHAT_RESPONSE}
+    assert {r["sentiment_source"] for r in records} == {"scripted"}
+    assert all(r["label_seconds"] is None for r in records)
+
+
+def test_a_label_that_cannot_be_read_changes_nothing_and_is_marked() -> None:
+    class Garbled(RecordingLLM):
+        def __init__(self) -> None:
+            super().__init__()
+            self.label = {"user_act": "flirt"}
+
+    records = _play_resona(_insult_scenario(), Garbled())
+
+    assert {r["sentiment_source"] for r in records} == {"failed"}
+    assert all(r["sentiment"] is None for r in records)
+    assert records[-1]["after"]["irritation"] <= records[0]["before"]["irritation"] + 1e-9
+
+
+def test_each_record_carries_the_latency_of_both_calls_and_no_content() -> None:
+    records = _play_resona(_insult_scenario(), RecordingLLM())
+
+    assert all(r["label_seconds"] >= 0 and r["reply_seconds"] >= 0 for r in records)
+    assert all(r["label_usd"] > 0 for r in records)
+
+
+def test_the_estimate_adds_one_label_call_per_unscripted_turn() -> None:
+    scenario = _insult_scenario()
+    price = cost.FLASH_PRICE
+
+    current = scenarios.estimate_usd([scenario], 2, price, engines.CurrentEngine())
+    labelled = scenarios.estimate_usd([scenario], 2, price, engines.ResonaV2Engine())
+
+    assert current[0] == 16
+    assert labelled[0] == 32
+    assert scenarios._label_estimate([scenario], 2, price, engines.ResonaV2Engine(), ())[1] > 0
+    assert scenarios._label_estimate([scenario], 2, price, engines.CurrentEngine(), ()) == (0, 0.0)

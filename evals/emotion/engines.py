@@ -12,12 +12,19 @@ from app.domain.entities.emotion import EmotionState
 from app.domain.services.community.ambient_manager import AMBIENT_CHANNELS, AmbientMoodManager
 from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.emotion_engine import EmotionEngine
-from app.domain.services.persona_v2 import CompanionContextBuilder, UserActCompanionContextBuilder
+from app.domain.services.persona_v2 import CompanionContextBuilder, LabelledCompanionContextBuilder
 from app.domain.services.resona import acts, sitting
 from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
-from app.domain.services.resona.turn_update import apply_in_memory, build_mutation, hold_for_read
+from app.domain.services.resona.turn_update import (
+    TurnFlags,
+    apply_in_memory,
+    appraised_view,
+    build_mutation,
+)
 
 _ANONYMOUS = UUID(int=0)
+# Every RESONA flag on, as the beta deployment runs them.
+_FLAGS = TurnFlags(decay_on_read=True, relationship_on=True, mood_on=True)
 _MS_PER_SECOND = 1000
 
 
@@ -49,11 +56,19 @@ class Engine(Protocol):
 
     name: str
     builder: type[ContextBuilder]
+    # True when a separate call labels the message before the reply, as production does.
+    labels_first: bool
 
     def view(self, state: EmotionState, now_ms: int) -> EmotionState: ...
 
     def prompt_inputs(
-        self, state: EmotionState, note: str | None, room: Room | None, now_ms: int
+        self,
+        state: EmotionState,
+        note: str | None,
+        room: Room | None,
+        now_ms: int,
+        sentiment: Mapping[str, Any] | None = None,
+        message: str | None = None,
     ) -> PromptInputs: ...
 
     def script(self, sentiment: Mapping[str, Any]) -> Mapping[str, Any]: ...
@@ -76,6 +91,7 @@ class CurrentEngine:
 
     name = "current"
     builder: type[ContextBuilder] = CompanionContextBuilder
+    labels_first = False
 
     def __init__(self) -> None:
         self._engine = EmotionEngine()
@@ -84,7 +100,13 @@ class CurrentEngine:
         return state
 
     def prompt_inputs(
-        self, state: EmotionState, note: str | None, room: Room | None, now_ms: int
+        self,
+        state: EmotionState,
+        note: str | None,
+        room: Room | None,
+        now_ms: int,
+        sentiment: Mapping[str, Any] | None = None,
+        message: str | None = None,
     ) -> PromptInputs:
         return PromptInputs(state, note)
 
@@ -123,11 +145,12 @@ def ambient_weights() -> dict[str, float]:
 
 class ResonaV2Engine:
     """A turn as production runs it with every RESONA flag on: decay on read, bond, mood,
-    appraisal and the room blend. The model labels `{user_act, strength}`; state moves through
-    `build_mutation`."""
+    appraisal and the room blend. A separate call labels `{user_act, strength}` before the reply,
+    the prompt shows `appraised_view` of it, and state moves through `build_mutation`."""
 
     name = "resona_v2"
-    builder: type[ContextBuilder] = UserActCompanionContextBuilder
+    builder: type[ContextBuilder] = LabelledCompanionContextBuilder
+    labels_first = True
 
     def __init__(self) -> None:
         self._engine = EmotionEngine()
@@ -135,12 +158,20 @@ class ResonaV2Engine:
 
     def view(self, state: EmotionState, now_ms: int) -> EmotionState:
         """Decayed to now, then hysteresis on the directive, as the prompt reads it (EMO-009)."""
-        return hold_for_read(self._engine.decayed(state, now_ms))
+        return appraised_view(self._engine, state, None, _FLAGS, now_ms=now_ms)
 
     def prompt_inputs(
-        self, state: EmotionState, note: str | None, room: Room | None, now_ms: int
+        self,
+        state: EmotionState,
+        note: str | None,
+        room: Room | None,
+        now_ms: int,
+        sentiment: Mapping[str, Any] | None = None,
+        message: str | None = None,
     ) -> PromptInputs:
-        shown = self.view(state, now_ms)
+        shown = appraised_view(
+            self._engine, state, sentiment, _FLAGS, now_ms=now_ms, message=message
+        )
         if room is None:
             return PromptInputs(shown, None)
         ambient = (

@@ -12,6 +12,7 @@ from app.domain.interfaces.llm_provider import (
     LLMFailureClass,
     LLMGatewayError,
     LLMInvalidResponseError,
+    LLMPurpose,
     LLMResponse,
     LLMTimeoutError,
     LLMTokenOverflowError,
@@ -62,9 +63,10 @@ class Scripted:
         result = self._outcome(self.calls)
         if isinstance(result, Exception):
             raise result
+        labelling = prompt.purpose is LLMPurpose.EMOTION_LABELLING
         return LLMResponse(
             raw_content="{}",
-            parsed={"response": "Dạ~", "sentiment": result},
+            parsed=result if labelling else {"response": "Dạ~", "sentiment": result},
             input_tokens=4000,
             output_tokens=150,
         )
@@ -323,7 +325,7 @@ async def test_resona_v2_moves_state_through_production_build_mutation(
     assert records[0]["sentiment"] == _act("affection")
 
 
-async def test_resona_v2_asks_the_model_for_user_act_and_the_current_engine_does_not() -> None:
+async def test_resona_v2_labels_in_its_own_call_and_the_current_engine_in_the_reply() -> None:
     chosen = [scenarios.load_scenarios()[0]]
     v2, current = Scripted(lambda n: _act()), Scripted(lambda n: _act())
     seen: dict[str, list[StructuredPrompt]] = {}
@@ -344,10 +346,13 @@ async def test_resona_v2_asks_the_model_for_user_act_and_the_current_engine_does
             Spy(inner, key), chosen, 1, engine, PRICE, cost.BudgetTracker(25.0), retry=NO_WAIT
         )
 
-    v2_schema = seen["v2"][0].response_schema["properties"]["sentiment"]["properties"]
+    label_call, reply_call = seen["v2"][0], seen["v2"][1]
+    assert label_call.purpose is LLMPurpose.EMOTION_LABELLING
+    assert "user_act" in label_call.response_schema["properties"]
+    assert "sentiment" not in reply_call.response_schema["properties"]
     current_schema = seen["cur"][0].response_schema["properties"]["sentiment"]["properties"]
-    assert "user_act" in v2_schema and "user_stance" not in v2_schema
     assert "user_stance" in current_schema
+    assert all(p.purpose is not LLMPurpose.EMOTION_LABELLING for p in seen["cur"])
 
 
 def test_a_scripted_legacy_label_is_translated_for_resona_v2_only() -> None:
@@ -371,9 +376,11 @@ async def test_a_guild_room_feeds_the_blend_and_the_prompt_note() -> None:
     class Rude:
         async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
             prompts.append(prompt)
+            rude = {"user_act": "rude", "strength": "high"}
+            labelling = prompt.purpose is LLMPurpose.EMOTION_LABELLING
             return LLMResponse(
                 raw_content="{}",
-                parsed={"response": "Dạ", "sentiment": {"user_act": "rude", "strength": "high"}},
+                parsed=rude if labelling else {"response": "Dạ"},
                 input_tokens=100,
                 output_tokens=10,
             )
@@ -383,9 +390,10 @@ async def test_a_guild_room_feeds_the_blend_and_the_prompt_note() -> None:
     )
 
     calm = "Bầu không khí trong phòng chat đang ở trạng thái điềm tĩnh"
-    assert calm in prompts[0].system
-    assert calm not in prompts[-1].system
-    assert "BỐI CẢNH KHÍ SẮC" in prompts[-1].system
+    replies = [p for p in prompts if p.purpose is LLMPurpose.CHAT_RESPONSE]
+    assert calm in replies[0].system
+    assert calm not in replies[-1].system
+    assert "BỐI CẢNH KHÍ SẮC" in replies[-1].system
 
 
 def test_the_in_memory_store_matches_the_simulator_twin_of_the_repository() -> None:
