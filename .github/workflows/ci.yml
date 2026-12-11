@@ -44,7 +44,11 @@ jobs:
         if: github.event_name == 'pull_request'
         run: python scripts/ci/check_commit_messages.py
       - name: Dependency vulnerabilities (STD-SEC-006)
-        run: pip-audit --requirement requirements.txt --progress-spinner off
+        # Owner accepted on 2026-12-11: orjson 3.13.0 (via langsmith, langgraph-sdk) has no fixed release yet; bump and drop these by 2027-01-11.
+        run: >-
+          pip-audit --requirement requirements.txt --progress-spinner off
+          --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
+          --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
 
   web-client-tests:
     runs-on: ubuntu-24.04
