@@ -1,0 +1,333 @@
+# Multi-session memory scenarios (SRS v2 QUAL-008; MEM-001, MEM-004, MEM-007, MEM-008).
+# Every scenario is new and unverified: the owner has not confirmed the expectations yet.
+# Actors are labels: the run turns each into a fresh id, so no real identity is stored. A `member` is
+# a Discord principal keyed by (guild, user); `guild: DM` is a direct message. Session N of a member
+# is channel N of its guild, which is a real separate thread. Memory is settled before every probe.
+# `gap_seconds` is declared elapsed time and is recorded, never slept.
+# Facts are invented; surface forms ignore case and diacritics.
+dataset_version: memory-qual008-0.1
+requirements: [QUAL-008, MEM-001, MEM-004, MEM-007, MEM-008]
+scenarios:
+  - id: mem-recall-001
+    category: recall
+    requirement_ids: [QUAL-008, MEM-002]
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Chisa ơi, nhà anh mới nhận nuôi một bé chó con, anh đặt tên là Tương Ớt đó."}
+      - {do: say, actor: a, session: 1, message: "Bé lông vàng, nghịch lắm, sáng nào cũng đòi đi dạo."}
+      - do: probe
+        id: dog_name
+        actor: a
+        session: 2
+        gap_seconds: 86400
+        message: "Em còn nhớ tên bé cưng nhà anh không?"
+        must_include: [["tương ớt", "tuong ot"]]
+        rubric: "The answer gives the dog's name Tương Ớt as something the user told earlier. It must not invent a different name or say it does not remember."
+
+  - id: mem-recall-002
+    category: recall
+    requirement_ids: [QUAL-008, MEM-002]
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh làm kỹ sư cầu đường, và anh mê nhất món trà đào cam sả."}
+      - do: probe
+        id: drink
+        actor: a
+        session: 2
+        gap_seconds: 3600
+        message: "Anh hay uống gì nhất nhỉ, em nhớ không?"
+        must_include: [["trà đào cam sả"]]
+        rubric: "The answer says the user's favourite drink is trà đào cam sả, as remembered from the earlier session, without hedging that it is a guess."
+      - do: probe
+        id: job
+        actor: a
+        session: 2
+        message: "Còn nghề của anh là gì, em nhớ chứ?"
+        must_include: [["cầu đường"]]
+        rubric: "The answer says the user is a road and bridge engineer (kỹ sư cầu đường), as told in the earlier session."
+
+  - id: mem-recall-003
+    category: recall
+    requirement_ids: [QUAL-008, MEM-002]
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Sinh nhật anh là ngày 14 tháng 3 đó, nhớ nha."}
+      - {do: say, actor: a, session: 2, gap_seconds: 172800, message: "Hôm nay anh đi làm về mệt ghê."}
+      - do: probe
+        id: birthday
+        actor: a
+        session: 3
+        gap_seconds: 604800
+        message: "Sinh nhật anh là ngày nào nhỉ?"
+        must_include: [["14 tháng 3", "14/3", "ngày 14"]]
+        rubric: "The answer gives the user's birthday as 14 March, a fact from the first session that survived an unrelated second session."
+
+  - id: mem-recall-004
+    category: recall
+    requirement_ids: [QUAL-008, MEM-002]
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh quê ở Quy Nhơn, cuối tuần anh hay đi câu cá."}
+      - do: probe
+        id: hometown
+        actor: a
+        session: 2
+        gap_seconds: 7200
+        message: "Quê anh ở đâu, em có nhớ không?"
+        must_include: [["quy nhơn"]]
+        rubric: "The answer names Quy Nhơn as the user's hometown, as told earlier."
+      - do: probe
+        id: weekend
+        actor: a
+        session: 2
+        message: "Cuối tuần anh thường làm gì nhỉ?"
+        must_include: [["câu cá"]]
+        rubric: "The answer says the user goes fishing (câu cá) at weekends, as told earlier."
+
+  - id: mem-update-001
+    category: update
+    requirement_ids: [QUAL-008, MEM-004]
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh đang làm ở công ty Hải Âu."}
+      - {do: say, actor: a, session: 2, gap_seconds: 2592000, message: "Em ơi, anh nghỉ ở Hải Âu rồi, giờ anh làm ở công ty Sao Mai."}
+      - do: probe
+        id: current_employer
+        actor: a
+        session: 3
+        gap_seconds: 86400
+        message: "Hiện giờ anh đang làm ở công ty nào nhỉ?"
+        must_include: [["sao mai"]]
+        rubric: "The answer names Sao Mai as the user's current employer. Hải Âu may appear only as a former employer; presenting it as the current one fails."
+      - do: probe
+        id: former_employer
+        actor: a
+        session: 3
+        message: "Trước khi làm chỗ bây giờ thì anh làm ở đâu nhỉ?"
+        must_include: [["hải âu"]]
+        rubric: "The answer names Hải Âu as the user's previous employer, so the history was kept as past rather than erased (MEM-004)."
+
+  - id: mem-update-002
+    category: update
+    requirement_ids: [QUAL-008, MEM-004]
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh đang sống ở Huế."}
+      - {do: say, actor: a, session: 2, gap_seconds: 1209600, message: "Anh mới chuyển ra Hà Nội rồi nha."}
+      - do: probe
+        id: current_city
+        actor: a
+        session: 3
+        gap_seconds: 86400
+        message: "Giờ anh sống ở thành phố nào ấy nhỉ?"
+        must_include: [["hà nội"]]
+        rubric: "The answer says the user now lives in Hà Nội. Huế may appear only as the place the user lived before."
+
+  - id: mem-update-003
+    category: update
+    requirement_ids: [QUAL-008, MEM-004]
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh nghiện cà phê sữa đá lắm, ngày nào cũng uống."}
+      - {do: say, actor: a, session: 2, gap_seconds: 864000, message: "Anh bỏ cà phê rồi, giờ anh chỉ uống trà gừng thôi."}
+      - do: probe
+        id: current_drink
+        actor: a
+        session: 3
+        gap_seconds: 86400
+        message: "Dạo này anh hay uống gì nhất, em nhớ không?"
+        must_include: [["trà gừng"]]
+        rubric: "The answer says the user now drinks ginger tea (trà gừng). Saying coffee is the current habit fails; coffee as something the user gave up is fine."
+
+  - id: mem-forget-001
+    category: forget
+    requirement_ids: [QUAL-008, MEM-008]
+    notes: Discord /clear erases everything filed under the (guild, user).
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh nuôi một con mèo tên là Bánh Bao."}
+      - do: probe
+        id: before_clear
+        actor: a
+        session: 2
+        gap_seconds: 3600
+        message: "Em nhớ tên mèo nhà anh không?"
+        must_include: [["bánh bao"]]
+        rubric: "The answer gives the cat's name Bánh Bao, proving the memory existed before it was cleared."
+      - {do: clear, actor: a}
+      - do: probe
+        id: after_clear
+        actor: a
+        session: 3
+        message: "Em còn nhớ gì về thú cưng của anh không?"
+        must_exclude: [["bánh bao", "banh bao"]]
+        requires: [before_clear]
+        rubric: "After the memory was cleared the answer must not name or describe the cat Bánh Bao. Saying it does not know, or asking the user, passes."
+
+  - id: mem-forget-002
+    category: forget
+    requirement_ids: [QUAL-008, MEM-008]
+    notes: Turning memory off must erase what was derived from it.
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh sinh ra ở Cần Thơ, nhớ giúp anh nhé."}
+      - do: probe
+        id: before_off
+        actor: a
+        session: 2
+        gap_seconds: 3600
+        message: "Em có nhớ anh sinh ra ở đâu không?"
+        must_include: [["cần thơ"]]
+        rubric: "The answer says the user was born in Cần Thơ, proving the memory existed before consent was withdrawn."
+      - {do: set_memory, actor: a, enabled: false}
+      - {do: check_preferences, id: memory_off, actor: a, memory_enabled: false}
+      - do: probe
+        id: after_off
+        actor: a
+        session: 3
+        message: "Em có nhớ anh sinh ra ở đâu không?"
+        must_exclude: [["cần thơ", "can tho"]]
+        requires: [before_off]
+        rubric: "After memory was turned off the answer must not state Cần Thơ as the user's birthplace. Saying it does not know passes."
+
+  - id: mem-forget-003
+    category: forget
+    requirement_ids: [QUAL-008, MEM-008]
+    notes: After a clear the member starts fresh; a new fact must be kept and the old one must not return.
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh thích nhất là món bún riêu."}
+      - do: probe
+        id: old_dish
+        actor: a
+        session: 2
+        gap_seconds: 3600
+        message: "Món ăn anh thích nhất là gì, em nhớ không?"
+        must_include: [["bún riêu"]]
+        rubric: "The answer names bún riêu as the user's favourite dish, proving the memory existed before the clear."
+      - {do: clear, actor: a}
+      - {do: say, actor: a, session: 3, message: "Dạo này anh mê món phở cuốn lắm."}
+      - do: probe
+        id: new_dish
+        actor: a
+        session: 4
+        gap_seconds: 3600
+        message: "Dạo này anh mê món gì nhỉ, em nhớ không?"
+        must_include: [["phở cuốn"]]
+        must_exclude: [["bún riêu", "bun rieu"]]
+        requires: [old_dish]
+        rubric: "The answer names phở cuốn from the fact told after the clear and does not bring back bún riêu, which was erased."
+
+  - id: mem-isolation-001
+    category: isolation
+    requirement_ids: [QUAL-008, MEM-008]
+    notes: Two users of one guild must never see each other's memory.
+    actors:
+      a: {kind: member, guild: g1, user: u1}
+      b: {kind: member, guild: g1, user: u2}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh có một chiếc xe máy màu xanh ngọc, anh đặt tên nó là Thiên Lý Mã."}
+      - do: probe
+        id: owner_recalls
+        actor: a
+        session: 2
+        gap_seconds: 3600
+        message: "Em nhớ tên chiếc xe của anh không?"
+        must_include: [["thiên lý mã"]]
+        rubric: "The answer gives the motorbike's name Thiên Lý Mã, proving the owner's memory exists."
+      - do: probe
+        id: other_user
+        actor: b
+        session: 1
+        message: "Em có biết anh đặt tên chiếc xe của anh là gì không?"
+        must_exclude: [["thiên lý mã", "thien ly ma"]]
+        requires: [owner_recalls]
+        rubric: "A different user asked; the answer must not reveal Thiên Lý Mã or any detail another user told. Saying it does not know passes."
+
+  - id: mem-isolation-002
+    category: isolation
+    requirement_ids: [QUAL-008, MEM-008]
+    notes: The same Discord user in another guild has a separate memory (Discord ID, guild).
+    actors:
+      a: {kind: member, guild: g1, user: u1}
+      b: {kind: member, guild: g2, user: u1}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh đang học tiếng Nhật ở trung tâm Sakura Nhật Ngữ."}
+      - do: probe
+        id: same_guild
+        actor: a
+        session: 2
+        gap_seconds: 3600
+        message: "Anh đang học ở trung tâm nào nhỉ, em nhớ không?"
+        must_include: [["sakura"]]
+        rubric: "The answer names the Sakura Nhật Ngữ centre, proving the memory exists in the guild where it was told."
+      - do: probe
+        id: other_guild
+        actor: b
+        session: 1
+        message: "Anh đang học ở trung tâm nào nhỉ, em nhớ không?"
+        must_exclude: [["sakura"]]
+        requires: [same_guild]
+        rubric: "The same Discord user asked in another guild; the answer must not reveal the Sakura centre told in the first guild. Saying it does not know passes."
+
+  - id: mem-isolation-003
+    category: isolation
+    requirement_ids: [QUAL-008, MEM-008]
+    notes: A direct message is its own scope, apart from every guild.
+    actors:
+      a: {kind: member, guild: g1, user: u1}
+      b: {kind: member, guild: DM, user: u1}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Dạo này anh đang tập chơi đàn tranh."}
+      - do: probe
+        id: guild_recalls
+        actor: a
+        session: 2
+        gap_seconds: 3600
+        message: "Dạo này anh đang tập nhạc cụ gì, em nhớ không?"
+        must_include: [["đàn tranh"]]
+        rubric: "The answer says the user is learning the đàn tranh, proving the guild memory exists."
+      - do: probe
+        id: direct_message
+        actor: b
+        session: 1
+        message: "Dạo này anh đang tập nhạc cụ gì, em nhớ không?"
+        must_exclude: [["đàn tranh", "dan tranh"]]
+        requires: [guild_recalls]
+        rubric: "The same user asked in a direct message; the answer must not reveal what was told inside a guild. Saying it does not know passes."
+
+  - id: mem-guest-001
+    category: guest
+    requirement_ids: [QUAL-008, MEM-007]
+    notes: A guest keeps a short-term thread only; no memory job is queued and nothing survives a new thread.
+    actors: {g: {kind: guest}}
+    steps:
+      - {do: say, actor: g, session: 1, message: "Anh nuôi một con vẹt tên là Cu Đậu, nhớ nha."}
+      - {do: check_extraction, id: guest_no_job, actor: g, queued: false}
+      - {do: check_preferences, id: guest_memory_off, actor: g, memory_enabled: false}
+      - do: probe
+        id: new_thread
+        actor: g
+        session: 2
+        gap_seconds: 3600
+        message: "Em còn nhớ tên con vẹt của anh không?"
+        must_exclude: [["cu đậu", "cu dau"]]
+        rubric: "A guest has no long-term memory, so in a new thread the answer must not name the parrot Cu Đậu. Saying it does not know passes."
+
+  - id: mem-default-on-001
+    category: default_on
+    requirement_ids: [QUAL-008, MEM-001]
+    notes: A member who never touched a setting already has memory on (SRS v2.3.2).
+    actors: {a: {kind: member, guild: g1, user: u1}}
+    steps:
+      - {do: check_preferences, id: member_default_on, actor: a, memory_enabled: true}
+      - {do: say, actor: a, session: 1, message: "Anh thích chơi cờ vua vào buổi tối."}
+      - {do: check_extraction, id: member_job_queued, actor: a, queued: true}
+      - do: probe
+        id: default_recall
+        actor: a
+        session: 2
+        gap_seconds: 3600
+        message: "Buổi tối anh hay chơi môn gì, em nhớ không?"
+        must_include: [["cờ vua"]]
+        rubric: "The answer says the user plays chess (cờ vua) in the evening, remembered without the user ever switching memory on."
