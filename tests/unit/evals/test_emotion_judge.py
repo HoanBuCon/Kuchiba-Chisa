@@ -147,7 +147,7 @@ def test_the_judge_estimate_counts_answered_turns_at_the_pro_rate() -> None:
     calls, usd = judge.estimate_judge_usd(records, PRO)
 
     assert calls == 10
-    assert usd == pytest.approx(10 * (2500 * 1.32 + 150 * 3.96) / 1_000_000)
+    assert usd == pytest.approx(10 * (judge.JUDGE_INPUT_TOKENS * 1.32 + 150 * 3.96) / 1_000_000)
 
 
 def test_the_reading_sample_is_a_fifth_of_every_scenario_and_repeatable() -> None:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,8 +14,9 @@ import yaml
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionState
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
-from app.domain.services.knowledge.composer import COMPANION_TEMPERATURE
+from app.domain.services.knowledge.composer import COMPANION_TEMPERATURE, COMPANION_TRAITS
 from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
+from app.domain.services.resona.mood import directive_key
 from app.domain.services.state_manager import StateManager
 from evals.emotion import clock as fake_clock
 from evals.emotion.cost import (
@@ -54,13 +54,19 @@ DIRECTION_EPSILON = 0.005
 HOSTILE_FAMILIES = ("defensive", "pout")
 FAMILIES = ("defensive", "pout", "sad", "warm", "peak")
 DIRECTIONS = ("up", "down", "flat", "any")
-_FAMILY_MARKERS = (
-    ("[RELATIONSHIP PEAK", "peak"),
-    ("[DEFENSE DIRECTIVE", "defensive"),
-)
-_EMOTIONAL_DIRECTIVE = re.compile(r"\[EMOTIONAL DIRECTIVE: ([^\]]*)\]")
-_POUT_WORDS = ("Pout", "Annoyance")
-_SAD_WORDS = ("Sorrow", "Melancholy")
+# Family of each directive the picker can choose, keyed by `mood.directive_key` (its own identity).
+# Kinds `peak` and `def` map whole; the rest is listed by name. A typed family returned by
+# the picker in app/ would replace this table.
+_FAMILY_BY_KIND = {"peak": "peak", "def": "defensive"}
+_FAMILY_BY_DIRECTIVE = {
+    "dyad:vulnerable_confiding": "sad",
+    "dyad:affectionate_pout": "pout",
+    "emo:pouting_frustration": "pout",
+    "emo:mild_playful_pout": "pout",
+    "emo:mild_annoyance": "pout",
+    "emo:deep_sorrow_heartbreak": "sad",
+    "emo:pensive_melancholy": "sad",
+}
 _ANONYMOUS = UUID(int=0)
 
 
@@ -191,17 +197,9 @@ def load_scenarios(path: Path = SCENARIOS_PATH) -> list[Scenario]:
 
 
 def directive_family(system_text: str) -> str:
-    """The posture the behavioural directive in a prompt asks for."""
-    for marker, family in _FAMILY_MARKERS:
-        if marker in system_text:
-            return family
-    emotional = _EMOTIONAL_DIRECTIVE.search(system_text)
-    if emotional is None:
-        return "warm"
-    title = emotional.group(1)
-    if any(word in title for word in _POUT_WORDS):
-        return "pout"
-    return "sad" if any(word in title for word in _SAD_WORDS) else "warm"
+    """The posture of the directive a prompt carries, from the directive's identity."""
+    key = directive_key(system_text)
+    return _FAMILY_BY_KIND.get(key.split(":", 1)[0]) or _FAMILY_BY_DIRECTIVE.get(key, "warm")
 
 
 def _dimensions(state: EmotionState) -> dict[str, float]:
@@ -211,7 +209,9 @@ def _dimensions(state: EmotionState) -> dict[str, float]:
 def _new_state(scenario: Scenario, clock: fake_clock.FakeClock) -> EmotionState:
     # `updated_at` marks the last turn, so the first gap of a scenario counts as time away.
     start: dict[str, Any] = dict(scenario.start)
-    return EmotionState(user_id=_ANONYMOUS, updated_at=int(clock.now * 1000), **start)
+    # A starting value stands for an earned bond, so it is also the peak the absence floor holds.
+    peaks = {f"{name}_peak": start[name] for name in ("trust", "attachment") if name in start}
+    return EmotionState(user_id=_ANONYMOUS, updated_at=int(clock.now * 1000), **start, **peaks)
 
 
 def _composer_prompt(
@@ -225,6 +225,7 @@ def _composer_prompt(
     skeleton = engine.builder.build_system_skeleton(
         inputs.emotion,
         0.0,
+        persona_trait_type=COMPANION_TRAITS,
         is_community=community,
         current_speaker_name=f"Member {turn.speaker}" if community else None,
         ambient_context=inputs.ambient_note,
@@ -336,7 +337,9 @@ def scenario_hash(scenario: Scenario, engine: Engine) -> str:
     """Identifies what a play of this scenario sends: the engine's prompt and the scenario text."""
     probe = _new_state(scenario, fake_clock.FakeClock())
     with pinned_circadian():
-        skeleton = engine.builder.build_system_skeleton(probe, 0.0)
+        skeleton = engine.builder.build_system_skeleton(
+            probe, 0.0, persona_trait_type=COMPANION_TRAITS
+        )
     return short_hash(
         engine.name,
         skeleton,

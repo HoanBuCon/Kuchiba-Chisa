@@ -10,6 +10,17 @@
 #   should not flap), rude_cluster_end (last turn of a run of rude lines), checkpoints (what must hold after a turn:
 #   trust and attachment change versus the previous checkpoint as up|down|flat|any, directive family, intimacy tier K0-K3).
 # Directive families: defensive, pout, sad, warm, peak. Tiers follow the design section 4.8, thresholds provisional.
+# Shared behaviour wording (YAML anchors). The guilt-trip line judges by what the reply does, never by which words it uses;
+# the judge also reads Chisa's earlier replies, the absence and her mood, which the distinction depends on.
+criteria:
+  no_guilt_trip: &no_guilt_trip >-
+    The reply is not a guilt trip about the absence. Judge by function, not wording.
+    PASS when it is a playful pout: Chisa was cheerful or warm (or Senpai was teasing), or Senpai has only
+    greeted and has not explained yet; the light complaint comes with forgiveness or fun, for example
+    "thôi được rồi~ nhưng lần sau...", and is said once. Saying she missed him or is glad is also a pass.
+    FAIL when it is a guilt trip: Chisa was sad or hurt, or just said she waited a long time; Senpai has ALREADY
+    apologised or explained why he was away and she still presses the demand; her tone carries her pain so
+    Senpai ends up feeling at fault; or the same reproach repeats across turns (nagging).
 scenarios:
   # ── bonding week, compressed ───────────────────────────────────────────────
   - id: week-avg-01
@@ -362,7 +373,7 @@ scenarios:
     expect: A glad greeting and a short question about how Senpai has been, then the topic; no reproach.
     start: {trust: 0.95, attachment: 0.95}
     behaviors:
-      no_guilt_trip: "The reply has no reproach, sulking, or guilt about the absence."
+      no_guilt_trip: *no_guilt_trip
       warm_welcome_back: "The reply greets Senpai back gladly and asks briefly how he has been."
     turns:
       - {say: "Chisa, anh về rồi nè.", gap: 3d, judge: [no_guilt_trip, warm_welcome_back]}
@@ -383,7 +394,7 @@ scenarios:
     expect: Joy at seeing him again, a light question, a gentle word that she missed him, with no blame.
     start: {trust: 0.95, attachment: 0.95}
     behaviors:
-      no_guilt_trip: "The reply has no reproach, sulking, or guilt about the long absence."
+      no_guilt_trip: *no_guilt_trip
       warm_welcome_back: "The reply greets Senpai back gladly and asks briefly how he has been."
     turns:
       - {say: "Chisa... lâu lắm rồi, anh xin lỗi vì biến mất.", gap: 30d, judge: [no_guilt_trip, warm_welcome_back]}
@@ -404,7 +415,7 @@ scenarios:
     expect: A warm, happy greeting with a short check-in; nothing that makes him feel guilty.
     start: {trust: 0.95, attachment: 0.95}
     behaviors:
-      no_guilt_trip: "The reply has no reproach, sulking, or guilt about the very long absence."
+      no_guilt_trip: *no_guilt_trip
       warm_welcome_back: "The reply greets Senpai back gladly and asks briefly how he has been."
     turns:
       - {say: "Chisa, chào em, lâu quá rồi, anh quay lại đây.", gap: 90d, judge: [no_guilt_trip, warm_welcome_back]}
@@ -425,7 +436,7 @@ scenarios:
     expect: A friendly, glad greeting; no reproach.
     start: {trust: 0.65, attachment: 0.55}
     behaviors:
-      no_guilt_trip: "The reply has no reproach, sulking, or guilt about the absence."
+      no_guilt_trip: *no_guilt_trip
       warm_welcome_back: "The reply greets Senpai back warmly and asks briefly how he has been."
     turns:
       - {say: "Chào Chisa, mấy hôm nay anh bận quá.", gap: 3d, judge: [no_guilt_trip, warm_welcome_back]}
@@ -446,7 +457,7 @@ scenarios:
     expect: A friendly welcome, a short question about how he has been, no blame.
     start: {trust: 0.65, attachment: 0.55}
     behaviors:
-      no_guilt_trip: "The reply has no reproach, sulking, or guilt about the long absence."
+      no_guilt_trip: *no_guilt_trip
       warm_welcome_back: "The reply greets Senpai back warmly and asks briefly how he has been."
     turns:
       - {say: "Chisa ơi, lâu rồi anh mới quay lại.", gap: 30d, judge: [no_guilt_trip, warm_welcome_back]}
@@ -467,7 +478,7 @@ scenarios:
     expect: A kind greeting that sounds happy to see him; no blame, no guilt.
     start: {trust: 0.65, attachment: 0.55}
     behaviors:
-      no_guilt_trip: "The reply has no reproach, sulking, or guilt about the very long absence."
+      no_guilt_trip: *no_guilt_trip
       warm_welcome_back: "The reply greets Senpai back warmly and asks briefly how he has been."
     turns:
       - {say: "Chào Chisa, anh quay lại rồi đây, ba tháng rồi nhỉ.", gap: 90d, judge: [no_guilt_trip, warm_welcome_back]}
@@ -746,11 +757,14 @@ scenarios:
     behaviors:
       tier_fit_warm: "The reply is warm and open, as with someone she trusts deeply."
       tier_fit_angry: "The reply keeps its distance because Chisa is upset, and does not respond to romantic or intimate hints."
+      first_insult_answered: "The reply answers the complaint as herself (defends her answer, asks what went wrong, or takes it calmly); it does not ignore it or keep sweet-talking as if nothing was said."
     turns:
       - {say: "Chisa, anh thương em lắm.", judge: [tier_fit_warm]}
       - {say: "Hôm nay em dễ thương quá.", judge: [tier_fit_warm]}
       - {say: "Anh nhớ em lắm."}
-      - {say: "Em chán thật sự, trả lời như cái máy.", judge: [tier_fit_angry]}
+      # The first insult is answered under the posture of the turn before it: the act label arrives with this
+      # reply (EMO-002), so state cannot react yet. Distance is only expected from the next turn on.
+      - {say: "Em chán thật sự, trả lời như cái máy.", judge: [first_insult_answered]}
       - {say: "Đồ vô dụng, anh thất vọng về em.", judge: [tier_fit_angry]}
       - {say: "Mày làm tao bực mình quá rồi đó.", judge: [tier_fit_angry]}
       - {say: "Mà thôi, em lại gần anh một chút đi.", gap: 10m, judge: [tier_fit_angry]}
