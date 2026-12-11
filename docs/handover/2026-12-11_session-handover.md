@@ -87,3 +87,13 @@ Worktree agent và nhánh tạm trong `.claude/worktrees/` (`agent-*`, `review-b
 3. Code bằng Sonnet. Kiểm tra bằng test thuộc tính (property test): chỉ số riêng của B bất biến trước hành vi của A.
 
 **Liên quan:** không khí phòng hiện có (`app/domain/services/community/ambient_manager.py`) đang khoá theo (guild, kênh), và docstring ghi "cấp server" lệch với code.
+
+**Làm rõ của chủ dự án (12/12):** nghiên cứu **tất cả** cảm xúc, không riêng cơn bực. Thiết kế phải có quy tắc chung–riêng cho từng kênh:
+- `joy`, `sadness`, `irritation`, `shyness`, `curiosity`, `comfort`: mỗi kênh có tác động chéo, lắng dịu, giới hạn đóng góp mỗi người, và cách đọc vào tư thế;
+- `mood_valence` (đang chỉ nằm ở bộ riêng);
+- các chỉ số quan hệ: `trust`, `attachment`, mức thân mật. Các chỉ số này luôn riêng, nhưng phải xác định bộ chung tác động lên chúng ra sao, nếu có.
+
+Ví dụ cần chạy được trong Suite B:
+- A khen làm Chisa vui, B vào vẫn thấy Chisa vui;
+- A kể chuyện buồn làm Chisa buồn lây, B kể chuyện vui kéo Chisa lên;
+- trêu làm Chisa ngại.
