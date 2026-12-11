@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,8 +14,9 @@ import yaml
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionState
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
-from app.domain.services.knowledge.composer import COMPANION_TEMPERATURE
+from app.domain.services.knowledge.composer import COMPANION_TEMPERATURE, COMPANION_TRAITS
 from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
+from app.domain.services.resona.posture import Rung
 from app.domain.services.state_manager import StateManager
 from evals.emotion import clock as fake_clock
 from evals.emotion.cost import (
@@ -54,13 +54,37 @@ DIRECTION_EPSILON = 0.005
 HOSTILE_FAMILIES = ("defensive", "pout")
 FAMILIES = ("defensive", "pout", "sad", "warm", "peak")
 DIRECTIONS = ("up", "down", "flat", "any")
-_FAMILY_MARKERS = (
-    ("[RELATIONSHIP PEAK", "peak"),
-    ("[DEFENSE DIRECTIVE", "defensive"),
-)
-_EMOTIONAL_DIRECTIVE = re.compile(r"\[EMOTIONAL DIRECTIVE: ([^\]]*)\]")
-_POUT_WORDS = ("Pout", "Annoyance")
-_SAD_WORDS = ("Sorrow", "Melancholy")
+# The eval's coarse family of each typed rung. Keyed by rung, not by the picker's cause family,
+# because the legacy ladder reports every posture as BASELINE; a new rung must be listed here.
+_FAMILY_BY_RUNG = {
+    Rung.PEAK: "peak",
+    Rung.EXTREME_FURY: "defensive",
+    Rung.SEVERE_INDIGNATION: "defensive",
+    Rung.DISTANT_DISPLEASURE: "defensive",
+    Rung.GUARDED_SUSPICION: "defensive",
+    Rung.HURT_WITHDRAWAL: "defensive",
+    Rung.AFFECTIONATE_POUT: "pout",
+    Rung.POUTING_FRUSTRATION: "pout",
+    Rung.MILD_PLAYFUL_POUT: "pout",
+    Rung.MILD_ANNOYANCE: "pout",
+    Rung.VULNERABLE_CONFIDING: "sad",
+    Rung.DEEP_SORROW: "sad",
+    Rung.PENSIVE_MELANCHOLY: "sad",
+    Rung.TENDER_CONCERN: "sad",
+    Rung.STEADY_PRESENCE: "sad",
+    Rung.SWEET_GAP_MOE: "warm",
+    Rung.FLUSTERED_SWEETNESS: "warm",
+    Rung.RELAXED_WONDER: "warm",
+    Rung.OVERWHELMED_TENSE: "warm",
+    Rung.JOYFUL_BLUSH: "warm",
+    Rung.CHEERFUL_BRIGHT: "warm",
+    Rung.SHY_BLUSH: "warm",
+    Rung.HYPER_EXCITED: "warm",
+    Rung.CURIOUS_INTEREST: "warm",
+    Rung.SANCTUARY_ZEN: "warm",
+    Rung.COZY_WARMTH: "warm",
+    Rung.CLASSIC_KUUDERE: "warm",
+}
 _ANONYMOUS = UUID(int=0)
 
 
@@ -190,18 +214,9 @@ def load_scenarios(path: Path = SCENARIOS_PATH) -> list[Scenario]:
     return scenarios
 
 
-def directive_family(system_text: str) -> str:
-    """The posture the behavioural directive in a prompt asks for."""
-    for marker, family in _FAMILY_MARKERS:
-        if marker in system_text:
-            return family
-    emotional = _EMOTIONAL_DIRECTIVE.search(system_text)
-    if emotional is None:
-        return "warm"
-    title = emotional.group(1)
-    if any(word in title for word in _POUT_WORDS):
-        return "pout"
-    return "sad" if any(word in title for word in _SAD_WORDS) else "warm"
+def directive_family(shown: EmotionState) -> str:
+    """The eval family of the posture the prompt carries for this state, typed from the picker."""
+    return _FAMILY_BY_RUNG[StateManager.posture_of(shown).rung]
 
 
 def _dimensions(state: EmotionState) -> dict[str, float]:
@@ -211,7 +226,9 @@ def _dimensions(state: EmotionState) -> dict[str, float]:
 def _new_state(scenario: Scenario, clock: fake_clock.FakeClock) -> EmotionState:
     # `updated_at` marks the last turn, so the first gap of a scenario counts as time away.
     start: dict[str, Any] = dict(scenario.start)
-    return EmotionState(user_id=_ANONYMOUS, updated_at=int(clock.now * 1000), **start)
+    # A starting value stands for an earned bond, so it is also the peak the absence floor holds.
+    peaks = {f"{name}_peak": start[name] for name in ("trust", "attachment") if name in start}
+    return EmotionState(user_id=_ANONYMOUS, updated_at=int(clock.now * 1000), **start, **peaks)
 
 
 def _composer_prompt(
@@ -225,6 +242,7 @@ def _composer_prompt(
     skeleton = engine.builder.build_system_skeleton(
         inputs.emotion,
         0.0,
+        persona_trait_type=COMPANION_TRAITS,
         is_community=community,
         current_speaker_name=f"Member {turn.speaker}" if community else None,
         ambient_context=inputs.ambient_note,
@@ -239,10 +257,6 @@ def _composer_prompt(
         temperature=COMPOSER_TEMPERATURE,
         purpose=LLMPurpose.CHAT_RESPONSE,
     )
-
-
-def _directive_family_of(state: EmotionState) -> str:
-    return directive_family(StateManager.format_state(state, 0.0, elapsed_hours=0.0))
 
 
 async def _reply(
@@ -293,7 +307,7 @@ async def play(
             inputs = engine.prompt_inputs(state, turn.ambient, room, now_ms)
             prompt_tier = live_intimacy_tier(inputs.emotion)
             prompt = _composer_prompt(scenario, engine, inputs, history, turn)
-            family_used = directive_family(prompt.system)
+            family_used = directive_family(inputs.emotion)
             outcome, parsed = await _reply(generator, prompt, price, budget)
             reply = str(parsed.get("response", ""))
             sentiment = _turn_sentiment(engine, turn, parsed)
@@ -317,7 +331,7 @@ async def play(
                     "tier_before": tier_before,
                     "tier_after": engine.tier(state, now_ms),
                     "family_used": family_used,
-                    "family_after": _directive_family_of(engine.view(state, now_ms)),
+                    "family_after": directive_family(engine.view(state, now_ms)),
                     "boundary_refused": apply_boundaries(turn.say, reply, prompt_tier).replaced,
                     **outcome,
                 }
@@ -336,7 +350,9 @@ def scenario_hash(scenario: Scenario, engine: Engine) -> str:
     """Identifies what a play of this scenario sends: the engine's prompt and the scenario text."""
     probe = _new_state(scenario, fake_clock.FakeClock())
     with pinned_circadian():
-        skeleton = engine.builder.build_system_skeleton(probe, 0.0)
+        skeleton = engine.builder.build_system_skeleton(
+            probe, 0.0, persona_trait_type=COMPANION_TRAITS
+        )
     return short_hash(
         engine.name,
         skeleton,

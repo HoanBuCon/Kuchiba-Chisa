@@ -36,6 +36,10 @@ def _relationship_values(mutation: EmotionMutation) -> dict[str, Any]:
         values["attachment_peak"] = func.greatest(model.attachment_peak, mutation.attachment_peak)
     if mutation.last_directive is not None:
         values["last_directive"] = mutation.last_directive
+    if mutation.reunion_absence_hours is not None:
+        values["reunion_absence_hours"] = mutation.reunion_absence_hours
+    if mutation.reunion_messages is not None:
+        values["reunion_messages"] = mutation.reunion_messages
     return values
 
 
@@ -48,6 +52,8 @@ def _relationship_fields(row: Any) -> dict[str, Any]:
         "negative_ratio": float(row.negative_ratio),
         "mood_valence": float(row.mood_valence),
         "last_directive": row.last_directive,
+        "reunion_absence_hours": float(row.reunion_absence_hours),
+        "reunion_messages": int(row.reunion_messages),
     }
 
 

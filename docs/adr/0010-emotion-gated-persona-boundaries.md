@@ -51,3 +51,8 @@
 | Bỏ hẳn `[RANH GIỚI]` | Mất giới hạn tuyệt đối (người lớn, tự nguyện, không người thật, không phạm pháp) và dòng khủng hoảng |
 | Để LLM tự quyết bậc theo ngữ cảnh | Không kiểm thử được, dễ bị dụ bằng lời nhắn; bậc phải tất định theo trạng thái |
 | Thêm cổng chính sách theo nhà cung cấp hoặc theo kênh | Chủ dự án bỏ: dùng nội bộ vài server bạn bè, không gắn cứng nhà cung cấp |
+
+## Ghi chú thay đổi
+
+- **2026-12-11, chủ dự án duyệt:** ngưỡng "hạ bậc theo cảm xúc" ở mục 2 (ngưỡng tạm, chờ bộ đánh giá nhiều lượt) được chỉnh khi cờ `RESONA_V3_MOOD` bật. Trước đó bậc K bị hạ khi `irritation` từ 0,30 hoặc mood âm, nên trêu chọc (irritation 0,3–0,5) và tâm sự (mood âm) làm Chisa lùi một bậc dù không ai xúc phạm. Nay bậc chỉ bị hạ khi **thù địch** (chuỗi hành vi tiêu cực kèm irritation, hoặc mood từ -0,3 trở xuống) hoặc `irritation` từ 0,50. Cờ tắt giữ nguyên luật cũ. Hiện thực: `resona/intimacy.py` (`HOSTILE_IRRITATION`), cùng `resona/posture.py`; chi tiết ở [báo cáo bàn giao](../handover/2026-12-11_resona-posture.md).
+

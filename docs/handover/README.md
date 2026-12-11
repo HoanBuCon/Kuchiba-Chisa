@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-11 | Persona | [Mô tả năng lực phân tích không trích dẫn từ ngữ của nó (CON-001, STD-AI-003)](2026-12-11_persona-ability-words.md) |
 | 2026-12-10 | RESONA | [Gọi gán nhãn `user_act` riêng, không persona, sau cờ `RESONA_V3_SEPARATE_LABELLER` (EMO-002, STD-AI-001, MON-013)](2026-12-10_resona-separate-labeller.md) |
 | 2026-12-10 | Web | [Định tuyến web của Advanced: hoãn tìm kiếm khi chỉ "có thể" cần, timeout kiên nhẫn (ADV-003, ADV-013)](2026-12-10_web-routing.md) |
 | 2026-12-09 | RESONA | [P0: đồng hồ tiêm được, property test, hồi quy quỹ đạo, decay khi đọc (EMO-001, EMO-009)](2026-12-09_resona-p0-core.md) |
@@ -137,3 +138,4 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 | 2026-12-10 | LLM | [Breaker không mở vì lỗi nội dung; trả lời rỗng thành lượt hoàn tất (REL-001)](2026-12-10_llm-empty-reply-breaker.md) |
 | 2026-12-11 | LLM | [Lịch sử phát lại theo JSON của builder, hết trả lời rỗng từ lượt hai (EMO-002, ADV-013)](2026-12-11_history-reply-stub.md) |
 | 2026-12-11 | Cảm xúc | [Ghi chú không khí phòng phản ánh được tâm trạng phòng (EMO-006, CONV-005)](2026-12-11_resona-ambient-reflection.md) |
+| 2026-12-11 | Cảm xúc | [Tư thế theo nguyên nhân và phiên gặp lại (EMO-002, EMO-009, ADR-0010)](2026-12-11_resona-posture.md) |

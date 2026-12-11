@@ -50,3 +50,19 @@ async def test_peaks_only_rise_and_other_columns_add_within_their_range() -> Non
     assert (after.trust_peak, after.attachment_peak) == (0.8, 0.9)
     assert (after.bond_bucket_trust, after.negative_ratio, after.mood_valence) == (0.4, 0.0, -1.0)
     assert after.last_directive == "warm"
+
+
+async def test_the_reunion_sitting_columns_start_empty_and_are_set_absolutely() -> None:
+    owner = f"it-resona-{uuid4()}"
+    before, _ = await _apply(owner, EmotionMutation())
+    assert (before.reunion_absence_hours, before.reunion_messages) == (0.0, 0)
+
+    _, opened = await _apply(
+        owner, EmotionMutation(reunion_absence_hours=72.0, reunion_messages=1)
+    )
+    _, counted = await _apply(owner, EmotionMutation(reunion_messages=2))
+    _, untouched = await _apply(owner, EmotionMutation())
+
+    assert (opened.reunion_absence_hours, opened.reunion_messages) == (72.0, 1)
+    assert (counted.reunion_absence_hours, counted.reunion_messages) == (72.0, 2)
+    assert (untouched.reunion_absence_hours, untouched.reunion_messages) == (72.0, 2)

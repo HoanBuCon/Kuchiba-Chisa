@@ -10,7 +10,7 @@ from typing import Any
 
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
-from app.domain.services.resona import acts, appraisal, mood, relationship
+from app.domain.services.resona import acts, appraisal, mood, relationship, sitting
 from app.domain.services.resona.intimacy import intimacy_tier
 from app.domain.services.state_manager import StateManager
 
@@ -20,15 +20,17 @@ _MS_PER_SECOND = 1000
 
 
 def pick_directive(emotion: EmotionState) -> str:
-    """The behavioural directive text the prompt would carry for this state."""
-    return StateManager.get_unified_directive(emotion, emotion.attachment, 0.0, _REFERENCE_NOW)
+    """The behavioural directive text the prompt would carry for this state under the v3 rules."""
+    rules = emotion.read_with(posture_rules=True)
+    return StateManager.get_unified_directive(rules, emotion.attachment, 0.0, _REFERENCE_NOW)
 
 
 def hold_for_read(emotion: EmotionState) -> EmotionState:
-    """The state to show the prompt: hysteresis keeps the last directive near its edge."""
-    held = mood.hold_directive(emotion, emotion.last_directive, pick_directive)
+    """The state to show the prompt: v3 posture rules, with hysteresis near a directive's edge."""
+    shown = emotion.read_with(posture_rules=True)
+    held = mood.hold_directive(shown, emotion.last_directive, pick_directive)
     # The nudge only steadies wording; it must never move how close Chisa lets Senpai get.
-    return held if intimacy_tier(held) == intimacy_tier(emotion) else emotion
+    return held if intimacy_tier(held) == intimacy_tier(shown) else shown
 
 
 def _bond_fields(
@@ -57,6 +59,8 @@ def _directive_after(stored: EmotionState, moved: EmotionState, fields: Mapping[
         moved,
         trust=_clamped(stored.trust + fields["trust"]),
         attachment=_clamped(stored.attachment + fields["attachment"]),
+        negative_ratio=_clamped(stored.negative_ratio + fields.get("negative_ratio", 0.0)),
+        mood_valence=max(-1.0, min(1.0, stored.mood_valence + fields["mood_valence"])),
     )
     held = mood.hold_directive(settled, stored.last_directive, pick_directive)
     return mood.directive_key(pick_directive(held))
@@ -108,6 +112,7 @@ def build_mutation(
     """
     now = int(time.time() * _MS_PER_SECOND) if now_ms is None else now_ms
     stored = replace(state)
+    reunion = sitting.reunion_fields(stored, now)
     if appraisal_on:
         labels = acts.appraisal_labels(sentiment)
         fields = _appraised_deltas(engine, state, labels, now, message)
@@ -116,12 +121,13 @@ def build_mutation(
     else:
         fields = _engine_deltas(engine, state, sentiment, now)
         act, strength = acts.act_and_strength(sentiment)
+    fields.update(reunion)
     if not (relationship_on or mood_on):
         return EmotionMutation(**fields)
     elapsed_sec = relationship.elapsed_seconds(stored.updated_at, now)
     if relationship_on:
-        irritation = engine.decayed(stored, now).irritation
-        event = relationship.BondEvent(act, strength, irritation)
+        relaxed = engine.decayed(stored, now)
+        event = relationship.BondEvent(act, strength, relaxed.irritation, relaxed.mood_valence)
         fields.update(_bond_fields(stored, event, elapsed_sec))
     if mood_on:
         moved = mood.advance_mood(stored.mood_valence, act, strength, elapsed_sec)

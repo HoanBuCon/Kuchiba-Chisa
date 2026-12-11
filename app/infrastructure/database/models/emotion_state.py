@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import BigInteger, Float, ForeignKey, String
+from sqlalchemy import BigInteger, Float, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -47,3 +47,7 @@ class EmotionState(Base):
     negative_ratio: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
     mood_valence: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
     last_directive: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+    # Reunion sitting (B4): the absence that opened it and the user messages sent since.
+    reunion_absence_hours: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
+    reunion_messages: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

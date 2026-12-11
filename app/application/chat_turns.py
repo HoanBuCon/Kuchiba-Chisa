@@ -1612,7 +1612,7 @@ class AdvancedTurnService:
             if self._community is not None
             else ChannelState()
         )
-        blended = replace(emotion)
+        blended = emotion.read_with(speaker=emotion)
         self._blend_ambient(blended, state.ambient or {})
         prompt = self._community_builder.prompt(
             channel.lines,
