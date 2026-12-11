@@ -4447,6 +4447,65 @@
         ]
       }
     },
+    "/api/v2/uploads/{relative_path}": {
+      "get": {
+        "description": "Authorised by the signature alone; the old public /static/uploads mount is gone.",
+        "operationId": "get_uploaded_image_api_v2_uploads__relative_path__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relative_path",
+            "required": true,
+            "schema": {
+              "title": "Relative Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expires",
+            "required": true,
+            "schema": {
+              "title": "Expires",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sig",
+            "required": true,
+            "schema": {
+              "title": "Sig",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Uploaded Image",
+        "tags": [
+          "Chat v2"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "description": "Returns 200 if the application process is running.",
