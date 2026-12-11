@@ -115,7 +115,7 @@ Quy tắc lớp (SRS 3.5.3, import-linter kiểm trong CI): `domain` không impo
    - thiếu bằng chứng thì mở rộng một lần sang thoại (ADV-007).
 8. **Composer:** danh sách do server trình bày (không gọi LLM); còn lại LLM viết câu trả lời tự do `{response, sentiment}` qua `GroundedContextBuilder` từ các nguồn đánh số (đoạn kho rồi kết quả web, mỗi nguồn kèm tầng) và ghi `[n]` sau câu dựa vào nguồn. Server (`guardrails/natural_answer.py`) bỏ `[n]` không có nguồn, bỏ câu có tên riêng hoặc con số lạ, đánh số lại theo thứ tự xuất hiện; không còn câu nào hoặc không có nguồn nào thì abstain (SRS 2.6.0).
 9. **Guard ranh giới an toàn** (`safety_boundaries.py`): lời tình dục rõ ràng → câu từ chối; dấu hiệu tự hại mà câu trả lời chưa chỉ tới người giúp → nối lời nhắn hỗ trợ.
-10. **Lưu** `thread_turns` (citation snapshot, số lời gọi LLM, làn) → **RESONA** cập nhật cảm xúc đúng một lần cho lượt đã lưu → stream `token` theo câu → `turn.completed` (`response`, `citations`, `emotions`, `emotion_caption`).
+10. **Lưu** `thread_turns` (citation snapshot, số lời gọi LLM, làn) → **RESONA** cập nhật cảm xúc đúng một lần cho lượt đã lưu (nhãn hành vi do bộ gán nhãn riêng gán từ đầu lượt, được chờ tối đa `RESONA_LABEL_WAIT_SECONDS` trước Composer để prompt đã thấy tác động của tin nhắn; xem `app/application/turn_appraisal.py`) → stream `token` theo câu → `turn.completed` (`response`, `citations`, `emotions`, `emotion_caption`).
 
 Ngân sách: tối đa **2 lời gọi LLM** mỗi lượt (dịch + Composer), hạn 30 giây.
 

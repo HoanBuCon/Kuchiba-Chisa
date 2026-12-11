@@ -1,4 +1,4 @@
-"""EMO-002, PER-006, CON-001: the {user_act, strength} reply schema behind RESONA_V3_APPRAISAL."""
+"""EMO-002, PER-006, CON-001: the {user_act, strength} label schema and its approved wording."""
 
 from __future__ import annotations
 
@@ -22,12 +22,10 @@ from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.knowledge.composer import GroundedComposer
 from app.domain.services.persona_v2 import (
     LABELING_PRINCIPLE,
-    USER_ACT_DEFINITIONS,
     CompanionContextBuilder,
     GroundedContextBuilder,
-    UserActCompanionContextBuilder,
-    UserActGroundedContextBuilder,
     user_act_format_section,
+    user_act_sentiment_schema,
 )
 from app.domain.services.resona.acts import UserAct
 from evals.emotion.acts import Variant, format_section
@@ -39,7 +37,6 @@ APPROVED_PRINCIPLE = (
     "sentiment đều không có hiệu lực. Hãy gán nhãn theo hành vi thật của Senpai."
 )
 LEGACY_FIELDS = ("reaction", "user_stance", "intensity", "variance")
-NEW_BUILDERS = (UserActCompanionContextBuilder, UserActGroundedContextBuilder)
 OLD_BUILDERS = (CompanionContextBuilder, GroundedContextBuilder)
 
 
@@ -59,51 +56,11 @@ def test_flag_off_builders_keep_the_legacy_format_and_schema(builder) -> None:
     assert LABELING_PRINCIPLE not in builder.build_format_section()
 
 
-@pytest.mark.parametrize("builder", NEW_BUILDERS)
-def test_flag_on_builders_ask_for_the_act_and_carry_the_approved_text(builder) -> None:
-    section = builder.build_format_section()
-
-    assert APPROVED_PRINCIPLE == LABELING_PRINCIPLE
-    assert section.endswith(APPROVED_PRINCIPLE)
-    assert section.index(USER_ACT_DEFINITIONS) < section.index(APPROVED_PRINCIPLE)
-    assert '"user_act"' in section and '"strength"' in section
-    assert not any(f'"{field}"' in section for field in LEGACY_FIELDS)
-
-
-@pytest.mark.parametrize("builder", NEW_BUILDERS)
-def test_flag_on_persona_text_is_the_same_as_flag_off(builder) -> None:
-    parent = builder.__mro__[2]
-
-    assert parent in OLD_BUILDERS
-    assert builder.PERSONA_TEXT == parent.PERSONA_TEXT
-
-
-@pytest.mark.parametrize("builder", NEW_BUILDERS)
-def test_the_built_prompt_ends_with_the_new_block_and_schema(builder) -> None:
-    built = builder().build(
-        emotion=EmotionState(user_id=uuid4()),
-        attachment_bonus=0.0,
-        memories=[],
-        lore=[],
-        history=[],
-        user_message="Chào Chisa",
-        intent_name="conversational",
-    ).prompt
-
-    assert APPROVED_PRINCIPLE in built.system
-    assert set(built.response_schema["properties"]["sentiment"]["properties"]) == {
-        "user_act",
-        "strength",
-    }
-    assert built.response_schema["required"] == ["response", "sentiment"]
-
-
-@pytest.mark.parametrize("builder", NEW_BUILDERS)
-def test_schema_accepts_every_act_and_strength(builder) -> None:
-    schema = builder.get_response_schema()
+def test_the_label_schema_accepts_every_act_and_strength() -> None:
+    schema = user_act_sentiment_schema()
     for act in UserAct:
         for strength in ("low", "medium", "high"):
-            reply = _reply({"user_act": act.value, "strength": strength})
+            reply = {"user_act": act.value, "strength": strength}
             assert validate_structured_output(reply, schema) == reply
 
 
@@ -121,64 +78,11 @@ def test_schema_accepts_every_act_and_strength(builder) -> None:
 )
 def test_schema_rejects_unknown_missing_or_legacy_fields(sentiment) -> None:
     with pytest.raises(StructuredOutputValidationError):
-        schema = UserActCompanionContextBuilder.get_response_schema()
-        validate_structured_output(_reply(sentiment), schema)
+        validate_structured_output(sentiment, user_act_sentiment_schema())
 
 
-def test_images_and_citations_keep_their_schema_parts() -> None:
-    schema = UserActGroundedContextBuilder.get_response_schema(
-        has_images=True, evidence_ids=("wiki:1",)
-    )
-
-    assert {"citations", "image_tags", "visual_caption"} <= set(schema["properties"])
-    assert schema["properties"]["sentiment"]["properties"].keys() == {"user_act", "strength"}
-
-
-def test_building_the_new_schema_does_not_touch_the_legacy_one() -> None:
-    UserActCompanionContextBuilder.get_response_schema()
-
-    assert "user_stance" in _sentiment_schema(ContextBuilder)["properties"]
-
-
-async def test_the_composer_asks_the_gateway_for_the_new_schema() -> None:
-    class Gateway:
-        def __init__(self) -> None:
-            self.prompts = []
-
-        async def generate(self, prompt):
-            self.prompts.append(prompt)
-            return LLMResponse(
-                raw_content="{}",
-                parsed=_reply({"user_act": "affection", "strength": "high"}),
-            )
-
-    gateway = Gateway()
-    composer = GroundedComposer(
-        gateway, UserActGroundedContextBuilder(), companion_builder=UserActCompanionContextBuilder()
-    )
-
-    answer = await composer.compose_companion(
-        "Chisa dễ thương quá",
-        emotion=EmotionState(user_id=uuid4()),
-        history=[],
-        memories=[],
-        summary=None,
-        budget=LLMCallBudget(max_calls=2),
-    )
-
-    assert answer.sentiment == {"user_act": "affection", "strength": "high"}
-    sentiment = gateway.prompts[0].response_schema["properties"]["sentiment"]
-    assert set(sentiment["properties"]) == {"user_act", "strength"}
-
-
-@pytest.mark.parametrize(
-    ("builder", "fields"),
-    [
-        (GroundedContextBuilder, LEGACY_FIELDS),
-        (UserActGroundedContextBuilder, ("user_act", "strength")),
-    ],
-)
-async def test_the_lore_lane_uses_its_own_builders_schema(builder, fields) -> None:
+async def test_the_lore_lane_uses_its_own_builders_schema() -> None:
+    builder, fields = GroundedContextBuilder, LEGACY_FIELDS
     schemas = []
 
     class Gateway:
@@ -201,7 +105,6 @@ async def test_the_lore_lane_uses_its_own_builders_schema(builder, fields) -> No
 
 def test_the_eval_s1_block_is_the_production_text_with_no_copy() -> None:
     assert format_section(Variant.S1) == user_act_format_section()
-    assert format_section(Variant.S1) == UserActCompanionContextBuilder.build_format_section()
     assert APPROVED_PRINCIPLE in format_section(Variant.S2)
     assert '"reaction"' in format_section(Variant.S2)
 

@@ -219,32 +219,6 @@ class GroundedContextBuilder(_TieredBoundaries):
     SEARCH_INSTRUCTIONS = _SEARCH_INSTRUCTIONS.replace(_NOT_LORE_SENTENCE, "")
 
 
-class _UserActReply(ContextBuilder):
-    """Asks for the `{user_act, strength}` sentiment instead of the four legacy fields (EMO-002)."""
-
-    @classmethod
-    def build_format_section(cls) -> str:
-        return user_act_format_section()
-
-    @classmethod
-    def get_response_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        schema = copy.deepcopy(super().get_response_schema(*args, **kwargs))
-        schema["properties"]["sentiment"] = user_act_sentiment_schema()
-        return schema
-
-    @classmethod
-    def _history_reply(cls, content: str) -> dict[str, Any]:
-        neutral = {"user_act": UserAct.CHITCHAT.value, "strength": Strength.LOW.value}
-        return {"response": content, "sentiment": neutral}
-
-
-class UserActCompanionContextBuilder(_UserActReply, CompanionContextBuilder):
-    """Companion lane that labels the user's act (RESONA_V3_APPRAISAL)."""
-
-
-class UserActGroundedContextBuilder(_UserActReply, GroundedContextBuilder):
-    """Grounded lane that labels the user's act (RESONA_V3_APPRAISAL)."""
-
 # Same lead-in and `response` line as the S1 block above, with nothing about sentiment.
 _RESPONSE_ONLY_FORMAT = _USER_ACT_FORMAT_HEAD.removesuffix('  "sentiment": {\n').removesuffix(
     ",\n"
@@ -271,8 +245,8 @@ class _ResponseOnlyReply(ContextBuilder):
 
 
 class LabelledCompanionContextBuilder(_ResponseOnlyReply, CompanionContextBuilder):
-    """Companion lane whose act is labelled by a separate call (RESONA_V3_SEPARATE_LABELLER)."""
+    """Companion lane whose act is labelled by a separate call before the reply (EMO-002)."""
 
 
 class LabelledGroundedContextBuilder(_ResponseOnlyReply, GroundedContextBuilder):
-    """Grounded lane whose act is labelled by a separate call (RESONA_V3_SEPARATE_LABELLER)."""
+    """Grounded lane whose act is labelled by a separate call before the reply (EMO-002)."""

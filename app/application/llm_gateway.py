@@ -212,7 +212,7 @@ class LLMGateway(BaseLLMAdapter):
                 self._telemetry.count(CounterSignal.LLM_FALLBACKS, dimensions)
                 continue
 
-            if prompt.call_budget.reserve() is None:
+            if prompt.call_budget.reserve(prompt.purpose.value) is None:
                 await breaker.release_probe()
                 return self._degraded(
                     prompt,
@@ -361,7 +361,7 @@ class LLMGateway(BaseLLMAdapter):
                     ),
                 )
                 continue
-            if prompt.call_budget.reserve() is None:
+            if prompt.call_budget.reserve(prompt.purpose.value) is None:
                 await breaker.release_probe()
                 self._count_budget_block(prompt, dimensions, BudgetKind.CALLS)
                 raise LLMGatewayError(

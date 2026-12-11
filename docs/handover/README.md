@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-11 | RESONA | [Gán nhãn trước khi trả lời: prompt thấy tác động của chính tin nhắn (EMO-002, EMO-009, PERF-002)](2026-12-11_resona-appraise-first.md) |
 | 2026-12-11 | Đánh giá | [Bộ B: kỳ vọng hai tầng, họ đồng cảm, kỳ vọng trêu ở T1 (EMO-002, ADR-0010)](2026-12-11_emotion-eval-expectations.md) |
 | 2026-12-11 | R6 | [Tắt v1, bật mọi cờ v2 mặc định (R6-05a, ADR-0010, ADV-*)](2026-12-11_flags-v2-default.md) |
 | 2026-12-11 | Triển khai | [Siết CI (quyền token, ghim SHA, npm audit) và Docker (cap_drop, collector non-root) (STD-SEC-006, MON-006)](2026-12-11_p3-ci-docker-hardening.md) |

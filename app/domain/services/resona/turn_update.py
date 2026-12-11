@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -31,6 +31,23 @@ def hold_for_read(emotion: EmotionState) -> EmotionState:
     held = mood.hold_directive(shown, emotion.last_directive, pick_directive)
     # The nudge only steadies wording; it must never move how close Chisa lets Senpai get.
     return held if intimacy_tier(held) == intimacy_tier(shown) else shown
+
+
+@dataclass(frozen=True, slots=True)
+class TurnFlags:
+    """The RESONA flags a read or a turn's mutation depends on (EMO-001, EMO-009)."""
+
+    decay_on_read: bool = False
+    relationship_on: bool = False
+    mood_on: bool = False
+
+
+def read_state(
+    engine: EmotionEngine, stored: EmotionState, flags: TurnFlags, now_ms: int | None = None
+) -> EmotionState:
+    """The state as it stands now (EMO-009); a read never rewrites the stored row."""
+    current = engine.decayed(stored, now_ms) if flags.decay_on_read else stored
+    return hold_for_read(current) if flags.mood_on else current
 
 
 def _bond_fields(
@@ -134,3 +151,59 @@ def build_mutation(
         fields["mood_valence"] = moved - stored.mood_valence
         fields["last_directive"] = _directive_after(stored, state, fields)
     return EmotionMutation(**fields)
+
+
+def apply_in_memory(
+    stored: EmotionState, mutation: EmotionMutation, updated_at: int
+) -> EmotionState:
+    """In-memory twin of SqlAlchemyEmotionRepository.apply_mutation, clamps and peaks included."""
+    values: dict[str, Any] = {
+        name: _clamped(getattr(stored, name) + getattr(mutation, name))
+        for name in EMOTION_DIMENSIONS
+    }
+    for name in ("bond_bucket_trust", "bond_bucket_attachment", "negative_ratio"):
+        values[name] = _clamped(getattr(stored, name) + getattr(mutation, name))
+    values["mood_valence"] = max(-1.0, min(1.0, stored.mood_valence + mutation.mood_valence))
+    for peak in ("trust_peak", "attachment_peak"):
+        candidate = getattr(mutation, peak)
+        if candidate is not None:
+            values[peak] = max(getattr(stored, peak), candidate)
+    for name in ("last_directive", "reunion_absence_hours", "reunion_messages"):
+        absolute = getattr(mutation, name)
+        if absolute is not None:
+            values[name] = absolute
+    values["updated_at"] = max(stored.updated_at, updated_at)
+    return replace(stored, **values)
+
+
+def appraised_view(
+    engine: EmotionEngine,
+    stored: EmotionState,
+    sentiment: Mapping[str, Any] | None,
+    flags: TurnFlags,
+    *,
+    now_ms: int | None = None,
+    message: str | None = None,
+) -> EmotionState:
+    """The state the next turn would read if this turn's labels were already committed.
+
+    It is an in-memory preview and never persisted (EMO-009); the commit stays single (EMO-003).
+    It keeps the stored `updated_at`, which the reunion greeting measures the absence from.
+    """
+    now = int(time.time() * _MS_PER_SECOND) if now_ms is None else now_ms
+    if not sentiment or acts.appraisal_labels(sentiment) is None:
+        return read_state(engine, stored, flags, now)
+    working = replace(stored)
+    mutation = build_mutation(
+        engine,
+        working,
+        sentiment,
+        relationship_on=flags.relationship_on,
+        mood_on=flags.mood_on,
+        appraisal_on=True,
+        message=message,
+        now_ms=now,
+    )
+    moved = apply_in_memory(stored, mutation, working.updated_at)
+    shown = hold_for_read(moved) if flags.mood_on else moved
+    return replace(shown, updated_at=stored.updated_at)

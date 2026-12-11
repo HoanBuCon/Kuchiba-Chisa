@@ -57,7 +57,7 @@ def _run(generator: FakeComposer, ids: list[str], repeats: int = 1, cap: float =
     )
 
 
-def test_the_scenario_file_has_36_scenarios_in_the_planned_groups() -> None:
+def test_the_scenario_file_has_37_scenarios_in_the_planned_groups() -> None:
     loaded = _all()
     groups = [scenario.group for scenario in loaded.values()]
 

@@ -17,6 +17,7 @@ import structlog
 
 from app.application.agent_bulkhead import AgentBulkhead, BulkheadLease
 from app.application.entity_images import EntityImageService
+from app.application.turn_appraisal import TurnAppraisal, TurnLabelling
 from app.application.turn_steps import (
     COMPOSE,
     CORRECTIVE,
@@ -112,6 +113,7 @@ from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import (
+    CONVERSATIONAL_STATUSES,
     WEB_KIND,
     ComposedAnswer,
     web_citation,
@@ -167,7 +169,6 @@ PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 ADVANCED_DEADLINE_SECONDS = 30.0
 # How long the emotion commit waits for the separate label after the reply was streamed.
-DEFAULT_LABEL_COMMIT_WAIT_SECONDS = 3.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
@@ -360,6 +361,8 @@ class _Conversation:
     uncovered_tokens: int
     history: list[TurnRecord]
     summary: ThreadSummary | None
+    # The message's label in flight, when the turn appraises before it replies (EMO-002).
+    labelling: TurnLabelling | None = None
 
 
 @dataclass(frozen=True)
@@ -532,8 +535,6 @@ def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
     """A refused reply keeps no sentiment, so it cannot move Chisa's emotions (EMO-002)."""
     check = apply_boundaries(message, answer.text, answer.intimacy)
     if check.replaced:
-        if answer.pending_label is not None:
-            answer.pending_label.cancel()
         return ComposedAnswer(check.text, abstained=False, status=STATUS_BOUNDARY_REFUSED)
     return replace(answer, text=check.text)
 
@@ -576,9 +577,9 @@ class AdvancedTurnService:
         citations_v2: bool = False,
         ambient_blend_weights: Mapping[str, float] | None = None,
         ambient_stimulus_gain: float = 1.0,
-        label_wait_seconds: float = DEFAULT_LABEL_COMMIT_WAIT_SECONDS,
+        appraisal: TurnAppraisal | None = None,
     ) -> None:
-        self._label_wait = label_wait_seconds
+        self._appraisal = appraisal
         self._ambient_blend_weights = ambient_blend_weights
         self._ambient_stimulus_gain = ambient_stimulus_gain
         self._citations_v2 = citations_v2
@@ -722,8 +723,10 @@ class AdvancedTurnService:
             return
         with self._telemetry.step(LOAD_CONVERSATION_STEP):
             conversation = await self._conversation(thread.id)
+        labelling = self._begin_labelling(request, conversation, budget)
+        conversation = replace(conversation, labelling=labelling)
         # Understanding and retrieval do not need the person's context, so it loads beside them.
-        personal = asyncio.create_task(self._personal_context(request))
+        personal = asyncio.create_task(self._personal_context(request, labelling))
         try:
             async for event in self._answer(
                 request, thread, decision, budget, conversation, personal
@@ -731,8 +734,17 @@ class AdvancedTurnService:
                 yield event
         finally:
             personal.cancel()
+            if labelling is not None:
+                labelling.cancel()
             # Awaited so a failure in the losing branch is consumed, not left unretrieved.
             await asyncio.gather(personal, return_exceptions=True)
+
+    def _begin_labelling(
+        self, request: TurnRequest, conversation: _Conversation, budget: LLMCallBudget
+    ) -> TurnLabelling | None:
+        if self._appraisal is None or self._personal is None:
+            return None
+        return self._appraisal.begin(request.message, _history(conversation.history), budget)
 
     async def _prepare(
         self, request: TurnRequest, thread: Thread, budget: LLMCallBudget
@@ -1211,24 +1223,12 @@ class AdvancedTurnService:
     ) -> AsyncIterator[TurnEvent]:
         pieces = _SENTENCE.split(answer.text)
         tokens = [TurnEvent(EVENT_TOKEN, {"delta": piece}) for piece in pieces]
-        try:
-            if answer.pending_label is None:
-                with self._telemetry.step(PERSIST_STEP):
-                    await self._store(request, record, answer, conversation)
-                self._observe_ttft(record, budget)
-                for token in tokens:
-                    yield token
-            else:
-                # The reply never waits for its label: it streams first, then emotion commits.
-                self._observe_ttft(record, budget)
-                for token in tokens:
-                    yield token
-                with self._telemetry.step(PERSIST_STEP):
-                    await self._store(request, record, answer, conversation)
-            yield await self._completed(request.owner, record, replayed=False, image=image)
-        finally:
-            if answer.pending_label is not None:
-                answer.pending_label.cancel()
+        with self._telemetry.step(PERSIST_STEP):
+            await self._store(request, record, answer, conversation)
+        self._observe_ttft(record, budget)
+        for token in tokens:
+            yield token
+        yield await self._completed(request.owner, record, replayed=False, image=image)
 
     def _observe_ttft(self, record: TurnRecord, budget: LLMCallBudget) -> None:
         """Splits first-token time by whether the turn used refine, web or vision (SLO-ADV-EXT)."""
@@ -1249,18 +1249,21 @@ class AdvancedTurnService:
         answer: ComposedAnswer,
         conversation: _Conversation,
     ) -> None:
-        answer = await self._labelled(answer)
+        answer = self._appraised(answer, conversation.labelling)
         before = await self._emotion_before(request, answer)
         stored = await self._save(request, record, answer, conversation)
         if stored is not False:
             await self._record_community(request, record, answer, before)
 
-    async def _labelled(self, answer: ComposedAnswer) -> ComposedAnswer:
-        """Waits a short, bounded time for the separate label; late or failed means no change."""
-        if answer.pending_label is None:
+    @staticmethod
+    def _appraised(answer: ComposedAnswer, labelling: TurnLabelling | None) -> ComposedAnswer:
+        """Only a real answer carries the label to the commit; the rest keep none (EMO-005)."""
+        if labelling is None:
             return answer
-        sentiment = await answer.pending_label.resolve(self._label_wait)
-        return replace(answer, sentiment=sentiment, pending_label=None)
+        if answer.status not in CONVERSATIONAL_STATUSES or answer.abstained:
+            labelling.cancel()
+            return answer
+        return replace(answer, sentiment=labelling.sentiment())
 
     async def _save(
         self,
@@ -1280,7 +1283,9 @@ class AdvancedTurnService:
         stored = await self._threads.save_turn(record)
         # Only the retry that stored the turn may move emotion, so it moves once (EMO-003).
         if stored is not False and answer.sentiment and self._personal is not None:
-            await self._personal.apply_sentiment(request.owner, answer.sentiment)
+            await self._personal.apply_sentiment(
+                request.owner, answer.sentiment, message=record.question
+            )
         return stored is not False
 
     async def _emotion_before(
@@ -1640,13 +1645,17 @@ class AdvancedTurnService:
             emotion, ambient, self._ambient_blend_weights
         )
 
-    async def _personal_context(self, request: TurnRequest) -> PersonalContext:
+    async def _personal_context(
+        self, request: TurnRequest, labelling: TurnLabelling | None
+    ) -> PersonalContext:
         if self._personal is None:
             return PersonalContext(EmotionState(user_id=uuid4()))
         with self._telemetry.step(LOAD_PERSONAL_STEP):
-            return await self._personal.load(
+            loaded = await self._personal.load(
                 request.owner, is_guest=request.is_guest, question=request.message
             )
+        # The wait is outside the load step, so its trace stays the load itself.
+        return loaded if labelling is None else await labelling.preview(loaded)
 
     def _record(
         self,
