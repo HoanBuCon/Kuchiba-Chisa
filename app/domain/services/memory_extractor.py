@@ -218,7 +218,10 @@ class MemoryExtractor:
                 if r_idx is not None:
                     results[int(r_idx)] = (action, conflicting_id)
         except Exception as e:
-            log.warning("Batched memory conflict reconciliation LLM call failed, falling back to safe KEEP_BOTH", error=str(e))
+            log.warning(
+                "Batched conflict reconciliation failed, falling back to KEEP_BOTH",
+                error_type=type(e).__name__,
+            )
 
         # Fill any missing items with safe fallback KEEP_BOTH
         for item in items:
@@ -536,12 +539,21 @@ class MemoryExtractor:
                         })
                         continue
                     elif action == "CONTRADICT" and conflicting_id and not idempotency_key:
-                        log.info("Memory conflict resolved — deleting superseded memory", old_id=conflicting_id, new_content=content, collection=target_collection)
+                        log.info(
+                            "Memory conflict resolved — deleting superseded memory",
+                            old_id=conflicting_id,
+                            new_content_chars=len(content),
+                            collection=target_collection,
+                        )
                         try:
                             await self._forget_text(target_collection, [conflicting_id])
                             await self.vector_store.delete_points(collection=target_collection, ids=[conflicting_id])
                         except Exception as del_err:
-                            log.warning("Failed to delete conflicting memory point", id=conflicting_id, error=str(del_err))
+                            log.warning(
+                                "Failed to delete conflicting memory point",
+                                id=conflicting_id,
+                                error_type=type(del_err).__name__,
+                            )
 
                 point_id = (
                     str(

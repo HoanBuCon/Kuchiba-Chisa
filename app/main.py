@@ -73,7 +73,7 @@ def _warm_up_v1_entity_graph() -> None:
             container.entity_resolver.load()
             log.info("Entity Knowledge Graph pre-loaded into RAM")
     except Exception as warmup_err:  # noqa: BLE001 - a failed v1 warm-up must not block startup
-        log.warning("Warm-up routine warning", error=str(warmup_err))
+        log.warning("Warm-up routine warning", error_type=type(warmup_err).__name__)
 
 
 @asynccontextmanager
@@ -94,7 +94,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await connect_database()
     except Exception as e:
         startup_errors.append(f"PostgreSQL: {e}")
-        log.error("PostgreSQL startup failed", error=str(e))
+        log.error("PostgreSQL startup failed", error_type=type(e).__name__)
 
     # Redis
     redis_ok = await redis_service.health_check()
@@ -120,7 +120,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.info("Inference service model verified ✓", model=settings.EMBEDDING_MODEL)
     except EmbeddingGenerationError as error:
         startup_errors.append(f"Inference: {error}")
-        log.error("Inference startup check failed", error=str(error))
+        log.error("Inference startup check failed", error_type=type(error).__name__)
 
     llm_config_errors = validate_llm_configuration(settings)
     startup_errors.extend(f"LLM configuration: {issue}" for issue in llm_config_errors)
