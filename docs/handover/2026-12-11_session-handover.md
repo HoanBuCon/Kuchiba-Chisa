@@ -52,3 +52,11 @@ Mục đích: tiếp tục đúng chỗ dừng. Đọc kèm [knowledge-map](../k
 ## Dọn dẹp còn lại
 
 Worktree agent và nhánh tạm trong `.claude/worktrees/` (`agent-*`, `review-batch`): xoá sau khi ba nhánh trên đã merge.
+
+## Bổ sung cuối phiên
+
+- **PR #161:** sửa `c!setup disable all`. Lỗi có từ trước: tên hàm repository lệch với lệnh, và hàm không trả về danh sách kênh. Chờ CI.
+- **Đã duyệt, chưa làm:** chế độ kênh Private trên Discord chưa cô lập ký ức và cảm xúc như lời hứa.
+  - Bot chỉ đổi khoá `discord_users` thành `CHANNEL_<id>` (`discord/src/events/messageCreate.js`), còn `ask()` vẫn gửi guild ID thật làm `tenantId` (`discord/src/commands/ask.js`, `discord/src/services/coreRagClient.js`). Core khoá theo (Discord ID, guild), nên Private và Semi-Private trong cùng server dùng chung ký ức.
+  - Hướng sửa đã duyệt: một hàm duy nhất suy ra phạm vi ký ức từ chế độ kênh (Private → theo kênh; Semi-Private, Community → guild; DM → DM). Mọi lời gọi Core (`ask`, `askV2`, `/memory`, `/clear`, consent) lấy `tenantId` từ hàm này. Thêm test chứng minh hai chế độ không thấy ký ức của nhau.
+  - Giao Sonnet medium ở phiên sau.
