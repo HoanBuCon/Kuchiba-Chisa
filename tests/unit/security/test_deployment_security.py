@@ -71,3 +71,27 @@ def test_compose_redis_disables_default_user_and_enables_aof() -> None:
     assert "--aclfile /run/redis/users.acl" in command
     assert "--appendonly yes" in command
     assert "--appendfsync everysec" in command
+
+
+HARDENED_SERVICES = ("app", "worker", "discord", "web")
+
+
+def test_compose_drops_capabilities_and_blocks_privilege_escalation() -> None:
+    services = _compose()["services"]
+
+    for name in HARDENED_SERVICES:
+        assert services[name]["cap_drop"] == ["ALL"], name
+        assert "no-new-privileges:true" in services[name]["security_opt"], name
+    assert services["web"]["cap_add"] == ["NET_BIND_SERVICE"]
+    assert all("cap_add" not in services[name] for name in ("app", "worker", "discord"))
+
+
+def test_otel_collector_is_non_root_with_narrow_host_mounts_and_no_data_network() -> None:
+    compose = _compose()
+    collector = compose["services"]["otel-collector"]
+
+    assert not collector["user"].startswith("0")
+    assert "/:/hostfs:ro" not in collector["volumes"]
+    assert "/proc:/hostfs/proc:ro" in collector["volumes"]
+    assert "chisa_data" not in collector["networks"]
+    assert compose["networks"]["chisa_telemetry"]["internal"] is True
