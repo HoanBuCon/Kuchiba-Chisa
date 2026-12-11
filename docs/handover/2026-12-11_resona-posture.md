@@ -57,11 +57,9 @@ Replay offline (`ladder/sim.py`, không gọi LLM): lời nhắc theo lượt, t
 ## 5. Cập nhật sau review (cùng ngày)
 
 - **Khung nhìn đọc có kiểu**: `ReadContext` (`app/domain/entities/emotion.py`) thay cho hai cờ tạm `posture_rules`/`speaker` trên thực thể; trường `read` nằm ngoài `eq`/`repr` và repository không map nó. Bỏ kiểm `getattr(...) is True` trong `state_manager` và bỏ tự tham chiếu `speaker=emotion` (khi trộn phòng, `speaker` là bản chưa trộn của người nói; `None` nghĩa là chính nó). Cờ tắt giữ nguyên byte (mã băm 4000 trạng thái không đổi).
-- **Nhãn mood theo tư thế**: đường v3 tra `_POSTURE_MOODS` (theo bậc) và họ thù địch là Hurt/Annoyed; đường cũ (`_legacy_mood`) giữ nguyên. Nhãn "Sad" cho bậc đồng cảm và caption Distant Displeasure giữ chữ cũ, đổi chữ là sửa một dòng trong bảng.
+- **Nhãn mood theo tư thế**: đường v3 tra `_POSTURE_MOODS` (theo bậc) và họ thù địch là Hurt/Annoyed; đường cũ (`_legacy_mood`) giữ nguyên. Chủ dự án duyệt ngày 2026-12-11: bậc đồng cảm có nhãn "Concerned"; caption Distant Displeasure trên đường v3 nói "lời nói hoặc thái độ thiếu tôn trọng" (`_V3_CAPTION_OVERRIDES`), caption cũ giữ nguyên.
 - **Eval**: `store_mutation` chép hai cột phiên; `CurrentEngine.apply` gọi `sitting.reunion_fields` trước khi engine đóng dấu giờ (và truyền `now_ms` cho engine để đồng hồ giả điều khiển cả phiên); `ResonaV2Engine.prompt_inputs` đặt `speaker` khi trộn phòng; `directive_family` lấy họ từ `StateManager.posture_of(...)` (bảng `_FAMILY_BY_RUNG` theo `Rung`, vì đường cũ báo mọi tư thế là BASELINE nên họ nguyên nhân không đủ); bảng tên chỉ thị bị bỏ. Checkpoint góc giận siết về `[defensive]` sau lượt xúc phạm thứ hai; checkpoint sau lời xin lỗi ở `tier-drop-angry-03` thêm `peak` (replay offline cho `peak`).
 - **Replay offline** (`ladder/sim.py`, `sim3.py`): đầu ra khớp từng dòng với bản trước refactor.
 
 ## 6. Việc còn lại
 
-- Nhãn "Current Mood: Sad" vẫn hiện khi Chisa đồng cảm; cần chủ dự án quyết nhãn mới (một dòng trong `_POSTURE_MOODS`).
-- Bảng caption cho bậc đồng cảm dùng chung 3 chuỗi mới; caption Distant Displeasure vẫn nhắc "trêu chọc" (một dòng trong `_CAPTIONS`).

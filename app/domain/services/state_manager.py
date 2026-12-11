@@ -181,6 +181,13 @@ _V3_TEXT_OVERRIDES: dict[Rung, str] = {
     ),
 }
 
+# Same reason as the directive override above; the legacy caption keeps the original sentence.
+_V3_CAPTION_OVERRIDES: dict[Rung, str] = {
+    Rung.DISTANT_DISPLEASURE: (
+        "😾 Chisa cảm thấy rất khó chịu trước lời nói hoặc thái độ thiếu tôn trọng của đối phương."
+    ),
+}
+
 _CAPTIONS: dict[Rung, str] = {
     Rung.SWEET_GAP_MOE: (
         "💖 Chisa đang ngượng ngùng cực điểm, vỏ bọc Kuudere tan chảy hoàn toàn trước Senpai ~"
@@ -284,8 +291,8 @@ _POSTURE_MOODS: dict[Rung, str] = {
     Rung.COZY_WARMTH: "Calm",
     Rung.CLASSIC_KUUDERE: "Calm",
     Rung.HURT_WITHDRAWAL: "Hurt",
-    Rung.TENDER_CONCERN: "Sad",
-    Rung.STEADY_PRESENCE: "Sad",
+    Rung.TENDER_CONCERN: "Concerned",
+    Rung.STEADY_PRESENCE: "Concerned",
 }
 _HOSTILE_MOOD_WITHOUT_TRUST = "Annoyed"
 _HOSTILE_MOOD_WITH_TRUST = "Hurt"
@@ -530,7 +537,10 @@ class StateManager:
     @classmethod
     def get_emotion_summary_caption(cls, emotion: EmotionState) -> str:
         """Một dòng tóm tắt cảm xúc cho người dùng, theo cùng bậc với directive của prompt."""
-        return _CAPTIONS[cls.posture_of(emotion).rung]
+        rung = cls.posture_of(emotion).rung
+        if emotion.read.posture_rules:
+            return _V3_CAPTION_OVERRIDES.get(rung, _CAPTIONS[rung])
+        return _CAPTIONS[rung]
 
     @staticmethod
     def humanize_absence(elapsed_hours: float) -> str:

@@ -467,6 +467,21 @@ def test_the_legacy_distant_displeasure_sentence_is_unchanged_and_v3_uses_the_ne
     assert "lời trêu chọc" not in _directive(hostile)
 
 
+def test_the_distant_displeasure_caption_follows_the_approved_v3_wording() -> None:
+    legacy = EmotionState(user_id=uuid4(), irritation=0.5, trust=0.3)
+    hostile = _state(irritation=0.5, trust=0.3, negative_ratio=0.4)
+    assert pick_posture(hostile).rung is Rung.DISTANT_DISPLEASURE
+    assert "trêu chọc" in StateManager.get_emotion_summary_caption(legacy)
+    assert StateManager.get_emotion_summary_caption(hostile) == (
+        "😾 Chisa cảm thấy rất khó chịu trước lời nói hoặc thái độ thiếu tôn trọng của đối phương."
+    )
+
+
+def test_the_empathic_rungs_read_as_concerned_not_sad() -> None:
+    assert _POSTURE_MOODS[Rung.TENDER_CONCERN] == "Concerned"
+    assert _POSTURE_MOODS[Rung.STEADY_PRESENCE] == "Concerned"
+
+
 APPROVED = {
     Rung.HURT_WITHDRAWAL: (
         "Chisa bị lời nói của Senpai làm tổn thương nên lặng đi và giữ khoảng cách. "
