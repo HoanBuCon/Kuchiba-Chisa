@@ -396,7 +396,7 @@ async def create_turn(
                     await charge.refund()
                 yield _sse(event.type, event.data)
         except (LLMError, ThreadNotFoundError, ThreadBusyError) as error:
-            await charge.refund()
+            await charge.refund_unless_kept()
             busy = isinstance(error, ThreadBusyError)
             # Only a bounded class name leaves the server; the message is a voice constant.
             yield _sse(
@@ -404,9 +404,9 @@ async def create_turn(
                 {"code": type(error).__name__, "message": TURN_BUSY if busy else TURN_FAILED},
             )
         except Exception as error:  # noqa: BLE001 - any failure must still close the stream
-            # Anything unexpected still ends the stream cleanly and gives the quota back (REL-007).
+            # Anything unexpected still ends the stream cleanly (REL-007).
             log.error("Chat turn stream failed", error_type=type(error).__name__)
-            await charge.refund()
+            await charge.refund_unless_kept()
             yield _sse(EVENT_FAILED, {"code": CODE_INTERNAL_ERROR, "message": TURN_FAILED})
         except (asyncio.CancelledError, GeneratorExit):
             # The client left; a turn that was never stored gave it nothing to keep (REL-007).
