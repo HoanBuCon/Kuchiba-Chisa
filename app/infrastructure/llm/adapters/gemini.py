@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -18,6 +17,7 @@ from app.domain.interfaces.llm_provider import (
     BaseLLMAdapter,
     LLMEmptyOutputError,
     LLMError,
+    LLMErrorCode,
     LLMInvalidResponseError,
     LLMRateLimitError,
     LLMResponse,
@@ -45,10 +45,14 @@ def _translate_gemini_error(error: Exception) -> LLMError:
     if "context_length" in normalized or "token limit" in normalized:
         return LLMTokenOverflowError()
     if any(marker in normalized for marker in ("401", "403", "api key", "unauthenticated")):
-        return LLMError("Gemini authentication failed", retryable=False, code="AUTH_CONFIG")
+        return LLMError(
+            "Gemini authentication failed", retryable=False, code=LLMErrorCode.AUTH_CONFIG
+        )
     if any(marker in normalized for marker in ("500", "502", "503", "504")):
-        return LLMError("Gemini provider unavailable", retryable=True, code="PROVIDER_5XX")
-    return LLMError("Gemini transport request failed", retryable=True, code="TRANSPORT")
+        return LLMError(
+            "Gemini provider unavailable", retryable=True, code=LLMErrorCode.PROVIDER_5XX
+        )
+    return LLMError("Gemini transport request failed", retryable=True, code=LLMErrorCode.TRANSPORT)
 
 
 class GeminiAdapter(BaseLLMAdapter):
