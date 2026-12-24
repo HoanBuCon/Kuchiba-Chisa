@@ -149,7 +149,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Chisa AI — Backend API",
-        description="Production-grade AI Girlfriend backend with RAG, mood engine, and memory.",
+        description=(
+            "Kuchiba Chisa v2 backend: Advanced and Agentic RAG chat, memory and emotion engine."
+        ),
         version="2.0.0",
         docs_url="/docs" if not settings.is_prod else None,
         redoc_url="/redoc" if not settings.is_prod else None,
