@@ -204,7 +204,7 @@ class DDGScraperSearchProvider(ISearchProvider):
                         snippets = self._parse_snippets(response.text)
                         urls = self._extract_urls(response.text)
                         if snippets:
-                            log.info("DDG search succeeded ✓", endpoint=ep, count=len(snippets))
+                            log.info("DDG search succeeded", endpoint=ep, count=len(snippets))
                             return SearchResult(snippets=snippets, urls=urls, provider=self.name)
                 except Exception as ex:
                     log.warning(

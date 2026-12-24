@@ -32,6 +32,7 @@ _REUNION_SITTING = (
     "không làm Senpai thấy có lỗi.\n\n"
 )
 
+# CON-001: the legacy texts are verbatim; do not reword.
 _DIRECTIVE_TEXT: dict[Rung, str] = {
     Rung.SWEET_GAP_MOE: (
         "Vỏ bọc Kuudere lạnh lùng hoàn toàn sụp đổ trước Senpai. Nói chuyện thẹn thùng cực điểm, "
@@ -262,7 +263,6 @@ _CAPTIONS: dict[Rung, str] = {
 }
 
 
-
 # The mood label the v3 posture path shows, by rung; the hostile family is Hurt, or Annoyed below
 # COOL_TRUST. The empathic rungs keep the legacy "Sad" label until the owner approves a new one.
 _POSTURE_MOODS: dict[Rung, str] = {
@@ -305,10 +305,9 @@ class StateManager:
     and unified coherent behavioral directives.
     """
 
-    # ── Circadian Rhythm (Time-of-day Awareness UTC+7) ─────────────
     @staticmethod
     def get_circadian_context(now: datetime | None = None) -> tuple[str, str]:
-        """Xác định nhịp sinh học theo múi giờ UTC+7 (Asia/Ho_Chi_Minh) của Senpai."""
+        """The time-of-day phase and tone note, read in Senpai's timezone (Asia/Ho_Chi_Minh)."""
         now = now or datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         hour = now.hour + now.minute / 60.0
 
@@ -324,13 +323,9 @@ class StateManager:
             return "Midnight Whisper", "Không gian đêm khuya tĩnh mịch. Tông giọng trầm ấm, thì thầm dịu ngọt, quan tâm tinh tế."
         return "Daily Resonance", "Tông giọng tự nhiên, thông minh, ấm áp theo nhịp sinh hoạt ban ngày."
 
-    # ── Plutchik Emotional Dyads (Priority Waterfall) ──────────────
     @classmethod
     def get_emotional_dyad(cls, emotion: EmotionState) -> tuple[str, str] | None:
-        """
-        Xác định trạng thái cảm xúc hỗn hợp (Plutchik Dyads) theo thứ bậc ưu tiên.
-        Tránh xung đột khi nhiều chỉ số cùng vượt ngưỡng cao.
-        """
+        """The first matching Plutchik dyad; priority order settles several high channels."""
         shyness_raw = getattr(emotion, "shyness", 0.0)
         shyness = shyness_raw if shyness_raw is not None else 0.0
         curiosity_raw = getattr(emotion, "curiosity", 0.20)
@@ -338,7 +333,6 @@ class StateManager:
         comfort_raw = getattr(emotion, "comfort", 0.50)
         comfort = comfort_raw if comfort_raw is not None else 0.50
 
-        # Level 1 (Tối cao): Sweet Gap Moe (Shyness cao + Attachment cao)
         if shyness >= 0.80 and emotion.attachment >= 0.65 and emotion.irritation < 0.25 and emotion.sadness < 0.35:
             return (
                 "Sweet Gap Moe",
@@ -348,7 +342,6 @@ class StateManager:
                 "Senpai và bày tỏ tình cảm ngọt ngào."
             )
 
-        # Level 2: Vulnerable Confiding (Buồn bã + Tin tưởng cao)
         if emotion.sadness >= 0.45 and emotion.trust >= 0.70 and emotion.irritation < 0.25:
             return (
                 "Vulnerable Confiding",
@@ -357,7 +350,6 @@ class StateManager:
                 "ký ức sâu kín."
             )
 
-        # Level 3: Affectionate Pout (Dỗi hờn + Gắn bó/Tin tưởng cao - Pout Shield)
         if (0.40 <= emotion.irritation < 0.70) and (emotion.trust >= 0.60 and emotion.attachment >= 0.20):
             return (
                 "Affectionate Pout",
@@ -366,7 +358,6 @@ class StateManager:
                 "'~' mong chờ Senpai dỗ dành."
             )
 
-        # Level 4: Flustered Sweetness (Vui vẻ + Ngượng ngùng)
         if emotion.joy >= 0.55 and shyness >= 0.55 and emotion.irritation < 0.20 and emotion.sadness < 0.30 and emotion.trust >= 0.40:
             return (
                 "Flustered Sweetness",
@@ -376,7 +367,6 @@ class StateManager:
                 "che gò má ửng hồng."
             )
 
-        # Level 5: Relaxed Wonder (Bình yên + Hiếu kỳ phân tích)
         if comfort >= 0.70 and curiosity >= 0.60 and emotion.irritation < 0.20 and emotion.sadness < 0.30:
             return (
                 "Relaxed Wonder",
@@ -387,7 +377,6 @@ class StateManager:
 
         return None
 
-    # ── 5-Tier Trust Ladder ─────────────────────────────────────────
     @staticmethod
     def get_trust_tier(trust: float) -> tuple[str, str]:
         if trust < 0.35:
@@ -423,7 +412,6 @@ class StateManager:
                 "Em vẫn là Chisa, vẫn nói thật với Senpai về lore và mọi sự thật.",
             )
 
-    # ── 5-Tier Attachment Ladder ────────────────────────────────────
     @staticmethod
     def get_attachment_tier(attachment: float) -> tuple[str, str]:
         if attachment < 0.20:
@@ -458,7 +446,6 @@ class StateManager:
                 "Em mong Senpai vui, kể cả những lúc Senpai ở bên người khác.",
             )
 
-    # ── 4-Level Auxiliary Ladders ───────────────────────────────────
     @staticmethod
     def get_shyness_label(shyness: float) -> str:
         if shyness < 0.25:
@@ -533,10 +520,9 @@ class StateManager:
             return _HOSTILE_MOOD_WITH_TRUST if warm else _HOSTILE_MOOD_WITHOUT_TRUST
         return _POSTURE_MOODS[posture.rung]
 
-    # ── Directive wording by rung (CON-001: the legacy texts are verbatim) ──────
     @classmethod
     def get_emotion_summary_caption(cls, emotion: EmotionState) -> str:
-        """Một dòng tóm tắt cảm xúc cho người dùng, theo cùng bậc với directive của prompt."""
+        """One-line emotion summary for the user, on the same rung as the prompt directive."""
         rung = cls.posture_of(emotion).rung
         if emotion.read.posture_rules:
             return _V3_CAPTION_OVERRIDES.get(rung, _CAPTIONS[rung])
@@ -544,7 +530,7 @@ class StateManager:
 
     @staticmethod
     def humanize_absence(elapsed_hours: float) -> str:
-        """Chuyển số giờ vắng mặt thành cụm từ tự nhiên, viết thường."""
+        """Turn hours of absence into a natural lower-case Vietnamese phrase."""
         days = elapsed_hours / 24.0
         if elapsed_hours < 48.0:
             return f"{int(elapsed_hours)} tiếng"

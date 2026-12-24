@@ -1,6 +1,5 @@
 """
 Security Module: Multimodal Vision Security Guard, Sanitizer & Storage for Kuchiba Chisa
-Location: app/shared/security/vision_security.py
 """
 
 from __future__ import annotations
@@ -32,10 +31,7 @@ from app.shared.utils.maintenance_tasks import MaintenanceTaskSupervisor
 
 log = get_logger(__name__)
 
-# =====================================================================
-# CONSTANTS & SECURITY CONFIGURATION
-# =====================================================================
-# 1. Decompression Bomb Protection (10 Megapixels max = ~40MB RAM peak)
+# Decompression bomb protection (10 Megapixels max = ~40MB RAM peak)
 MAX_IMAGE_PIXELS_ALLOWED: int = 10_000_000
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS_ALLOWED
 
@@ -44,14 +40,13 @@ MAX_IMAGE_HEIGHT: int = 4096
 MAX_FILE_SIZE_BYTES: int = settings.VISION_MAX_IMAGE_BYTES
 MAX_STORAGE_MB_DEFAULT: int = 1024           # 1 GB LRU storage limit
 
-# 2. MIME & Magic Bytes Whitelist
 ALLOWED_MIME_TYPES: set[str] = {
     "image/jpeg",
     "image/png",
     "image/webp",
 }
 
-# 3. SSRF Trusted Domain Whitelist (Discord CDN)
+# SSRF allowlist: only the Discord CDN is fetched.
 TRUSTED_IMAGE_DOMAINS: set[str] = {
     "cdn.discordapp.com",
     "media.discordapp.net",
@@ -72,9 +67,6 @@ class ImageValidationError(VisionSecurityError):
     pass
 
 
-# =====================================================================
-# 1. SSRF DEFENSE: URL VALIDATOR & SECURE ASYNC FETCHER
-# =====================================================================
 class SecureImageFetcher:
     """
     Safely downloads images from external URLs while strictly blocking SSRF,
@@ -150,9 +142,6 @@ class SecureImageFetcher:
                 await client.aclose()
 
 
-# =====================================================================
-# 2. IMAGE SANITIZER: PURE PIXEL RE-ENCODING & ZERO-METADATA PIPELINE
-# =====================================================================
 class ImageSanitizer:
     """
     Enforces Decompression limits, strips EXIF/GPS metadata,
@@ -205,7 +194,6 @@ class ImageSanitizer:
                 if getattr(image, "is_animated", False):
                     image.seek(0)
 
-                # Pure Pixel Extraction: Convert to standard RGB/RGBA canvas
                 if image.mode in ("RGBA", "LA") or (
                     image.mode == "P" and "transparency" in image.info
                 ):
@@ -215,7 +203,6 @@ class ImageSanitizer:
                     converted_img = image.convert("RGB")
                     output_mode = "RGB"
 
-                # Smart Resizing (Downscale if larger than target_max_dim)
                 curr_w, curr_h = converted_img.size
                 if max(curr_w, curr_h) > target_max_dim:
                     scale = target_max_dim / float(max(curr_w, curr_h))
@@ -225,11 +212,10 @@ class ImageSanitizer:
                 else:
                     new_w, new_h = curr_w, curr_h
 
-                # Create brand new clean canvas and copy raw pixel data (Stripping all EXIF/ICC/XMP)
+                # A fresh canvas carries pixels only, so EXIF, ICC and XMP are dropped.
                 clean_canvas = Image.new(output_mode, (new_w, new_h))
                 clean_canvas.paste(converted_img, (0, 0))
 
-                # Export sanitized full-size WebP
                 out_buffer = io.BytesIO()
                 clean_canvas.save(
                     out_buffer,
@@ -275,9 +261,6 @@ class ImageSanitizer:
 from app.domain.interfaces.image_storage import IImageStorageProvider
 
 
-# =====================================================================
-# 3. LOCAL FILE SYSTEM STORAGE & LRU QUOTA ENFORCER
-# =====================================================================
 class LocalStorageManager(IImageStorageProvider):
     """
     Manages local WebP files on VPS with date-partitioned paths and LRU eviction.
@@ -318,11 +301,9 @@ class LocalStorageManager(IImageStorageProvider):
         main_filename = f"{image_id}.webp"
         main_path = (target_dir / main_filename).resolve()
 
-        # Path Traversal Check
         if not main_path.is_relative_to(self.storage_dir):
             raise VisionSecurityError("Path traversal anomaly detected")
 
-        # Async write to disk
         await asyncio.to_thread(main_path.write_bytes, sanitized_result["sanitized_bytes"])
 
         # Quota is node-local maintenance: coalesce concurrent uploads and keep
@@ -406,9 +387,6 @@ class LocalStorageManager(IImageStorageProvider):
 SecureImageStorage = LocalStorageManager
 
 
-# =====================================================================
-# 4. VISUAL PROMPT INJECTION (VPI) DEFENSE & SANDBOXING
-# =====================================================================
 class VisualPromptDefense:
     """
     Hardens Prompt structure to prevent Multimodal Visual Prompt Injections
