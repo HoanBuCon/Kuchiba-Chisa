@@ -68,9 +68,10 @@ test-isolated:                 ## Full gates against disposable Docker services
 		trap cleanup EXIT; \
 		docker compose -p kuchiba-chisa-test -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from test
 
-lint:                          ## Ruff on changed lines + debt ratchet + import-linter contracts
+lint:                          ## Ruff changed lines + ratchets (debt, complexity, file size) + import-linter
 	$(PY) scripts/ruff_changed_lines.py
 	$(PY) scripts/ruff_debt_ratchet.py
+	$(PY) -m scripts.ci.check_code_ratchets
 	$(PY) -c "import sys; from importlinter.cli import lint_imports_command; sys.exit(lint_imports_command())"
 
 openapi-check:                 ## Fail if docs/api/openapi.json drifted from the app
