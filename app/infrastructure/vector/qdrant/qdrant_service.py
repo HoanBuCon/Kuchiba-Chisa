@@ -42,7 +42,6 @@ from app.infrastructure.vector.qdrant.sparse_encoder import SparseTextEncoder
 
 log = get_logger(__name__)
 
-# ─── Qdrant Async Client ──────────────────────────────────────────────────────
 
 _qdrant_client: Optional[AsyncQdrantClient] = None
 
@@ -57,8 +56,6 @@ def get_qdrant_client() -> AsyncQdrantClient:
         )
     return _qdrant_client
 
-
-# ─── Collection Name Constants ────────────────────────────────────────────────
 
 COLLECTION_CHARACTER_LORE = "character_lore"
 COLLECTION_WORLD_LORE = "world_lore"
@@ -142,7 +139,6 @@ def versioned_collection_name(collection: str, version: str) -> str:
     return f"{collection}__{version}"
 
 
-# ─── Qdrant Service ───────────────────────────────────────────────────────────
 from app.domain.interfaces.vector_store import IVectorStore
 
 
@@ -234,7 +230,6 @@ class QdrantService(IVectorStore):
             ]
         )
 
-    # ── Health ─────────────────────────────────────────────────────
     async def health_check(self, *, require_active_collections: bool = False) -> bool:
         try:
             await self._client.get_collections()
@@ -246,7 +241,6 @@ class QdrantService(IVectorStore):
             log.error("Qdrant health check failed", error_type=type(e).__name__)
             return False
 
-    # ── Collection Management ──────────────────────────────────────
     async def collection_exists(self, name: str) -> bool:
         try:
             await self._client.get_collection(self._active_collection_name(name))
@@ -832,7 +826,6 @@ class QdrantService(IVectorStore):
         await self.ensure_payload_indexes()
         log.info("All Qdrant collections initialized", count=len(ALL_COLLECTIONS))
 
-    # ── Vector Upsert & Prune ──────────────────────────────────────────────
     async def prune_user_memories(
         self,
         collection: str,
@@ -914,7 +907,7 @@ class QdrantService(IVectorStore):
             cap=200
         )
 
-    # ── Vector Search with User/Conversation Isolation ────────────
+    # Memory searches are isolated by user and conversation.
     async def search_by_user(
         self,
         collection: str,
@@ -1044,7 +1037,6 @@ class QdrantService(IVectorStore):
             for r in results
         ]
 
-    # ── Delete ─────────────────────────────────────────────────────
     async def delete_points(self, collection: str, ids: list[str | int]) -> None:
         from qdrant_client.http.models import PointIdsList
         await self._client.delete(
@@ -1086,7 +1078,7 @@ class QdrantService(IVectorStore):
             wait=True,
         )
 
-    # ── Lore Search (global — no user isolation) ───────────────────
+    # Lore is global, so it has no user isolation.
     async def search_lore(
         self,
         collection: str,
@@ -1359,13 +1351,11 @@ class QdrantService(IVectorStore):
             wait=True,
         )
 
-    # ── Disconnect ─────────────────────────────────────────────────
     async def disconnect(self) -> None:
         await self._client.close()
         log.info("Qdrant client disconnected")
 
 
-# ── Module-level singleton ───────────────────────────────────────────
 qdrant_service = QdrantService()
 
 

@@ -1,5 +1,5 @@
 import re
-from typing import Any, List, Optional, Set
+from typing import Any, Optional
 
 # Comprehensive Vietnamese Chat Abbreviations Dictionary
 ABBREVIATIONS = {
@@ -351,7 +351,7 @@ def enrich_query_with_entities(cleaned_query: str, entity_resolver: Any, intent_
         if not extracted:
             return query
             
-        aliases_to_add: Set[str] = set()
+        aliases_to_add: set[str] = set()
         for ent in extracted:
             if ent.lower() not in query.lower():
                 aliases_to_add.add(ent)

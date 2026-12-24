@@ -25,43 +25,35 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # ── SSE Streaming Lifecycle ────────────────────────────────
     SSE_MAX_QUEUE_SIZE: int = 100
     SSE_TIMEOUT: int = 120
     # Below Cloudflare's 100 s idle limit, so a slow turn never ends in a 524.
     SSE_HEARTBEAT_SECONDS: float = Field(default=15.0, ge=1.0, le=60.0)
     THINKING_LOOP_TIMEOUT: int = 25
 
-    # ── Application ────────────────────────────────────────────
     APP_ENV: Literal["development", "production", "test"] = "development"
     APP_PORT: int = Field(default=8000, ge=1, le=65535)
     APP_HOST: str = "0.0.0.0"
     WEB_CONCURRENCY: int = Field(default=2, ge=1, le=16)
-    APP_DEBUG: bool = False
     SECRET_KEY: str = Field(min_length=32)
     # Entity image links (KNW-010) are signed with SECRET_KEY and stop working after this.
     IMAGE_URL_TTL_SECONDS: int = Field(default=900, ge=60, le=86_400)
 
-    # ── PostgreSQL ─────────────────────────────────────────────
     DATABASE_URL: str  # postgresql+asyncpg://user:pass@host:port/db
 
-    # ── Redis ──────────────────────────────────────────────────
     REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_PASSWORD: Optional[str] = None
     REDIS_USERNAME: str = "chisa"
 
-    # ── Qdrant ─────────────────────────────────────────────────
     QDRANT_URL: str = "http://localhost:6333"
     QDRANT_API_KEY: Optional[str] = None
     QDRANT_EMBEDDING_DIM: int = 384
 
-    # ── Ingestion data plane (ING-007) ─────────────────────────
     # v2 ingestion artifacts (bronze/silver/gold); keys inside are relative to this root (ING-007).
     INGESTION_DATA_DIR: str = "data/ingestion"
     # Hugging Face cache holding the embedding tokenizer; None uses the library default.
     INGESTION_TOKENIZER_CACHE_DIR: str | None = None
 
-    # ── LLM — Provider ─────────────────────────────────────────
     LLM_PROVIDER: Literal["groq", "gemini", "deepseek"] = Field(
         default="deepseek", validation_alias="LLM_PROVIDER"
     )
@@ -86,30 +78,25 @@ class Settings(BaseSettings):
     LLM_BREAKER_RECOVERY_SECONDS: float = Field(default=15.0, gt=0, le=300.0)
 
 
-    # ── LLM — Groq ─────────────────────────────────────────────
     GROQ_API_KEY: Optional[str] = None
     GROQ_MODEL: str = "llama-3.1-8b-instant"
     GROQ_MAX_TOKENS: int = 2048
     GROQ_TEMPERATURE: float = Field(default=0.8, ge=0.0, le=2.0)
     GROQ_TIMEOUT: int = 30
 
-    # ── LLM — Gemini ─────────────────────────────────────────────
     GEMINI_API_KEY: Optional[str] = None
     GEMINI_MODEL: str = "gemini-flash-lite"
     GEMINI_MAX_TOKENS: int = 8192
     GEMINI_TEMPERATURE: float = Field(default=0.8, ge=0.0, le=2.0)
-    GEMINI_TIMEOUT: int = 30
 
-    # ── LLM — DeepSeek ──────────────────────────────────────────
     DEEPSEEK_API_KEY: Optional[str] = None
     DEEPSEEK_MODEL: str = "deepseek-v4-flash"
     DEEPSEEK_VISION_MODEL: str = "deepseek-v4-flash-vision-exp"
     DEEPSEEK_MAX_TOKENS: int = 8192
     DEEPSEEK_TEMPERATURE: float = Field(default=0.8, ge=0.0, le=2.0)
-    DEEPSEEK_TIMEOUT: int = 60
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
     DEEP_THINKING: bool = True
-    # ── Request admission limits (SEC-05 / SEC-API-003) ──
+    # Request admission limits (SEC-05 / SEC-API-003).
     CHAT_MAX_MESSAGE_CHARS: int = Field(default=4_000, ge=1, le=20_000)
     COMMUNITY_MAX_HISTORY_MESSAGES: int = Field(default=20, ge=1, le=100)
     COMMUNITY_MAX_MESSAGE_CHARS: int = Field(default=4_000, ge=1, le=20_000)
@@ -128,7 +115,6 @@ class Settings(BaseSettings):
     VISION_LOCAL_STORAGE_DIR: str = "app/static/uploads"
     VISION_STORAGE_BASE_URL: str = "/static/uploads"
 
-    # ── S3 / Cloudflare R2 / MinIO Object Storage (Optional) ───
     VISION_S3_BUCKET: Optional[str] = None
     VISION_S3_REGION: str = "auto"
     VISION_S3_ENDPOINT_URL: Optional[str] = None  # e.g. https://<account_id>.r2.cloudflarestorage.com or MinIO URL
@@ -136,20 +122,16 @@ class Settings(BaseSettings):
     VISION_S3_SECRET_KEY: Optional[str] = None
     VISION_S3_PUBLIC_DOMAIN: Optional[str] = None  # e.g. https://cdn.mysite.com
 
-    # ── Cloudinary Image Hosting (Optional) ────────────────────
     CLOUDINARY_CLOUD_NAME: Optional[str] = None
     CLOUDINARY_API_KEY: Optional[str] = None
     CLOUDINARY_API_SECRET: Optional[str] = None
 
-    # ── Embeddings & Semantic Router ───────────────────────────
-    OPENAI_API_KEY: Optional[str] = None
     EMBEDDING_MODEL: str = "intfloat/multilingual-e5-small"
     EMBEDDING_DIMENSION: int = Field(default=384, ge=1, le=4096)
     # Models live only in the inference service; the API and worker call it (KNW-007).
     INFERENCE_URL: str = "http://127.0.0.1:8090"
     INFERENCE_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0, le=60)
     INFERENCE_MAX_BATCH: int = Field(default=8, ge=1, le=64)
-    INTENT_SEMANTIC_THRESHOLD: float = 0.65
     # RAG-05 remote reranking is opt-in until a provider key and data-processing
     # approval are explicitly provisioned. Local artifacts remain explicit too.
     RERANKER_PROVIDER: Literal["disabled", "voyage", "jina", "cohere", "local"] = "disabled"
@@ -164,7 +146,6 @@ class Settings(BaseSettings):
     RERANKER_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0, le=10)
     RERANKER_BATCH_SIZE: int = Field(default=16, ge=1, le=64)
 
-    # ── Search API Keys (Optional Free Tiers) ──────────────────
     TAVILY_API_KEY: Optional[str] = None
     SERPER_API_KEY: Optional[str] = None
     ENABLE_PAID_SEARCH: bool = False
@@ -173,7 +154,6 @@ class Settings(BaseSettings):
     WEB_FETCH_MAX_REDIRECTS: int = Field(default=3, ge=0, le=5)
     WEB_FETCH_TIMEOUT_SECONDS: float = Field(default=3.5, gt=0, le=10.0)
 
-    # ── JWT ────────────────────────────────────────────────────
     JWT_SECRET: str = Field(min_length=32)
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 60
@@ -183,7 +163,7 @@ class Settings(BaseSettings):
     DISCORD_WORKLOAD_JWT_SECRET: str = Field(min_length=32)
     DISCORD_WORKLOAD_JWT_ISSUER: str = "kuchiba-chisa-discord"
 
-    # ── User accounts (email/password + Google OIDC) ───────────
+    # User accounts: email/password and Google OIDC.
     ACCOUNT_ACCESS_TOKEN_MINUTES: int = Field(default=15, ge=1, le=60)
     # Secure cookies require HTTPS; only development over plain http may disable it.
     AUTH_COOKIE_SECURE: bool = True
@@ -211,7 +191,7 @@ class Settings(BaseSettings):
     DISCORD_OAUTH_REDIRECT_URI: str | None = None
     DISCORD_OAUTH_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0, le=30.0)
 
-    # ── Account e-mail (verification + password reset, SMTP) ───
+    # Account e-mail (verification and password reset, SMTP).
     # E-mailed secrets are random 256-bit values; only SHA-256 is stored.
     EMAIL_VERIFICATION_TTL_HOURS: int = Field(default=24, ge=1, le=72)
     PASSWORD_RESET_TTL_MINUTES: int = Field(default=30, ge=5, le=120)
@@ -230,7 +210,7 @@ class Settings(BaseSettings):
     SMTP_FROM: str = ""
     SMTP_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0, le=60.0)
 
-    # ── LLM cost / abuse quotas (per UTC day; Redis; fail-closed) ─
+    # LLM cost and abuse quotas: per UTC day in Redis, fail-closed.
     # Applied once per chat request (POST /chat, /chat/stream, /community/chat).
     CHAT_QUOTA_ENABLED: bool = True
     # v2 chat is the default path (R6-05a); CHAT_V2_ENABLED=false is the rollback to v1 and needs
@@ -333,7 +313,6 @@ class Settings(BaseSettings):
     QUOTA_POOL_WEB_ACCOUNT_DAILY: int = Field(default=3_000, ge=1)
     QUOTA_POOL_DISCORD_DAILY: int = Field(default=3_000, ge=1)
 
-    # ── Rate Limiting ──────────────────────────────────────────
     RATE_LIMIT_PER_MINUTE: int = 60
     RATE_LIMIT_LOCAL_FALLBACK_MAX_KEYS: int = Field(default=10_000, ge=100, le=100_000)
     RATE_LIMIT_IP_ANOMALY_PER_MINUTE: int = Field(default=120, ge=1, le=10_000)
@@ -350,7 +329,7 @@ class Settings(BaseSettings):
     WORKER_HEARTBEAT_INTERVAL_SECONDS: float = Field(default=300.0, ge=30.0, le=3_600.0)
     WORKER_RETRY_BASE_SECONDS: float = Field(default=2.0, ge=0.1, le=300.0)
     WORKER_RETRY_MAX_SECONDS: float = Field(default=300.0, ge=1.0, le=3_600.0)
-    # On by default (ADR-0010); it costs one LLM call per active member each week (MEM-010).
+    # On by default (ADR-0008 change note); one LLM call per active member weekly (MEM-010).
     MEMORY_REFLECTION_ENABLED: bool = True
     MEMORY_REFLECTION_CHECK_INTERVAL_SECONDS: float = Field(default=3_600.0, ge=60.0, le=86_400.0)
     # Guest threads live 30 days by default (SEC-DATA-003); on by default because it is erasure.
@@ -363,11 +342,9 @@ class Settings(BaseSettings):
     DISCORD_INTERACTION_RETENTION_ENABLED: bool = True
     DISCORD_INTERACTION_RETENTION_DAYS: int = Field(default=30, ge=1, le=365)
 
-    # ── Prompt Budget ──────────────────────────────────────────
     PROMPT_BUDGET_SMALL_TALK: int = 5000
     PROMPT_BUDGET_RAG: int = 8000
     PROMPT_BUDGET_LOOP: int = 12000
-    PROMPT_CHARS_PER_TOKEN: int = 2
     PROMPT_FLEX_RATIO: float = Field(default=0.08, ge=0.0, le=0.25)
     PROMPT_SKELETON_HEADROOM: float = Field(default=0.05, ge=0.0, le=0.25)
     PROMPT_HISTORY_MIN_TURNS: int = Field(default=4, ge=1, le=20)
@@ -375,7 +352,7 @@ class Settings(BaseSettings):
     MAX_RESPONSE_TOKENS: int = 20000
     LLM_OUTPUT_MAX_RESPONSE_CHARS: int = Field(default=16_000, ge=1, le=80_000)
 
-    # ── Application Logging (B-2) ──────────────────────────────
+    # Application logging (B-2).
     # Empty disables the file sink (production: stdout + Docker log rotation).
     APP_LOG_FILE: str = ""
     APP_LOG_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1_048_576, le=104_857_600)
@@ -391,7 +368,7 @@ class Settings(BaseSettings):
         default="rag06-grounding-v3", min_length=1, max_length=128
     )
 
-    # ── OpenTelemetry / OPS-02 ──
+    # OpenTelemetry (OPS-02).
     OTEL_ENABLED: bool = False
     OTEL_SERVICE_NAME: str = Field(default="chisa-api", min_length=1, max_length=128)
     OTEL_EXPORTER_OTLP_ENDPOINT: HttpUrl | None = None
@@ -406,7 +383,6 @@ class Settings(BaseSettings):
         default=30.0, ge=5.0, le=300.0
     )
 
-    # ── Derived Properties ─────────────────────────────────────
     @property
     def is_dev(self) -> bool:
         return self.APP_ENV == "development"
