@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.resona import acts
+from app.domain.services.resona.bounds import clamp
 
 SECONDS_PER_HOUR = 3600.0
 SECONDS_PER_DAY = 86_400.0
@@ -121,10 +122,6 @@ def elapsed_seconds(updated_at_ms: int, now_ms: int) -> float:
     return max(0.0, (now_ms - updated_at_ms) / 1000.0)
 
 
-def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
-    return max(low, min(high, value))
-
-
 def _halve(elapsed_sec: float, half_life_sec: float) -> float:
     return 0.5 ** (elapsed_sec / half_life_sec)
 
@@ -202,7 +199,7 @@ def _gains(bond: BondState, event: BondEvent) -> tuple[float, float]:
 
 def negative_ratio_factor(negative_ratio: float) -> float:
     """Scale of a penalty: a lone bad label barely counts, a streak counts fully (Gottman 5:1)."""
-    return _clamp(negative_ratio / NEGATIVE_RATIO_REFERENCE, NEGATIVE_RATIO_FLOOR, 1.0)
+    return clamp(negative_ratio / NEGATIVE_RATIO_REFERENCE, NEGATIVE_RATIO_FLOOR, 1.0)
 
 
 def _penalties(bond: BondState, event: BondEvent) -> tuple[float, float]:
@@ -211,7 +208,7 @@ def _penalties(bond: BondState, event: BondEvent) -> tuple[float, float]:
         return 0.0, 0.0
     scale = (
         acts.strength_factor(event.strength)
-        * (1.0 + IRRITATION_ESCALATION * _clamp(event.irritation))
+        * (1.0 + IRRITATION_ESCALATION * clamp(event.irritation))
         * negative_ratio_factor(bond.negative_ratio)
     )
     return base[0] * scale, base[1] * scale
@@ -240,12 +237,12 @@ def advance_bond(bond: BondState, event: BondEvent, elapsed_sec: float) -> BondS
     trust_gain, attachment_gain = _gains(current, event)
     trust_loss, attachment_loss = _penalties(current, event)
     repair = _repair(current, event)
-    trust_step = _clamp(trust_gain + repair - trust_loss, -TURN_CAP_TRUST, TURN_CAP_TRUST)
-    attachment_step = _clamp(
+    trust_step = clamp(trust_gain + repair - trust_loss, -TURN_CAP_TRUST, TURN_CAP_TRUST)
+    attachment_step = clamp(
         attachment_gain - attachment_loss, -TURN_CAP_ATTACHMENT, TURN_CAP_ATTACHMENT
     )
-    trust = _clamp(current.trust + trust_step)
-    attachment = _clamp(current.attachment + attachment_step)
+    trust = clamp(current.trust + trust_step)
+    attachment = clamp(current.attachment + attachment_step)
     return BondState(
         trust=trust,
         attachment=attachment,
