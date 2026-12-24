@@ -1984,7 +1984,7 @@
   "info": {
     "description": "Production-grade AI Girlfriend backend with RAG, mood engine, and memory.",
     "title": "Chisa AI — Backend API",
-    "version": "0.1.0"
+    "version": "2.0.0"
   },
   "openapi": "3.1.0",
   "paths": {

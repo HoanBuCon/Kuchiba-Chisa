@@ -49,10 +49,12 @@ jobs:
         run: python scripts/ci/check_commit_messages.py
       - name: Dependency vulnerabilities (STD-SEC-006)
         # Owner accepted on 2026-12-11: orjson 3.13.0 (via langsmith, langgraph-sdk) has no fixed release yet; bump and drop these by 2027-01-11.
+        # Owner accepted on 2026-12-25: pillow <=13.0.0 GHSA-rr9w-vmjp-9cg9 is in ImageMath, which Chisa never calls, and has no fix yet; review by 2027-01-25.
         run: >-
           pip-audit --requirement requirements.txt --progress-spinner off
           --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
           --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   web-client-tests:
     runs-on: ubuntu-24.04
