@@ -46,7 +46,7 @@ log = get_logger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
-# False since ADR-0010 (v1 code stays until deletion); True rolls back, gating routes and warm-up.
+# False since ADR-0008 (v1 code stays until deletion); True rolls back, gating routes and warm-up.
 V1_CHAT_ROUTES_MOUNTED = False
 
 
@@ -55,9 +55,6 @@ def chat_v2_configuration_errors(config: Settings) -> list[str]:
     if config.CHAT_V2_ENABLED and not config.KNOWLEDGE_CORPUS_VERSION.strip():
         return ["CHAT_V2_ENABLED requires KNOWLEDGE_CORPUS_VERSION"]
     return []
-
-
-# ─── Application Lifespan ────────────────────────────────────────────────────
 
 
 def _warm_up_v1_entity_graph() -> None:
@@ -86,28 +83,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     log.info("[Chisa] Chisa API starting up...", env=settings.APP_ENV)
     configure_observability(settings)
 
-    # ── Startup ──────────────────────────────────────────────────
     startup_errors: list[str] = []
 
-    # PostgreSQL
     try:
         await connect_database()
     except Exception as e:
         startup_errors.append(f"PostgreSQL: {e}")
         log.error("PostgreSQL startup failed", error_type=type(e).__name__)
 
-    # Redis
     redis_ok = await redis_service.health_check()
     if redis_ok:
-        log.info("Redis connection verified ✓")
+        log.info("Redis connection verified")
     else:
         startup_errors.append("Redis: health check failed")
         log.error("Redis startup health check failed")
 
-    # Qdrant
     qdrant_ok = await qdrant_service.health_check(require_active_collections=True)
     if qdrant_ok:
-        log.info("Qdrant connection and active collection aliases verified ✓")
+        log.info("Qdrant connection and active collection aliases verified")
     else:
         startup_errors.append("Qdrant: health check failed")
         log.error("Qdrant startup health check failed")
@@ -117,7 +110,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from app.application.dependencies import container
 
         await container.inference_embedder.ensure_compatible(settings.EMBEDDING_DIMENSION)
-        log.info("Inference service model verified ✓", model=settings.EMBEDDING_MODEL)
+        log.info("Inference service model verified", model=settings.EMBEDDING_MODEL)
     except EmbeddingGenerationError as error:
         startup_errors.append(f"Inference: {error}")
         log.error("Inference startup check failed", error_type=type(error).__name__)
@@ -138,7 +131,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     log.info("[Chisa] Chisa API ready", port=settings.APP_PORT)
     yield
 
-    # ── Shutdown ─────────────────────────────────────────────────────────
     log.info("Shutting down Chisa API...")
     await MaintenanceTaskSupervisor.shutdown(grace_seconds=10.0)
     await BackgroundTaskManager.shutdown(timeout=10.0)
@@ -154,9 +146,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     log.info("Chisa API shutdown complete")
 
 
-# ─── FastAPI Application ──────────────────────────────────────────────────────
-
-
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Chisa AI — Backend API",
@@ -168,7 +157,6 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # ── CORS ─────────────────────────────────────────────────────────
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -184,20 +172,16 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    # ── Rate Limiting ────────────────────────────────────────────────
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(RequestBodyLimitMiddleware)
     app.add_middleware(ObservabilityMiddleware, telemetry=operational_telemetry)
 
-    # ── Routes ───────────────────────────────────────────────────
     app.include_router(health.router, tags=["System"])
     app.include_router(auth.router, prefix="/api/v1")
 
-    # Public API routes.
     if V1_CHAT_ROUTES_MOUNTED:
         app.include_router(chat.router, prefix="/api/v1", tags=["Chat"])
         app.include_router(community.router, prefix="/api/v1", tags=["Community"])
-    # app.include_router(users.router, prefix="/api/v1", tags=["Users"])
 
     app.include_router(admin_ingestion.router, prefix="/api/v1")
     app.include_router(chat_v2.router, prefix="/api/v2")
@@ -219,9 +203,6 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-
-
-# ─── Entry Point ─────────────────────────────────────────────────────────────
 
 
 def start() -> None:
