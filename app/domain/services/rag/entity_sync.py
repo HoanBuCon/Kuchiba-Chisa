@@ -1,7 +1,7 @@
 import json
-import re
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Any
+
 from app.shared.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -10,7 +10,7 @@ def sync_entities_dictionary(
     lore_dir: str = "data/lore",
     chunks_path: str = "data/chunks/chunks.jsonl",
     output_file: str = "data/lore/entities.json"
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Scans lore files and chunk metadata to automatically build/update the Entity Knowledge Graph dictionary.
     """
@@ -18,7 +18,7 @@ def sync_entities_dictionary(
     out_p.parent.mkdir(parents=True, exist_ok=True)
 
     # 1. Base Core Character & Lore Entities for Kuchiba Chisa
-    entities: Dict[str, Any] = {
+    entities: dict[str, Any] = {
         "Kuchiba Chisa": {
             "aliases": ["Chisa", "Kuchiba", "Chía", "Chía Chía", "Bé Chisa", "Chisa Forte", "Mutant Resonator"],
             "type": "CHARACTER",
