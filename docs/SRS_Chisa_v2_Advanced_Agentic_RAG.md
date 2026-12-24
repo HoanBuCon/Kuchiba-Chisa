@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.8.0 |
+| Phiên bản | 2.8.1 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -46,6 +46,7 @@
 | 2.6.1 | 2026-12-09 | Chủ dự án | EMO-006 theo [thiết kế RESONA v2](research/resona-v2-design.md) mục 4.6 (duyệt Q5, Q9): ambient chỉ nhận phần kích thích, một mức nền chung, decay trước khi cộng, pha trộn cộng lệch thay cho ghi đè |
 | 2.7.1 | 2026-12-11 | Chủ dự án | ADV-013: timeout web mặc định 3,5 giây; tìm kiếm mà câu trả lời phụ thuộc chạy song song với truy hồi với timeout kiên nhẫn 4 giây (provider 3 giây); cache khoá chuẩn hoá chỉ lưu kết quả tìm kiếm (canon 24 giờ, tin tức và giả thuyết 1 giờ); lượt `maybe` của câu canon chỉ tìm khi kho yếu; đo số cuộc gọi, kết quả và độ trễ không kèm nội dung (MON-013) |
 | 2.8.0 | 2026-12-11 | Chủ dự án | EMO-002: nhãn hành vi `{user_act, strength}` do **bộ gán nhãn riêng, không persona, chạy trước Composer** (bắt đầu cùng lúc với lượt, chờ có hạn `RESONA_LABEL_WAIT_SECONDS`, mặc định 1,0 giây), không còn lấy từ Composer; prompt của lượt đã thấy tác động của chính tin nhắn (bậc K theo [ADR-0010](adr/0010-emotion-gated-persona-boundaries.md) gồm hành vi của lượt hiện tại). EMO-009: bản xem trước nằm trong bộ nhớ, không bao giờ ghi DB; commit vẫn một lần (EMO-003). Công tắc hoàn tác chỉ còn `RESONA_V3_APPRAISAL`. Catalog §13.4 thêm `chisa.resona.label.duration` |
+| 2.8.1 | 2026-12-25 | Chủ dự án | Thêm mục backlog BL-004: thay phân loại làn và nhu cầu web bằng danh sách từ khoá/regex bằng giải pháp cấu trúc; chưa phải yêu cầu, chưa lên lịch |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -1472,6 +1473,14 @@ Mục này **không phải yêu cầu** và không thuộc phạm vi phê duyệ
 **Hiện trạng (2026-11-16):** cơ chế fallback đã có trong gateway (`LLM_FALLBACK_PROVIDERS`), adapter Gemini và Groq đã có và đều báo lỗi hết tiền đúng (PR #91). Danh sách fallback để trống theo quyết định của chủ dự án: phần lớn dùng DeepSeek.
 
 **Khi bật:** điền `LLM_FALLBACK_PROVIDERS`, kiểm tra provider đó gọi công cụ được (AGT) và điều khoản dữ liệu của gói đang dùng; ưu tiên gói trả trước.
+
+### BL-004 Bỏ phân loại bằng từ khoá và regex
+
+**Ý tưởng:** chọn làn (MODE-008) và nhu cầu web (ADV-003) dựa trên kết quả của bước hiểu câu hỏi và bộ liên kết thực thể, không dựa vào danh sách từ khoá hay regex viết tay.
+
+**Hiện trạng (2026-12-25):** `app/domain/services/knowledge/cues.py`, `knowledge/lane_router.py`, `remember_intent.py` và `community/transcript_formatter.py` còn danh sách từ khoá/regex (khảo sát tiền refactor, R-055). Chủ dự án không duyệt đề xuất hardcode mới.
+
+**Khi làm:** regex chỉ còn là đường dự phòng khi không gọi được LLM; phải qua eval triage QUAL-006 (chọn làn sai ≤ 10%) trước khi thay. Mọi lượt đo trả phí cần chủ dự án duyệt.
 
 ## 13.1 Mục tiêu và nguyên tắc
 
