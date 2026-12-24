@@ -466,7 +466,9 @@ async def get_entity_image(
 ) -> Response:
     """Authorised by the signature alone, because an img tag cannot send a bearer token."""
     try:
-        served = service.serve(sha256, original=original, expires=expires, signature=sig)
+        served = await asyncio.to_thread(
+            service.serve, sha256, original=original, expires=expires, signature=sig
+        )
     except InvalidImageLinkError:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "invalid or expired image link") from None
     except FileNotFoundError:
