@@ -13,6 +13,9 @@ from structlog.types import EventDict, WrappedLogger
 
 from app.config.settings import settings
 from app.infrastructure.logging.log_redaction import redact_log_fields
+from app.shared.logging import get_logger
+
+__all__ = ["configure_logging", "get_logger"]
 
 # Reconfigure Windows stdout/stderr to UTF-8 to prevent charmap encoding errors with Vietnamese/Unicode
 if sys.platform == "win32":
@@ -131,11 +134,3 @@ def _log_handlers() -> list[logging.Handler]:
             )
         )
     return handlers
-
-
-def get_logger(name: str = __name__) -> structlog.stdlib.BoundLogger:
-    """
-    Returns a structlog logger bound to a component name.
-    Usage: log = get_logger(__name__)
-    """
-    return structlog.get_logger(name)
