@@ -21,7 +21,6 @@ from app.infrastructure.logging.logger import get_logger
 
 log = get_logger(__name__)
 
-# ─── SQLAlchemy Async Engine ──────────────────────────────────────────────────
 
 _engine_options: dict[str, object] = {
     "echo": False,
@@ -40,27 +39,20 @@ else:
 
 engine: AsyncEngine = create_async_engine(settings.DATABASE_URL, **_engine_options)
 
-# ─── Session Factory ──────────────────────────────────────────────────────────
 
 AsyncSessionFactory: async_sessionmaker[AsyncSession] = async_sessionmaker(
     bind=engine,
     class_=AsyncSession,
-    expire_on_commit=False,        # Don't expire objects after commit
+    expire_on_commit=False,
     autoflush=False,
     autocommit=False,
 )
 
-# ─── Base Model ───────────────────────────────────────────────────────────────
 
 class Base(DeclarativeBase):
-    """
-    All SQLAlchemy ORM models inherit from this base.
-    Models are defined in Phase 3: Database Schema Design.
-    """
+    """All SQLAlchemy ORM models inherit from this base."""
     pass
 
-
-# ─── Session Dependency (FastAPI) ─────────────────────────────────────────────
 
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
     """
@@ -81,8 +73,6 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
             raise
 
 
-# ─── Health Check ─────────────────────────────────────────────────────────────
-
 async def check_database_health() -> bool:
     """Return readiness only when connectivity and Alembic revision are valid."""
     try:
@@ -97,8 +87,6 @@ async def check_database_health() -> bool:
         log.error("Database health check failed", error_type=type(e).__name__)
         return False
 
-
-# ─── Lifecycle Helpers ────────────────────────────────────────────────────────
 
 async def connect_database() -> None:
     """Called on application startup."""

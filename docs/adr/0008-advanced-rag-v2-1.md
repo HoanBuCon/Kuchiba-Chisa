@@ -43,3 +43,7 @@ Chủ dự án yêu cầu một pipeline đầy đủ hơn, có web, nhưng gi�
 - **Nén ngữ cảnh bằng LLM:** loại. Tốn thêm một lời gọi; nén cấp câu bằng embedding đủ cho ngân sách đã đặt.
 - **Web cho mọi câu, kể cả lore:** loại. Web dễ trộn fan theory và thông tin sai với canon.
 - **Giữ nguyên 2 lời gọi, không Tinh chỉnh:** loại. Không cứu được các truy vấn hỏng mà tầng tất định không sửa được.
+
+## Ghi chú thay đổi
+
+- **2026-12-11:** chủ dự án quyết định bật mặc định các cờ của mục 8 (`ADV_SUBQUERIES`, `ADV_PARENT_EXPANSION`, `ADV_CONTEXT_PACKER`, `ADV_CORRECTIVE`, `ADV_WEB`) cùng các cờ v2 khác và tắt cờ v1, trước khi có lượt đo ablation đầy đủ; mã v1 chưa xoá. Chi tiết trong [bàn giao 11/12](../handover/2026-12-11_flags-v2-default.md). Câu "mặc định tắt cho đến khi qua đo" ở mục 8 không còn đúng với cấu hình hiện tại; việc đo vẫn là nợ.

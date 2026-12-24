@@ -7,6 +7,7 @@ from app.domain.services.emotion_engine import ARCHETYPE_PROFILES, EmotionDelta
 from app.domain.services.guardrails.safety_boundaries import CRISIS_SIGNS
 from app.domain.services.resona import relationship
 from app.domain.services.resona.acts import STRENGTH_FACTORS, Strength, UserAct
+from app.domain.services.resona.bounds import clamp_magnitude
 from app.domain.services.resona.posture import GUARDED_MOOD, GUARDED_TRUST, SHIELD_TRUST
 
 CHANNEL_DELTA_CAP = 0.30
@@ -175,10 +176,6 @@ def _relation_loss(
 
 def _cap_deltas(delta: EmotionDelta) -> None:
     for channel in MOOD_CHANNELS:
-        setattr(delta, channel, _clamp(getattr(delta, channel), CHANNEL_DELTA_CAP))
-    delta.trust = _clamp(delta.trust, TRUST_DELTA_CAP)
-    delta.attachment = _clamp(delta.attachment, ATTACHMENT_DELTA_CAP)
-
-
-def _clamp(value: float, limit: float) -> float:
-    return max(-limit, min(limit, value))
+        setattr(delta, channel, clamp_magnitude(getattr(delta, channel), CHANNEL_DELTA_CAP))
+    delta.trust = clamp_magnitude(delta.trust, TRUST_DELTA_CAP)
+    delta.attachment = clamp_magnitude(delta.attachment, ATTACHMENT_DELTA_CAP)

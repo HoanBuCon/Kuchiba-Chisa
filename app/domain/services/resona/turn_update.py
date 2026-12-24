@@ -11,6 +11,7 @@ from typing import Any
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.resona import acts, appraisal, mood, relationship, sitting
+from app.domain.services.resona.bounds import clamp
 from app.domain.services.resona.intimacy import intimacy_tier
 from app.domain.services.state_manager import StateManager
 
@@ -66,17 +67,13 @@ def _bond_fields(
     }
 
 
-def _clamped(value: float) -> float:
-    return max(0.0, min(1.0, value))
-
-
 def _directive_after(stored: EmotionState, moved: EmotionState, fields: Mapping[str, Any]) -> str:
     """Key of the directive the next prompt will show, with hysteresis against the last one."""
     settled = replace(
         moved,
-        trust=_clamped(stored.trust + fields["trust"]),
-        attachment=_clamped(stored.attachment + fields["attachment"]),
-        negative_ratio=_clamped(stored.negative_ratio + fields.get("negative_ratio", 0.0)),
+        trust=clamp(stored.trust + fields["trust"]),
+        attachment=clamp(stored.attachment + fields["attachment"]),
+        negative_ratio=clamp(stored.negative_ratio + fields.get("negative_ratio", 0.0)),
         mood_valence=max(-1.0, min(1.0, stored.mood_valence + fields["mood_valence"])),
     )
     held = mood.hold_directive(settled, stored.last_directive, pick_directive)
@@ -103,7 +100,7 @@ def _appraised_deltas(
     deltas: dict[str, Any] = {}
     for name in EMOTION_DIMENSIONS:
         added = getattr(stimulus, name) if stimulus else 0.0
-        moved = _clamped(getattr(relaxed, name) + added)
+        moved = clamp(getattr(relaxed, name) + added)
         deltas[name] = moved - getattr(state, name)
         setattr(state, name, moved)
     state.updated_at = now
@@ -158,11 +155,10 @@ def apply_in_memory(
 ) -> EmotionState:
     """In-memory twin of SqlAlchemyEmotionRepository.apply_mutation, clamps and peaks included."""
     values: dict[str, Any] = {
-        name: _clamped(getattr(stored, name) + getattr(mutation, name))
-        for name in EMOTION_DIMENSIONS
+        name: clamp(getattr(stored, name) + getattr(mutation, name)) for name in EMOTION_DIMENSIONS
     }
     for name in ("bond_bucket_trust", "bond_bucket_attachment", "negative_ratio"):
-        values[name] = _clamped(getattr(stored, name) + getattr(mutation, name))
+        values[name] = clamp(getattr(stored, name) + getattr(mutation, name))
     values["mood_valence"] = max(-1.0, min(1.0, stored.mood_valence + mutation.mood_valence))
     for peak in ("trust_peak", "attachment_peak"):
         candidate = getattr(mutation, peak)

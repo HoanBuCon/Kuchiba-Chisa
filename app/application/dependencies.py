@@ -1185,15 +1185,3 @@ def get_account_email_dispatcher():
 def get_chat_admission_control():
     """FastAPI dependency for LLM cost quotas and workload target checks."""
     return container.chat_admission_control
-
-async def get_vector_store():
-    return qdrant_service
-
-async def get_entity_resolver():
-    from app.domain.services.rag.entity_resolver import EntityResolver
-    resolver = EntityResolver()
-    resolver.load()
-    return resolver
-
-async def get_embedder():
-    return container.embedder

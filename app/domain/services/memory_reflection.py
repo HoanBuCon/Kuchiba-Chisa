@@ -14,6 +14,7 @@ from app.domain.interfaces.memory_reflection import IReflectionInputSource, Refl
 from app.domain.services.core_memory import MAX_ITEM_CHARS, CoreMemory
 from app.domain.services.core_memory_consolidator import Proposal, apply_proposal
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
+from app.domain.services.memory.proposal_parsing import split_by_author, string_items
 from app.shared.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -85,19 +86,20 @@ class MemoryReflector:
         prompt = StructuredPrompt(
             system=SYSTEM_PROMPT,
             history=[],
-            user_message=self._redactor.redact(_describe(current, owned, inputs)).value,
+            user_message=self._redactor.redact(_describe_week(current, owned, inputs)).value,
             response_schema=RESPONSE_SCHEMA,
             temperature=REFLECTION_TEMPERATURE,
             purpose=LLMPurpose.MEMORY_RECONCILIATION,
         )
         response = await self._llm.generate(prompt)
-        return _parse(response.parsed)
+        return _parse_milestone_proposal(response.parsed)
 
 
-def _describe(current: CoreMemory, owned: list[str], inputs: ReflectionInputs) -> str:
+def _describe_week(current: CoreMemory, owned: list[str], inputs: ReflectionInputs) -> str:
+    by_person, by_job = split_by_author(current.milestones, owned)
     lines = [
-        f"Milestones written by the person: {[m for m in current.milestones if m not in owned]}",
-        f"Milestones you wrote earlier: {[m for m in current.milestones if m in owned]}",
+        f"Milestones written by the person: {by_person}",
+        f"Milestones you wrote earlier: {by_job}",
     ]
     for label, items in (
         ("New memories", inputs.memories),
@@ -110,14 +112,10 @@ def _describe(current: CoreMemory, owned: list[str], inputs: ReflectionInputs) -
     return "\n".join(lines)
 
 
-def _parse(parsed: Any) -> Proposal:
+def _parse_milestone_proposal(parsed: Any) -> Proposal:
     if not isinstance(parsed, dict):
         return Proposal()
     return Proposal(
-        add={MILESTONES: _strings(parsed.get("add"))},
-        retire={MILESTONES: _strings(parsed.get("retire"))},
+        add={MILESTONES: string_items(parsed.get("add"))},
+        retire={MILESTONES: string_items(parsed.get("retire"))},
     )
-
-
-def _strings(value: Any) -> list[str]:
-    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []

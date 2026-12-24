@@ -1982,7 +1982,7 @@
     }
   },
   "info": {
-    "description": "Production-grade AI Girlfriend backend with RAG, mood engine, and memory.",
+    "description": "Kuchiba Chisa v2 backend: Advanced and Agentic RAG chat, memory and emotion engine.",
     "title": "Chisa AI — Backend API",
     "version": "2.0.0"
   },

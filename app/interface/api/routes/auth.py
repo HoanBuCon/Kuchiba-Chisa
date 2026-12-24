@@ -129,9 +129,6 @@ EmailDispatcher = Annotated[AccountEmailDispatcher, Depends(get_account_email_di
 GuestTransfer = Annotated[GuestThreadTransferService, Depends(get_guest_thread_transfer_service)]
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────
-
-
 def _bearer_principal(request: Request) -> PrincipalContext | None:
     authorization = request.headers.get("Authorization")
     if authorization is None:
@@ -255,7 +252,7 @@ def _account_principal(request: Request) -> PrincipalContext:
     return principal
 
 
-# ── Anonymous sessions (compatibility) ────────────────────────────────────
+# Anonymous sessions are kept for compatibility.
 
 
 @router.post("/anonymous-session", response_model=AnonymousSessionResponse)
@@ -311,9 +308,6 @@ async def transfer_guest_threads(
     response = JSONResponse(content=GuestTransferResponse(moved=moved).model_dump())
     response.headers["Cache-Control"] = "no-store"
     return response
-
-
-# ── Registered accounts ───────────────────────────────────────────────────
 
 
 @router.get("/capabilities", response_model=AuthCapabilitiesResponse)
@@ -528,7 +522,7 @@ async def me(
     )
 
 
-# ── External identity providers (Authorization Code + PKCE) ────────────────
+# External identity providers use Authorization Code with PKCE.
 
 
 GoogleProvider = Annotated[IExternalIdentityProvider | None, Depends(get_google_identity_provider)]

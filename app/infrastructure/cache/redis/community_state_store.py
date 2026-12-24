@@ -15,6 +15,11 @@ from app.domain.models.community_state import (
     CommunityTurn,
 )
 from app.domain.services.community.ambient_manager import AmbientMoodManager
+from app.infrastructure.cache.redis.community_keys import (
+    ambient_mood_key,
+    channel_prefix,
+    community_channels_key,
+)
 
 
 class RedisCommunityStateStore(ICommunityStateStore):
@@ -84,6 +89,9 @@ class RedisCommunityStateStore(ICommunityStateStore):
     return 1
     """
 
+    # Integration tests derive channel keys through the store.
+    _prefix = staticmethod(channel_prefix)
+
     def __init__(
         self,
         client: aioredis.Redis,
@@ -101,14 +109,10 @@ class RedisCommunityStateStore(ICommunityStateStore):
         self._ambient_ttl_seconds = ambient_ttl_seconds
         self._max_messages = max_messages
 
-    @staticmethod
-    def _prefix(guild_id: str, channel_id: str) -> str:
-        return f"chisa:guild:{guild_id}:channel:{channel_id}"
-
     async def apply_turn(
         self, *, guild_id: str, channel_id: str, turn: CommunityTurn
     ) -> CommunityMutationResult:
-        prefix = self._prefix(guild_id, channel_id)
+        prefix = channel_prefix(guild_id, channel_id)
         result = await cast(
             Awaitable[list[int]],
             self._client.eval(
@@ -116,8 +120,8 @@ class RedisCommunityStateStore(ICommunityStateStore):
                 5,
                 f"{prefix}:rolling_buffer",
                 f"{prefix}:msg_count",
-                f"chisa:guild:{guild_id}:ambient_mood",
-                f"chisa:guild:{guild_id}:community_channels",
+                ambient_mood_key(guild_id),
+                community_channels_key(guild_id),
                 f"{prefix}:processed_events",
                 turn.event_id,
                 json.dumps(turn.user_message, ensure_ascii=False),
@@ -141,7 +145,7 @@ class RedisCommunityStateStore(ICommunityStateStore):
     async def snapshot(
         self, *, guild_id: str, channel_id: str
     ) -> CommunityStateSnapshot:
-        prefix = self._prefix(guild_id, channel_id)
+        prefix = channel_prefix(guild_id, channel_id)
         values = await cast(
             Awaitable[list[str | None]],
             self._client.mget(
@@ -170,7 +174,7 @@ class RedisCommunityStateStore(ICommunityStateStore):
         source_revision: int,
         summary: str,
     ) -> bool:
-        prefix = self._prefix(guild_id, channel_id)
+        prefix = channel_prefix(guild_id, channel_id)
         result = await cast(
             Awaitable[int],
             self._client.eval(

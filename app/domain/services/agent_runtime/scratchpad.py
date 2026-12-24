@@ -11,6 +11,7 @@ from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_runtime.planner import UNTRUSTED_TAG
 from app.domain.services.agent_tools.ledger import LedgerEntry
 from app.domain.services.agent_tools.registry import ToolError
+from app.domain.services.guardrails.fencing import escape_fence
 
 _UNSAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]")
 _WHITESPACE = re.compile(r"\s+")
@@ -27,11 +28,6 @@ CORRECTION_HINTS = {
 }
 
 
-def _fence(text: str) -> str:
-    """Document text must not be able to close its own fence."""
-    return text.replace("<", "&lt;").replace(">", "&gt;")
-
-
 def _safe_name(name: str) -> str:
     return _UNSAFE_NAME.sub("?", name)[:TOOL_NAME_MAX_LENGTH]
 
@@ -39,7 +35,7 @@ def _safe_name(name: str) -> str:
 def _compact_arguments(arguments: Mapping[str, Any]) -> str:
     """Model-written arguments, shortened and escaped so they cannot close the fence."""
     raw = json.dumps(arguments, ensure_ascii=False, separators=(",", ":"), default=str)
-    return _fence(_WHITESPACE.sub(" ", raw)[:ARGUMENTS_MAX_CHARS])
+    return escape_fence(_WHITESPACE.sub(" ", raw)[:ARGUMENTS_MAX_CHARS])
 
 
 def render_results(
@@ -53,7 +49,7 @@ def render_results(
     lines = []
     for entry in shown:
         text = _WHITESPACE.sub(" ", entry.evidence.text).strip()[: limits.max_result_chars]
-        lines.append(f"[{entry.evidence_id}] {_fence(entry.source)}: {_fence(text)}")
+        lines.append(f"[{entry.evidence_id}] {escape_fence(entry.source)}: {escape_fence(text)}")
     if len(entries) > len(shown):
         lines.append(f"(+{len(entries) - len(shown)} more evidence items, not shown)")
     body = "\n".join(lines) or "(no new evidence)"
@@ -74,7 +70,7 @@ def render_scratchpad(
 ) -> str:
     steps = "\n".join(observations) or "None yet."
     return (
-        f"<user_question>\n{_fence(question)}\n</user_question>\n"
+        f"<user_question>\n{escape_fence(question)}\n</user_question>\n"
         f"Planning calls left: {planner_calls_left}. Tool calls left: {tool_calls_left}.\n"
         f"Steps so far:\n{steps}"
     )
@@ -83,8 +79,8 @@ def render_scratchpad(
 def render_interrupt_exchange(ask: str, reply: str) -> str:
     """The question the loop asked and the user's answer, both fenced as text, not instructions."""
     return (
-        f"<assistant_question>{_fence(ask)}</assistant_question>\n"
-        f"<user_reply>{_fence(reply)}</user_reply>"
+        f"<assistant_question>{escape_fence(ask)}</assistant_question>\n"
+        f"<user_reply>{escape_fence(reply)}</user_reply>"
     )
 
 

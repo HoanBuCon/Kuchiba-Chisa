@@ -26,6 +26,7 @@ from app.domain.interfaces.observability import (
     IOperationalTelemetry,
     TelemetryDimensions,
 )
+from app.domain.services.guardrails.fencing import escape_fence
 from app.domain.services.persona_v2 import (
     LABELING_PRINCIPLE,
     USER_ACT_DEFINITIONS,
@@ -66,18 +67,13 @@ LABELLER_INSTRUCTION = (
 LABELLER_SYSTEM = f"{USER_ACT_DEFINITIONS}\n\n{LABELING_PRINCIPLE}\n\n{LABELLER_INSTRUCTION}"
 
 
-def _fence(text: str) -> str:
-    """Untrusted text must not be able to close its own tag."""
-    return text.replace("<", "&lt;").replace(">", "&gt;")
-
-
 def labeller_user_message(message: str, previous_reply: str | None = None) -> str:
     """The message as fenced data, with the last assistant turn as context when there is one."""
     parts = []
     if previous_reply:
-        context = _fence(previous_reply[:PREVIOUS_REPLY_MAX_CHARS])
+        context = escape_fence(previous_reply[:PREVIOUS_REPLY_MAX_CHARS])
         parts.append(f"<{PREVIOUS_REPLY_TAG}>\n{context}\n</{PREVIOUS_REPLY_TAG}>")
-    parts.append(f"<{USER_MESSAGE_TAG}>\n{_fence(message)}\n</{USER_MESSAGE_TAG}>")
+    parts.append(f"<{USER_MESSAGE_TAG}>\n{escape_fence(message)}\n</{USER_MESSAGE_TAG}>")
     return "\n".join(parts)
 
 
