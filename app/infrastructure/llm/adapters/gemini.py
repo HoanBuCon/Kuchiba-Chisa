@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Any
 
+import httpx
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -25,7 +26,11 @@ from app.domain.interfaces.llm_provider import (
     LLMTokenOverflowError,
     StructuredPrompt,
 )
-from app.infrastructure.llm.adapters.billing import HTTP_PAYMENT_REQUIRED, billing_exhausted_error
+from app.infrastructure.llm.adapters.status_errors import (
+    auth_error,
+    error_for_status,
+    unavailable_error,
+)
 from app.infrastructure.logging.logger import get_logger
 
 log = get_logger(__name__)
@@ -35,8 +40,16 @@ GeminiContent = types.Content | types.ContentDict | GeminiPart | list[GeminiPart
 
 
 def _translate_gemini_error(error: Exception) -> LLMError:
-    if isinstance(error, genai_errors.APIError) and error.code == HTTP_PAYMENT_REQUIRED:
-        return billing_exhausted_error("Gemini")
+    if isinstance(error, TimeoutError | httpx.TimeoutException):
+        return LLMTimeoutError()
+    if isinstance(error, genai_errors.APIError):
+        # Google reports an exhausted quota here even when the status code is 403.
+        if error.status == "RESOURCE_EXHAUSTED":
+            return LLMRateLimitError()
+        by_status = error_for_status("Gemini", error.code)
+        if by_status is not None:
+            return by_status
+    # An overflow, a bad key and non-SDK errors carry no field, only a message.
     normalized = str(error).lower()
     if "timeout" in normalized:
         return LLMTimeoutError()
@@ -45,13 +58,9 @@ def _translate_gemini_error(error: Exception) -> LLMError:
     if "context_length" in normalized or "token limit" in normalized:
         return LLMTokenOverflowError()
     if any(marker in normalized for marker in ("401", "403", "api key", "unauthenticated")):
-        return LLMError(
-            "Gemini authentication failed", retryable=False, code=LLMErrorCode.AUTH_CONFIG
-        )
+        return auth_error("Gemini")
     if any(marker in normalized for marker in ("500", "502", "503", "504")):
-        return LLMError(
-            "Gemini provider unavailable", retryable=True, code=LLMErrorCode.PROVIDER_5XX
-        )
+        return unavailable_error("Gemini")
     return LLMError("Gemini transport request failed", retryable=True, code=LLMErrorCode.TRANSPORT)
 
 
