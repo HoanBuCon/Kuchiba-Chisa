@@ -2,8 +2,9 @@
 // HttpOnly cookie the page cannot read; the CSRF token returned at login is kept in
 // memory only and sent as X-Admin-CSRF (plus X-Chisa-Client) on every write.
 
-const BASE = import.meta.env?.VITE_API_BASE_URL_V2 ?? '/api/v2';
-const ADMIN = `${BASE}/admin`;
+import { API_V2_BASE } from './config.js';
+
+const ADMIN = `${API_V2_BASE}/admin`;
 const CLIENT_HEADERS = { 'X-Chisa-Client': 'web' };
 const MAX_REASON_LENGTH = 1000;
 
