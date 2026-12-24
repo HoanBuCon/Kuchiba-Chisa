@@ -29,9 +29,9 @@ Quyết định gốc của chủ dự án (SRS, "Quyết định đã chốt"):
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Người dùng đang chạy trên | Mặc định **v2** sau R6-05a; v1 (`/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat`) còn mã làm đường lùi nhưng **không gắn route** mặc định (`V1_CHAT_ROUTES_MOUNTED=False`, ADR-0010, 11/12) |
+| Người dùng đang chạy trên | Mặc định **v2** sau R6-05a; v1 (`/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat`) còn mã làm đường lùi nhưng **không gắn route** mặc định (`V1_CHAT_ROUTES_MOUNTED=False`, quyết định 11/12, [bàn giao](handover/2026-12-11_flags-v2-default.md)) |
 | v2 | Code R2–R5 và các tiên quyết R6 (ảnh, community, preferences, clear) xong, **mặc định đã bật** (R6-05a): `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot); lùi về v1 bằng đặt biến đó là `false`. Chưa xoá code v1 (chờ soak ≥ 7 ngày) |
-| Cờ v2 | Từ 11/12 (ADR-0010) bật mặc định: `RESONA_V3_*`, `ADV_SUBQUERIES/CONTEXT_PACKER/PARENT_EXPANSION/CORRECTIVE/WEB`, `ENTITY_LINK_HAN_VIET`, `MEMORY_REFLECTION_ENABLED`. `ADV_WEB` vẫn không chạy khi `ENABLE_PAID_SEARCH=false` hoặc thiếu khoá Tavily |
+| Cờ v2 | Từ 11/12 ([bàn giao](handover/2026-12-11_flags-v2-default.md), ghi chú trong ADR-0008) bật mặc định: `RESONA_V3_*`, `ADV_SUBQUERIES/CONTEXT_PACKER/PARENT_EXPANSION/CORRECTIVE/WEB`, `ENTITY_LINK_HAN_VIET`, `MEMORY_REFLECTION_ENABLED`. `ADV_WEB` vẫn không chạy khi `ENABLE_PAID_SEARCH=false` hoặc thiếu khoá Tavily |
 | Lộ trình | R0, R1, R3 xong |
 | R2, R4, R5 | Code xong, **chưa đo cổng thoát** (KNW-009 đã có, bật mặc định sau `ENTITY_LINK_HAN_VIET=true` theo ADR-0010) |
 | R6 | Đang làm: xong P1–P5, R6-01…R6-04 (#133, #134); tiếp theo R6-05a lật cờ và soak. Xem [`handover/2026-12-07_handover-tong-hop.md`](handover/2026-12-07_handover-tong-hop.md) |
