@@ -161,7 +161,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="Chisa AI — Backend API",
         description="Production-grade AI Girlfriend backend with RAG, mood engine, and memory.",
-        version="0.1.0",
+        version="2.0.0",
         docs_url="/docs" if not settings.is_prod else None,
         redoc_url="/redoc" if not settings.is_prod else None,
         openapi_url="/openapi.json" if not settings.is_prod else None,
