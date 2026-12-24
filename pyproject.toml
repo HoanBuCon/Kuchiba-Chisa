@@ -41,7 +41,7 @@ type = "forbidden"
 allow_indirect_imports = true
 source_modules = ["app.domain"]
 forbidden_modules = ["app.application", "app.infrastructure", "app.interface"]
-# Legacy debt frozen on 2026-10-31; remove entries as the R2 runtime replaces these services.
+# Frozen debt of the v1 image-memory services; delete each entry when R6-06b removes or ports its service.
 ignore_imports = [
     "app.domain.services.image_ingestion -> app.infrastructure.logging.logger",
     "app.domain.services.image_ingestion -> app.infrastructure.storage.factory",
@@ -58,14 +58,11 @@ allow_indirect_imports = true
 source_modules = ["app.application"]
 forbidden_modules = ["app.infrastructure", "app.interface"]
 ignore_imports = [
-    # Composition root misplaced in the application package (STD-ARC-005); moves out in R2.
+    # Composition root misplaced in the application package (STD-ARC-005); moves out after R6-06b (R-061).
     "app.application.dependencies -> app.infrastructure.**",
     # Legacy debt frozen on 2026-10-31.
-    "app.application.security.account_email -> app.infrastructure.logging.logger",
-    "app.application.security.chat_admission -> app.infrastructure.logging.logger",
     "app.application.usecases.clear_community_memory -> app.infrastructure.logging.logger",
     "app.application.usecases.clear_community_memory -> app.infrastructure.vector.qdrant.qdrant_service",
-    "app.application.usecases.clear_user_memory -> app.infrastructure.logging.logger",
 ]
 
 [[tool.importlinter.contracts]]
@@ -80,7 +77,19 @@ name = "LLM provider SDKs stay inside infrastructure adapters"
 type = "forbidden"
 allow_indirect_imports = true
 source_modules = ["app.domain", "app.application", "app.interface"]
-forbidden_modules = ["openai", "groq"]
+# import-linter rejects external subpackages, so the whole google namespace stands for google.genai.
+forbidden_modules = ["openai", "groq", "google"]
+
+[[tool.importlinter.contracts]]
+name = "Shared code imports no app layer or configuration"
+type = "forbidden"
+source_modules = ["app.shared"]
+forbidden_modules = ["app.domain", "app.application", "app.infrastructure", "app.interface", "app.config"]
+ignore_imports = [
+    # The image fetcher and store still read settings and the old logger (R-064 leftover).
+    "app.shared.security.vision_security -> app.config.settings",
+    "app.shared.security.vision_security -> app.infrastructure.logging.logger",
+]
 
 [[tool.importlinter.contracts]]
 name = "The app never imports the offline eval harness"
