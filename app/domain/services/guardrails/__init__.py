@@ -7,6 +7,7 @@ from app.domain.services.guardrails.claim_evidence_guard import (
     ClaimEvidenceValidationError,
     GroundingVerification,
 )
+from app.domain.services.guardrails.fencing import escape_fence
 from app.domain.services.guardrails.grounded_output import (
     GroundedOutputAssembler,
     GroundedOutputValidationError,
@@ -45,4 +46,5 @@ __all__ = [
     "GroundedOutputAssembler",
     "GroundedOutputValidationError",
     "build_grounded_response_schema",
+    "escape_fence",
 ]
