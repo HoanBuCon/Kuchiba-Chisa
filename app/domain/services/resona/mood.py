@@ -12,6 +12,7 @@ from dataclasses import replace
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.resona import acts
+from app.domain.services.resona.bounds import clamp
 
 SECONDS_PER_HOUR = 3600.0
 
@@ -69,10 +70,6 @@ _KIND_PREFIX = {
 _NON_WORD = re.compile(r"[^a-z0-9]+")
 
 
-def _clamp(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
-
-
 def decayed_mood(mood: float, elapsed_sec: float) -> float:
     """Mood relaxed toward the personality baseline after elapsed_sec."""
     keep = 0.5 ** (max(0.0, elapsed_sec) / MOOD_HALF_LIFE_SEC)
@@ -84,9 +81,9 @@ def advance_mood(mood: float, act: str | None, strength: str, elapsed_sec: float
     relaxed = decayed_mood(mood, elapsed_sec)
     valence = VALENCE_BY_ACT.get(act or "")
     if valence is None:
-        return _clamp(relaxed, MOOD_MIN, MOOD_MAX)
+        return clamp(relaxed, MOOD_MIN, MOOD_MAX)
     target = valence * acts.strength_factor(strength)
-    return _clamp(relaxed + MOOD_SMOOTHING * (target - relaxed), MOOD_MIN, MOOD_MAX)
+    return clamp(relaxed + MOOD_SMOOTHING * (target - relaxed), MOOD_MIN, MOOD_MAX)
 
 
 def directive_key(directive: str) -> str:
@@ -103,14 +100,14 @@ def _probes(emotion: EmotionState) -> list[EmotionState]:
     probes = []
     for channel in HYSTERESIS_CHANNELS:
         for sign in (-1.0, 1.0):
-            moved = _clamp(getattr(emotion, channel) + sign * HYSTERESIS_MARGIN, 0.0, 1.0)
+            moved = clamp(getattr(emotion, channel) + sign * HYSTERESIS_MARGIN, 0.0, 1.0)
             probe = replace(emotion)
             setattr(probe, channel, moved)
             probes.append(probe)
     for channel, (margin, low, high) in SLOW_PROBES.items():
         for sign in (-1.0, 1.0):
             probe = replace(emotion)
-            setattr(probe, channel, _clamp(getattr(emotion, channel) + sign * margin, low, high))
+            setattr(probe, channel, clamp(getattr(emotion, channel) + sign * margin, low, high))
             probes.append(probe)
     return probes
 
