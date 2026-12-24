@@ -19,6 +19,7 @@ from app.application.usecases.clear_guild_memory import GuildClearMode
 from app.config.settings import settings
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
+from app.interface.api.dependencies.errors import access_denied
 from app.interface.api.dependencies.security import CurrentPrincipal
 
 router = APIRouter(prefix="/guilds/me", tags=["Guild memory"])
@@ -42,10 +43,6 @@ def _enabled() -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
-def _denied() -> HTTPException:
-    return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
-
-
 def _require_discord_bot(principal: PrincipalContext) -> str:
     """Returns the guild id from the verified token, never from the request."""
     AuthorizationPolicy.require_source(principal, "discord")
@@ -64,7 +61,7 @@ def _authorize_admin(principal: PrincipalContext, mode: GuildClearMode) -> str:
         for scope in _MODE_SCOPES[mode]:
             AuthorizationPolicy.require_scope(principal, scope)
     except AuthorizationError as error:
-        raise _denied() from error
+        raise access_denied() from error
     return guild_id
 
 
@@ -73,9 +70,9 @@ def _authorize_any_admin(principal: PrincipalContext) -> str:
     try:
         guild_id = _require_discord_bot(principal)
     except AuthorizationError as error:
-        raise _denied() from error
+        raise access_denied() from error
     if not any(principal.has_scope(scope) for scope in _ADMIN_SCOPES):
-        raise _denied()
+        raise access_denied()
     return guild_id
 
 
@@ -152,7 +149,7 @@ async def clear_own_community_memory(
         AuthorizationPolicy.require_scope(principal, COMMUNITY_SELF_SCOPE)
         channel_id = AuthorizationPolicy.channel_id_or_deny(principal)
     except AuthorizationError as error:
-        raise _denied() from error
+        raise access_denied() from error
 
     result = await community_use_case.execute(
         session,

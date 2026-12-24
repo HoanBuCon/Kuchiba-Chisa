@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.application.security.authz_service import (
@@ -14,6 +14,7 @@ from app.application.security.authz_service import (
     RoleChangeRejectedError,
 )
 from app.domain.models.rbac import AccountStatus, AccountSummary, Permission
+from app.interface.api.dependencies.errors import coded_error
 from app.interface.api.dependencies.security import (
     AdminPrincipal,
     AuthzServiceDep,
@@ -71,10 +72,6 @@ class RevokeResult(BaseModel):
     revoked: bool
 
 
-def _error(status_code: int, code: str) -> HTTPException:
-    return HTTPException(status_code=status_code, detail={"code": code})
-
-
 @router.get(
     "/{account_id}/summary",
     dependencies=[Depends(require_admin_permission(Permission.ACCOUNT_READ_METADATA))],
@@ -85,7 +82,7 @@ async def read_account_summary(
     try:
         return AccountSummaryView.of(await service.account_summary(session, account_id))
     except AccountNotFoundError as error:
-        raise _error(status.HTTP_404_NOT_FOUND, "account_not_found") from error
+        raise coded_error(status.HTTP_404_NOT_FOUND, "account_not_found") from error
 
 
 @router.post(
@@ -111,11 +108,11 @@ async def grant_chia_con(
             expires_at=body.expires_at,
         )
     except AccountNotFoundError as error:
-        raise _error(status.HTTP_404_NOT_FOUND, "account_not_found") from error
+        raise coded_error(status.HTTP_404_NOT_FOUND, "account_not_found") from error
     except GrantIneligibleError as error:
-        raise _error(status.HTTP_409_CONFLICT, error.rejection.value) from error
+        raise coded_error(status.HTTP_409_CONFLICT, error.rejection.value) from error
     except RoleChangeRejectedError as error:
-        raise _error(UNPROCESSABLE, "invalid_role_change") from error
+        raise coded_error(UNPROCESSABLE, "invalid_role_change") from error
     return GrantResult(account_id=account_id, role="chia_con", expires_at=body.expires_at)
 
 
@@ -138,7 +135,7 @@ async def revoke_chia_con(
             session, account_id=account_id, revoked_by=principal.subject_id, reason=body.reason
         )
     except AccountNotFoundError as error:
-        raise _error(status.HTTP_404_NOT_FOUND, "account_not_found") from error
+        raise coded_error(status.HTTP_404_NOT_FOUND, "account_not_found") from error
     except RoleChangeRejectedError as error:
-        raise _error(UNPROCESSABLE, "invalid_role_change") from error
+        raise coded_error(UNPROCESSABLE, "invalid_role_change") from error
     return RevokeResult(account_id=account_id, revoked=revoked)
