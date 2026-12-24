@@ -97,3 +97,7 @@ Ví dụ cần chạy được trong Suite B:
 - A khen làm Chisa vui, B vào vẫn thấy Chisa vui;
 - A kể chuyện buồn làm Chisa buồn lây, B kể chuyện vui kéo Chisa lên;
 - trêu làm Chisa ngại.
+
+## Đính chính (2026-12-25)
+
+Ghi chú ở trên nói không khí phòng đang khoá theo (guild, kênh) là sai. Không khí phòng (ambient mood) khoá theo **guild** (`chisa:guild:{guild_id}:ambient_mood`), dùng chung cho mọi kênh của server; chỉ tóm tắt chủ đề, transcript và bộ đếm tin nhắn mới khoá theo từng kênh.
