@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.interfaces.cache_provider import ICacheProvider
+from app.domain.interfaces.community_state import ICommunityStateStore
 from app.domain.interfaces.repositories import IErasureJobRepository
 from app.domain.interfaces.vector_store import IVectorStore
 from app.infrastructure.logging.logger import get_logger
@@ -23,11 +23,11 @@ class ClearCommunityMemoryUseCase:
     def __init__(
         self,
         vector_store: IVectorStore,
-        cache_provider: ICacheProvider,
+        community_state: ICommunityStateStore,
         erasure_repo_factory: Callable[[AsyncSession], IErasureJobRepository],
     ) -> None:
         self.vector_store = vector_store
-        self.cache_provider = cache_provider
+        self.community_state = community_state
         self.erasure_repo_factory = erasure_repo_factory
 
     async def execute(
@@ -85,26 +85,7 @@ class ClearCommunityMemoryUseCase:
         results["qdrant"] = "acknowledged"
 
     async def _clear_all_cache(self, guild_id: str, results: dict[str, str]) -> None:
-        await self.cache_provider.delete(f"chisa:guild:{guild_id}:ambient_mood")
-        channel_ids = await self.cache_provider.get_json(
-            f"chisa:guild:{guild_id}:community_channels"
-        )
-        cleared_channels = 0
-        if isinstance(channel_ids, list):
-            for cached_channel_id in channel_ids:
-                if not isinstance(cached_channel_id, str):
-                    continue
-                prefix = f"chisa:guild:{guild_id}:channel:{cached_channel_id}"
-                for suffix in (
-                    "topic_summary",
-                    "topic_summary:revision",
-                    "rolling_buffer",
-                    "msg_count",
-                    "processed_events",
-                ):
-                    await self.cache_provider.delete(f"{prefix}:{suffix}")
-                cleared_channels += 1
-        await self.cache_provider.delete(f"chisa:guild:{guild_id}:community_channels")
+        cleared_channels = await self.community_state.erase_guild(guild_id=guild_id)
         results["redis"] = "acknowledged"
         results["channels"] = str(cleared_channels)
 
@@ -128,15 +109,7 @@ class ClearCommunityMemoryUseCase:
         results: dict[str, str],
     ) -> None:
         assert channel_id is not None
-        prefix = f"chisa:guild:{guild_id}:channel:{channel_id}"
-        for suffix in (
-            "topic_summary",
-            "topic_summary:revision",
-            "rolling_buffer",
-            "msg_count",
-            "processed_events",
-        ):
-            await self.cache_provider.delete(f"{prefix}:{suffix}")
+        await self.community_state.erase_channel(guild_id=guild_id, channel_id=channel_id)
         results["redis"] = "acknowledged"
 
     @staticmethod
