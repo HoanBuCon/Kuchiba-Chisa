@@ -9,7 +9,6 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -58,82 +57,6 @@ class IngestionSourceAuditEventModel(Base):
     old_checksum: Mapped[str | None] = mapped_column(String(64), nullable=True)
     new_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-
-
-class CorpusReleaseModel(Base):
-    """Durable, non-content receipt for a staged versioned lore corpus."""
-
-    __tablename__ = "corpus_releases"
-    __table_args__ = (UniqueConstraint("job_id"),)
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
-    job_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("pipeline_jobs.id"), nullable=False, index=True
-    )
-    source_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("ingestion_sources.id"), nullable=False, index=True
-    )
-    logical_collection: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
-    staging_collection: Mapped[str] = mapped_column(String(192), nullable=False, unique=True)
-    corpus_version: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    parent_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    vector_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    parent_manifest_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
-    vector_manifest_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
-    status: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    previous_active_collection: Mapped[str | None] = mapped_column(String(192), nullable=True)
-
-
-class CorpusReleaseAuditEventModel(Base):
-    """Append-only release audit record without corpus content or provider output."""
-
-    __tablename__ = "corpus_release_audit_events"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
-    release_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("corpus_releases.id"), nullable=False, index=True
-    )
-    actor_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
-    action: Mapped[str] = mapped_column(String(24), nullable=False)
-    old_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    new_status: Mapped[str] = mapped_column(String(24), nullable=False)
-    old_corpus_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    new_corpus_version: Mapped[str] = mapped_column(String(64), nullable=False)
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-
-
-class CorpusReleaseQualityReportModel(Base):
-    """Versioned aggregate evaluator outcome; no prompts, answers, or source text."""
-
-    __tablename__ = "corpus_release_quality_reports"
-    __table_args__ = (UniqueConstraint("release_id"),)
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
-    release_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("corpus_releases.id"),
-        nullable=False,
-        index=True,
-    )
-    evaluator_version: Mapped[str] = mapped_column(String(128), nullable=False)
-    dataset_version: Mapped[str] = mapped_column(String(128), nullable=False)
-    sample_size: Mapped[int] = mapped_column(Integer, nullable=False)
-    confidence_interval: Mapped[float] = mapped_column(nullable=False)
-    faithfulness: Mapped[float] = mapped_column(nullable=False)
-    answer_relevance: Mapped[float] = mapped_column(nullable=False)
-    context_recall: Mapped[float] = mapped_column(nullable=False)
-    context_precision: Mapped[float] = mapped_column(nullable=False)
-    citation_correctness: Mapped[float] = mapped_column(nullable=False)
-    retrieval_hit_at_5: Mapped[float] = mapped_column(nullable=False)
-    retrieval_mrr_at_10: Mapped[float] = mapped_column(nullable=False)
-    critical_unsupported_claims: Mapped[int] = mapped_column(Integer, nullable=False)
-    cross_tenant_leakage_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    prompt_leakage_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    human_audit_completed: Mapped[bool] = mapped_column(nullable=False)
-    security_slice_passed: Mapped[bool] = mapped_column(nullable=False)
-    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class WikiSyncStateModel(Base):

@@ -1,4 +1,3 @@
-import hashlib
 import uuid
 from typing import List, Optional
 
@@ -7,11 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.entities.lore import LoreParent
 from app.domain.interfaces.repositories import ILoreParentRepository
-from app.domain.models.corpus_manifest import (
-    ParentCorpusManifest,
-    ParentManifestRow,
-    parent_manifest_checksum,
-)
 from app.infrastructure.database.models.lore_parent import LoreParentModel
 
 
@@ -43,28 +37,3 @@ class LoreParentRepository(ILoreParentRepository):
         model = LoreParentModel.from_domain(parent)
         await self.session.merge(model)
         await self.session.flush()
-
-    async def get_corpus_manifest(
-        self, *, source_id: uuid.UUID, corpus_version: str
-    ) -> ParentCorpusManifest:
-        """Read and hash only the exact parent set referenced by one release receipt."""
-        result = await self.session.execute(
-            select(LoreParentModel).where(
-                LoreParentModel.source_id == source_id,
-                LoreParentModel.corpus_version == corpus_version,
-            )
-        )
-        rows = [
-            ParentManifestRow(
-                parent_id=str(model.id),
-                content_hash=hashlib.sha256(model.markdown.encode("utf-8")).hexdigest(),
-                source_id=str(model.source_id),
-                corpus_version=str(model.corpus_version),
-                access=model.to_domain().access,
-            )
-            for model in result.scalars().all()
-        ]
-        return ParentCorpusManifest(
-            parent_count=len(rows),
-            checksum=parent_manifest_checksum(rows),
-        )

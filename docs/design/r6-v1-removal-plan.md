@@ -30,7 +30,7 @@ Phương pháp: dựng đồ thị import bằng AST trên `app/` (kể cả imp
 | P4 | Xoá lịch sử/bộ nhớ từ Discord và web | `CORE_RAG_CLEAR_PATH_TEMPLATE=/api/v1/chat/clear/{user_id}`; `App.jsx` gọi `/chat/clear` | Dùng `DELETE /api/v2/threads/{id}` và `/me/memory/*`; Discord cần ánh xạ lệnh `/clear` |
 | P5 | Công cụ nội bộ còn dùng v1 | `evals/targets.py` (`/api/v1/chat`), `scripts/dev_stack.py` (smoke `/api/v1/chat`, `/chat/clear`) | Đổi sang `/api/v2/chat/turns`; chạy cùng PR gỡ cờ |
 
-`/api/v1/auth/*` và `/api/v1/admin ingestion` (`sources`, `releases/*`) **không thuộc phạm vi gỡ**: v2 vẫn dùng (Google/Discord OAuth callback, anonymous-session, publish/rollback corpus). Chỉ nhóm `chat` và `community` dưới `/api/v1` bị gỡ. Đổi tiền tố `/api/v1` của auth/admin là việc riêng, cần oasdiff và không nằm trong R6.
+`/api/v1/auth/*` và `/api/v1/admin ingestion` (`sources`) **không thuộc phạm vi gỡ**: v2 vẫn dùng (Google/Discord OAuth callback, anonymous-session, đăng ký nguồn corpus). Chỉ nhóm `chat` và `community` dưới `/api/v1` bị gỡ. Đổi tiền tố `/api/v1` của auth/admin là việc riêng, cần oasdiff và không nằm trong R6.
 
 ## 3. Kiểm kê theo nhóm
 
@@ -108,7 +108,7 @@ Quy ước: **Gỡ** = xoá; **Chuyển/Giữ** = v2 còn dùng, phải di dời
 | **Cần xem lại** | `lore_parents` (model, repository): vẫn được `corpus_release_lifecycle.py` và `dependencies.py` tham chiếu; xác nhận v2 còn ghi/đọc không. `app/infrastructure/search/safe_page_fetcher.py` (174): chỉ `dependencies.py` v1 dùng, nhưng có `test_safe_page_fetcher` bảo mật SSRF; so với `web_search_adapter` của Agentic trước khi xoá |
 
 - **Điều kiện tiên quyết** (ING-010: "xoá sau khi lấy lại các luật cần thiết"): đối chiếu `docs/legacy/ingestion-rules/{pipeline_rules.yaml,taxonomy.yaml,category_whitelist.json}` với data plane v2 và ghi kết quả vào handover. Mục nào chưa có trong v2 thì chuyển trước khi xoá.
-- **DB, bảng chỉ legacy** (xác nhận bằng grep trên `app/`): `chunk_state`, `pipeline_jobs`, `pipeline_events`, `ingestion_metrics`, `wiki_sync_state`, `entities`, `aliases`, `entity_relationships` (`models/ingestion.py`). Bảng `ingestion_sources`, `corpus_releases`, `corpus_release_*`, `wiki_pages`, `wiki_page_silver`, `lore_parents`, `kb_*` thuộc v2: giữ.
+- **DB, bảng chỉ legacy** (xác nhận bằng grep trên `app/`): `chunk_state`, `pipeline_jobs`, `pipeline_events`, `ingestion_metrics`, `wiki_sync_state`, `entities`, `aliases`, `entity_relationships` (`models/ingestion.py`). Bảng `ingestion_sources`, `wiki_pages`, `wiki_page_silver`, `lore_parents`, `kb_*` thuộc v2: giữ.
 - **Cấu hình**: `INGESTION_WIKI_CATEGORIES`, `INGESTION_ALLOWED_SOURCE_HOSTS`, `INGESTION_RAW_STORAGE_DIR`, `INGESTION_SOURCE_TIMEOUT_SECONDS`, `INGESTION_SOURCE_MAX_RETRIES`, `INGESTION_WIKI_API_URL` (không còn dùng).
 - **Test**: `tests/unit/ingestion/` gồm 10 tệp import stage legacy (`test_downloader_stage`, `test_ingestion_orchestrator`, `test_sync_strategies`, `test_ingestion_cli_contract`, `test_infrastructure_ingestion_adapters`, `test_incremental_router_versioned_build`, `test_validation_stage_sensitive_data`, `test_deterministic_ingestion_ids`, `test_corpus_safety_gate`, `test_ingestion_source_governance`), cùng `test_qdrant_upsert_stage`, `test_corpus_safety_exceptions`. Một phần kiểm luật v2 (corpus safety, source governance): phải xem từng tệp, chuyển phần còn đúng, không xoá cả thư mục.
 - **Số dòng**: ~2.500 dòng ở `app/` còn lại, thấp hơn "khoảng 7.700" của ING-010 vì phần lớn đã được thay ở R1.
@@ -237,13 +237,13 @@ SRS đòi "rollback đã diễn tập" (R6), cùng REL-006 (corpus rollback ≤ 
 
 Diễn tập làm **ba lần**: một lần trước R6-06b, một lần trước R6-12, một lần tổng thể ở R6-14. Mỗi lần ghi vào `docs/handover/` kèm số đo.
 
-1. **Đóng băng điểm lùi.** Gắn tag git `pre-r6-<bước>` và image có tag version + git SHA (STD-GIT-005). Ghi `alembic current` và băm số dòng các bảng chính (`threads`, `thread_turns`, `messages`, `durable_background_jobs`, `corpus_releases`).
+1. **Đóng băng điểm lùi.** Gắn tag git `pre-r6-<bước>` và image có tag version + git SHA (STD-GIT-005). Ghi `alembic current` và băm số dòng các bảng chính (`threads`, `thread_turns`, `messages`, `durable_background_jobs`).
 2. **Backup và khôi phục thật.** `pg_dump` (hoặc bản sao đang dùng ở runbook), khôi phục vào cơ sở dữ liệu dùng một lần, so sánh số dòng và băm; chạy `alembic current` và `alembic check` trên bản khôi phục. Đo RTO/RPO. Chỉ khi qua bước này mới được chạy migration restore-only (R6-12).
 3. **Lùi image trên schema đã expand.** Với schema ở trạng thái sau R6-10 (đã expand), chạy **image trước R6** (có v1) và khẳng định: `/api/v1/chat`, `/api/v2/chat/turns`, worker và Discord bot hoạt động, tức migration tương thích ngược với app trước (STD-OPS-002).
 4. **Downgrade từng migration.** Chạy `alembic downgrade` qua từng revision mới (R6-10 đảo được; R6-12 phải từ chối hoặc ghi rõ restore-only). Phân loại từng migration: *reversible / conditionally reversible / restore-only* trong `DATABASE_MIGRATIONS.md`.
 5. **Lùi cờ và route.** Trước R6-06b: đặt `CHAT_V2_ENABLED=false` và các cờ client về `false`, khẳng định v1 phục vụ lại; thêm lại `include_router` ở R6-06a. Sau R6-06b chỉ còn lùi bằng image.
 6. **Hàng đợi job.** Đưa một job loại bị gỡ vào hàng ở bản cũ, chạy bản mới, khẳng định không dead-letter bất ngờ; chạy lại cho từng loại tại R6-07. Kiểm `chisa-job-lag` không nổ giả.
-7. **Corpus alias (REL-006).** Publish một release thử rồi rollback bằng đúng một thao tác có step-up (SEC-ADM-006) và kiểm audit (ADM-005, SEC-ADM-009 gửi email); xác nhận ingestion mới sau R6-09 không làm đổi hành vi publish/rollback.
+7. **Lùi corpus (REL-006).** Đặt `KNOWLEDGE_CORPUS_VERSION` sang một bản đã load thử rồi lùi về bản trước bằng đúng một thao tác đổi cấu hình và khởi động lại; vòng đời release đã bỏ (ADR-0002, ghi chú 2026-12-25).
 8. **Cảnh báo và quan sát (MON, OTEL hosted ổn định).** Sau R6-13, bắn thử lỗi 5xx và độ trễ trên `/api/v2/chat/turns`, khẳng định `alerts.yaml` đã đổi vẫn đến Admin (MON-034); khẳng định không còn khoá `chisa:pipeline_history` và route visualizer trả 404.
 9. **Erasure.** Sau R6-12, chạy xoá dữ liệu người dùng và thread, xác minh không còn dòng ở `messages`, Qdrant, Redis, ảnh (SEC-DATA-002, CONV-004).
 10. **Ghi bằng chứng.** Một báo cáo bàn giao theo mẫu IndexBeast: lệnh đã chạy, kết quả, số đo, việc còn lại; cập nhật runbook rollback (STD-DOC-004) và, nếu cần, trình chủ dự án bản đổi SRS (SRS do chủ dự án sửa).
