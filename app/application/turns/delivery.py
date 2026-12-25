@@ -48,7 +48,7 @@ class TurnDelivery:
     def __init__(
         self,
         threads: IThreadStore,
-        commit: ITurnCommit | None,
+        commit: ITurnCommit,
         summaries: IThreadSummaryStore | None,
         personal: IPersonalContext | None,
         community_context: ICommunityContext | None,
@@ -129,16 +129,13 @@ class TurnDelivery:
         answer: ComposedAnswer,
         conversation: Conversation,
     ) -> bool:
-        if self._commit is not None:
-            return await self._commit.commit(
-                record,
-                request.owner,
-                answer.sentiment,
-                remember=worth_remembering(request, record),
-                summary_version=self._summary_version(request, record, conversation),
-            )
-        # Emotion moves only inside the atomic commit, so a bare save stores the turn (EMO-003).
-        return await self._threads.save_turn(record) is not False
+        return await self._commit.commit(
+            record,
+            request.owner,
+            answer.sentiment,
+            remember=worth_remembering(request, record),
+            summary_version=self._summary_version(request, record, conversation),
+        )
 
     async def _emotion_before(
         self, request: TurnRequest, answer: ComposedAnswer

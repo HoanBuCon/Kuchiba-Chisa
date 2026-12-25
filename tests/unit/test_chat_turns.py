@@ -14,6 +14,7 @@ from app.application.chat_turns import (
     EVENT_STARTED,
     EVENT_STEP,
     EVENT_TOKEN,
+    AdvancedTurnService,
     ReplyReference,
     ThreadBusyError,
     ThreadNotFoundError,
@@ -789,6 +790,12 @@ async def test_no_summary_store_means_no_summary_job() -> None:
     await _events(service, _request(thread_id=thread.id, is_guest=False))
 
     assert commit.summarized == [None]
+
+
+def test_a_turn_service_cannot_be_built_without_the_atomic_commit() -> None:
+    # Emotion, memory and summary jobs move only inside that commit (EMO-003).
+    with pytest.raises(TypeError, match="commit"):
+        AdvancedTurnService(Threads(), Flow(), Composer())
 
 
 def test_a_trigger_not_below_the_window_is_refused_when_summaries_are_on() -> None:
