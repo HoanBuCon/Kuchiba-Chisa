@@ -22,7 +22,7 @@ from app.domain.services.knowledge.composer import (
     CitationSnapshot,
     ComposedAnswer,
     GroundedComposer,
-    tier_of,
+    tier_label,
     web_citation,
 )
 from app.domain.services.knowledge.web_context import (
@@ -67,7 +67,7 @@ def _evidence(collection: str, source_id: str = "https://w/Chisa") -> Evidence:
     ],
 )
 def test_corpus_tier_comes_from_the_collection(collection: str, tier: str) -> None:
-    assert tier_of(_evidence(collection)) == tier
+    assert tier_label(_evidence(collection)) == tier
 
 
 def test_listed_answers_carry_v2_fields_only_under_the_flag() -> None:

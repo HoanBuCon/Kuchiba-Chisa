@@ -68,7 +68,7 @@ class CitationSnapshot:
 HTTP_SCHEMES = ("http://", "https://")
 
 
-def tier_of(item: Evidence) -> str:
+def tier_label(item: Evidence) -> str:
     """Corpus trust tier as the client names it."""
     return packer_tier(item).name.lower()
 
@@ -136,7 +136,7 @@ def _details(item: Evidence, number: int) -> dict[str, Any]:
         "title": item.provenance.source_title,
         "url": _link(item),
         "section": item.provenance.section_id,
-        "tier": tier_of(item),
+        "tier": tier_label(item),
     }
 
 
@@ -174,7 +174,8 @@ def _prompt_text(source: _Source) -> str:
     if source.evidence is not None:
         item = source.evidence
         title = item.provenance.source_title or item.provenance.source_id
-        return f"[{source.number}] [{tier_of(item)}: {title}]\n{without_source_label(source.text)}"
+        text = without_source_label(source.text)
+        return f"[{source.number}] [{tier_label(item)}: {title}]\n{text}"
     tier = source.web.tier if source.web is not None else WEB_KIND
     return f"[{source.number}] [{tier}] {source.text}"
 
