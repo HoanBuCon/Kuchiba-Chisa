@@ -23,6 +23,7 @@ from app.application.usecases.clear_user_memory import ClearUserMemoryUseCase
 from app.application.usecases.manage_personal_memory import ManagePersonalMemoryUseCase
 from app.domain.interfaces.memory_text_store import StoredMemory
 from app.domain.services.core_memory import CoreMemory
+from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.feature_flags import require_chat_v2
 from app.interface.api.routes.v2.common import (
@@ -54,9 +55,33 @@ async def clear_channel_memory(
     """Discord `/clear`: erases everything filed under this (guild, user) or DM, no other scope."""
     if principal.kind != WORKLOAD_KIND:
         raise thread_not_found()
+    # The bot keeps the member mapping until erasure completes, so 202 must be recognisable.
+    return await _erase_memory(principal, session, clear_use_case)
+
+
+@router.delete(
+    "/me/memory",
+    dependencies=[Depends(require_chat_v2)],
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={status.HTTP_202_ACCEPTED: {"description": "Erasure is pending retry"}},
+)
+async def clear_web_memory(
+    principal: Writer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    clear_use_case: Annotated[ClearUserMemoryUseCase, Depends(get_clear_user_memory_use_case)],
+) -> Response:
+    """Web `/clear`: erases the member's memory and conversations; the account stays (MEM-008)."""
+    if principal.kind == WORKLOAD_KIND:
+        raise thread_not_found()
+    require_member(principal)
+    return await _erase_memory(principal, session, clear_use_case)
+
+
+async def _erase_memory(
+    principal: PrincipalContext, session: AsyncSession, clear_use_case: ClearUserMemoryUseCase
+) -> Response:
     result = await clear_use_case.execute(session, owner_of(principal))
     if result["status"] != "completed":
-        # The bot keeps the member mapping until erasure completes, so 202 must be recognisable.
         return JSONResponse({"status": "pending_retry"}, status_code=status.HTTP_202_ACCEPTED)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -3380,6 +3380,24 @@
         ]
       }
     },
+    "/api/v2/me/memory": {
+      "delete": {
+        "description": "Web `/clear`: erases the member's memory and conversations; the account stays (MEM-008).",
+        "operationId": "clear_web_memory_api_v2_me_memory_delete",
+        "responses": {
+          "202": {
+            "description": "Erasure is pending retry"
+          },
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Web Memory",
+        "tags": [
+          "Chat v2"
+        ]
+      }
+    },
     "/api/v2/me/memory/core": {
       "delete": {
         "operationId": "delete_core_memory_api_v2_me_memory_core_delete",

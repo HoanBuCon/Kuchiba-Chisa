@@ -61,6 +61,7 @@ KNOWN_GAPS = {
     "admin_recovery_codes": _NO_ACCOUNT_ERASURE,
     "admin_sessions": _NO_ACCOUNT_ERASURE,
     "role_assignments": _NO_ACCOUNT_ERASURE,
+    "ingestion_sources": "moves to account deletion (P-1, WP-3)",
 }
 
 NOT_EXPORTED = {
