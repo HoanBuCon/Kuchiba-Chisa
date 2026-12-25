@@ -192,17 +192,18 @@ async def _throttle_login_email(email: str, action: str = "login") -> None:
     """Per-address throttle against distributed abuse (the IP limit is separate).
 
     ``login`` keeps its historical key; e-mail-triggering actions use their own
-    buckets so they cannot lock a user out of signing in.
+    buckets so they cannot lock a user out of signing in. Without Redis they are
+    refused, while signing in stays available.
     """
     try:
         normalized = normalize_email(email)
     except AccountPolicyError:
         return
     bucket = "auth-email" if action == "login" else f"auth-email-{action}"
-    await throttle_identity(bucket, normalized)
+    await throttle_identity(bucket, normalized, fail_closed=action != "login")
 
 
-async def throttle_identity(bucket: str, identity: str) -> None:
+async def throttle_identity(bucket: str, identity: str, *, fail_closed: bool = False) -> None:
     digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     try:
         allowed, _, retry_after = await redis_service.consume_token_bucket(
@@ -212,7 +213,12 @@ async def throttle_identity(bucket: str, identity: str) -> None:
             now=time.time(),
         )
     except Exception as error:
-        log.warning("Login e-mail throttle unavailable", error_type=type(error).__name__)
+        log.error("Identity throttle unavailable", error_type=type(error).__name__)
+        if fail_closed:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Service temporarily unavailable",
+            ) from error
         return
     if not allowed:
         raise HTTPException(
