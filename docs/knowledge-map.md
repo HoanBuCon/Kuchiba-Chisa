@@ -161,7 +161,7 @@ Xưng hô bất biến: Chisa xưng "Em", gọi người dùng "Senpai" (PER-003
 
 ## 10. Dữ liệu
 
-- **Postgres** (đầu migration `2034836386be`; nguồn đúng là `tests/unit/test_db01_schema_ownership.py`): tài khoản và phiên (`accounts`, `account_identities`, `auth_sessions`, `account_tokens`, `users`); hội thoại v1 (`conversations`, `messages`); v2 (`threads`, `thread_turns`, `thread_summaries`, `core_memory`); cảm xúc (`emotion_state`); quyền riêng tư (`user_privacy_preferences`, `erasure_jobs`); hàng đợi (`durable_background_jobs`); ingestion (`wiki_*`, `corpus_releases`, `ingestion_sources`…); tri thức có cấu trúc (`kb_*`); legacy (`pipeline_jobs`, `chunk_state`, `entities`…).
+- **Postgres** (đầu migration `5ae9214cd240`; nguồn đúng là `tests/unit/test_db01_schema_ownership.py`): tài khoản và phiên (`accounts`, `account_identities`, `auth_sessions`, `account_tokens`, `users`); hội thoại v1 (`conversations`, `messages`); v2 (`threads`, `thread_turns`, `thread_summaries`, `core_memory`); cảm xúc (`emotion_state`); quyền riêng tư (`user_privacy_preferences`, `erasure_jobs`); hàng đợi (`durable_background_jobs`); ingestion (`wiki_*`, `ingestion_sources`…); tri thức có cấu trúc (`kb_*`); legacy (`pipeline_jobs`, `chunk_state`, `entities`…).
 - **Qdrant:** `lore_canon__<version>`, `lore_dialogue__<version>`, `memories`, `guild_memories`, `image_memories`.
 - **Redis:** rate limit, quota, cache bản dịch và trạng thái.
 - **Đĩa:** `data/ingestion/` (bronze, silver, gold, vectors, images, reports); `.dev/` cho dữ liệu dev và kết quả đo.
@@ -174,7 +174,7 @@ Xưng hô bất biến: Chisa xưng "Em", gọi người dùng "Senpai" (PER-003
 | Auth (v1, dùng chung) | `/api/v1/auth/*`: register, login, verify-email, password, Google/Discord OAuth, anonymous-session, guest-transfer (IAM-008), refresh, logout, capabilities |
 | Chat v1 (không gắn mặc định) | `/api/v1/chat`, `/chat/stream`, `/chat/history/{id}`, `/chat/emotions/{id}`, `/chat/clear/{id}`, memory-consent |
 | Cộng đồng v1 (không gắn mặc định) | `/api/v1/community/chat`, `/community/clear/{guild}` |
-| Ingestion admin | `sources`, `releases/{id}/publish`, `reconcile`, `rollback` (dưới `/api/v1`) |
+| Ingestion admin | `sources` (dưới `/api/v1`) |
 | v2 | `POST /api/v2/chat/turns` (SSE), `/api/v2/threads[/{id}][/turns]`, `/api/v2/me/memory/core` |
 
 Sự kiện SSE v2: `turn.started` → `evidence.added`… → `token`… → `turn.completed` hoặc `turn.failed`. Hợp đồng OpenAPI ở `docs/api/openapi.json` (CI kiểm drift; xuất lại bằng `PYTHONPATH=. python scripts/ci/export_openapi.py`).

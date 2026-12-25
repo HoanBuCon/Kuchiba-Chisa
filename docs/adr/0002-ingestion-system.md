@@ -41,3 +41,12 @@ Kèm theo từ rà soát SRS: golden v2 tối thiểu 100 câu lore và 50 câu 
 | Duyệt tay mỗi release | Trái mục tiêu tối thiểu HITL |
 | Orchestrator ngoài | Thêm dịch vụ thường trực, tốn RAM, chỉ có một pipeline |
 | Datamine, wiki Kuro | Chủ dự án không chấp nhận nguồn ngoài wiki |
+
+## Ghi chú thay đổi
+
+### 2026-12-25: bỏ vòng đời corpus release (chủ dự án quyết định)
+
+- **Bỏ:** vòng đời release nêu ở D-ING-1, D-ING-2 và phần Hệ quả (trạng thái `HELD`, publish, reconcile, rollback theo release): service, repository, route `/api/v1/admin/ingestion/releases/*` và các bảng `corpus_releases`, `corpus_release_audit_events`, `corpus_release_quality_reports` (migration `5ae9214cd240`).
+- **v2 chọn corpus:** theo `KNOWLEDGE_CORPUS_VERSION`: runtime đọc collection và hàng knowledge của đúng phiên bản đó (bản staged, không qua alias), sau các cổng mà CLI v2 đang chạy (`wiki_sync gate`, cổng dữ liệu, các điều kiện từ chối của `VectorStage.load`). Lùi phiên bản là đặt lại giá trị cũ và khởi động lại. Không còn tự publish hay tự rollback.
+- **Lý do:** vòng đời này chưa bao giờ được nối vào pipeline v2 (không code production nào tạo release hay ghi báo cáo chất lượng); `corpus_releases.job_id` là khoá ngoại bắt buộc tới bảng v1 `pipeline_jobs`, nên chặn việc gỡ các bảng v1.
+- **Giữ nguyên:** D-ING-3 đến D-ING-8 và registry nguồn (`ingestion_sources`).

@@ -16,10 +16,8 @@ from qdrant_client.http.models import (
 )
 
 from app.config.settings import settings
-from app.domain.interfaces.corpus_publisher import CorpusPublication
 from app.domain.interfaces.lore_corpus_identity import LoreCorpusIdentity
 from app.domain.models.corpus_manifest import LoreManifestRow, lore_manifest_checksum
-from app.domain.models.corpus_release import CorpusRelease
 from app.domain.models.evidence import EvidenceAccess
 from app.infrastructure.logging.logger import get_logger
 from app.infrastructure.vector.qdrant.qdrant_base import QdrantAdapterBase
@@ -136,31 +134,6 @@ class QdrantAliases(QdrantAdapterBase):
             expected_dimension=expected_dimension,
         )
         return results[logical_collection]
-
-    async def promote(self, release: CorpusRelease) -> CorpusPublication:
-        """Implement the corpus publisher port with a verified atomic alias swap."""
-        previous_active_collection = await self.active_alias_target(
-            release.logical_collection.value
-        )
-        if previous_active_collection is None:
-            raise CollectionAliasPromotionError(
-                "cannot promote a corpus without a retained active rollback target"
-            )
-        promotion = await self.promote_active_alias(
-            logical_collection=release.logical_collection.value,
-            target_collection=release.staging_collection,
-            expected_point_count=release.vector_count,
-            expected_corpus_version=release.corpus_version,
-            expected_manifest_checksum=release.vector_manifest_checksum,
-        )
-        return CorpusPublication(
-            previous_active_collection=promotion.previous_collection,
-            active_collection=promotion.target_collection,
-        )
-
-    async def active_target(self, logical_collection: str) -> str | None:
-        """Implement the publisher port's read-only alias inspection."""
-        return await self.active_alias_target(logical_collection)
 
     async def promote_active_aliases(
         self,

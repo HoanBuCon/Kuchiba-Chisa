@@ -5,8 +5,6 @@ import pytest
 from qdrant_client.http.models import Distance, VectorParams
 
 from app.domain.models.corpus_manifest import lore_manifest_checksum
-from app.domain.models.corpus_release import CorpusRelease
-from app.domain.models.lore_collections import LoreCollection
 from app.infrastructure.vector.qdrant.qdrant_service import (
     AliasPromotionCandidate,
     CollectionAliasPromotionError,
@@ -59,22 +57,6 @@ def _candidate(target: str, count: int, records: list[SimpleNamespace]) -> Alias
         expected_point_count=count,
         expected_corpus_version="v2",
         expected_manifest_checksum=_manifest_checksum(records),
-    )
-
-
-def _release() -> CorpusRelease:
-    import uuid
-
-    return CorpusRelease(
-        job_id=uuid.uuid4(),
-        source_id=uuid.uuid4(),
-        logical_collection=LoreCollection.CHARACTER,
-        staging_collection="character_lore__v2",
-        corpus_version="v2",
-        parent_count=1,
-        vector_count=17,
-        parent_manifest_checksum="a" * 64,
-        vector_manifest_checksum=_manifest_checksum(_manifest_records(17)),
     )
 
 
@@ -285,38 +267,6 @@ async def test_alias_promotion_rejects_staged_payload_checksum_mismatch() -> Non
         )
 
     client.update_collection_aliases.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_release_publisher_rejects_missing_rollback_target_without_alias_mutation() -> None:
-    client = AsyncMock()
-    client.get_aliases.return_value = SimpleNamespace(aliases=[])
-    service = QdrantService(client=client)
-
-    with pytest.raises(CollectionAliasPromotionError, match="rollback target"):
-        await service.promote(_release())
-
-    client.update_collection_aliases.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_release_publisher_promotes_only_the_verified_release_receipt() -> None:
-    client = AsyncMock()
-    client.get_collection.return_value = _collection_info(384)
-    client.count.return_value = SimpleNamespace(count=17)
-    records = _manifest_records(17)
-    client.scroll.return_value = (records, None)
-    alias_name = active_collection_alias("character_lore")
-    client.get_aliases.return_value = SimpleNamespace(
-        aliases=[SimpleNamespace(alias_name=alias_name, collection_name="character_lore__v1")]
-    )
-    service = QdrantService(client=client)
-
-    publication = await service.promote(_release())
-
-    assert publication.previous_active_collection == "character_lore__v1"
-    assert publication.active_collection == "character_lore__v2"
-    client.update_collection_aliases.assert_awaited_once()
 
 
 @pytest.mark.asyncio
