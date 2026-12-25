@@ -11,7 +11,7 @@ import pytest
 from authz_fakes import NOW, FakeRepo, MemoryCache, RecordingAudit
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from mfa_fakes import FakeMfaRepo, FakeSession
+from mfa_fakes import FakeMfaRepo
 
 from app.application.dependencies import (
     get_admin_mfa_service,
@@ -38,6 +38,7 @@ from app.interface.api.dependencies.security import (
 )
 from app.interface.api.routes import admin_mfa, admin_roles
 from app.ops import admin_role_cli
+from tests.support.fakes import CountingSession
 
 ACCOUNT = uuid.uuid4()
 SESSION_ID = uuid.uuid4()
@@ -71,9 +72,9 @@ def _code(secret: str, clock: Clock, offset_steps: int = 0) -> str:
 
 async def _enrolled(repo: FakeMfaRepo, clock: Clock):
     service = _service(repo, clock)
-    enrollment = await service.begin_enrollment(FakeSession(), ACCOUNT)
+    enrollment = await service.begin_enrollment(CountingSession(), ACCOUNT)
     codes = await service.confirm_enrollment(
-        FakeSession(), ACCOUNT, SESSION_ID, _code(enrollment.secret, clock)
+        CountingSession(), ACCOUNT, SESSION_ID, _code(enrollment.secret, clock)
     )
     return service, enrollment.secret, codes
 
@@ -86,14 +87,14 @@ async def test_enrollment_confirms_with_a_code_and_issues_recovery_codes() -> No
 
     assert repo.factors[ACCOUNT].is_confirmed
     assert len(codes) == 10 and len(set(codes)) == 10
-    assert await service.has_fresh_step_up(FakeSession(), ACCOUNT, SESSION_ID)
+    assert await service.has_fresh_step_up(CountingSession(), ACCOUNT, SESSION_ID)
     assert secret not in repo.factors[ACCOUNT].secret_sealed
     assert all(code not in str(repo.recovery[ACCOUNT]) for code in codes)
 
 
 @pytest.mark.asyncio
 async def test_provisioning_uri_names_the_issuer_and_carries_the_secret() -> None:
-    enrollment = await _service(FakeMfaRepo(), Clock()).begin_enrollment(FakeSession(), ACCOUNT)
+    enrollment = await _service(FakeMfaRepo(), Clock()).begin_enrollment(CountingSession(), ACCOUNT)
 
     assert enrollment.provisioning_uri.startswith("otpauth://totp/")
     assert "Kuchiba%20Chisa" in enrollment.provisioning_uri
@@ -105,15 +106,15 @@ async def test_enrolling_again_after_confirmation_is_refused() -> None:
     service, _, _ = await _enrolled(FakeMfaRepo(), Clock())
 
     with pytest.raises(MfaAlreadyEnrolledError):
-        await service.begin_enrollment(FakeSession(), ACCOUNT)
+        await service.begin_enrollment(CountingSession(), ACCOUNT)
 
 
 @pytest.mark.asyncio
 async def test_a_wrong_code_does_not_confirm_enrollment() -> None:
     repo, clock = FakeMfaRepo(), Clock()
     service = _service(repo, clock)
-    await service.begin_enrollment(FakeSession(), ACCOUNT)
-    session = FakeSession()
+    await service.begin_enrollment(CountingSession(), ACCOUNT)
+    session = CountingSession()
 
     with pytest.raises(InvalidMfaCodeError):
         await service.confirm_enrollment(session, ACCOUNT, SESSION_ID, "abcdef")
@@ -128,9 +129,9 @@ async def test_verify_accepts_a_neighbouring_step_and_rejects_a_far_one() -> Non
     service, secret, _ = await _enrolled(repo, clock)
     clock.now += timedelta(seconds=90)
 
-    await service.verify(FakeSession(), ACCOUNT, SESSION_ID, _code(secret, clock, 1))
+    await service.verify(CountingSession(), ACCOUNT, SESSION_ID, _code(secret, clock, 1))
     with pytest.raises(InvalidMfaCodeError):
-        await service.verify(FakeSession(), ACCOUNT, SESSION_ID, _code(secret, clock, 3))
+        await service.verify(CountingSession(), ACCOUNT, SESSION_ID, _code(secret, clock, 3))
 
 
 @pytest.mark.asyncio
@@ -140,9 +141,9 @@ async def test_a_replayed_code_is_rejected_within_its_window() -> None:
     clock.now += timedelta(seconds=60)
     code = _code(secret, clock)
 
-    await service.verify(FakeSession(), ACCOUNT, SESSION_ID, code)
+    await service.verify(CountingSession(), ACCOUNT, SESSION_ID, code)
     with pytest.raises(InvalidMfaCodeError):
-        await service.verify(FakeSession(), ACCOUNT, SESSION_ID, code)
+        await service.verify(CountingSession(), ACCOUNT, SESSION_ID, code)
 
 
 @pytest.mark.parametrize("bad", ["", " ", "abcdef", "12345", "1234567", "١٢٣٤٥٦"])
@@ -151,7 +152,7 @@ async def test_malformed_codes_are_rejected(bad) -> None:
     service, _, _ = await _enrolled(FakeMfaRepo(), Clock())
 
     with pytest.raises(InvalidMfaCodeError):
-        await service.verify(FakeSession(), ACCOUNT, SESSION_ID, bad)
+        await service.verify(CountingSession(), ACCOUNT, SESSION_ID, bad)
 
 
 @pytest.mark.asyncio
@@ -162,12 +163,12 @@ async def test_repeated_wrong_codes_lock_the_factor_even_for_a_right_code() -> N
 
     for _ in range(MAX_FAILED_ATTEMPTS):
         with pytest.raises(InvalidMfaCodeError):
-            await service.verify(FakeSession(), ACCOUNT, SESSION_ID, "abcdef")
+            await service.verify(CountingSession(), ACCOUNT, SESSION_ID, "abcdef")
 
     with pytest.raises(MfaLockedError):
-        await service.verify(FakeSession(), ACCOUNT, SESSION_ID, _code(secret, clock))
+        await service.verify(CountingSession(), ACCOUNT, SESSION_ID, _code(secret, clock))
     clock.now += timedelta(minutes=16)
-    await service.verify(FakeSession(), ACCOUNT, SESSION_ID, _code(secret, clock))
+    await service.verify(CountingSession(), ACCOUNT, SESSION_ID, _code(secret, clock))
 
 
 @pytest.mark.asyncio
@@ -175,11 +176,11 @@ async def test_a_recovery_code_works_once_and_is_stored_hashed() -> None:
     service, _, codes = await _enrolled(FakeMfaRepo(), Clock())
     other_session = uuid.uuid4()
 
-    await service.verify_recovery_code(FakeSession(), ACCOUNT, other_session, codes[0])
-    assert await service.has_fresh_step_up(FakeSession(), ACCOUNT, other_session)
+    await service.verify_recovery_code(CountingSession(), ACCOUNT, other_session, codes[0])
+    assert await service.has_fresh_step_up(CountingSession(), ACCOUNT, other_session)
     with pytest.raises(InvalidMfaCodeError):
-        await service.verify_recovery_code(FakeSession(), ACCOUNT, other_session, codes[0])
-    await service.verify_recovery_code(FakeSession(), ACCOUNT, other_session, codes[1].upper())
+        await service.verify_recovery_code(CountingSession(), ACCOUNT, other_session, codes[0])
+    await service.verify_recovery_code(CountingSession(), ACCOUNT, other_session, codes[1].upper())
 
 
 @pytest.mark.asyncio
@@ -187,11 +188,11 @@ async def test_step_up_expires_after_the_window_and_is_bound_to_its_session() ->
     repo, clock = FakeMfaRepo(), Clock()
     service, _, _ = await _enrolled(repo, clock)
 
-    assert not await service.has_fresh_step_up(FakeSession(), ACCOUNT, uuid.uuid4())
+    assert not await service.has_fresh_step_up(CountingSession(), ACCOUNT, uuid.uuid4())
     clock.now += STEP_UP_WINDOW
-    assert await service.has_fresh_step_up(FakeSession(), ACCOUNT, SESSION_ID)
+    assert await service.has_fresh_step_up(CountingSession(), ACCOUNT, SESSION_ID)
     clock.now += timedelta(seconds=1)
-    assert not await service.has_fresh_step_up(FakeSession(), ACCOUNT, SESSION_ID)
+    assert not await service.has_fresh_step_up(CountingSession(), ACCOUNT, SESSION_ID)
 
 
 def _client(mfa: AdminMfaService, role: Role = Role.ADMIN):
@@ -212,7 +213,7 @@ def _client(mfa: AdminMfaService, role: Role = Role.ADMIN):
     )
 
     async def fake_session():
-        yield FakeSession()
+        yield CountingSession()
 
     record = AdminSessionRecord(
         SESSION_ID, ACCOUNT, "t", "c", 1, False, NOW, NOW, NOW + ABSOLUTE_TTL

@@ -13,8 +13,8 @@ import pytest
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
-from app.domain.services.resona import acts, mood, relationship
-from app.domain.services.resona.turn_update import build_mutation, hold_for_read, pick_directive
+from app.domain.services.resona import acts, relationship
+from app.domain.services.resona.turn_update import build_mutation, hold_for_read, pick_directive_key
 from tests.sim.resona_sim import DAY_MS, NEVER, START_MS, TURN_GAP_MS
 from tests.sim.resona_v3_sim import (
     LEGACY_BY_ACT,
@@ -219,7 +219,7 @@ def _flips_per_10_turns(noise: float, seed: int, layers_on: bool) -> float:
 
     def shown() -> str:
         state = hold_for_read(journey.state) if layers_on else journey.state
-        return mood.directive_key(pick_directive(state))
+        return pick_directive_key(state)
 
     previous, flips, now_ms = shown(), 0, START_MS
     for _ in range(60):

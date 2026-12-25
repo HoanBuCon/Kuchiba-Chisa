@@ -7,6 +7,7 @@ from app.domain.services.guardrails.claim_evidence_guard import (
     ClaimEvidenceValidationError,
     GroundingVerification,
 )
+from app.domain.services.guardrails.fencing import escape_fence
 from app.domain.services.guardrails.grounded_output import (
     GroundedOutputAssembler,
     GroundedOutputValidationError,
@@ -16,7 +17,6 @@ from app.domain.services.guardrails.injection_guard import (
     ContentSource,
     CorpusSafetyDecision,
     CorpusSafetyGate,
-    CorpusSafetyViolationError,
     GuardAction,
     InjectionAssessment,
     InjectionGuard,
@@ -28,7 +28,6 @@ from app.domain.services.guardrails.pii_redaction import PiiRedactionResult, Pii
 __all__ = [
     "CorpusSafetyDecision",
     "CorpusSafetyGate",
-    "CorpusSafetyViolationError",
     "ContentSource",
     "GuardAction",
     "InjectionAssessment",
@@ -45,4 +44,5 @@ __all__ = [
     "GroundedOutputAssembler",
     "GroundedOutputValidationError",
     "build_grounded_response_schema",
+    "escape_fence",
 ]

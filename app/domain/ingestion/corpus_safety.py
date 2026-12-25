@@ -8,6 +8,7 @@ from hashlib import sha256
 from typing import Any
 
 from app.domain.ingestion.documents import Block, CanonicalDocument, GlossaryEntry
+from app.domain.ingestion.pages import PageState
 from app.domain.models.corpus_safety_exception import ApprovedPageSafetyException
 from app.domain.services.guardrails import CorpusSafetyGate
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
@@ -38,6 +39,7 @@ def _map_strings(value: Any, transform: Callable[[str], str]) -> Any:
 
 def _corpus_texts(document: CanonicalDocument) -> Iterator[str]:
     # Dialogue turns are rendered into block.text, so they need no separate pass.
+    yield document.title
     for block in document.blocks:
         yield block.text
         if block.title:
@@ -45,6 +47,37 @@ def _corpus_texts(document: CanonicalDocument) -> Iterator[str]:
     for entry in document.glossary:
         yield entry.definition
     yield from _strings(document.infoboxes)
+
+
+def document_source_texts(document: CanonicalDocument) -> tuple[str, ...]:
+    """The pieces an owner approval can name."""
+    return tuple(_corpus_texts(document))
+
+
+def document_name_texts(document: CanonicalDocument) -> Iterator[str]:
+    """Page strings that reach the knowledge tables without passing through a chunk."""
+    yield document.title
+    for entry in document.glossary:
+        yield entry.term
+    for _, name in document.other_names:
+        yield name
+    for box in document.infoboxes:
+        yield from box
+        yield from _strings(box)
+
+
+def state_name_texts(state: PageState) -> tuple[str, ...]:
+    return (state.title, *state.redirects, *state.aliases, *state.categories)
+
+
+def infobox_texts(infoboxes: tuple[dict[str, str], ...]) -> Iterator[str]:
+    for box in infoboxes:
+        yield from box
+        yield from _strings(box)
+
+
+def _collapsed(text: str) -> str:
+    return " ".join(text.split())
 
 
 class CorpusSafetyPolicy:
@@ -57,6 +90,38 @@ class CorpusSafetyPolicy:
         self._gate = gate or CorpusSafetyGate()
         self._pii = pii or PiiRedactor()
         self._exempt = {(e.page_id, e.rule_id, e.content_sha256) for e in exceptions}
+
+    @property
+    def version(self) -> str:
+        """Rules and approvals together: changing either makes earlier verdicts stale."""
+        source = repr(
+            (self._gate.ruleset_version, self._pii.ruleset_version, sorted(self._exempt))
+        )
+        return sha256(source.encode("utf-8")).hexdigest()[:16]
+
+    def stored_findings(
+        self, page_id: int, sources: Iterable[str], stored: Iterable[str]
+    ) -> tuple[str, ...]:
+        """Rules broken by stored text, where only wording inside an approved piece is excused."""
+        approved = self._approved_matches(page_id, sources)
+        findings: set[str] = set()
+        for text in stored:
+            findings.update(
+                rule
+                for rule, match in self._gate.findings(text)
+                if not any(_collapsed(match) in wording for wording in approved.get(rule, ()))
+            )
+            findings.update(f"pii:{name}" for name in self._pii.redact(text).categories)
+        return tuple(sorted(findings))
+
+    def _approved_matches(self, page_id: int, sources: Iterable[str]) -> dict[str, list[str]]:
+        approved: dict[str, list[str]] = {}
+        for piece in sources:
+            checksum = sha256(piece.encode("utf-8")).hexdigest()
+            for rule, match in self._gate.findings(piece):
+                if (page_id, rule, checksum) in self._exempt:
+                    approved.setdefault(rule, []).append(_collapsed(match))
+        return approved
 
     def redact_emails(self, document: CanonicalDocument) -> CanonicalDocument:
         """Mask addresses, which carry no lore; a text with other PII stays intact to be blocked."""

@@ -11,9 +11,10 @@ from hypothesis import strategies as st
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.resona import acts, mood
-from app.domain.services.resona.posture import Family, Posture, Rung
-from app.domain.services.resona.turn_update import build_mutation, hold_for_read, pick_directive
+from app.domain.services.resona.posture import DirectiveKey, Rung
+from app.domain.services.resona.turn_update import build_mutation, hold_for_read, pick_directive_key
 from app.domain.services.state_manager import StateManager
+from app.infrastructure.database.models.emotion_state import EmotionState as EmotionStateModel
 
 NOW_MS = 1_700_000_000_000
 unit = st.floats(min_value=0.0, max_value=1.0, allow_nan=False)
@@ -61,26 +62,59 @@ def test_mood_stays_within_the_axis(value, act, strength, gap) -> None:
 # ── Directive keys ───────────────────────────────────────────────────────────
 
 
-def test_directive_key_reads_the_header_and_fits_the_column() -> None:
+def test_the_directive_key_names_the_picked_rung() -> None:
     state = _state(irritation=0.45, trust=0.6, attachment=0.1)
-    key = mood.directive_key(pick_directive(state))
-    assert key.startswith("emo:pouting_frustration")
-    assert len(key) <= mood.DIRECTIVE_KEY_MAX_LENGTH
+    assert pick_directive_key(state) is DirectiveKey.POUTING_FRUSTRATION
 
 
-def test_every_directive_the_state_manager_can_pick_has_a_distinct_short_key() -> None:
-    keys = [
-        mood.directive_key(StateManager._render(Posture(Family.BASELINE, rung), True))
-        for rung in Rung
-    ]
-    assert all(len(key) <= mood.DIRECTIVE_KEY_MAX_LENGTH for key in keys)
-    assert len(set(keys)) == len(keys)
+def test_every_rung_has_a_distinct_key_that_fits_the_column() -> None:
+    assert [key.name for key in DirectiveKey] == [rung.name for rung in Rung]
+    column = EmotionStateModel.__table__.c.last_directive.type
+    assert all(len(key) <= column.length for key in DirectiveKey)
+    assert len({key.value for key in DirectiveKey}) == len(Rung)
 
 
-def test_directive_key_ignores_the_circadian_and_absence_blocks() -> None:
-    state = _state(irritation=0.25, trust=0.6)
-    text = StateManager.get_unified_directive(state, 0.9, elapsed_hours=100.0)
-    assert mood.directive_key(text) == mood.directive_key(pick_directive(state))
+# `emotion_state.last_directive` rows hold these values, so none may change.
+STORED_DIRECTIVE_KEYS = {
+    "SWEET_GAP_MOE": "dyad:sweet_gap_moe",
+    "VULNERABLE_CONFIDING": "dyad:vulnerable_confiding",
+    "AFFECTIONATE_POUT": "dyad:affectionate_pout",
+    "FLUSTERED_SWEETNESS": "dyad:flustered_sweetness",
+    "RELAXED_WONDER": "dyad:relaxed_wonder",
+    "PEAK": "peak:g_n_b_tr_n_v_n_a5_t5",
+    "EXTREME_FURY": "def:extreme_fury_cold_boundary_s",
+    "SEVERE_INDIGNATION": "def:severe_indignation_cold_repr",
+    "POUTING_FRUSTRATION": "emo:pouting_frustration",
+    "DISTANT_DISPLEASURE": "def:distant_displeasure",
+    "MILD_PLAYFUL_POUT": "emo:mild_playful_pout",
+    "MILD_ANNOYANCE": "emo:mild_annoyance",
+    "GUARDED_SUSPICION": "def:guarded_suspicion_t1",
+    "DEEP_SORROW": "emo:deep_sorrow_heartbreak",
+    "PENSIVE_MELANCHOLY": "emo:pensive_melancholy",
+    "OVERWHELMED_TENSE": "emo:overwhelmed_tense_s1",
+    "JOYFUL_BLUSH": "emo:joyful_blush_sweet_fondness",
+    "CHEERFUL_BRIGHT": "emo:cheerful_bright",
+    "SHY_BLUSH": "emo:shy_blush_logic_masking_b3",
+    "HYPER_EXCITED": "emo:hyper_excited_intellectual_e",
+    "CURIOUS_INTEREST": "emo:curious_intellectual_interes",
+    "SANCTUARY_ZEN": "emo:absolute_havoc_sanctuary_zen",
+    "COZY_WARMTH": "emo:cozy_warmth_s3",
+    "CLASSIC_KUUDERE": "base:classic_kuudere",
+    "HURT_WITHDRAWAL": "def:hurt_withdrawal",
+    "TENDER_CONCERN": "emo:tender_concern",
+    "STEADY_PRESENCE": "emo:steady_presence",
+}
+
+
+def test_the_stored_directive_keys_are_unchanged() -> None:
+    assert {key.name: key.value for key in DirectiveKey} == STORED_DIRECTIVE_KEYS
+
+
+def test_the_directive_key_ignores_the_circadian_and_absence_blocks() -> None:
+    state = _state(irritation=0.25, trust=0.6).read_with(posture_rules=True)
+    directive = StateManager.get_directive(state, 0.9, elapsed_hours=100.0)
+    assert directive.key is pick_directive_key(state)
+    assert directive.text == StateManager.get_unified_directive(state, 0.9, elapsed_hours=100.0)
 
 
 # ── Hysteresis ───────────────────────────────────────────────────────────────
@@ -88,26 +122,26 @@ def test_directive_key_ignores_the_circadian_and_absence_blocks() -> None:
 
 def test_hysteresis_holds_the_last_directive_just_past_its_edge() -> None:
     pouting = _state(irritation=0.41, trust=0.7, attachment=0.3)
-    last = mood.directive_key(pick_directive(pouting))
+    last = pick_directive_key(pouting)
     cooled = _state(irritation=0.38, trust=0.7, attachment=0.3)
-    assert mood.directive_key(pick_directive(cooled)) != last
-    held = mood.hold_directive(cooled, last, pick_directive)
-    assert mood.directive_key(pick_directive(held)) == last
+    assert pick_directive_key(cooled) != last
+    held = mood.hold_directive(cooled, last, pick_directive_key)
+    assert pick_directive_key(held) == last
     assert abs(held.irritation - cooled.irritation) <= mood.HYSTERESIS_MARGIN + 1e-9
 
 
 def test_hysteresis_lets_go_once_the_state_is_clearly_past_the_edge() -> None:
     pouting = _state(irritation=0.41, trust=0.7, attachment=0.3)
-    last = mood.directive_key(pick_directive(pouting))
+    last = pick_directive_key(pouting)
     cooled = _state(irritation=0.30, trust=0.7, attachment=0.3)
-    assert mood.hold_directive(cooled, last, pick_directive) is cooled
+    assert mood.hold_directive(cooled, last, pick_directive_key) is cooled
 
 
 def test_hysteresis_without_history_or_change_returns_the_same_state() -> None:
     state = _state(irritation=0.3)
-    assert mood.hold_directive(state, None, pick_directive) is state
-    same = mood.directive_key(pick_directive(state))
-    assert mood.hold_directive(state, same, pick_directive) is state
+    assert mood.hold_directive(state, None, pick_directive_key) is state
+    same = pick_directive_key(state)
+    assert mood.hold_directive(state, same, pick_directive_key) is state
 
 
 @settings(max_examples=100, deadline=None)
@@ -116,8 +150,8 @@ def test_the_held_state_stays_within_the_margin_of_the_input(
     irritation, sadness, trust, joy
 ) -> None:
     state = _state(irritation=irritation, sadness=sadness, trust=trust, joy=joy)
-    last = mood.directive_key(pick_directive(_state(irritation=0.45, trust=0.7, attachment=0.3)))
-    held = mood.hold_directive(state, last, pick_directive)
+    last = pick_directive_key(_state(irritation=0.45, trust=0.7, attachment=0.3))
+    held = mood.hold_directive(state, last, pick_directive_key)
     for channel in mood.HYSTERESIS_CHANNELS:
         assert (
             abs(getattr(held, channel) - getattr(state, channel)) <= mood.HYSTERESIS_MARGIN + 1e-9
@@ -131,7 +165,7 @@ def test_hold_for_read_uses_the_stored_last_directive() -> None:
         irritation=0.38,
         trust=0.7,
         attachment=0.3,
-        last_directive=mood.directive_key(pick_directive(pouting)),
+        last_directive=pick_directive_key(pouting),
     )
     held = hold_for_read(cooled)
     assert held.irritation > cooled.irritation
@@ -173,7 +207,7 @@ def test_mood_flag_fills_mood_and_directive_but_keeps_the_legacy_bond() -> None:
     mutation = build_mutation(EmotionEngine(), state, SENTIMENT, mood_on=True, now_ms=NOW_MS + 1000)
     assert mutation.mood_valence > 0.0
     assert mutation.last_directive is not None
-    assert len(mutation.last_directive) <= mood.DIRECTIVE_KEY_MAX_LENGTH
+    assert mutation.last_directive in set(DirectiveKey)
     assert mutation.trust_peak is None
 
 

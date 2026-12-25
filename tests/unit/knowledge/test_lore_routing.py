@@ -24,6 +24,7 @@ from app.domain.services.knowledge.understanding import (
     with_current_rule,
     with_theory_rule,
 )
+from tests.support.fakes import turn_service
 
 
 @pytest.mark.parametrize(
@@ -203,7 +204,7 @@ class _Understander:
 
 
 def _service(result: Understanding) -> AdvancedTurnService:
-    return AdvancedTurnService(
+    return turn_service(
         None,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
@@ -218,7 +219,7 @@ def _request(message: str) -> TurnRequest:
 async def test_understander_cannot_send_an_acquisition_question_to_companion() -> None:
     service = _service(Understanding(Lane.COMPANION, ""))
 
-    plan = await service._plan(_request("Where can I get Pecok Flower?"), [], None)  # type: ignore[arg-type]
+    plan = await service._planner.plan(_request("Where can I get Pecok Flower?"), [], None)  # type: ignore[arg-type]
 
     assert plan.lane is Lane.ADVANCED
 
@@ -228,7 +229,7 @@ async def test_news_without_diacritics_plans_a_required_web_search() -> None:
         Lane.ADVANCED, "upcoming events", question_type=QuestionType.OUT_OF_CORPUS
     )
 
-    plan = await _service(understood)._plan(  # type: ignore[arg-type]
+    plan = await _service(understood)._planner.plan(  # type: ignore[arg-type]
         _request("wuwa sap toi co su kien gi dang chu y khong"), [], None
     )
 
@@ -241,7 +242,7 @@ async def test_theory_wording_plans_a_wide_web_search() -> None:
         Lane.ADVANCED, "Why did Rover lose his memory?", filters=PlanFilters(("Rover",))
     )
 
-    plan = await _service(understood)._plan(  # type: ignore[arg-type]
+    plan = await _service(understood)._planner.plan(  # type: ignore[arg-type]
         _request("Cộng đồng đang đoán thế nào về lý do Rover mất ký ức?"), [], None
     )
 

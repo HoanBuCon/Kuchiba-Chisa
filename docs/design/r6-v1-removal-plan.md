@@ -290,3 +290,7 @@ Chưa có ID SRS riêng cho việc "gộp `thread_turns` vào `messages`"; chỉ
 3. Hình dạng `messages` sau gộp (mục G10) và số ADR.
 4. Giữ hay đổi tiền tố `/api/v1` cho auth và admin ingestion (đề xuất giữ, ngoài R6).
 5. Route v1 sau R6-06a trả 404 hay 410 Gone kèm lời nhắn (đề xuất 404 vì không còn client nào).
+
+## Ghi chú thay đổi
+
+- 2026-12-25: refactor (PR #177) tách `routes/chat_v2.py` thành `app/interface/api/routes/v2/` (`turns`, `threads`, `preferences`, `memory`, `channels`, `images`). Quyết định không đổi; các nhắc tới `chat_v2.py` ở trên nay ứng với các module đó.

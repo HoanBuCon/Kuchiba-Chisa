@@ -67,6 +67,7 @@ test('/mode set confirms the chosen mode, ephemerally', async () => {
   assert.deepEqual(client.asked.mode[0], {
     discordUserId: USER_ID,
     guildId: 'guild-1',
+    memoryScope: null,
     channelId: 'channel-1',
     mode: 'agentic',
   });

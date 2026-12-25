@@ -24,6 +24,7 @@ from app.domain.services.core_memory import (
     CoreMemory,
 )
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
+from app.domain.services.memory.proposal_parsing import split_by_author, string_items
 from app.shared.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -118,13 +119,15 @@ class CoreMemoryConsolidator:
         prompt = StructuredPrompt(
             system=SYSTEM_PROMPT,
             history=[],
-            user_message=self._redactor.redact(_describe(current, state.job_owned, memories)).value,
+            user_message=self._redactor.redact(
+                _describe_profile(current, state.job_owned, memories)
+            ).value,
             response_schema=RESPONSE_SCHEMA,
             temperature=CONSOLIDATION_TEMPERATURE,
             purpose=LLMPurpose.MEMORY_RECONCILIATION,
         )
         response = await self._llm.generate(prompt)
-        return _parse(response.parsed)
+        return _parse_profile_proposal(response.parsed)
 
 
 def _watermark(state: ConsolidationState, read: list[EpisodicMemory]) -> dict[str, Any]:
@@ -206,21 +209,20 @@ def _dedupe_key(item: str) -> str:
     return " ".join(item.casefold().split())
 
 
-def _describe(
+def _describe_profile(
     current: CoreMemory, job_owned: Mapping[str, list[str]], memories: list[EpisodicMemory]
 ) -> str:
     lines = [f"Nickname: {current.nickname or '(none)'}"]
     for name in LIST_FIELDS:
-        owned = job_owned.get(name, [])
-        items = getattr(current, name)
-        lines.append(f"{name} written by the person: {[i for i in items if i not in owned]}")
-        lines.append(f"{name} you wrote earlier: {[i for i in items if i in owned]}")
+        by_person, by_job = split_by_author(getattr(current, name), job_owned.get(name, []))
+        lines.append(f"{name} written by the person: {by_person}")
+        lines.append(f"{name} you wrote earlier: {by_job}")
     lines.append("New memories:")
     lines += [f"- {memory.text}" for memory in memories]
     return "\n".join(lines)
 
 
-def _parse(parsed: Any) -> Proposal:
+def _parse_profile_proposal(parsed: Any) -> Proposal:
     if not isinstance(parsed, dict):
         return Proposal()
     nickname = parsed.get(NICKNAME_FIELD)
@@ -235,7 +237,5 @@ def _string_lists(value: Any) -> dict[str, list[str]]:
     if not isinstance(value, dict):
         return {}
     return {
-        name: [item for item in value.get(name, []) if isinstance(item, str)]
-        for name in LIST_FIELDS
-        if isinstance(value.get(name), list)
+        name: string_items(value[name]) for name in LIST_FIELDS if isinstance(value.get(name), list)
     }

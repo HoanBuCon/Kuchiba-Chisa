@@ -59,7 +59,7 @@ test('mappings are deleted only after every erasure step completed', async () =>
   assert.equal(deleted.length, 2);
   const mappingDelete = deleted.find((d) => d.sql.includes('discord_users'));
   // Scoped to the erased users, so members mapped mid-run keep their retry handle.
-  assert.deepEqual(mappingDelete.params, ['g1', ['u1', 'u2']]);
+  assert.deepEqual(mappingDelete.params, [['u1', 'u2']]);
 });
 
 test('a completed guild erasure also removes the guild interaction log (TG-4)', async () => {
@@ -88,7 +88,7 @@ test('erasure targets every member by Discord user id within this guild', async 
   assert.equal(result.complete, true);
   assert.deepEqual(core.calls.filter((c) => c.type === 'user').map((c) => c.discordUserId), ['du1', 'du2']);
   assert.ok(core.calls.filter((c) => c.type === 'user').every((c) => c.options.guildId === 'g1'));
-  assert.deepEqual(deleted.find((d) => d.sql.includes('discord_users')).params, ['g1', ['u1', 'u2']]);
+  assert.deepEqual(deleted.find((d) => d.sql.includes('discord_users')).params, [['u1', 'u2']]);
 });
 
 test('a failed user erasure keeps the Discord mapping for retry', async () => {
@@ -164,7 +164,7 @@ test('v2 nuke is one guild call and mappings go only after it completed', async 
   });
   assert.deepEqual(result, { complete: true, totalUsers: 2, failedSteps: 0 });
   assert.deepEqual(core.calls, [{ guildId: 'g1', mode: 'all' }]);
-  assert.deepEqual(deleted.find((d) => d.sql.includes('discord_users')).params, ['g1', ['u1', 'u2']]);
+  assert.deepEqual(deleted.find((d) => d.sql.includes('discord_users')).params, [['u1', 'u2']]);
 });
 
 test('v2 private-all asks Core for the private mode only', async () => {

@@ -10,8 +10,8 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.application.chat_turns import _worth_remembering
 from app.application.privacy import MemoryPolicyService
+from app.application.turns.delivery import worth_remembering
 from app.domain.interfaces.embedding_provider import EmbeddingUnavailableError
 from app.domain.models.privacy import DEFAULT_MEMORY_RETENTION_DAYS, MemoryPrivacyPolicy
 from app.domain.services.chat_pipeline.context import ChatContext
@@ -63,9 +63,10 @@ def _service(repo, **extra) -> MemoryPolicyService:
 
 @pytest.mark.asyncio
 async def test_member_without_a_stored_choice_has_memory_on_with_default_retention() -> None:
-    repo = SqlAlchemyPrivacyPreferenceRepository(_session_with_rows(None))
+    # No own row and no consent parent.
+    repo = SqlAlchemyPrivacyPreferenceRepository(_session_with_rows(None, None))
 
-    policy = await repo.get_memory_policy(uuid4())
+    policy = await resolve_memory_policy(repo, uuid4())
 
     assert policy.allows_long_term_memory is True
     assert policy.retention_days == DEFAULT_MEMORY_RETENTION_DAYS == 365
@@ -76,7 +77,7 @@ async def test_member_without_a_stored_choice_has_memory_on_with_default_retenti
 async def test_member_who_opted_out_stays_off() -> None:
     repo = SqlAlchemyPrivacyPreferenceRepository(_session_with_rows(_opted_out_row()))
 
-    policy = await repo.get_memory_policy(uuid4())
+    policy = await repo.get_stored_policy(uuid4())
 
     assert policy.allows_long_term_memory is False
 
@@ -84,14 +85,14 @@ async def test_member_who_opted_out_stays_off() -> None:
 @pytest.mark.asyncio
 async def test_resolver_gives_guests_off_without_reading_the_store() -> None:
     repo = MagicMock()
-    repo.get_memory_policy = AsyncMock(return_value=MemoryPrivacyPolicy.member_default())
+    repo.get_stored_policy = AsyncMock(return_value=MemoryPrivacyPolicy.member_default())
 
     guest = await resolve_memory_policy(repo, uuid4(), is_guest=True)
     member = await resolve_memory_policy(repo, uuid4(), is_guest=False)
 
     assert guest.allows_long_term_memory is False
     assert member.allows_long_term_memory is True
-    repo.get_memory_policy.assert_awaited_once()
+    repo.get_stored_policy.assert_awaited_once()
 
 
 def test_principal_is_guest_only_when_anonymous() -> None:
@@ -112,19 +113,19 @@ async def test_extraction_job_is_accepted_for_default_member_and_refused_after_o
 
         return BackgroundTurnSourceReader(factory)
 
-    assert await reader(user, None).ensure_consent(member_id) == "123"
+    assert await reader(user, None, None).ensure_consent(member_id) == "123"
     with pytest.raises(DurableJobPayloadError):
         await reader(user, _opted_out_row()).ensure_consent(member_id)
 
 
-def test_guest_turn_is_never_worth_remembering() -> None:
+def test_guest_turn_is_neverworth_remembering() -> None:
     record = SimpleNamespace(lane="companion")
 
     guest = SimpleNamespace(is_guest=True)
     member = SimpleNamespace(is_guest=False)
 
-    assert _worth_remembering(guest, record) is False
-    assert _worth_remembering(member, record) is True
+    assert worth_remembering(guest, record) is False
+    assert worth_remembering(member, record) is True
 
 
 def _personal_context(monkeypatch, policy_repo):
@@ -152,7 +153,7 @@ def _personal_context(monkeypatch, policy_repo):
 
 @pytest.mark.asyncio
 async def test_v2_turn_loads_memory_for_default_member_but_never_for_guest(monkeypatch) -> None:
-    repo = MagicMock(get_memory_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()))
+    repo = MagicMock(get_stored_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()))
     loader, core, retriever = _personal_context(monkeypatch, repo)
 
     await loader.load("web:g", is_guest=True, question="q")
@@ -167,7 +168,7 @@ async def test_v2_turn_loads_memory_for_default_member_but_never_for_guest(monke
 @pytest.mark.asyncio
 async def test_v1_initialization_treats_a_guest_as_off_even_if_the_store_says_on() -> None:
     privacy_repo = MagicMock(
-        get_memory_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default())
+        get_stored_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default())
     )
     user_repo = MagicMock(get_or_create_user=AsyncMock())
     user_repo.get_user_stats = AsyncMock(return_value=MagicMock(interaction_count=0))
@@ -192,12 +193,12 @@ async def test_v1_initialization_treats_a_guest_as_off_even_if_the_store_says_on
     result = await stage.process(context)
 
     assert result.memory_privacy_policy.allows_long_term_memory is False
-    privacy_repo.get_memory_policy.assert_not_awaited()
+    privacy_repo.get_stored_policy.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_consent_get_shows_the_member_default_and_a_guest_sees_off() -> None:
-    repo = MagicMock(get_memory_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()))
+    repo = MagicMock(get_stored_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()))
     service = _service(repo)
 
     member = await chat.get_memory_consent(
@@ -231,7 +232,7 @@ async def test_guest_cannot_turn_memory_on() -> None:
 async def test_opting_out_after_the_default_still_erases_derived_memory() -> None:
     user_id = uuid4()
     privacy_repo = MagicMock(
-        get_memory_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()),
+        get_stored_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()),
         set_memory_policy=AsyncMock(return_value=MemoryPrivacyPolicy()),
     )
     vector_store = MagicMock(delete_by_user=AsyncMock())
@@ -257,7 +258,7 @@ async def test_opting_out_after_the_default_still_erases_derived_memory() -> Non
 
 @pytest.mark.asyncio
 async def test_embedding_outage_drops_memories_instead_of_failing_the_turn(monkeypatch) -> None:
-    repo = MagicMock(get_memory_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()))
+    repo = MagicMock(get_stored_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()))
     loader, _core, retriever = _personal_context(monkeypatch, repo)
     loader._embedder.embed_text = AsyncMock(side_effect=EmbeddingUnavailableError("down"))
 

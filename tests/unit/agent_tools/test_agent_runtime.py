@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.application.chat_turns import (
     EVENT_COMPLETED,
     EVENT_STARTED,
-    AdvancedTurnService,
     TurnRequest,
 )
 from app.domain.interfaces.agent_runtime import AgentStopReason
@@ -35,6 +34,7 @@ from app.domain.services.agent_runtime.scratchpad import ARGUMENTS_MAX_CHARS, re
 from app.domain.services.agent_tools.registry import AgentTool, ToolRegistry
 from app.infrastructure.agent.langgraph_runtime import LangGraphAgentRuntime
 from app.infrastructure.llm.adapters.deepseek import _parse_tool_calls
+from tests.support.fakes import turn_service
 from tests.unit.test_chat_turns import Composer, Flow, Threads
 
 QUESTION = "Chisa học ở đâu?"
@@ -372,9 +372,7 @@ def test_deepseek_tool_calls_keep_malformed_arguments_visible() -> None:
 
 def _service(mode_runtime: LangGraphAgentRuntime | None, limits: AgentLimits | None = None):
     threads, composer = Threads(), Composer()
-    service = AdvancedTurnService(
-        threads, Flow(), composer, agent=mode_runtime, agent_limits=limits
-    )
+    service = turn_service(threads, Flow(), composer, agent=mode_runtime, agent_limits=limits)
     return service, threads, composer
 
 
@@ -467,7 +465,7 @@ async def test_conversation_stays_out_of_the_tool_loop_in_agentic_mode() -> None
 
             return ComposedAnswer("Chào Senpai!", False, status="companion")
 
-    service = AdvancedTurnService(Threads(), Flow(), Companion(), agent=_ForbiddenRuntime())
+    service = turn_service(Threads(), Flow(), Companion(), agent=_ForbiddenRuntime())
 
     events = await _events(
         service,

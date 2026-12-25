@@ -1,5 +1,4 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional
 from app.domain.interfaces.uow import IUnitOfWork
 
 class UnitOfWork(IUnitOfWork):

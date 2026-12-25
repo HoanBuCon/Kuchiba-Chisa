@@ -24,7 +24,7 @@ from app.domain.services.knowledge.composer import GroundedComposer
 from app.domain.services.persona_v2 import CompanionContextBuilder, GroundedContextBuilder
 from app.domain.services.resona import appraisal
 from app.domain.services.resona.acts import Strength, UserAct
-from app.domain.services.resona.turn_update import build_mutation
+from app.domain.services.resona.turn_update import ResonaFlags, build_mutation
 from app.infrastructure.database.repositories import turn_commit as turn_commit_module
 from app.infrastructure.database.repositories.turn_commit import PostgresTurnCommit
 
@@ -234,9 +234,7 @@ async def _turn_through_the_gateway(monkeypatch, parsed, question, *, appraisal_
     commit = PostgresTurnCommit(
         sessions,
         telemetry=telemetry,
-        relationship=True,
-        mood=True,
-        appraisal=appraisal_on,
+        flags=ResonaFlags(relationship_on=True, mood_on=True, appraisal_enabled=appraisal_on),
     )
     await commit.commit(_record(question), "owner", answer.sentiment)
     return gateway, repository.apply_mutation.await_args.args[1], telemetry

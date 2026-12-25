@@ -1,4 +1,3 @@
-import uuid
 from typing import Any, Dict, List
 
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider

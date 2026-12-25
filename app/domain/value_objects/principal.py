@@ -31,6 +31,8 @@ class PrincipalContext:
     session_id: str | None = None
     # Version the token was minted at; compared with the server's value, never trusted for roles.
     authz_ver: int | None = None
+    # Discord Private channel id: narrows personal memory only; the tenant stays the guild.
+    memory_scope: str | None = None
 
     @property
     def is_guest(self) -> bool:

@@ -12,17 +12,10 @@ from app.domain.ingestion.page_checks import CheckPolicy, Verdict
 from app.domain.ingestion.pages import PageState
 from app.domain.interfaces.silver import CleaningError
 from app.domain.interfaces.wiki_ingestion import ParsedPage
+from tests.support.fakes import StatesInventory
 
 NOW = datetime(2026, 11, 2, tzinfo=UTC)
 POLICY = CheckPolicy(residue=re.compile(r"\{\{"))
-
-
-class FakeInventory:
-    def __init__(self, *states: PageState) -> None:
-        self.states = {s.page_id: s for s in states}
-
-    async def load(self):
-        return dict(self.states)
 
 
 class FakeBronze:
@@ -87,7 +80,7 @@ def _state(bronze_key="b1", **changes) -> PageState:
 
 @pytest.fixture
 def parts():
-    return FakeInventory(_state()), FakeBronze(), FakeCleaner(), FakeSilver(), FakeLedger()
+    return StatesInventory.of(_state()), FakeBronze(), FakeCleaner(), FakeSilver(), FakeLedger()
 
 
 def _stage(parts, contracts=None) -> SilverStage:

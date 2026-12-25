@@ -6,7 +6,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.application.chat_turns import STATUS_BOUNDARY_REFUSED, _bounded
+from app.application.chat_turns import STATUS_BOUNDARY_REFUSED
+from app.application.turns.answers import bounded
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMResponse
 from app.domain.services.chisa_voice import SAFETY_CRISIS_SUPPORT, SAFETY_SEXUAL_REFUSAL
@@ -279,32 +280,30 @@ async def test_the_turn_guard_lets_a_k3_reply_through_and_stops_the_others() -> 
     close = await _companion(_state(trust=0.95, attachment=0.95))
     far = await _companion(_state(trust=0.5))
 
-    assert _bounded("Chào em", close).text == EXPLICIT_REPLY
-    refused = _bounded("Chào em", far)
+    assert bounded("Chào em", close).text == EXPLICIT_REPLY
+    refused = bounded("Chào em", far)
     assert refused.status == STATUS_BOUNDARY_REFUSED and refused.text == SAFETY_SEXUAL_REFUSAL
 
 
 def test_an_answer_without_a_tier_is_guarded_as_k0() -> None:
     answer = ComposedAnswer(EXPLICIT_REPLY, abstained=False)
 
-    assert _bounded("Chào em", answer).status == STATUS_BOUNDARY_REFUSED
+    assert bounded("Chào em", answer).status == STATUS_BOUNDARY_REFUSED
 
 
 def test_mood_hold_never_moves_the_intimacy_tier(monkeypatch: pytest.MonkeyPatch) -> None:
     from dataclasses import replace
 
     from app.domain.services.resona import turn_update
+    from app.domain.services.resona.posture import DirectiveKey
 
     # A directive edge at trust 0.90 that a +0.05 trust probe can reach from 0.87.
-    def pick(emotion: EmotionState) -> str:
-        title = "PEAK" if emotion.trust >= 0.90 else "CLOSE"
-        return f"[RELATIONSHIP PEAK: {title}]"
+    def pick(emotion: EmotionState) -> DirectiveKey:
+        return DirectiveKey.PEAK if emotion.trust >= 0.90 else DirectiveKey.CLASSIC_KUUDERE
 
-    monkeypatch.setattr(turn_update, "pick_directive", pick)
+    monkeypatch.setattr(turn_update, "pick_directive_key", pick)
     state = EmotionState(user_id=uuid4(), trust=0.87, attachment=0.90, irritation=0.10)
-    state = replace(
-        state, last_directive=turn_update.mood.directive_key(pick(replace(state, trust=0.92)))
-    )
+    state = replace(state, last_directive=pick(replace(state, trust=0.92)))
 
     held = turn_update.hold_for_read(state)
 

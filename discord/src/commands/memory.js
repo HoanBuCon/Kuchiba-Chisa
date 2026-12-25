@@ -6,8 +6,9 @@ import {
   ButtonStyle,
   ComponentType,
 } from 'discord.js';
+import { resolveMemoryScope } from '../services/memoryScope.js';
 
-// MEM-008: the consent is per (Discord user, guild) in servers and per user in DMs, as Core derives memory_subject from the token's guild.
+// MEM-008: the consent is per (Discord user, guild or Private channel) and per user in DMs, as Core derives memory_subject from the token.
 export const data = new SlashCommandBuilder()
   .setName('memory')
   .setDescription('Bật, tắt hoặc xem trí nhớ dài hạn của Chisa về Senpai (áp dụng riêng cho nơi Senpai đang dùng lệnh)')
@@ -61,11 +62,13 @@ export function buildOnReply({ retentionDays }, scope) {
   return `Dạ, Chisa đã bật trí nhớ dài hạn, giữ ${retentionDays ?? RETENTION_DAYS} ngày (${scope.note}) ạ.`;
 }
 
-function identity(interaction) {
+function identity(client, interaction) {
+  const { tenantId, memoryScope } = resolveMemoryScope(client, interaction);
   return {
     discordUserId: interaction.user.id,
-    guildId: interaction.guildId ?? null,
+    guildId: tenantId,
     channelId: interaction.channelId ?? null,
+    memoryScope,
   };
 }
 
@@ -98,23 +101,23 @@ async function askConfirmation(interaction) {
   return true;
 }
 
-async function turnOff({ coreRagClient, interaction }) {
+async function turnOff({ client, coreRagClient, interaction }) {
   if (!(await askConfirmation(interaction))) return;
-  await coreRagClient.setMemoryConsent({ ...identity(interaction), enabled: false });
+  await coreRagClient.setMemoryConsent({ ...identity(client, interaction), enabled: false });
   await interaction.editReply({ content: buildOffDone(scopeFor(interaction)), components: [] });
 }
 
-async function turnOn({ coreRagClient, interaction }) {
+async function turnOn({ client, coreRagClient, interaction }) {
   const consent = await coreRagClient.setMemoryConsent({
-    ...identity(interaction),
+    ...identity(client, interaction),
     enabled: true,
     retentionDays: RETENTION_DAYS,
   });
   await interaction.editReply({ content: buildOnReply(consent, scopeFor(interaction)) });
 }
 
-async function showStatus({ coreRagClient, interaction }) {
-  const consent = await coreRagClient.getMemoryConsent(identity(interaction));
+async function showStatus({ client, coreRagClient, interaction }) {
+  const consent = await coreRagClient.getMemoryConsent(identity(client, interaction));
   await interaction.editReply({ content: buildStatusReply(consent, scopeFor(interaction)) });
 }
 
@@ -130,7 +133,7 @@ export async function execute(client, interaction) {
 
   await interaction.deferReply({ ephemeral: true });
   try {
-    await HANDLERS[interaction.options.getSubcommand()]({ coreRagClient, interaction });
+    await HANDLERS[interaction.options.getSubcommand()]({ client, coreRagClient, interaction });
   } catch (error) {
     logger.error({ err: error }, 'Discord /memory failed');
     await interaction.editReply({ content: MEMORY_FAILED, components: [] });

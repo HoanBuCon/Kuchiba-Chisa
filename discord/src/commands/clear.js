@@ -2,6 +2,7 @@ import { SlashCommandBuilder, EmbedBuilder, InteractionContextType } from 'disco
 import { DEFAULT_COMMANDS } from '../config/constants.js';
 import { isGuildModeratorOrAdmin } from '../utils/permissions.js';
 import { eraseGuildMembers, isCoreErasureCompleted } from '../security/guildErasure.js';
+import { resolveMemoryScope } from '../services/memoryScope.js';
 
 export const data = new SlashCommandBuilder()
   .setName(DEFAULT_COMMANDS.clear)
@@ -303,7 +304,8 @@ export async function execute(client, interaction, discordUser) {
         await interaction.editReply({ embeds: [embed] });
       } else {
         logger.info({ userId: interaction.user.id, coreUserId: discordUser.core_user_id }, 'Clearing self private memory');
-        await coreRagClient.clearSelfMemory(interaction.user.id, { guildId, channelId: interaction.channelId });
+        const { tenantId, memoryScope } = resolveMemoryScope(client, interaction);
+        await coreRagClient.clearSelfMemory(interaction.user.id, { guildId: tenantId, channelId: interaction.channelId, memoryScope });
         await repositories.interactions.clearUserInteractions(discordUser.core_user_id, interactionId);
         await repositories.users.markCleared(discordUser.core_user_id);
 
@@ -515,7 +517,8 @@ export async function executePrefix(client, message, argsText, discordUser) {
         await message.reply({ embeds: [embed] });
       } else {
         logger.info({ userId: message.author.id, coreUserId: discordUser.core_user_id }, 'Prefix clearing self private memory');
-        await coreRagClient.clearSelfMemory(message.author.id, { guildId, channelId: message.channelId });
+        const { tenantId, memoryScope } = resolveMemoryScope(client, message);
+        await coreRagClient.clearSelfMemory(message.author.id, { guildId: tenantId, channelId: message.channelId, memoryScope });
         await repositories.interactions.clearUserInteractions(discordUser.core_user_id, interactionId);
         await repositories.users.markCleared(discordUser.core_user_id);
 

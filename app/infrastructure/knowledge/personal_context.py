@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -22,7 +22,7 @@ from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.guardrails import ContentSource, GuardAction, InjectionGuard
 from app.domain.services.memory_policy_resolution import resolve_memory_policy
 from app.domain.services.rag.retriever_memory import MemoryRetriever
-from app.domain.services.resona.turn_update import TurnFlags, build_mutation, read_state
+from app.domain.services.resona.turn_update import ResonaFlags, read_state
 from app.infrastructure.database.repositories.emotion_repository import (
     SqlAlchemyEmotionRepository,
 )
@@ -50,21 +50,15 @@ class PostgresPersonalContext:
         core_memory: ICoreMemoryStore,
         engine: EmotionEngine | None = None,
         injection_guard: InjectionGuard | None = None,
-        decay_on_read: bool = False,
-        relationship: bool = False,
-        mood: bool = False,
-        appraisal: bool = False,
+        flags: ResonaFlags | None = None,
     ) -> None:
-        self._appraisal = appraisal
-        self._relationship = relationship
-        self._mood = mood
         self._sessions = session_factory
         self._retriever = retriever
         self._embedder = embedder
         self._core_memory = core_memory
         self._engine = engine or EmotionEngine()
         self._guard = injection_guard or InjectionGuard()
-        self._flags = TurnFlags(decay_on_read, relationship, mood)
+        self._flags = flags or ResonaFlags()
 
     def _as_read(self, emotion: EmotionState) -> EmotionState:
         """The state as it stands now (EMO-009); the stored row is never rewritten by a read."""
@@ -116,7 +110,9 @@ class PostgresPersonalContext:
     async def recall(self, owner: str, query: str) -> tuple[RecalledMemory, ...]:
         user_id = normalize_user_id(owner)
         async with self._sessions() as session:
-            policy = await SqlAlchemyPrivacyPreferenceRepository(session).get_memory_policy(user_id)
+            policy = await resolve_memory_policy(
+                SqlAlchemyPrivacyPreferenceRepository(session), user_id
+            )
         if not policy.allows_long_term_memory:
             return ()
         try:
@@ -153,25 +149,6 @@ class PostgresPersonalContext:
         if len(kept) < len(recalled):
             log.warning("Recalled memories dropped", dropped=len(recalled) - len(kept))
         return kept
-
-    async def apply_sentiment(
-        self, owner: str, sentiment: Mapping[str, Any], message: str | None = None
-    ) -> None:
-        user_id = normalize_user_id(owner)
-        async with self._sessions() as session:
-            repository = SqlAlchemyEmotionRepository(session)
-            emotion = await repository.get_emotion_state(user_id)
-            mutation = build_mutation(
-                self._engine,
-                emotion,
-                sentiment,
-                relationship_on=self._relationship,
-                mood_on=self._mood,
-                appraisal_on=self._appraisal,
-                message=message,
-            )
-            await repository.apply_mutation(user_id, mutation, updated_at=emotion.updated_at)
-            await session.commit()
 
     async def current_emotion(self, owner: str) -> EmotionState | None:
         user_id = normalize_user_id(owner)

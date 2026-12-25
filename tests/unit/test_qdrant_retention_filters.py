@@ -17,7 +17,7 @@ async def test_guild_memory_query_excludes_expiry_at_current_second(
     client = AsyncMock()
     client.query_points.return_value = SimpleNamespace(points=[])
     monkeypatch.setattr(
-        "app.infrastructure.vector.qdrant.qdrant_service.time.time",
+        "app.infrastructure.vector.qdrant.qdrant_memories.time.time",
         lambda: 1_700_000_000,
     )
     service = QdrantService(client=client)

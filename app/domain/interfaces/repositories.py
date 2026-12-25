@@ -27,6 +27,10 @@ class IUserRepository(Protocol):
         """
         ...
 
+    async def link_consent_parent(self, user_id: uuid.UUID, parent_id: uuid.UUID) -> None:
+        """Create the user if needed and record its consent parent, once."""
+        ...
+
     async def get_user_stats(self, user_id: uuid.UUID) -> UserStats:
         """
         Retrieves statistics for a user, or creates default stats if not found.

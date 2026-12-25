@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.chat_turns import TurnRequest
 from app.domain.models.evidence import (
     Evidence,
     EvidenceAccess,
@@ -23,6 +23,7 @@ from app.domain.services.knowledge.context_packer import (
     edges_first,
     truncate_to_tokens,
 )
+from tests.support.fakes import turn_service
 from tests.support.otel_capture import OtelCapture
 from tests.unit.test_chat_turns import EVIDENCE, Composer, Flow, Threads
 
@@ -299,9 +300,7 @@ def test_truncate_to_tokens_respects_the_limit() -> None:
 
 
 def _service(composer, packer_: ContextPacker | None, telemetry=None):
-    return AdvancedTurnService(
-        Threads(), Flow(), composer, context_packer=packer_, telemetry=telemetry
-    )
+    return turn_service(Threads(), Flow(), composer, context_packer=packer_, telemetry=telemetry)
 
 
 def _request() -> TurnRequest:

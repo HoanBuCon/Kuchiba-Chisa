@@ -13,6 +13,7 @@ import pytest
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
+from app.domain.services.resona.turn_update import ResonaFlags
 from app.domain.services.state_manager import StateManager
 from app.infrastructure.knowledge import personal_context as personal_context_module
 
@@ -91,7 +92,11 @@ def _loader(monkeypatch: pytest.MonkeyPatch, stored: EmotionState, *, decay_on_r
         personal_context_module, "resolve_memory_policy", AsyncMock(return_value=memory_off)
     )
     return personal_context_module.PostgresPersonalContext(
-        sessions, MagicMock(), MagicMock(), MagicMock(), decay_on_read=decay_on_read
+        sessions,
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        flags=ResonaFlags(decay_on_read=decay_on_read),
     )
 
 

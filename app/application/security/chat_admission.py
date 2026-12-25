@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 from app.domain.value_objects.principal import PrincipalContext
-from app.infrastructure.logging.logger import get_logger
+from app.shared.logging import get_logger
 from app.shared.utils.user_identity import normalize_user_id
 
 log = get_logger(__name__)

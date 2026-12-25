@@ -11,8 +11,9 @@ from enum import StrEnum
 
 from app.domain.ingestion.entity_linking import fold_for_matching
 from app.domain.services.knowledge.cues import asks_acquisition, asks_current, asks_for_theory
+from app.domain.value_objects.persona_identity import PERSONA_NAME
 
-CHISA = "Chisa"
+CHISA = PERSONA_NAME
 # Matched with diacritics kept: folded, "mẹ" reads as "me", "tổ" as "to" and "bàn" as "ban".
 # "tiếng Anh" is the English language, not the person speaking.
 _ADDRESSING = re.compile(

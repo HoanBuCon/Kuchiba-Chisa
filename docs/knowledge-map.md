@@ -29,9 +29,9 @@ Quyết định gốc của chủ dự án (SRS, "Quyết định đã chốt"):
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Người dùng đang chạy trên | Mặc định **v2** sau R6-05a; v1 (`/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat`) còn mã làm đường lùi nhưng **không gắn route** mặc định (`V1_CHAT_ROUTES_MOUNTED=False`, ADR-0010, 11/12) |
+| Người dùng đang chạy trên | Mặc định **v2** sau R6-05a; v1 (`/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/community/chat`) còn mã làm đường lùi nhưng **không gắn route** mặc định (`V1_CHAT_ROUTES_MOUNTED=False`, quyết định 11/12, [bàn giao](handover/2026-12-11_flags-v2-default.md)) |
 | v2 | Code R2–R5 và các tiên quyết R6 (ảnh, community, preferences, clear) xong, **mặc định đã bật** (R6-05a): `CHAT_V2_ENABLED` (API), `VITE_CHAT_V2` (web), `CORE_RAG_CHAT_V2` (bot); lùi về v1 bằng đặt biến đó là `false`. Chưa xoá code v1 (chờ soak ≥ 7 ngày) |
-| Cờ v2 | Từ 11/12 (ADR-0010) bật mặc định: `RESONA_V3_*`, `ADV_SUBQUERIES/CONTEXT_PACKER/PARENT_EXPANSION/CORRECTIVE/WEB`, `ENTITY_LINK_HAN_VIET`, `MEMORY_REFLECTION_ENABLED`. `ADV_WEB` vẫn không chạy khi `ENABLE_PAID_SEARCH=false` hoặc thiếu khoá Tavily |
+| Cờ v2 | Từ 11/12 ([bàn giao](handover/2026-12-11_flags-v2-default.md), ghi chú trong ADR-0008) bật mặc định: `RESONA_V3_*`, `ADV_SUBQUERIES/CONTEXT_PACKER/PARENT_EXPANSION/CORRECTIVE/WEB`, `ENTITY_LINK_HAN_VIET`, `MEMORY_REFLECTION_ENABLED`. `ADV_WEB` vẫn không chạy khi `ENABLE_PAID_SEARCH=false` hoặc thiếu khoá Tavily |
 | Lộ trình | R0, R1, R3 xong |
 | R2, R4, R5 | Code xong, **chưa đo cổng thoát** (KNW-009 đã có, bật mặc định sau `ENTITY_LINK_HAN_VIET=true` theo ADR-0010) |
 | R6 | Đang làm: xong P1–P5, R6-01…R6-04 (#133, #134); tiếp theo R6-05a lật cờ và soak. Xem [`handover/2026-12-07_handover-tong-hop.md`](handover/2026-12-07_handover-tong-hop.md) |
@@ -53,7 +53,7 @@ Quyết định gốc của chủ dự án (SRS, "Quyết định đã chốt"):
                │
                ├─ /api/v1  ── ChatPipeline 12 stage (v1, đang phục vụ người dùng)
                │                 + auth, community, admin ingestion
-               └─ /api/v2  ── AdvancedTurnService (v2, sau cờ)
+               └─ /api/v2  ── ChatTurnService (v2, sau cờ)
                                 ├─ triage: lane_router (tất định)
                                 ├─ làn companion ─► GroundedComposer.compose_companion
                                 └─ làn advanced ─► AdvancedRetrieval ─► Composer + grounding
@@ -86,7 +86,8 @@ Quy tắc lớp (SRS 3.5.3, import-linter kiểm trong CI): `domain` không impo
 |---|---|
 | `app/main.py` | Tạo FastAPI, gắn middleware và router |
 | `app/application/dependencies.py` | Composition root: dựng mọi service, gồm runtime v1 (`ChatPipeline`) và v2 (`_build_chat_turn_runtime`) |
-| `app/application/chat_turns.py` | Một lượt chat v2: chế độ, guard, triage, truy hồi, Composer, guard an toàn, lưu, sự kiện |
+| `app/application/chat_turns.py` | `ChatTurnService`: điều phối một lượt chat v2 (chế độ, guard, triage, truy hồi, Composer, guard an toàn, lưu, sự kiện) |
+| `app/application/turns/` | Các bước của lượt chat: `contracts`, `events`, `history`, `planning`, `gathering`, `preparation`, `answers`, `composing`, `delivery` (commit nguyên tử lượt + cảm xúc), `conversation`, `agentic` |
 | `app/domain/services/knowledge/` | v2: `lore_search`, `advanced_retrieval`, `question_router`, `structured_tools`, `composer`, `lane_router` |
 | `app/domain/services/chat_pipeline/` | v1: 12 stage (khởi tạo, intent, cache, tool routing, RAG, dựng context, che PII, gọi LLM, cảm xúc, lưu, cập nhật cache, job nền) |
 | `app/domain/services/guardrails/` | Injection guard, che PII, claim/citation guard, lắp câu trả lời có căn cứ, guard ranh giới an toàn |
@@ -101,7 +102,7 @@ Quy tắc lớp (SRS 3.5.3, import-linter kiểm trong CI): `domain` không impo
 
 ## 6. Một lượt chat v2 đi như thế nào
 
-`POST /api/v2/chat/turns` (body: `message`, `turn_id`, `thread_id?`, `mode_override?`) → `app/interface/api/routes/chat_v2.py`:
+`POST /api/v2/chat/turns` (body: `message`, `turn_id`, `thread_id?`, `mode_override?`) → `app/interface/api/routes/v2/turns.py` (các route v2 khác ở `routes/v2/`):
 
 1. **Ingress:** `require_scope("chat:write")`, `admit_chat` (quota theo người và theo IP cho khách), `RateLimitMiddleware` (phủ cả `/api/v2`). Bot không gửi thread id: route suy ra một thread cố định cho mỗi người mỗi kênh (`channel_thread_id`, uuid5).
 2. **Idempotent:** cùng `turn_id` trong thread thì phát lại kết quả đã lưu, không gọi LLM lần nữa (CH-004). Bot suy `turn_id` từ id tin nhắn Discord.

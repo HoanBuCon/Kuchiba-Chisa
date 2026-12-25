@@ -36,6 +36,7 @@ from app.infrastructure.database.repositories.thread_summary_store import (
 from app.infrastructure.database.repositories.turn_commit import PostgresTurnCommit, summary_job
 from app.infrastructure.observability.otel import _JOB_TYPES
 from app.shared.utils.user_identity import normalize_user_id, normalize_user_id_str
+from tests.support.fakes import ParsedLlm, RecordingQueue, RowcountSession
 
 OWNER = normalize_user_id_str("summary-owner")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -54,42 +55,8 @@ def _record(thread_id: uuid.UUID | None = None) -> TurnRecord:
     )
 
 
-class Session:
-    """Stands in for an AsyncSession; the result of every statement is a fixed rowcount."""
-
-    def __init__(self, rowcount: int = 1, error: Exception | None = None) -> None:
-        self.rowcount = rowcount
-        self.error = error
-        self.statements = []
-        self.committed = False
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc) -> None:
-        return None
-
-    async def execute(self, statement):
-        self.statements.append(statement)
-        if self.error:
-            raise self.error
-        return SimpleNamespace(rowcount=self.rowcount)
-
-    async def commit(self) -> None:
-        self.committed = True
-
-
-class Queue:
-    def __init__(self) -> None:
-        self.jobs = []
-
-    async def enqueue(self, session, submission) -> uuid.UUID:
-        self.jobs.append(submission)
-        return uuid.uuid4()
-
-
 async def test_commit_queues_a_summary_job_in_the_turn_transaction() -> None:
-    session, queue = Session(), Queue()
+    session, queue = RowcountSession(), RecordingQueue()
     record = _record()
 
     stored = await PostgresTurnCommit(lambda: session, queue=queue).commit(
@@ -106,7 +73,7 @@ async def test_commit_queues_a_summary_job_in_the_turn_transaction() -> None:
 
 
 async def test_commit_queues_no_summary_job_when_none_is_due() -> None:
-    session, queue = Session(), Queue()
+    session, queue = RowcountSession(), RecordingQueue()
 
     await PostgresTurnCommit(lambda: session, queue=queue).commit(_record(), OWNER, {})
 
@@ -114,7 +81,7 @@ async def test_commit_queues_no_summary_job_when_none_is_due() -> None:
 
 
 async def test_a_retry_that_lost_the_race_queues_nothing() -> None:
-    session, queue = Session(rowcount=0), Queue()
+    session, queue = RowcountSession(rowcount=0), RecordingQueue()
 
     stored = await PostgresTurnCommit(lambda: session, queue=queue).commit(
         _record(), OWNER, {}, remember=True, summary_version=0
@@ -125,7 +92,7 @@ async def test_a_retry_that_lost_the_race_queues_nothing() -> None:
 
 
 async def test_memory_and_summary_jobs_share_one_commit() -> None:
-    session, queue = Session(), Queue()
+    session, queue = RowcountSession(), RecordingQueue()
 
     await PostgresTurnCommit(lambda: session, queue=queue).commit(
         _record(), OWNER, {}, remember=True, summary_version=0
@@ -160,7 +127,7 @@ def test_first_write_never_replaces_an_existing_row() -> None:
 
 
 async def test_store_reports_a_lost_race_as_false() -> None:
-    session = Session(rowcount=0)
+    session = RowcountSession(rowcount=0)
     store = PostgresThreadSummaryStore(lambda: session)
 
     saved = await store.save(uuid.uuid4(), "text", uuid.uuid4(), expected_version=2)
@@ -169,7 +136,7 @@ async def test_store_reports_a_lost_race_as_false() -> None:
 
 
 async def test_store_reports_a_deleted_thread_as_false() -> None:
-    session = Session(error=IntegrityError("insert", {}, Exception("fk")))
+    session = RowcountSession(error=IntegrityError("insert", {}, Exception("fk")))
     store = PostgresThreadSummaryStore(lambda: session)
 
     assert not await store.save(uuid.uuid4(), "text", uuid.uuid4(), expected_version=None)
@@ -380,18 +347,8 @@ async def test_handler_rejects_a_foreign_job_type() -> None:
         await _handler(SummaryStore(), Summarizer(), []).handle(foreign)
 
 
-class Llm:
-    def __init__(self, parsed) -> None:
-        self.parsed = parsed
-        self.prompts = []
-
-    async def generate(self, prompt):
-        self.prompts.append(prompt)
-        return SimpleNamespace(parsed=self.parsed)
-
-
 async def test_summarizer_sends_previous_summary_and_turns_through_the_gateway() -> None:
-    llm = Llm({"summary": "  Gọn.  "})
+    llm = ParsedLlm({"summary": "  Gọn.  "})
     turns = _stored_turns(2)
 
     text = await LlmThreadSummarizer(llm).summarize("Cũ.", turns)
@@ -404,7 +361,7 @@ async def test_summarizer_sends_previous_summary_and_turns_through_the_gateway()
 
 async def test_summarizer_refuses_an_empty_summary() -> None:
     with pytest.raises(ThreadSummaryError):
-        await LlmThreadSummarizer(Llm({"summary": " "})).summarize(None, _stored_turns(1))
+        await LlmThreadSummarizer(ParsedLlm({"summary": " "})).summarize(None, _stored_turns(1))
 
 
 def test_summary_job_key_is_per_thread_and_summary_version_not_per_turn() -> None:
@@ -417,7 +374,7 @@ def test_summary_job_key_is_per_thread_and_summary_version_not_per_turn() -> Non
     assert key != summary_job(_record(), OWNER, 0).idempotency_key
 
 
-class IdempotentQueue(Queue):
+class IdempotentQueue(RecordingQueue):
     """Keeps one job per idempotency key, as the outbox's unique constraint does."""
 
     async def enqueue(self, session, submission) -> uuid.UUID:
@@ -431,9 +388,9 @@ async def test_a_backlog_over_the_trigger_queues_one_job_per_summary_version() -
     thread_id = uuid.uuid4()
 
     for _ in range(4):
-        commit = PostgresTurnCommit(lambda: Session(), queue=queue)
+        commit = PostgresTurnCommit(lambda: RowcountSession(), queue=queue)
         await commit.commit(_record(thread_id), OWNER, {}, summary_version=2)
-    await PostgresTurnCommit(lambda: Session(), queue=queue).commit(
+    await PostgresTurnCommit(lambda: RowcountSession(), queue=queue).commit(
         _record(thread_id), OWNER, {}, summary_version=3
     )
 

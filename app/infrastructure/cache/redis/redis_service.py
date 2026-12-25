@@ -13,7 +13,6 @@ log = get_logger(__name__)
 
 T = TypeVar("T")
 
-# ─── Redis Connection Pool ─────────────────────────────────────────────────────
 
 _redis_pool: aioredis.ConnectionPool | None = None
 
@@ -39,8 +38,6 @@ def get_redis_client() -> aioredis.Redis:
     return aioredis.Redis(connection_pool=_get_pool())
 
 
-# ─── Redis Service ─────────────────────────────────────────────────────────────
-
 from app.domain.interfaces.cache_provider import ICacheProvider
 
 
@@ -53,7 +50,6 @@ class RedisService(ICacheProvider):
     def __init__(self) -> None:
         self._client = get_redis_client()
 
-    # ── Health ────────────────────────────────────────────────────
     async def health_check(self) -> bool:
         try:
             result = await self._client.ping()
@@ -62,7 +58,6 @@ class RedisService(ICacheProvider):
             log.error("Redis health check failed", error_type=type(e).__name__)
             return False
 
-    # ── String / JSON ─────────────────────────────────────────────
     async def get(self, key: str) -> str | None:
         return await self._client.get(key)  # type: ignore[return-value]
 
@@ -219,7 +214,7 @@ class RedisService(ICacheProvider):
         allowed, remaining, retry_after = (str(value) for value in result)
         return bool(int(allowed)), int(remaining), float(retry_after)
 
-    # ── Daily quota counters (atomic; callers treat errors as fail-closed) ─
+    # Daily quota counters are atomic; callers treat errors as fail-closed.
     _INCR_WITH_TTL_LUA = """
     local value = redis.call('INCR', KEYS[1])
     if value == 1 then
@@ -279,7 +274,6 @@ class RedisService(ICacheProvider):
     async def refund_daily_quota(self, keys: list[str]) -> None:
         await cast(Awaitable[Any], self._client.eval(self._REFUND_QUOTA_LUA, len(keys), *keys))
 
-    # ── List (Short-Term Memory) ───────────────────────────────────
     async def lpush(self, key: str, *values: str) -> int:
         return await cast(Awaitable[int], self._client.lpush(key, *values))
 
@@ -289,7 +283,7 @@ class RedisService(ICacheProvider):
     async def ltrim(self, key: str, start: int, stop: int) -> None:
         await cast(Awaitable[str], self._client.ltrim(key, start, stop))
 
-    # ── Distributed Lock (Safe Token-based with Lua Script) ────────
+    # Token-based lock: only the holder can release or renew it.
     _RELEASE_LOCK_LUA = """
     if redis.call("get", KEYS[1]) == ARGV[1] then
         return redis.call("del", KEYS[1])
@@ -361,11 +355,9 @@ class RedisService(ICacheProvider):
             )
             return False
 
-    # ── Connection Management ────────────────────────────────────
     async def disconnect(self) -> None:
         await self._client.aclose()
         log.info("Redis client disconnected")
 
 
-# ── Module-level singleton ───────────────────────────────────────────
 redis_service = RedisService()

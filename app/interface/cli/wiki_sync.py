@@ -159,6 +159,13 @@ async def _status() -> dict[str, object]:
     }
 
 
+def _safety_policy() -> CorpusSafetyPolicy:
+    """One policy for every stage, so their verdicts and rules version agree."""
+    return CorpusSafetyPolicy(
+        exceptions=load_page_safety_exceptions(SAFETY_EXCEPTIONS).exceptions
+    )
+
+
 async def _clean() -> dict[str, object]:
     rules = load_cleaning_rules()
     root = Path(settings.INGESTION_DATA_DIR)
@@ -170,9 +177,7 @@ async def _clean() -> dict[str, object]:
         PostgresSilverLedger(AsyncSessionFactory),
         policy=CheckPolicy(residue=rules.residue),
         contracts=rules.contracts,
-        safety=CorpusSafetyPolicy(
-            exceptions=load_page_safety_exceptions(SAFETY_EXCEPTIONS).exceptions
-        ),
+        safety=_safety_policy(),
     )
     report = await stage.run()
     flagged = [{"title": title, "reasons": list(reasons)} for title, reasons in report.flagged]
@@ -195,9 +200,15 @@ async def _assemble() -> dict[str, object]:
         load_token_counter(gold_settings.tokenizer_model, cache_dir),
         gold_settings,
         structured=FileStructuredStore(root),
+        safety=_safety_policy(),
     )
     report = await stage.run()
-    return {"corpus_version": report.corpus_version, "path": report.path, "quality": report.quality}
+    return {
+        "corpus_version": report.corpus_version,
+        "path": report.path,
+        "quality": report.quality,
+        "withheld": {page_id: list(rules) for page_id, rules in report.withheld.items()},
+    }
 
 
 def _vector_stage() -> tuple[VectorStage, FileGoldStore, AsyncQdrantClient]:
@@ -214,6 +225,7 @@ def _vector_stage() -> tuple[VectorStage, FileGoldStore, AsyncQdrantClient]:
         QdrantStagingIndex(client),
         PostgresKnowledgeStore(AsyncSessionFactory),
         VectorSettings(),
+        safety=_safety_policy(),
     )
     return stage, gold, client
 

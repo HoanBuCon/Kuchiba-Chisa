@@ -17,6 +17,8 @@ import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
+from app.domain.entities.emotion import EMOTION_DIMENSIONS
+from app.domain.services.resona.bounds import clamp
 from app.domain.services.resona.mood import decayed_mood
 from app.shared.utils.logger import get_logger
 
@@ -45,7 +47,15 @@ VALID_STANCES = {
 }
 
 
-# ── 1. Base Profiles for 7 Archetypes (6 Mood Dimensions) ───────
+_STANCE_BY_REACTION = {
+    "flustered_affection": "loving",
+    "playful_pout": "playful",
+    "melancholic_care": "vulnerable",
+}
+# Trust and attachment are relational and follow their own rules.
+_STIMULUS_CHANNELS = ("joy", "sadness", "shyness", "curiosity", "comfort", "irritation")
+
+
 ARCHETYPE_PROFILES: dict[str, dict[str, float]] = {
     "flustered_affection": {"shyness": 0.40, "joy": 0.15, "comfort": 0.20, "sadness": 0.00, "irritation": 0.00, "curiosity": 0.05},
     "playful_pout":        {"shyness": 0.20, "joy": 0.05, "comfort": 0.05, "sadness": 0.00, "irritation": 0.25, "curiosity": 0.10},
@@ -57,19 +67,18 @@ ARCHETYPE_PROFILES: dict[str, dict[str, float]] = {
 }
 
 
-# ── 2. Relational Base Deltas according to user_stance ──────────
 STANCE_RELATION_DELTAS: dict[str, dict[str, float]] = {
     "loving":     {"trust_gain": +0.04, "attachment_gain": +0.03},
     "playful":    {"trust_gain": +0.015, "attachment_gain": +0.015},
-    "vulnerable": {"trust_gain": +0.05, "attachment_gain": +0.02}, # Cùng chia sẻ tâm sự -> Trust tăng mạnh
+    # Sharing a confidence builds trust fastest.
+    "vulnerable": {"trust_gain": +0.05, "attachment_gain": +0.02},
     "neutral":    {"trust_gain": +0.005, "attachment_gain": +0.005},
-    "hostile":    {"trust_gain": -0.20, "attachment_gain": -0.10}, # Chỉ duy nhất trường hợp này mới trừ Trust
+    # The only stance that costs trust.
+    "hostile":    {"trust_gain": -0.20, "attachment_gain": -0.10},
 }
 
 
-# ── 3. Relational Resonance Matrix (Synergy Modifiers) ──────────
 RESONANCE_MATRIX: dict[tuple[str, str], dict[str, Any]] = {
-    # 1. Nhóm Tình Cảm & Thả Thính (Loving)
     ("loving", "flustered_affection"): {
         "shyness_mult": 1.5, "attachment_mult": 1.6, "trust_mult": 1.3,
         "comfort_mult": 1.2, "joy_mult": 1.3, "pout_shield": True
@@ -84,7 +93,6 @@ RESONANCE_MATRIX: dict[tuple[str, str], dict[str, Any]] = {
         "pout_shield": False
     },
 
-    # 2. Nhóm Trêu Ghẹo (Playful)
     ("playful", "playful_pout"): {
         "irritation_gain": 0.08, "attachment_mult": 1.4, "trust_mult": 1.0,
         "pout_shield": True
@@ -99,7 +107,6 @@ RESONANCE_MATRIX: dict[tuple[str, str], dict[str, Any]] = {
         "pout_shield": False
     },
 
-    # 3. Nhóm Tâm Sự Yếu Lòng & An Ủi (Vulnerable)
     ("vulnerable", "melancholic_care"): {
         "trust_mult": 1.8, "comfort_mult": 1.5, "sadness_mult": 1.2, "attachment_mult": 1.4,
         "pout_shield": True
@@ -114,7 +121,6 @@ RESONANCE_MATRIX: dict[tuple[str, str], dict[str, Any]] = {
         "pout_shield": False
     },
 
-    # 4. Nhóm Xung Đột & Thù Địch (Hostility)
     ("hostile", "guarded_cold"): {
         "trust_penalty_mult": 1.8, "attachment_penalty_mult": 1.5, "irritation_mult": 1.8, "shyness_drain": True,
         "pout_shield": False
@@ -127,7 +133,6 @@ RESONANCE_MATRIX: dict[tuple[str, str], dict[str, Any]] = {
         "pout_shield": False, "trust_penalty_mult": 1.2, "irritation_mult": 1.5
     },
 
-    # 5. Nhóm Trung Tính (Neutral)
     ("neutral", "playful_pout"): {
         "irritation_gain": 0.05, "trust_mult": 1.0, "attachment_mult": 1.0,
         "pout_shield": True
@@ -136,6 +141,275 @@ RESONANCE_MATRIX: dict[tuple[str, str], dict[str, Any]] = {
         "trust_mult": -0.5, "attachment_mult": 0.0, "pout_shield": False
     },
 }
+
+
+@dataclass(frozen=True)
+class _Signals:
+    """What a turn says about itself, before validation."""
+
+    reaction: Any = None
+    stance: Any = None
+    intensity: Any = None
+    variance: Any = None
+
+
+@dataclass(frozen=True)
+class _LegacyFlags:
+    """The boolean inputs that predate structured sentiment."""
+
+    is_positive: bool
+    is_negative: bool
+    is_rude: bool
+    is_neutral: bool
+    chisa_sad: bool
+    chisa_happy: bool
+    chisa_annoyed: bool
+    chisa_flustered: bool
+
+
+@dataclass(frozen=True)
+class _Turn:
+    """The validated signals one update applies."""
+
+    reaction: str
+    stance: str
+    intensity: float
+    variance: float
+
+
+def _with_sentiment(analysis: dict | None, given: _Signals) -> _Signals:
+    """Overlay the structured analysis, preferring RESONA 3.0 keys over the 2.0 ones."""
+    if not analysis or not isinstance(analysis, dict):
+        return given
+    intensity, variance = given.intensity, given.variance
+    if intensity is None:
+        intensity = analysis.get("intensity", 0.5)
+    if variance is None:
+        variance = analysis.get("variance")
+    if variance is None:
+        variance = analysis.get("valence", 0.0)
+    reaction = analysis.get("reaction") or analysis.get("primary_emotion") or given.reaction
+    stance = analysis.get("user_stance") or given.stance
+    return _Signals(reaction, stance, intensity, variance)
+
+
+def _from_user_flags(flags: _LegacyFlags) -> _Signals | None:
+    """What the flags about the user's message say; they outrank Chisa's own."""
+    if flags.is_rude:
+        return _Signals("guarded_cold", "hostile", 0.6 if flags.is_neutral else 0.9, -0.9)
+    if flags.is_negative:
+        reaction, stance = "calm_warmth", "neutral"
+        if flags.chisa_sad:
+            reaction, stance = "melancholic_care", "vulnerable"
+        elif flags.chisa_annoyed:
+            reaction, stance = "playful_pout", "playful"
+        return _Signals(reaction, stance, 0.4 if flags.is_neutral else 0.8, -0.7)
+    if flags.is_positive:
+        reaction = "calm_warmth"
+        if flags.chisa_flustered:
+            reaction = "flustered_affection"
+        elif flags.chisa_happy:
+            reaction = "cheerful_joy"
+        return _Signals(reaction, "loving", 0.35 if flags.is_neutral else 0.85, 0.8)
+    return None
+
+
+def _from_legacy_flags(flags: _LegacyFlags) -> _Signals:
+    """Map the boolean inputs to signals when a turn has no structured sentiment."""
+    from_user = _from_user_flags(flags)
+    if from_user is not None:
+        return from_user
+    if flags.chisa_sad:
+        return _Signals("melancholic_care", "vulnerable", 0.8, -0.7)
+    if flags.chisa_annoyed:
+        return _Signals("playful_pout", "playful", 0.8, -0.4)
+    if flags.chisa_happy:
+        return _Signals("cheerful_joy", "loving", 0.8, 0.8)
+    if flags.chisa_flustered:
+        return _Signals("flustered_affection", "loving", 0.85, 0.8)
+    reaction = "neutral" if flags.is_neutral else "calm_warmth"
+    return _Signals(reaction, "neutral", 0.2, 0.0)
+
+
+def _inferred_stance(reaction: str, variance: float, flags: _LegacyFlags) -> str:
+    """The stance implied by the reaction, else by the user flags."""
+    if reaction == "guarded_cold" and variance < -0.5:
+        return "hostile"
+    if reaction in _STANCE_BY_REACTION:
+        return _STANCE_BY_REACTION[reaction]
+    if flags.is_rude:
+        return "hostile"
+    return "loving" if flags.is_positive else "neutral"
+
+
+def _resolve_stance(raw: Any, reaction: str, variance: float, flags: _LegacyFlags) -> str:
+    if not raw:
+        return _inferred_stance(reaction, variance, flags)
+    stance = str(raw).lower().strip()
+    return stance if stance in VALID_STANCES else "neutral"
+
+
+def _validated(signals: _Signals, flags: _LegacyFlags) -> _Turn:
+    intensity = clamp(_finite_or(signals.intensity, 0.5), 0.0, 1.0)
+    variance = clamp(_finite_or(signals.variance, 0.0), -1.0, 1.0)
+    reaction = str(signals.reaction or "calm_warmth").lower().strip()
+    if reaction not in VALID_ARCHETYPES:
+        reaction = "calm_warmth"
+    stance = _resolve_stance(signals.stance, reaction, variance, flags)
+    return _Turn(reaction, stance, intensity, variance)
+
+
+def _pout_shield(state: EmotionState, synergy: dict[str, Any], turn: _Turn) -> bool:
+    """Whether irritation is affectionate sulking that must not suppress the warmer channels."""
+    if synergy.get("pout_shield", True) is False or turn.stance == "hostile":
+        return False
+    natural = state.trust >= 0.65 and state.attachment >= 0.25 and turn.reaction == "playful_pout"
+    return bool(synergy.get("pout_shield", False) or natural)
+
+
+def _variance_shift(channel: str, variance: float) -> float:
+    if channel == "sadness" and variance < 0:
+        return abs(variance) * 0.15
+    return variance * 0.15 if channel == "joy" else 0.0
+
+
+def _channel_scale(channel: str, state: EmotionState, reaction: str) -> float:
+    """How much the current bond and mood amplify or damp a stimulus on this channel."""
+    negativity = 1.5 - state.trust  # 1.5x to 0.5x
+    if channel == "joy":
+        return (0.5 + state.trust) * max(0.2, 1.0 - state.sadness)
+    if channel == "sadness":
+        return negativity * max(0.2, 1.0 - state.joy)
+    if channel == "irritation" and reaction == "guarded_cold":
+        return negativity
+    return 1.0
+
+
+def _apply_stimulus(
+    state: EmotionState, delta: EmotionDelta, synergy: dict[str, Any], turn: _Turn
+) -> None:
+    profile = ARCHETYPE_PROFILES.get(turn.reaction, ARCHETYPE_PROFILES["calm_warmth"])
+    for channel in _STIMULUS_CHANNELS:
+        multiplier = synergy.get(f"{channel}_mult", 1.0)
+        bonus = synergy.get(f"{channel}_gain", 0.0) or synergy.get(f"{channel}_bonus", 0.0)
+        shift = _variance_shift(channel, turn.variance)
+        stimulus = (profile.get(channel, 0.0) * turn.intensity * multiplier) + shift + bonus
+        stimulus *= _channel_scale(channel, state, turn.reaction)
+
+        # Saturation: a channel near its limit moves less.
+        current = getattr(state, channel)
+        headroom = 1.0 - current if stimulus >= 0 else current
+        setattr(delta, channel, getattr(delta, channel) + stimulus * headroom)
+
+
+def _trust_change(state: EmotionState, synergy: dict[str, Any], turn: _Turn) -> float:
+    base = STANCE_RELATION_DELTAS[turn.stance]["trust_gain"]
+    multiplier = synergy.get("trust_mult", 1.0)
+    negativity = 1.5 - state.trust
+    if turn.stance == "hostile":
+        penalty = synergy.get("trust_penalty_mult", 1.0)
+        return base * turn.intensity * penalty * negativity * state.trust
+    if multiplier < 0 or turn.reaction == "guarded_cold":
+        # A negative resonance multiplier, e.g. a playful tease met with cold withdrawal.
+        weight = turn.intensity * abs(multiplier if multiplier < 0 else 1.0)
+        return -0.035 * weight * negativity * (1.0 + abs(turn.variance)) * state.trust
+    return base * turn.intensity * multiplier * (1.0 - state.trust)
+
+
+def _attachment_withheld(synergy: dict[str, Any], turn: _Turn, pout_shield: bool) -> bool:
+    """A guarded or unsafe turn grows no attachment."""
+    breach = turn.stance == "hostile" or synergy.get("trust_mult", 1.0) < 0
+    return (
+        turn.reaction == "guarded_cold"
+        or (breach and not pout_shield)
+        or synergy.get("attachment_mult", 1.0) <= 0.0
+    )
+
+
+def _attachment_penalty(state: EmotionState, synergy: dict[str, Any], turn: _Turn) -> float:
+    multiplier = synergy.get("attachment_penalty_mult", 1.0)
+    if not (turn.reaction == "guarded_cold" or turn.stance == "hostile" or multiplier > 1.0):
+        return 0.0
+    negativity = 1.5 - state.trust
+    return -(0.015 * turn.intensity * multiplier * negativity * (1.0 + abs(turn.variance)))
+
+
+def _attachment_gain(
+    state: EmotionState,
+    delta: EmotionDelta,
+    synergy: dict[str, Any],
+    turn: _Turn,
+    is_neutral: bool,
+) -> float:
+    """Warm growth, catalysed by shyness, comfort and joy, only once some trust exists."""
+    if state.trust < 0.35:
+        return 0.0
+    shyness = clamp(state.shyness + delta.shyness)
+    comfort = clamp(state.comfort + delta.comfort)
+    joy = clamp(state.joy + delta.joy)
+    headroom = 1.0 - state.attachment
+    catalyst = (0.015 * shyness + 0.010 * comfort + 0.005 * joy) * headroom
+    base = STANCE_RELATION_DELTAS[turn.stance]["attachment_gain"]
+    multiplier = synergy.get("attachment_mult", 1.0)
+    gain = (base * turn.intensity * multiplier + catalyst) * headroom
+    if state.trust > 0.60 and is_neutral:
+        gain = max(gain, 0.010 * headroom)
+    # Single-turn growth rate cap.
+    return min(0.03, gain)
+
+
+def _inhibit_joy_and_sadness(delta: EmotionDelta, joy: float, sadness: float) -> None:
+    if joy > 0.15 and sadness > 0.15:
+        inhibition = min(joy, sadness) * 0.5
+        delta.joy -= inhibition
+        delta.sadness -= inhibition
+
+
+def _scale_channel(state: EmotionState, delta: EmotionDelta, channel: str, factor: float) -> None:
+    """Turn the pending delta into one that leaves the channel at `factor` of its new value."""
+    current = getattr(state, channel) + getattr(delta, channel)
+    setattr(delta, channel, getattr(delta, channel) + (current * factor - current))
+
+
+def _cross_inhibit(
+    state: EmotionState, delta: EmotionDelta, turn: _Turn, pout_shield: bool
+) -> None:
+    """Antagonistic channels damp each other (Plutchik/Russell coherence)."""
+    joy = state.joy + delta.joy
+    sadness = state.sadness + delta.sadness
+    irritation = state.irritation + delta.irritation
+    _inhibit_joy_and_sadness(delta, joy, sadness)
+
+    # Real anger suppresses shyness; a pout keeps it.
+    if irritation > 0.35 and not pout_shield:
+        _scale_channel(state, delta, "shyness", max(0.0, 1.0 - 2.0 * irritation))
+
+    # Irritation and sadness suppress comfort, except while Chisa is consoling.
+    angry = irritation > 0.25 and not pout_shield
+    grieving = sadness > 0.35 and turn.reaction != "melancholic_care"
+    if angry or grieving:
+        factor = max(0.0, 1.0 - (irritation * 1.0 + sadness * 0.8))
+        _scale_channel(state, delta, "comfort", factor)
+
+    if sadness > 0.30:
+        _scale_channel(state, delta, "curiosity", max(0.2, 1.0 - 0.75 * sadness))
+
+
+def _withdrawal_penalty(
+    state: EmotionState, delta: EmotionDelta, turn: _Turn, pout_shield: bool
+) -> float:
+    """Attachment lost while Chisa withdraws in anger or hurt."""
+    if pout_shield:
+        return 0.0
+    sadness = state.sadness + delta.sadness
+    irritation = state.irritation + delta.irritation
+    withdrawing = (
+        turn.reaction == "guarded_cold" or turn.stance == "hostile" or irritation >= 0.30
+    )
+    if not (withdrawing and (sadness > 0.08 or irritation > 0.15)):
+        return 0.0
+    intensity = sadness * 0.5 + irritation * 1.0
+    return min(0.08, intensity * 0.04 * (1.0 + abs(turn.variance)))
 
 
 @dataclass
@@ -175,7 +449,6 @@ class EmotionEngine:
     The caller must commit the session.
     """
 
-    # ── RESONA ENGINE Baselines ──────────────────────────────────────────────
     BASELINES = {
         "joy": 0.15,
         "sadness": 0.00,
@@ -212,10 +485,6 @@ class EmotionEngine:
         "comfort": 7200.0,  # 2 hours
     }
     LN2 = 0.69314718056
-
-    @staticmethod
-    def _clamp(value: float, min_val: float = 0.0, max_val: float = 1.0) -> float:
-        return max(min_val, min(max_val, value))
 
     @classmethod
     def _decay_factors(cls, elapsed_sec: float) -> dict[str, float]:
@@ -268,291 +537,80 @@ class EmotionEngine:
         Apply emotion deltas based on RESONA ENGINE 3.0 Dual-Flag Matrix (reaction, user_stance, intensity, variance)
         with 100% backward compatibility for RESONA 2.0 (primary_emotion, valence, intensity) and legacy booleans.
         """
-        # Ensure state has all 8 fields with safe baselines
-        for key, val in self.BASELINES.items():
-            if not hasattr(state, key) or getattr(state, key) is None:
-                setattr(state, key, val)
-
-        # 1. Resolve Inputs into Normalized RESONA ENGINE 3.0 Variables
-        raw_reaction = reaction
-        raw_stance = user_stance
-        raw_intensity = intensity
-        raw_variance = variance
-
-        if sentiment_analysis and isinstance(sentiment_analysis, dict):
-            # Prefer RESONA ENGINE 3.0 keys, fallback to RESONA 2.0 keys
-            raw_reaction = sentiment_analysis.get("reaction") or sentiment_analysis.get("primary_emotion") or raw_reaction
-            raw_stance = sentiment_analysis.get("user_stance") or raw_stance
-            raw_intensity = sentiment_analysis.get("intensity") if raw_intensity is None else raw_intensity
-            if raw_intensity is None:
-                raw_intensity = sentiment_analysis.get("intensity", 0.5)
-            
-            raw_variance = sentiment_analysis.get("variance") if raw_variance is None else raw_variance
-            if raw_variance is None:
-                raw_variance = sentiment_analysis.get("valence", 0.0)
-
-        # Fallback from direct keyword arguments
-        if raw_reaction is None and primary_emotion is not None:
-            raw_reaction = primary_emotion
-        if raw_variance is None and valence is not None:
-            raw_variance = valence
-
-        # Legacy Boolean Mapping if no structured sentiment provided
-        if raw_reaction is None and raw_intensity is None:
-            if is_rude:
-                raw_intensity = 0.9 if not is_neutral else 0.6
-                raw_variance = -0.9
-                raw_reaction = "guarded_cold"
-                raw_stance = "hostile"
-            elif is_negative:
-                raw_intensity = 0.8 if not is_neutral else 0.4
-                raw_variance = -0.7
-                raw_reaction = "melancholic_care" if chisa_sad else ("playful_pout" if chisa_annoyed else "calm_warmth")
-                raw_stance = "vulnerable" if chisa_sad else ("playful" if chisa_annoyed else "neutral")
-            elif is_positive:
-                raw_intensity = 0.85 if not is_neutral else 0.35
-                raw_variance = 0.8
-                raw_reaction = "flustered_affection" if chisa_flustered else ("cheerful_joy" if chisa_happy else "calm_warmth")
-                raw_stance = "loving"
-            elif chisa_sad:
-                raw_intensity = 0.8
-                raw_variance = -0.7
-                raw_reaction = "melancholic_care"
-                raw_stance = "vulnerable"
-            elif chisa_annoyed:
-                raw_intensity = 0.8
-                raw_variance = -0.4
-                raw_reaction = "playful_pout"
-                raw_stance = "playful"
-            elif chisa_happy:
-                raw_intensity = 0.8
-                raw_variance = 0.8
-                raw_reaction = "cheerful_joy"
-                raw_stance = "loving"
-            elif chisa_flustered:
-                raw_intensity = 0.85
-                raw_variance = 0.8
-                raw_reaction = "flustered_affection"
-                raw_stance = "loving"
-            else:
-                raw_intensity = 0.2
-                raw_variance = 0.0
-                raw_reaction = "neutral" if is_neutral else "calm_warmth"
-                raw_stance = "neutral"
-
-        # Defaults and Sanitization
-        eff_intensity = self._clamp(_finite_or(raw_intensity, 0.5), 0.0, 1.0)
-
-        eff_variance = self._clamp(_finite_or(raw_variance, 0.0), -1.0, 1.0)
-
-        eff_reaction = str(raw_reaction or "calm_warmth").lower().strip()
-        if eff_reaction not in VALID_ARCHETYPES:
-            eff_reaction = "calm_warmth"
-
-        # Infer user_stance if not explicitly provided
-        if not raw_stance:
-            if eff_reaction == "guarded_cold" and eff_variance < -0.5:
-                eff_user_stance = "hostile"
-            elif eff_reaction == "flustered_affection":
-                eff_user_stance = "loving"
-            elif eff_reaction == "playful_pout":
-                eff_user_stance = "playful"
-            elif eff_reaction == "melancholic_care":
-                eff_user_stance = "vulnerable"
-            elif is_rude:
-                eff_user_stance = "hostile"
-            elif is_positive:
-                eff_user_stance = "loving"
-            else:
-                eff_user_stance = "neutral"
-        else:
-            eff_user_stance = str(raw_stance).lower().strip()
-            if eff_user_stance not in VALID_STANCES:
-                eff_user_stance = "neutral"
+        self._fill_missing_channels(state)
+        flags = _LegacyFlags(
+            is_positive=is_positive,
+            is_negative=is_negative,
+            is_rude=is_rude,
+            is_neutral=is_neutral,
+            chisa_sad=chisa_sad,
+            chisa_happy=chisa_happy,
+            chisa_annoyed=chisa_annoyed,
+            chisa_flustered=chisa_flustered,
+        )
+        signals = _with_sentiment(
+            sentiment_analysis, _Signals(reaction, user_stance, intensity, variance)
+        )
+        if signals.reaction is None and primary_emotion is not None:
+            signals = replace(signals, reaction=primary_emotion)
+        if signals.variance is None and valence is not None:
+            signals = replace(signals, variance=valence)
+        if signals.reaction is None and signals.intensity is None:
+            signals = _from_legacy_flags(flags)
+        turn = _validated(signals, flags)
 
         delta = EmotionDelta(
-            reaction=eff_reaction,
-            user_stance=eff_user_stance,
-            intensity=eff_intensity,
-            variance=eff_variance,
-            primary_emotion=eff_reaction,
-            valence=eff_variance,
+            reaction=turn.reaction,
+            user_stance=turn.stance,
+            intensity=turn.intensity,
+            variance=turn.variance,
+            primary_emotion=turn.reaction,
+            valence=turn.variance,
         )
+        self._add_decay(state, delta, now_ms)
+        self._add_turn(state, delta, turn, is_neutral)
+        for name in EMOTION_DIMENSIONS:
+            setattr(state, name, clamp(getattr(state, name) + getattr(delta, name)))
+        self._log_update(state, turn)
+        return delta
 
-        # 2. Time-Aware Psychological Homeostasis (Exponential Decay toward Baseline)
-        current_time_ms = int(time.time() * 1000) if now_ms is None else now_ms
-        elapsed_sec = self._elapsed_sec(state, current_time_ms)
-        state.updated_at = current_time_ms
-        decay_factor = self._decay_factors(elapsed_sec)
+    @classmethod
+    def _fill_missing_channels(cls, state: EmotionState) -> None:
+        for name, baseline in cls.BASELINES.items():
+            if getattr(state, name, None) is None:
+                setattr(state, name, baseline)
 
-        delta.joy = (self.BASELINES["joy"] + (state.joy - self.BASELINES["joy"]) * decay_factor["joy"]) - state.joy
-        delta.sadness = (self.BASELINES["sadness"] + (state.sadness - self.BASELINES["sadness"]) * decay_factor["sadness"]) - state.sadness
-        delta.trust = (self.BASELINES["trust"] + (state.trust - self.BASELINES["trust"]) * decay_factor["trust"]) - state.trust
-        delta.irritation = (self.BASELINES["irritation"] + (state.irritation - self.BASELINES["irritation"]) * decay_factor["irritation"]) - state.irritation
-        delta.attachment = (self.BASELINES["attachment"] + (state.attachment - self.BASELINES["attachment"]) * decay_factor["attachment"]) - state.attachment
-        delta.shyness = (self.BASELINES["shyness"] + (state.shyness - self.BASELINES["shyness"]) * decay_factor["shyness"]) - state.shyness
-        delta.curiosity = (self.BASELINES["curiosity"] + (state.curiosity - self.BASELINES["curiosity"]) * decay_factor["curiosity"]) - state.curiosity
-        delta.comfort = (self.BASELINES["comfort"] + (state.comfort - self.BASELINES["comfort"]) * decay_factor["comfort"]) - state.comfort
+    @classmethod
+    def _add_decay(cls, state: EmotionState, delta: EmotionDelta, now_ms: int | None) -> None:
+        """Homeostasis: channels drift back to baseline before this turn applies."""
+        now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+        factors = cls._decay_factors(cls._elapsed_sec(state, now_ms))
+        state.updated_at = now_ms
+        for name, factor in factors.items():
+            value, baseline = getattr(state, name), cls.BASELINES[name]
+            setattr(delta, name, (baseline + (value - baseline) * factor) - value)
 
-        # 3. Lookup Relational Resonance Matrix & Synergies
-        synergy = RESONANCE_MATRIX.get((eff_user_stance, eff_reaction), {})
-        synergy_allows_pout = synergy.get("pout_shield", True) is not False
-        is_natural_pout = (state.trust >= 0.65 and state.attachment >= 0.25 and eff_reaction == "playful_pout")
-        pout_shield = (synergy.get("pout_shield", False) or is_natural_pout) and synergy_allows_pout and (eff_user_stance != "hostile")
+    @staticmethod
+    def _add_turn(state: EmotionState, delta: EmotionDelta, turn: _Turn, is_neutral: bool) -> None:
+        """Add this turn's stimulus, bond movement and inhibition on top of the decay."""
+        synergy = RESONANCE_MATRIX.get((turn.stance, turn.reaction), {})
+        pout_shield = _pout_shield(state, synergy, turn)
+        _apply_stimulus(state, delta, synergy, turn)
+        delta.trust += _trust_change(state, synergy, turn)
+        if _attachment_withheld(synergy, turn, pout_shield):
+            delta.attachment += _attachment_penalty(state, synergy, turn)
+        else:
+            delta.attachment += _attachment_gain(state, delta, synergy, turn, is_neutral)
+        _cross_inhibit(state, delta, turn, pout_shield)
+        delta.attachment -= _withdrawal_penalty(state, delta, turn, pout_shield)
 
-        # Pre-calculate Psychological Multipliers
-        trust_factor = state.trust
-        positivity_multiplier = 0.5 + trust_factor   # 0.5x to 1.5x
-        negativity_multiplier = 1.5 - trust_factor   # 1.5x to 0.5x
-
-        joy_dampener = max(0.2, 1.0 - state.sadness)
-        sad_dampener = max(0.2, 1.0 - state.joy)
-
-        # 4. Non-linear Matrix Dispersion across 6 Mood Channels
-        base_profile = ARCHETYPE_PROFILES.get(eff_reaction, ARCHETYPE_PROFILES["calm_warmth"])
-
-        for channel in ["joy", "sadness", "shyness", "curiosity", "comfort", "irritation"]:
-            base_weight = base_profile.get(channel, 0.0)
-            synergy_mult = synergy.get(f"{channel}_mult", 1.0)
-            bonus_gain = synergy.get(f"{channel}_gain", 0.0) or synergy.get(f"{channel}_bonus", 0.0)
-
-            # Variance Modifier
-            var_mod = 0.0
-            if channel == "sadness" and eff_variance < 0:
-                var_mod = abs(eff_variance) * 0.15
-            elif channel == "joy" and eff_variance > 0:
-                var_mod = eff_variance * 0.15
-            elif channel == "joy" and eff_variance < 0:
-                var_mod = eff_variance * 0.15
-
-            raw_stimulus = (base_weight * eff_intensity * synergy_mult) + var_mod + bonus_gain
-
-            # Apply Damping & Trust Multipliers
-            if channel == "joy":
-                raw_stimulus *= positivity_multiplier * joy_dampener
-            elif channel == "sadness":
-                raw_stimulus *= negativity_multiplier * sad_dampener
-            elif channel == "irritation" and eff_reaction == "guarded_cold":
-                raw_stimulus *= negativity_multiplier
-
-            # Saturation Headroom Law
-            current_val = getattr(state, channel)
-            if raw_stimulus >= 0:
-                headroom = 1.0 - current_val
-            else:
-                headroom = current_val
-
-            channel_delta = raw_stimulus * headroom
-            current_delta = getattr(delta, channel)
-            setattr(delta, channel, current_delta + channel_delta)
-
-        # 5. Relational Progression: Trust & Attachment Dynamics
-        stance_info = STANCE_RELATION_DELTAS.get(eff_user_stance, STANCE_RELATION_DELTAS["neutral"])
-        trust_base = stance_info["trust_gain"]
-        trust_mult = synergy.get("trust_mult", 1.0)
-        trust_pen_mult = synergy.get("trust_penalty_mult", 1.0)
-
-        # Boundary breach / Unsafe / Guarded condition
-        is_guarded_or_unsafe = (eff_reaction == "guarded_cold") or (not pout_shield and (eff_user_stance == "hostile" or trust_mult < 0))
-
-        if eff_user_stance == "hostile" and not pout_shield:
-            delta.trust += trust_base * eff_intensity * trust_pen_mult * negativity_multiplier * state.trust
-        elif trust_mult < 0 or eff_reaction == "guarded_cold":
-            # Negative trust multiplier from resonance matrix (e.g. playful + guarded_cold)
-            penalty_intensity = eff_intensity * abs(trust_mult if trust_mult < 0 else 1.0)
-            delta.trust += -0.035 * penalty_intensity * negativity_multiplier * (1.0 + abs(eff_variance)) * state.trust
-        elif trust_base > 0 and not is_guarded_or_unsafe:
-            trust_headroom = 1.0 - state.trust
-            delta.trust += trust_base * eff_intensity * trust_mult * trust_headroom
-
-        # Attachment Progression (Catalyzed by Shyness, Comfort & Joy)
-        cur_shy = self._clamp(state.shyness + delta.shyness)
-        cur_comf = self._clamp(state.comfort + delta.comfort)
-        cur_joy = self._clamp(state.joy + delta.joy)
-        attachment_catalyst = (0.015 * cur_shy + 0.010 * cur_comf + 0.005 * cur_joy) * (1.0 - state.attachment)
-
-        attach_base = stance_info["attachment_gain"]
-        attach_mult = synergy.get("attachment_mult", 1.0)
-        attach_pen_mult = synergy.get("attachment_penalty_mult", 1.0)
-
-        if is_guarded_or_unsafe or attach_mult <= 0.0:
-            # Zero positive attachment growth when guarded or unsafe; apply penalty if hostile or boundary breach
-            if eff_reaction == "guarded_cold" or eff_user_stance == "hostile" or attach_pen_mult > 1.0:
-                delta.attachment -= 0.015 * eff_intensity * attach_pen_mult * negativity_multiplier * (1.0 + abs(eff_variance))
-        elif attach_base > 0:
-            if state.trust >= 0.35:
-                raw_attach_gain = (attach_base * eff_intensity * attach_mult + attachment_catalyst) * (1.0 - state.attachment)
-                if state.trust > 0.60 and is_neutral:
-                    raw_attach_gain = max(raw_attach_gain, 0.010 * (1.0 - state.attachment))
-                # Single-turn growth rate cap (+0.03 max / turn)
-                delta.attachment += min(0.03, raw_attach_gain)
-        elif eff_user_stance == "hostile":
-            delta.attachment += attach_base * eff_intensity * attach_pen_mult * negativity_multiplier
-
-        # 6. Antagonistic Cross-Inhibition Layer (Plutchik/Russell Coherence Engine)
-        final_joy = state.joy + delta.joy
-        final_sad = state.sadness + delta.sadness
-        final_irr = state.irritation + delta.irritation
-
-        # A. Joy & Sadness Cross-Inhibition
-        if final_joy > 0.15 and final_sad > 0.15:
-            inhibition = min(final_joy, final_sad) * 0.5
-            delta.joy -= inhibition
-            delta.sadness -= inhibition
-
-        # B. Real Anger suppresses Shyness (Pout Shield preserves Shyness)
-        if final_irr > 0.35 and not pout_shield:
-            shyness_inhibition_factor = max(0.0, 1.0 - 2.0 * final_irr)
-            cur_final_shy = state.shyness + delta.shyness
-            target_shy = cur_final_shy * shyness_inhibition_factor
-            delta.shyness += (target_shy - cur_final_shy)
-
-        # C. Irritation & Sadness suppress Comfort (Except during gentle solace / confiding)
-        if (final_irr > 0.25 and not pout_shield) or (final_sad > 0.35 and eff_reaction != "melancholic_care"):
-            comfort_inhibition_factor = max(0.0, 1.0 - (final_irr * 1.0 + final_sad * 0.8))
-            cur_final_comf = state.comfort + delta.comfort
-            target_comf = cur_final_comf * comfort_inhibition_factor
-            delta.comfort += (target_comf - cur_final_comf)
-
-        # D. Sadness dampens Curiosity
-        if final_sad > 0.30:
-            curiosity_damp_factor = max(0.2, 1.0 - 0.75 * final_sad)
-            cur_final_cur = state.curiosity + delta.curiosity
-            target_cur = cur_final_cur * curiosity_damp_factor
-            delta.curiosity += (target_cur - cur_final_cur)
-
-        # E. Emotional Withdrawal Penalty
-        final_sad_post = state.sadness + delta.sadness
-        final_irr_post = state.irritation + delta.irritation
-        is_real_anger_or_withdrawal = (eff_reaction == "guarded_cold") or (eff_user_stance == "hostile") or (final_irr_post >= 0.30 and not pout_shield)
-        if is_real_anger_or_withdrawal and (final_sad_post > 0.08 or final_irr_post > 0.15) and not pout_shield:
-            withdrawal_intensity = (final_sad_post * 0.5 + final_irr_post * 1.0)
-            withdrawal_penalty = min(0.08, withdrawal_intensity * 0.04 * (1.0 + abs(eff_variance)))
-            delta.attachment -= withdrawal_penalty
-
-        # Apply and Clamp Deltas across all 8 Dimensions
-        state.joy = self._clamp(state.joy + delta.joy)
-        state.sadness = self._clamp(state.sadness + delta.sadness)
-        state.trust = self._clamp(state.trust + delta.trust)
-        state.irritation = self._clamp(state.irritation + delta.irritation)
-        state.attachment = self._clamp(state.attachment + delta.attachment)
-        state.shyness = self._clamp(state.shyness + delta.shyness)
-        state.curiosity = self._clamp(state.curiosity + delta.curiosity)
-        state.comfort = self._clamp(state.comfort + delta.comfort)
-
+    @staticmethod
+    def _log_update(state: EmotionState, turn: _Turn) -> None:
         log.debug(
             "RESONA ENGINE 3.0 EmotionEngine update applied",
-            reaction=eff_reaction,
-            user_stance=eff_user_stance,
-            intensity=f"{eff_intensity:.2f}",
-            variance=f"{eff_variance:.2f}",
-            joy=f"{state.joy:.3f}",
-            sadness=f"{state.sadness:.3f}",
-            trust=f"{state.trust:.3f}",
-            irritation=f"{state.irritation:.3f}",
-            attachment=f"{state.attachment:.3f}",
-            shyness=f"{state.shyness:.3f}",
-            curiosity=f"{state.curiosity:.3f}",
-            comfort=f"{state.comfort:.3f}",
+            reaction=turn.reaction,
+            user_stance=turn.stance,
+            intensity=f"{turn.intensity:.2f}",
+            variance=f"{turn.variance:.2f}",
+            **{name: f"{getattr(state, name):.3f}" for name in EMOTION_DIMENSIONS},
         )
-        return delta

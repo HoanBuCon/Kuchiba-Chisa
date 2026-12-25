@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -37,6 +38,19 @@ class PiiRedactor:
         r"\b(?:api[_-]?key|secret|token|password)\s*[:=]\s*['\"]?([A-Za-z0-9_\-.]{12,})",
         re.I,
     )
+
+    @property
+    def ruleset_version(self) -> str:
+        patterns = (
+            self._SECRET,
+            self._EMAIL,
+            self._IPV4,
+            self._PHONE,
+            self._VIETNAM_ID,
+            self._CARD,
+        )
+        source = repr([(p.pattern, p.flags) for p in patterns])
+        return hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
 
     def redact(self, value: str) -> PiiRedactionResult:
         counts: Counter[str] = Counter()

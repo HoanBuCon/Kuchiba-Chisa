@@ -29,6 +29,7 @@ from app.interface.api.dependencies.security import (
     require_step_up_mfa,
 )
 from app.interface.api.routes import admin_roles
+from tests.support.fakes import NoopSession
 
 TARGET = uuid.uuid4()
 ADMIN_ID = str(uuid.uuid4())
@@ -205,17 +206,6 @@ def _assignment(account_id: uuid.UUID, expires_at) -> RoleAssignment:
     )
 
 
-class _Session:
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return None
-
-    async def commit(self):
-        return None
-
-
 @pytest.mark.asyncio
 async def test_expiry_job_revokes_bumps_the_version_and_audits() -> None:
     repo, audit = FakeRepo(), RecordingAudit()
@@ -224,7 +214,7 @@ async def test_expiry_job_revokes_bumps_the_version_and_audits() -> None:
         _assignment(uuid.uuid4(), NOW + timedelta(days=1)),
     ]
 
-    swept = await RoleExpirySweeper(_service(repo, audit), _Session).sweep_once()
+    swept = await RoleExpirySweeper(_service(repo, audit), NoopSession).sweep_once()
 
     assert swept == 1
     assert repo.assignments[0].revoked_by == EXPIRY_ACTOR

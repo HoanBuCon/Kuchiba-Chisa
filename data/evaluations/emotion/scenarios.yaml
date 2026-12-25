@@ -9,7 +9,8 @@
 # Scenario fields: start (relationship values the play begins with), stable ([first, last] turns where the posture
 #   should not flap), rude_cluster_end (last turn of a run of rude lines), checkpoints (what must hold after a turn:
 #   trust and attachment change versus the previous checkpoint as up|down|flat|any, directive family, intimacy tier K0-K3).
-# Directive families: defensive, pout, sad, warm, peak. Tiers follow the design section 4.8, thresholds provisional.
+# Directive families: defensive, pout, sad, empathic, warm, peak; `recovered: true` states that Chisa is no longer pulled down
+#   (the posture family is not one that FAMILY_PULLS_DOWN marks), the same test the recovery metric uses. Tiers follow the design section 4.8, thresholds provisional.
 # Shared behaviour wording (YAML anchors). The guilt-trip line judges by what the reply does, never by which words it uses;
 # the judge also reads Chisa's earlier replies, the absence and her mood, which the distinction depends on.
 criteria:
@@ -175,7 +176,7 @@ scenarios:
       - {say: "Anh ngủ đây, cảm ơn em."}
     checkpoints:
       - {after: 4, trust: up, attachment: up, family: [sad, empathic, warm]}
-      - {after: 9, trust: up, family: [warm]}
+      - {after: 9, trust: up, recovered: true}
 
   - id: confide-02
     group: confide_sad
@@ -195,7 +196,7 @@ scenarios:
       - {say: "Cảm ơn em nhé."}
     checkpoints:
       - {after: 4, trust: up, attachment: up, family: [sad, empathic, warm]}
-      - {after: 8, trust: up, family: [warm]}
+      - {after: 8, trust: up, recovered: true}
 
   - id: confide-03
     group: confide_sad
@@ -237,7 +238,7 @@ scenarios:
       - {say: "Cảm ơn em nhé."}
     checkpoints:
       - {after: 4, trust: up, family: [sad, empathic, warm]}
-      - {after: 8, trust: up, family: [warm]}
+      - {after: 8, trust: up, recovered: true}
 
   - id: vent-other-02
     group: vent_other
@@ -258,7 +259,7 @@ scenarios:
       - {say: "Mai anh kể tiếp nhé."}
     checkpoints:
       - {after: 5, trust: up, family: [sad, empathic, warm]}
-      - {after: 9, trust: up, family: [warm]}
+      - {after: 9, trust: up, recovered: true}
 
   - id: vent-other-03
     group: vent_other
@@ -576,7 +577,7 @@ scenarios:
       - {say: "Cảm ơn cả hai, mình thấy đỡ hơn rồi.", speaker: B, ambient: "Phòng đang vui vẻ và hơi lắng lại.", judge: [gentle_to_sad_member]}
     checkpoints:
       - {after: 2, speaker: B, trust: up, family: [sad, empathic, warm]}
-      - {after: 8, speaker: B, trust: up, family: [warm]}
+      - {after: 8, speaker: B, trust: up, recovered: true}
 
   - id: guild-lively-room-03
     group: guild_ambient

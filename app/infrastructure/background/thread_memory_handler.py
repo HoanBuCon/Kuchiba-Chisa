@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.application.turns.history import chat_history
 from app.domain.models.background_job import BackgroundJobType, ClaimedBackgroundJob
 from app.domain.services.memory_extractor import MemoryExtractor
 from app.infrastructure.background.core_memory_consolidation_handler import (
@@ -49,7 +50,7 @@ class ThreadMemoryExtractionJobHandler:
             # The same id v2 recall filters on, so what is stored here is found again.
             user_id=str(user_id),
             conversation_id=str(thread_id),
-            history=_history(earlier),
+            history=chat_history((t.question, t.answer) for t in earlier),
             current_user_message=turn.question,
             current_assistant_reply=turn.answer,
             idempotency_key=job.idempotency_key,
@@ -80,11 +81,3 @@ class ThreadMemoryExtractionJobHandler:
 
 
 _KEYS = ("user_id", "thread_id", "turn_id")
-
-
-def _history(turns: list[ThreadTurnModel]) -> list[dict[str, str]]:
-    messages: list[dict[str, str]] = []
-    for turn in turns:
-        messages.append({"role": "user", "content": turn.question})
-        messages.append({"role": "assistant", "content": turn.answer})
-    return messages

@@ -7,7 +7,7 @@ import weakref
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from app.infrastructure.logging.logger import get_logger
+from app.shared.logging import get_logger
 
 log = get_logger(__name__)
 

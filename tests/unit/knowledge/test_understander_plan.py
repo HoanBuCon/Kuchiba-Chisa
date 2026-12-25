@@ -9,7 +9,8 @@ from app.infrastructure.knowledge.llm_question_understander import (
     SYSTEM_PROMPT,
     LlmQuestionUnderstander,
 )
-from tests.unit.knowledge.test_llm_question_understander import FakeCache, FakeLlm
+from tests.support.fakes import MemoryTextCache
+from tests.unit.knowledge.test_llm_question_understander import FakeLlm
 
 COMPARISON = {
     "lane": "advanced",
@@ -99,7 +100,7 @@ async def test_companion_carries_no_plan() -> None:
 
 
 async def test_plan_survives_the_cache_in_its_own_key_space() -> None:
-    llm, cache = FakeLlm(COMPARISON), FakeCache()
+    llm, cache = FakeLlm(COMPARISON), MemoryTextCache()
     understander = LlmQuestionUnderstander(llm, cache, plan=True)
 
     first = await understander.understand("x", [])
@@ -107,11 +108,11 @@ async def test_plan_survives_the_cache_in_its_own_key_space() -> None:
 
     assert first == second
     assert len(llm.prompts) == 1
-    assert all(key.startswith(PLAN_CACHE_PREFIX) for key in cache.store)
+    assert all(key.startswith(PLAN_CACHE_PREFIX) for key in cache.values)
 
 
 async def test_a_plain_cache_entry_is_not_read_as_a_plan() -> None:
-    cache = FakeCache()
+    cache = MemoryTextCache()
     await LlmQuestionUnderstander(FakeLlm(), cache).understand("x", [])
 
     llm = FakeLlm(COMPARISON)

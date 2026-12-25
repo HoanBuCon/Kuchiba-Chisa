@@ -14,13 +14,16 @@ from app.application.dependencies import get_authz_service, get_chat_admission_c
 from app.application.security.authorization import AuthorizationError, AuthorizationPolicy
 from app.application.security.authz_service import AuthzService
 from app.application.security.memory_subject import memory_subject, memory_subject_uuid
+from app.config.settings import settings
 from app.domain.models.rbac import Role, RoleAssignment
 from app.domain.models.thread import channel_thread_id
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.security import get_current_principal
-from app.interface.api.routes import chat_v2
+from app.interface.api.routes.v2 import turns as turns_router
 from app.shared.utils.user_identity import normalize_user_id, normalize_user_id_str
+from tests.support.fakes import NoCeilings, RecordingTurns
+from tests.unit.v2_router_support import mount_v2, use_runtime
 
 LINKED_DISCORD_ID = "3001"
 UNLINKED_DISCORD_ID = "3002"
@@ -41,25 +44,10 @@ def _bot(subject_id: str, channel_id: str = CHANNEL_ID) -> PrincipalContext:
     )
 
 
-class _RecordingTurns:
-    def __init__(self) -> None:
-        self.requests = []
-
-    async def run(self, request):
-        self.requests.append(request)
-        return
-        yield
-
-
-class _NoCeilings:
-    async def get(self, guild_id, channel_id):
-        return None
-
-
 class _Runtime:
     def __init__(self) -> None:
-        self.turns = _RecordingTurns()
-        self.channel_ceilings = _NoCeilings()
+        self.turns = RecordingTurns()
+        self.channel_ceilings = NoCeilings()
 
 
 def _repo(role: Role) -> FakeRepo:
@@ -87,9 +75,9 @@ def runtime(monkeypatch) -> _Runtime:
     async def admitted(admission, principal, http_request=None):
         return None
 
-    monkeypatch.setattr(chat_v2, "get_chat_turn_runtime", get_runtime)
-    monkeypatch.setattr(chat_v2, "admit_chat", admitted)
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", True)
+    use_runtime(monkeypatch, get_runtime)
+    monkeypatch.setattr(turns_router, "admit_chat", admitted)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     return value
 
 
@@ -101,7 +89,7 @@ def _turn_as(subject_id: str, role: Role = Role.CHIA_CON, channel_id: str = CHAN
         clock=lambda: NOW,
     )
     app = FastAPI()
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    mount_v2(app)
     app.dependency_overrides[get_current_principal] = lambda: _bot(subject_id, channel_id)
     app.dependency_overrides[get_authz_service] = lambda: service
     app.dependency_overrides[get_chat_admission_control] = AllowAllAdmission
