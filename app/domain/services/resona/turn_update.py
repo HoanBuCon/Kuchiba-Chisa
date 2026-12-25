@@ -35,16 +35,17 @@ def hold_for_read(emotion: EmotionState) -> EmotionState:
 
 
 @dataclass(frozen=True, slots=True)
-class TurnFlags:
+class ResonaFlags:
     """The RESONA flags a read or a turn's mutation depends on (EMO-001, EMO-009)."""
 
     decay_on_read: bool = False
     relationship_on: bool = False
     mood_on: bool = False
+    appraisal_enabled: bool = False
 
 
 def read_state(
-    engine: EmotionEngine, stored: EmotionState, flags: TurnFlags, now_ms: int | None = None
+    engine: EmotionEngine, stored: EmotionState, flags: ResonaFlags, now_ms: int | None = None
 ) -> EmotionState:
     """The state as it stands now (EMO-009); a read never rewrites the stored row."""
     current = engine.decayed(stored, now_ms) if flags.decay_on_read else stored
@@ -176,7 +177,7 @@ def appraised_view(
     engine: EmotionEngine,
     stored: EmotionState,
     sentiment: Mapping[str, Any] | None,
-    flags: TurnFlags,
+    flags: ResonaFlags,
     *,
     now_ms: int | None = None,
     message: str | None = None,

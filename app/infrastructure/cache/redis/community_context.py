@@ -22,7 +22,7 @@ from app.domain.services.community.ambient_manager import AmbientMoodManager
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.value_objects.persona_identity import PERSONA_NAME
-from app.infrastructure.cache.redis.community_keys import ambient_mood_key
+from app.infrastructure.cache.redis.community_keys import ambient_mood_key, topic_summary_key
 from app.infrastructure.logging.logger import get_logger
 from app.shared.utils.user_identity import normalize_user_id
 
@@ -52,9 +52,7 @@ class RedisCommunityContext:
     async def load(self, guild_id: str, channel_id: str) -> ChannelState:
         try:
             stored = await self._cache.get_json(ambient_mood_key(guild_id))
-            topic = await self._cache.get(
-                CommunityTopicSummarizer.summary_cache_key(channel_id, guild_id)
-            )
+            topic = await self._cache.get(topic_summary_key(guild_id, channel_id))
         except Exception as error:  # noqa: BLE001 - channel context is optional; a cache failure must not fail the turn
             log.warning("Community state unreadable", error_type=type(error).__name__)
             return ChannelState()

@@ -12,7 +12,7 @@ from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.resona.acts import Strength, UserAct
 from app.domain.services.resona.turn_update import (
-    TurnFlags,
+    ResonaFlags,
     appraised_view,
     build_mutation,
     pick_directive,
@@ -25,7 +25,7 @@ HOUR_MS = 3_600_000
 NOW = 1_800_000_000_000
 USER = UUID(int=21)
 ENGINE = EmotionEngine()
-FLAGS = TurnFlags(decay_on_read=True, relationship_on=True, mood_on=True)
+FLAGS = ResonaFlags(decay_on_read=True, relationship_on=True, mood_on=True)
 RUDE = {"user_act": "rude", "strength": "high"}
 REUNION_FIRST = "[GẶP LẠI SAU"
 

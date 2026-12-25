@@ -16,7 +16,7 @@ from app.domain.services.persona_v2 import CompanionContextBuilder, LabelledComp
 from app.domain.services.resona import acts, sitting
 from app.domain.services.resona.intimacy import intimacy_tier as live_intimacy_tier
 from app.domain.services.resona.turn_update import (
-    TurnFlags,
+    ResonaFlags,
     apply_in_memory,
     appraised_view,
     build_mutation,
@@ -24,7 +24,7 @@ from app.domain.services.resona.turn_update import (
 
 _ANONYMOUS = UUID(int=0)
 # Every RESONA flag on, as the beta deployment runs them.
-_FLAGS = TurnFlags(decay_on_read=True, relationship_on=True, mood_on=True)
+_FLAGS = ResonaFlags(decay_on_read=True, relationship_on=True, mood_on=True)
 _MS_PER_SECOND = 1000
 
 

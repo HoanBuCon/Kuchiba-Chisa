@@ -11,3 +11,7 @@ def community_channels_key(guild_id: str) -> str:
 
 def channel_prefix(guild_id: str, channel_id: str) -> str:
     return f"chisa:guild:{guild_id}:channel:{channel_id}"
+
+
+def topic_summary_key(guild_id: str, channel_id: str) -> str:
+    return f"{channel_prefix(guild_id, channel_id)}:topic_summary"
