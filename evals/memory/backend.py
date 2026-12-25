@@ -13,7 +13,11 @@ import jwt
 
 from app.application.security.memory_subject import guild_member_key
 from app.shared.utils.user_identity import normalize_user_id
-from evals.memory.credentials import WorkloadSigner
+from evals.memory.credentials import (
+    SigningRefusedError,
+    WorkloadSigner,
+    is_local_base_url,
+)
 from evals.memory.dataset import DM_GUILD, Actor, ActorKind, Scenario
 from evals.memory.jobs import JobProbe, SettleOutcome, extraction_key, wait_until_settled
 from evals.targets import HttpChatV2Target, TargetError
@@ -49,6 +53,7 @@ class _Identity:
     actor: Actor
     guild_id: str | None = None
     user_id: str | None = None
+    private_channel: str | None = None
     guest_token: str | None = None
     guest_subject: str | None = None
     # Guests open one thread per session; members get theirs from the channel.
@@ -62,8 +67,16 @@ def fresh_id(run_id: str, scenario_id: str, label: str) -> str:
     return f"ev{digest[:ID_HEX_CHARS]}"
 
 
-def memory_key(guild_id: str, user_id: str) -> str:
-    return guild_member_key(guild_id, user_id)
+def fresh_channel_id(run_id: str, scenario_id: str, label: str) -> str:
+    """Numeric like a Discord channel, because Core accepts no other memory scope."""
+    return str(int(fresh_id(run_id, scenario_id, label)[len("ev") :], 16))
+
+
+def memory_key(guild_id: str | None, user_id: str, private_channel: str | None = None) -> str:
+    """The bot sends no tenant for a direct message, so its owner is the user alone."""
+    if guild_id is None:
+        return user_id
+    return guild_member_key(guild_id, user_id, private_channel)
 
 
 class _Wire(HttpChatV2Target):
@@ -119,6 +132,8 @@ class HttpMemoryBackend:
     def over(
         cls, client: httpx.AsyncClient, signer: WorkloadSigner, jobs: JobProbe
     ) -> HttpMemoryBackend:
+        if not is_local_base_url(str(client.base_url)):
+            raise SigningRefusedError("signed requests only go to a local development host")
         return cls(_Wire(client), signer, jobs)
 
     async def begin(self, run_id: str, scenario: Scenario) -> None:
@@ -126,12 +141,13 @@ class HttpMemoryBackend:
         for label, actor in scenario.actors.items():
             identity = _Identity(actor)
             if actor.kind is ActorKind.MEMBER:
-                identity.guild_id = (
-                    DM_GUILD
-                    if actor.guild == DM_GUILD
-                    else fresh_id(run_id, scenario.id, f"guild-{actor.guild}")
-                )
+                if actor.guild != DM_GUILD:
+                    identity.guild_id = fresh_id(run_id, scenario.id, f"guild-{actor.guild}")
                 identity.user_id = fresh_id(run_id, scenario.id, f"user-{actor.user}")
+                if actor.private:
+                    identity.private_channel = fresh_channel_id(
+                        run_id, scenario.id, f"private-{actor.guild}-{actor.private}"
+                    )
             else:
                 identity.guest_token, identity.guest_subject = await self._guest(label)
             self._actors[label] = identity
@@ -145,19 +161,23 @@ class HttpMemoryBackend:
     def _headers(self, identity: _Identity, session: int) -> dict[str, str]:
         if identity.actor.kind is ActorKind.GUEST:
             return {"Authorization": f"Bearer {identity.guest_token}"}
-        if identity.guild_id is None or identity.user_id is None:
+        if identity.user_id is None:
             raise BackendError("member identity was not opened")
+        # A Private channel is one channel, so its sessions share it.
+        channel = identity.private_channel or f"{identity.guild_id or identity.user_id}-s{session}"
         token = self._signer.mint(
             user_id=identity.user_id,
             guild_id=identity.guild_id,
-            channel_id=f"{identity.guild_id}-s{session}",
+            channel_id=channel,
+            memory_scope=identity.private_channel,
         )
         return {"Authorization": f"Bearer {token}"}
 
     def _principal(self, identity: _Identity) -> UUID:
         if identity.actor.kind is ActorKind.GUEST:
             return normalize_user_id(str(identity.guest_subject))
-        return normalize_user_id(memory_key(str(identity.guild_id), str(identity.user_id)))
+        key = memory_key(identity.guild_id, str(identity.user_id), identity.private_channel)
+        return normalize_user_id(key)
 
     async def say(self, actor: str, session: int, message: str) -> str:
         identity = self._actors[actor]

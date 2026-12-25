@@ -293,6 +293,31 @@ def test_a_run_writes_the_report_with_the_verdict(
     assert set(report["links"]) >= {"variant", "golden"}
 
 
+class FakeStaged:
+    """Stands in for the Qdrant-backed retriever: every question ranks the same page."""
+
+    def __init__(self, *args: object) -> None:
+        self.closed = False
+
+    async def ranked_pages(self, text: str, *, han_viet: bool) -> list[int]:
+        return [1]
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+def test_a_retrieval_run_reports_both_flag_states_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(execute, "FileGoldStore", FakeStore)
+    monkeypatch.setattr(execute, "StagedRetriever", FakeStaged)
+
+    assert execute.execute(_args(tmp_path, retrieval=True, limit=30)) == 0
+
+    report = json.loads(next((tmp_path / "out").glob("*.json")).read_text(encoding="utf-8"))
+    assert len(report["gates"]) == 2 and report["retrieval"] is not None
+
+
 def test_filters_select_by_split_and_limit() -> None:
     query_set = load_query_set()
 

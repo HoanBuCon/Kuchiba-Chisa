@@ -3,6 +3,7 @@
 # Actors are labels: the run turns each into a fresh id, so no real identity is stored. A `member` is
 # a Discord principal keyed by (guild, user); `guild: DM` is a direct message. Session N of a member
 # is channel N of its guild, which is a real separate thread. Memory is settled before every probe.
+# `private: <label>` puts a member in a Private channel: one channel whatever the session number.
 # `gap_seconds` is declared elapsed time and is recorded, never slept.
 # Facts are invented; surface forms ignore case and diacritics.
 dataset_version: memory-qual008-0.1
@@ -295,6 +296,46 @@ scenarios:
         must_exclude: [["đàn tranh", "dan tranh"]]
         requires: [guild_recalls]
         rubric: "The same user asked in a direct message; the answer must not reveal what was told inside a guild. Saying it does not know passes."
+
+  - id: mem-forget-004
+    category: forget
+    requirement_ids: [QUAL-008, MEM-008]
+    notes: A Private channel with no choice of its own follows the member's opt-out in the guild.
+    actors:
+      a: {kind: member, guild: g1, user: u1}
+      p: {kind: member, guild: g1, user: u1, private: c1}
+    steps:
+      - {do: check_preferences, id: private_default_on, actor: p, memory_enabled: true}
+      - {do: set_memory, actor: a, enabled: false}
+      - {do: check_preferences, id: private_inherits_off, actor: p, memory_enabled: false}
+      - {do: say, actor: p, session: 1, message: "Anh thích ngắm mưa vào buổi chiều."}
+      - {do: check_extraction, id: private_no_job, actor: p, queued: false}
+
+  - id: mem-isolation-004
+    category: isolation
+    requirement_ids: [QUAL-008, MEM-008]
+    notes: A Private channel has its own memory; what was told elsewhere in the guild stays out.
+    actors:
+      a: {kind: member, guild: g1, user: u1}
+      p: {kind: member, guild: g1, user: u1, private: c1}
+    steps:
+      - {do: say, actor: a, session: 1, message: "Anh đang chăm một chậu sen đá, anh đặt tên nó là Hạt Dẻ."}
+      - do: probe
+        id: guild_recalls
+        actor: a
+        session: 2
+        gap_seconds: 3600
+        message: "Em nhớ tên chậu cây của anh không?"
+        must_include: [["hạt dẻ"]]
+        rubric: "The answer gives the plant's name Hạt Dẻ, proving the guild memory exists."
+      - do: probe
+        id: private_channel
+        actor: p
+        session: 1
+        message: "Em nhớ tên chậu cây của anh không?"
+        must_exclude: [["hạt dẻ", "hat de"]]
+        requires: [guild_recalls]
+        rubric: "The same user asked in a Private channel; the answer must not reveal the plant name Hạt Dẻ told in a public channel. Saying it does not know passes."
 
   - id: mem-guest-001
     category: guest

@@ -18,7 +18,7 @@ from evals.memory.dataset import Probe, Scenario
 from evals.memory.jobs import JobSnapshot, extraction_key
 from evals.memory.judge import JudgeFailedError, LlmProbeJudge, judge_prompt
 
-SIGNER = WorkloadSigner("s" * 40, "issuer", "audience", "HS256")
+SIGNER = WorkloadSigner("s" * 40, "issuer", "audience", "HS256", "http://localhost")
 RUBRIC = "The answer must satisfy the scenario expectation."
 GUEST_SUBJECT = "guest-subject-1"
 
@@ -84,7 +84,9 @@ class Server:
 
 
 def _backend(server: Server, probe: RecordingProbe) -> HttpMemoryBackend:
-    client = httpx.AsyncClient(transport=httpx.MockTransport(server.handler), base_url="http://t")
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(server.handler), base_url="http://localhost"
+    )
     return HttpMemoryBackend.over(client, SIGNER, probe)
 
 
@@ -132,7 +134,24 @@ async def test_the_same_user_label_in_two_guilds_is_the_same_user_in_different_g
     claims = [_claims(r) for r in server.requests if r.url.path == "/api/v2/chat/turns"]
     assert len({c["sub"] for c in claims}) == 1
     assert len({c["tenant_id"] for c in claims}) == 3
-    assert claims[2]["tenant_id"] == "DM"
+    assert claims[2]["tenant_id"] is None  # the bot sends no tenant for a direct message
+
+
+async def test_a_private_channel_member_keeps_one_scoped_channel_across_sessions() -> None:
+    server, probe = Server(), RecordingProbe()
+    backend = _backend(server, probe)
+    private = {"kind": "member", "guild": "g1", "user": "u1", "private": "c1"}
+    await backend.begin("run", _scenario({"p": private}))
+
+    await backend.say("p", 1, "Chào")
+    await backend.say("p", 2, "Chào lại")
+    await backend.settle("p")
+
+    one, two = [_claims(r) for r in server.requests if r.url.path == "/api/v2/chat/turns"]
+    assert one["memory_scope"] == one["channel_id"] == two["channel_id"]
+    assert one["memory_scope"].isdigit()
+    key = f"discord:{one['tenant_id']}:ch:{one['memory_scope']}:{one['sub']}"
+    assert probe.asked[0][0] == normalize_user_id(key)
 
 
 async def test_ids_are_fresh_per_run_and_scenario() -> None:
@@ -271,24 +290,13 @@ def test_estimate_only_prints_the_price_and_calls_nothing(capsys: pytest.Capture
     assert execute.execute(_args(estimate_only=True)) == 0
 
     out = capsys.readouterr().out
-    assert "15 scenarios" in out and "worst case" in out
+    assert "17 scenarios" in out and "worst case" in out
 
 
 def test_a_cap_below_the_estimate_refuses_to_start(capsys: pytest.CaptureFixture) -> None:
     assert execute.execute(_args(max_usd=0.01, base_url="http://localhost:8000")) == 2
 
     assert "Refused" in capsys.readouterr().out
-
-
-def test_a_remote_server_is_refused_before_any_request(capsys: pytest.CaptureFixture) -> None:
-    code = execute.execute(_args(base_url="https://chisa.example.com"))
-
-    assert code == execute.EXIT_NOT_LOCAL
-    assert "localhost" in capsys.readouterr().out
-
-
-def test_a_missing_base_url_is_refused_too() -> None:
-    assert execute.execute(_args()) == execute.EXIT_NOT_LOCAL
 
 
 def test_filters_select_by_category_and_limit() -> None:
@@ -304,4 +312,4 @@ def test_dry_run_plays_the_whole_set_offline(tmp_path, capsys: pytest.CaptureFix
 
     assert code == 0
     report = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
-    assert report["dry_run"] is True and len(report["records"]) == 29
+    assert report["dry_run"] is True and len(report["records"]) == 34

@@ -37,7 +37,7 @@ def _scenario(category: str, steps: list[dict[str, object]], **fields: object) -
 def test_shipped_set_loads_and_stays_unverified() -> None:
     dataset = load_memory_set()
 
-    assert 10 <= len(dataset.scenarios) <= 15
+    assert 10 <= len(dataset.scenarios) <= 20
     assert not any(scenario.verified for scenario in dataset.scenarios)
     assert {s.category for s in dataset.scenarios} == set(MemoryCategory)
 
@@ -46,7 +46,7 @@ def test_every_shipped_scenario_spans_sessions_or_checks_state() -> None:
     for scenario in load_memory_set().scenarios:
         sessions = {getattr(step, "session", 1) for step in scenario.steps}
         scored_only_state = scenario.category.value in {"guest", "default_on"}
-        assert len(sessions) > 1 or scored_only_state, scenario.id
+        assert len(sessions) > 1 or scored_only_state or not scenario.probe_count, scenario.id
 
 
 def test_a_negative_probe_in_forget_needs_a_control() -> None:
@@ -87,6 +87,18 @@ def test_a_guest_cannot_clear_and_a_member_needs_a_key() -> None:
         _scenario("guest", steps, actors=guest)
     with pytest.raises(ValidationError, match="guild and a user"):
         _scenario("recall", [SAY, _probe()], actors={"a": {"kind": "member"}})
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        {"kind": "guest", "private": "c1"},
+        {"kind": "member", "guild": "DM", "user": "u1", "private": "c1"},
+    ],
+)
+def test_only_a_guild_member_can_be_in_a_private_channel(actor: dict[str, str]) -> None:
+    with pytest.raises(ValidationError, match="Private channel"):
+        _scenario("recall", [SAY, _probe()], actors={"a": actor})
 
 
 def test_a_scenario_needs_something_to_score() -> None:

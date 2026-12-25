@@ -16,7 +16,7 @@ from evals.emotion.cost import BudgetExceededError, BudgetTracker
 from evals.memory import plan as planning
 from evals.memory.backend import DryRunBackend, HttpMemoryBackend, MemoryBackend
 from evals.memory.cli import select_scenarios
-from evals.memory.credentials import WorkloadSigner, is_local_base_url
+from evals.memory.credentials import SigningRefusedError, WorkloadSigner
 from evals.memory.dataset import MemorySet, Scenario, load_memory_set
 from evals.memory.jobs import SqlJobProbe
 from evals.memory.judge import LlmProbeJudge, ProbeJudge
@@ -26,7 +26,7 @@ from evals.memory.suite import run_suite
 
 HTTP_TIMEOUT_SECONDS = 180.0
 EXIT_OVER_BUDGET = 2
-EXIT_NOT_LOCAL = 5
+EXIT_SIGNING_REFUSED = 5
 RUN_ID_BYTES = 4
 
 
@@ -59,19 +59,30 @@ def _open_judge(
     return LlmProbeJudge(generator, tracker, planning.turn_price())
 
 
-async def _play(args: argparse.Namespace, dataset: MemorySet, scenarios: Sequence[Scenario]) -> int:
+async def _play(
+    args: argparse.Namespace,
+    dataset: MemorySet,
+    scenarios: Sequence[Scenario],
+    signer: WorkloadSigner | None,
+) -> int:
     plan = planning.build_plan(scenarios, judged=not args.no_judge)
     tracker = BudgetTracker(args.max_usd)
     spend = TurnSpend(tracker, plan.per_turn_usd)
     run_id = secrets.token_hex(RUN_ID_BYTES)
-    probe = None if args.dry_run else SqlJobProbe()
-    async with httpx.AsyncClient(
-        base_url=args.base_url or "http://dry-run.invalid", timeout=HTTP_TIMEOUT_SECONDS
-    ) as http:
+    probe = None if signer is None else SqlJobProbe()
+    # The signed traffic ignores proxy variables; the judge's provider calls may need them.
+    async with (
+        httpx.AsyncClient(timeout=HTTP_TIMEOUT_SECONDS) as judge_http,
+        httpx.AsyncClient(
+            base_url=signer.target if signer else "http://dry-run.invalid",
+            timeout=HTTP_TIMEOUT_SECONDS,
+            trust_env=False,
+        ) as chat_http,
+    ):
         backend: MemoryBackend = (
             DryRunBackend()
-            if probe is None
-            else HttpMemoryBackend.over(http, WorkloadSigner.from_settings(), probe)
+            if signer is None or probe is None
+            else HttpMemoryBackend.over(chat_http, signer, probe)
         )
         target = "dry-run" if probe is None else "chisa-v2-http-discord-workload"
         try:
@@ -79,7 +90,7 @@ async def _play(args: argparse.Namespace, dataset: MemorySet, scenarios: Sequenc
                 backend,
                 dataset,
                 scenarios,
-                _open_judge(args, http, tracker),
+                _open_judge(args, judge_http, tracker),
                 spend,
                 run_id=run_id,
                 target=target,
@@ -103,7 +114,9 @@ def execute(args: argparse.Namespace) -> int:
     plan = planning.build_plan(scenarios, judged=not args.no_judge)
     if not preflight(plan, args.max_usd, dry_run=args.dry_run) or args.estimate_only:
         return EXIT_OVER_BUDGET if plan.worst_case_usd > args.max_usd else 0
-    if not args.dry_run and not (args.base_url and is_local_base_url(args.base_url)):
-        _say("Refused: the memory suite signs bot credentials and only runs against localhost.")
-        return EXIT_NOT_LOCAL
-    return asyncio.run(_play(args, dataset, scenarios))
+    try:
+        signer = None if args.dry_run else WorkloadSigner.from_environment(args.base_url or "")
+    except SigningRefusedError as error:
+        _say(f"Refused: {error}.")
+        return EXIT_SIGNING_REFUSED
+    return asyncio.run(_play(args, dataset, scenarios, signer))

@@ -41,12 +41,17 @@ class Actor(_Strict):
     guild: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]+$")
     user: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]+$")
 
+    # A Discord channel in Private mode, which keeps its own memory inside the guild.
+    private: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]+$")
+
     @model_validator(mode="after")
     def _members_have_a_key(self) -> Actor:
         if self.kind is ActorKind.MEMBER and not (self.guild and self.user):
             raise ValueError("a member needs a guild and a user label")
         if self.kind is ActorKind.GUEST and (self.guild or self.user):
             raise ValueError("a guest has no guild or user label")
+        if self.private and (self.kind is ActorKind.GUEST or self.guild == DM_GUILD):
+            raise ValueError("only a guild member can be in a Private channel")
         return self
 
 
