@@ -479,7 +479,7 @@ Báo cáo **HTML tĩnh**, sinh bằng Jinja2 sau mỗi lần chạy, lưu cùng 
 | ID | Loại | Nội dung |
 |---|---|---|
 | ING-002 | Sửa | Phát hiện thay đổi theo `revid` + `touched` + nhóm template; trễ ổn định; làm mới cuốn chiếu |
-| ING-006 | Sửa | Ngưỡng cụ thể ở `gates.yaml`; last-known-good theo trang |
+| ING-006 | Sửa | Ngưỡng cụ thể ở `gates.yaml`; last-known-good theo trang; quét an toàn cả văn bản cuối cùng lúc assemble (SRS 2.8.2) |
 | ING-008 | Sửa | Tách cổng dữ liệu / truy hồi / sinh câu trả lời; phong bì thường lệ; tự publish và tự rollback |
 | ING-013 | Mới | Đối soát toàn bộ inventory mỗi lần chạy; xử lý đổi tên/xoá theo `page_id` |
 | ING-014 | Mới | Kênh có cấu trúc từ `pageprops.infoboxes` + category phủ toàn wiki |
