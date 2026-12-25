@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import aclosing
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
 from time import monotonic
 from uuid import UUID, uuid4
 
 import structlog
 
-from app.application.agent_bulkhead import AgentBulkhead, BulkheadLease
+from app.application.agent_bulkhead import AgentBulkhead
 from app.application.entity_images import EntityImageService
 from app.application.turn_appraisal import TurnAppraisal, TurnLabelling
 from app.application.turn_steps import (
@@ -22,10 +21,14 @@ from app.application.turn_steps import (
     VERIFY,
     AdvancedSteps,
 )
+from app.application.turns.agentic import (
+    DEFAULT_INTERRUPT_TTL_SECONDS,
+    AgenticLane,
+    split_evidence,
+)
 from app.application.turns.answers import (
     ENTITY_COLLECTION,
     EntityIllustrator,
-    agent_web_source,
     bounded,
     with_web_sources,
 )
@@ -57,6 +60,7 @@ from app.application.turns.events import (
     advanced_step,
     annotate_turn,
     evidence_events,
+    interrupt_event,
     started_event,
     step_event,
 )
@@ -67,10 +71,7 @@ from app.application.turns.preparation import TurnPreparer
 from app.domain.entities.emotion import EmotionState
 from app.domain.ingestion.entity_linking import EntityLinker
 from app.domain.interfaces.agent_runtime import (
-    AgentCheckpoint,
-    AgentProgress,
     AgentRun,
-    AgentStopReason,
     IAgentCheckpointStore,
     IAgentRuntime,
 )
@@ -79,9 +80,6 @@ from app.domain.interfaces.explicit_memory import IExplicitMemoryWriter
 from app.domain.interfaces.image_describer import IImageDescriber
 from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.interfaces.observability import (
-    BudgetKind,
-    CounterSignal,
-    HistogramSignal,
     IOperationalTelemetry,
     NoopOperationalTelemetry,
     TelemetryDimensions,
@@ -96,14 +94,12 @@ from app.domain.interfaces.threads import (
 )
 from app.domain.models.thread import (
     ChatMode,
-    DowngradeReason,
     ModeDecision,
     Thread,
     resolve_mode,
 )
 from app.domain.observability.steps import StepKind, register_step
 from app.domain.services.agent_runtime.limits import AgentLimits
-from app.domain.services.agent_tools.tool_context import TurnScope, bind_turn_scope
 from app.domain.services.community.context_block import CommunityContextBuilder
 from app.domain.services.conversation_window import (
     TokenCounter,
@@ -115,7 +111,6 @@ from app.domain.services.guardrails.injection_guard import (
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import (
-    WEB_KIND,
     ComposedAnswer,
 )
 from app.domain.services.knowledge.context_packer import ContextPacker
@@ -146,6 +141,7 @@ __all__ = [
     "STATUS_INTERRUPTED",
     "STATUS_MEMORY_CONSENT_REQUIRED",
     "AdvancedTurnService",
+    "ChatTurnService",
     "IAnswerComposer",
     "IEvidenceFlow",
     "ReplyReference",
@@ -162,36 +158,10 @@ UNDERSTAND_STEP = register_step("understand", StepKind.ROUTE)
 ADVANCED_DEADLINE_SECONDS = 30.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
-_STOP_BUDGET_KIND = {
-    AgentStopReason.BUDGET_LLM_CALLS: BudgetKind.CALLS,
-    AgentStopReason.BUDGET_TOOL_CALLS: BudgetKind.CALLS,
-    AgentStopReason.BUDGET_TIME: BudgetKind.TIME,
-    AgentStopReason.BUDGET_TOKENS: BudgetKind.TOKENS,
-    AgentStopReason.BUDGET_COST: BudgetKind.COST,
-}
 log = logging.getLogger(__name__)
-# Asking the user back is a planned end of the loop, not a degradation.
-_CLEAN_STOPS = frozenset(
-    {AgentStopReason.SUFFICIENT, AgentStopReason.FINISHED, AgentStopReason.INTERRUPTED}
-)
-OUTCOME_RESUMED = "resumed"
-OUTCOME_CANCELLED = "cancelled"
-DEFAULT_INTERRUPT_TTL_SECONDS = 600
 
 
-def _agent_span_status(reason: AgentStopReason) -> str:
-    """Planner failure is an error and other unclean stops degraded, so tail sampling keeps them."""
-    if reason is AgentStopReason.PLANNER_FAILED:
-        return "error"
-    return "ok" if reason in _CLEAN_STOPS else "degraded"
-
-
-MEMORY_KIND = "memory"
-# Personal and web text reach the Composer as context, never as lore, so neither is checkpointed.
-CONTEXT_KINDS = frozenset({MEMORY_KIND, WEB_KIND})
-
-
-class AdvancedTurnService:
+class ChatTurnService:
     """Decides the mode; Agentic runs only when an agent runtime is wired, else it is Advanced."""
 
     def __init__(
@@ -230,14 +200,10 @@ class AdvancedTurnService:
         ambient_blend_weights: Mapping[str, float] | None = None,
         ambient_stimulus_gain: float = 1.0,
         appraisal: TurnAppraisal | None = None,
+        advanced_deadline_seconds: float = ADVANCED_DEADLINE_SECONDS,
     ) -> None:
         self._appraisal = appraisal
-        self._community = community_context
-        self._agent = agent
-        self._agent_limits = agent_limits or AgentLimits()
-        self._bulkhead = agent_bulkhead
-        self._checkpoints = agent_checkpoints
-        self._interrupt_ttl = interrupt_ttl_seconds
+        self._advanced_deadline = advanced_deadline_seconds
         self._threads = threads
         self._personal = personal
         self._linker = linker
@@ -245,6 +211,14 @@ class AdvancedTurnService:
         if summaries is not None:
             require_trigger_below_budget(history_token_budget, summary_trigger_tokens)
         self._telemetry = telemetry or NoopOperationalTelemetry()
+        self._agentic = AgenticLane(
+            agent,
+            agent_limits or AgentLimits(),
+            agent_bulkhead,
+            agent_checkpoints,
+            interrupt_ttl_seconds,
+            self._telemetry,
+        )
         self._planner = TurnPlanner(linker, understander, self._telemetry)
         self._gatherer = EvidenceGatherer(flow, web, corrective, self._telemetry)
         self._preparer = TurnPreparer(
@@ -332,38 +306,18 @@ class AdvancedTurnService:
             can_use_agentic=request.can_use_agentic,
             channel_ceiling=request.channel_ceiling,
         )
-        decision, lease = await self._enter_bulkhead(decision)
+        decision, lease = await self._agentic.enter_bulkhead(decision)
         # A reply that cannot reach the loop (MODE-005, full bulkhead) must not resume a later one.
-        if not self._runs_agent(decision):
+        if not self._agentic.runs(decision):
             await self.cancel_interrupt(thread.id)
         try:
             async for event in self._run_decided(request, thread, decision):
                 yield event
         finally:
-            if lease is not None and self._bulkhead is not None:
-                await self._bulkhead.release_lease(lease)
+            await self._agentic.release(lease)
 
     async def cancel_interrupt(self, thread_id: UUID) -> None:
-        """A mode change or a non-Agentic turn drops the question that was waiting (MODE-005)."""
-        if self._checkpoints is not None and await self._checkpoints.discard(thread_id):
-            self._count_interrupt(OUTCOME_CANCELLED)
-
-    def _count_interrupt(self, outcome: str) -> None:
-        self._telemetry.count(CounterSignal.AGENT_INTERRUPTS, TelemetryDimensions(outcome=outcome))
-
-    async def _enter_bulkhead(
-        self, decision: ModeDecision
-    ) -> tuple[ModeDecision, BulkheadLease | None]:
-        """An Agentic turn takes a slot of its own or runs as Advanced, never a shared one."""
-        if self._bulkhead is None or not self._runs_agent(decision):
-            return decision, None
-        lease = await self._bulkhead.acquire()
-        if lease is not None:
-            return decision, lease
-        busy = replace(
-            decision, effective=ChatMode.ADVANCED, downgrade_reason=DowngradeReason.AGENTIC_BUSY
-        )
-        return busy, None
+        await self._agentic.cancel_interrupt(thread_id)
 
     async def _run_decided(
         self, request: TurnRequest, thread: Thread, decision: ModeDecision
@@ -414,13 +368,10 @@ class AdvancedTurnService:
         await self._delivery.save_refusal(record)
         yield await self._delivery.completed(request.owner, record, replayed=False)
 
-    def _runs_agent(self, decision: ModeDecision) -> bool:
-        return self._agent is not None and decision.effective is ChatMode.AGENTIC
-
     def _new_budget(self, decision: ModeDecision) -> LLMCallBudget:
-        if self._runs_agent(decision):
-            return self._agent_limits.new_budget()
-        return new_advanced_budget(ADVANCED_DEADLINE_SECONDS)
+        if self._agentic.runs(decision):
+            return self._agentic.new_budget()
+        return new_advanced_budget(self._advanced_deadline)
 
     async def _answer(
         self,
@@ -431,7 +382,7 @@ class AdvancedTurnService:
         conversation: Conversation,
         personal: asyncio.Task[PersonalContext],
     ) -> AsyncIterator[TurnEvent]:
-        if self._runs_agent(decision):
+        if self._agentic.runs(decision):
             async for event in self._answer_agentic(
                 request, thread, decision, budget, conversation, personal
             ):
@@ -512,8 +463,7 @@ class AdvancedTurnService:
         conversation: Conversation,
         personal: asyncio.Task[PersonalContext],
     ) -> AsyncIterator[TurnEvent]:
-        assert self._agent is not None
-        resume = await self._pending_interrupt(thread.id)
+        resume = await self._agentic.pending_interrupt(thread.id)
         entities = self._linker.link(request.message) if self._linker is not None else ()
         # The mode is a ceiling: conversation never enters the tool loop (MODE-008). A reply to a
         # question the loop asked ("có") looks like conversation, so it skips this check.
@@ -525,37 +475,19 @@ class AdvancedTurnService:
                 yield event
             return
         yield started_event(request, thread, decision, Lane.AGENTIC)
-        started = monotonic()
-        progress: asyncio.Queue[AgentProgress | None] = asyncio.Queue()
-        # The task copies the context here, so tools see the owner, never a planner argument.
-        scope = TurnScope(request.owner, request.is_guest)
-        with bind_turn_scope(scope):
-            task = asyncio.create_task(
-                self._traced_agent_run(
-                    request.message,
-                    budget,
-                    progress.put_nowait,
-                    resume=resume,
-                    can_ask=self._checkpoints is not None,
-                )
-            )
-        # The sentinel ends the stream whether the loop finished or failed.
-        task.add_done_callback(lambda _: progress.put_nowait(None))
-        try:
-            while (step := await progress.get()) is not None:
-                yield step_event(step)
-            run = task.result()
-        finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-        self._record_agent_metrics(run, monotonic() - started)
-        asked = await self._try_interrupt(request, thread.id, run)
+        run: AgentRun | None = None
+        async with aclosing(self._agentic.run(request, budget, resume)) as items:
+            async for item in items:
+                if isinstance(item, AgentRun):
+                    run = item
+                else:
+                    yield step_event(item)
+        if run is None:
+            raise RuntimeError("the agent loop ended without a run")
+        asked = await self._agentic.try_interrupt(request, thread.id, run)
         if asked is not None:
             answer, expires_at = asked
-            yield TurnEvent(
-                EVENT_INTERRUPT,
-                {"prompt": answer.text, "options": [], "expires_at": expires_at.isoformat()},
-            )
+            yield interrupt_event(answer.text, expires_at)
             record = self._delivery.record(
                 request,
                 thread,
@@ -571,13 +503,11 @@ class AdvancedTurnService:
             ):
                 yield event
             return
-        lore = tuple(item for item in run.evidence if item.kind not in CONTEXT_KINDS)
-        recalled = tuple(item.text for item in run.evidence if item.kind == MEMORY_KIND)
-        found_web = tuple(item for item in run.evidence if item.kind == WEB_KIND)
-        for event in evidence_events(lore):
+        evidence = split_evidence(run.evidence)
+        for event in evidence_events(evidence.lore):
             yield event
         # Recalled memory is personal context, so it neither grounds nor abstains the lore answer.
-        found = AdvancedEvidence(lore, request.message, not lore, False, ())
+        found = AdvancedEvidence(evidence.lore, request.message, not evidence.lore, False, ())
         # The Composer reads the question that started the loop together with its reply.
         asked_about = (
             replace(request, message=f"{resume.question}\n{request.message}") if resume else request
@@ -588,9 +518,9 @@ class AdvancedTurnService:
             found,
             personal,
             budget,
-            recalled=recalled,
-            web=tuple(item.text for item in found_web),
-            web_sources=tuple(agent_web_source(item) for item in found_web),
+            recalled=evidence.recalled,
+            web=evidence.web,
+            web_sources=evidence.web_sources,
         )
         answer = bounded(request.message, composed)
         record = self._delivery.record(
@@ -598,7 +528,7 @@ class AdvancedTurnService:
             thread,
             decision,
             answer,
-            self._agent_degradation(run),
+            self._agentic.degradation(run),
             budget,
             Lane.AGENTIC,
             tool_calls=run.tool_calls,
@@ -608,81 +538,6 @@ class AdvancedTurnService:
             request, record, answer, conversation, budget, image
         ):
             yield event
-
-    async def _traced_agent_run(
-        self,
-        message: str,
-        budget: LLMCallBudget,
-        progress: Callable[[AgentProgress], None],
-        *,
-        resume: AgentCheckpoint | None,
-        can_ask: bool,
-    ) -> AgentRun:
-        # Opened inside the task so child spans nest under it, and never held across a yield.
-        assert self._agent is not None
-        dimensions = TelemetryDimensions(mode="agentic", lane=Lane.AGENTIC.value)
-        with self._telemetry.span(TraceOperation.INVOKE_AGENT, dimensions) as span:
-            run = await self._agent.run(message, budget, progress, resume=resume, can_ask=can_ask)
-            span.set_dimensions(TelemetryDimensions(outcome=run.stop_reason.value))
-            span.set_status(_agent_span_status(run.stop_reason))
-            return run
-
-    async def _pending_interrupt(self, thread_id: UUID) -> AgentCheckpoint | None:
-        if self._checkpoints is None:
-            return None
-        checkpoint = await self._checkpoints.take(thread_id)
-        if checkpoint is not None:
-            self._count_interrupt(OUTCOME_RESUMED)
-        return checkpoint
-
-    async def _try_interrupt(
-        self, request: TurnRequest, thread_id: UUID, run: AgentRun
-    ) -> tuple[ComposedAnswer, datetime] | None:
-        """The question to show and its expiry, or None when the loop has to answer instead."""
-        checkpoint = run.checkpoint
-        if self._checkpoints is None or checkpoint is None:
-            return None
-        asked = ComposedAnswer(checkpoint.ask, abstained=False, status=STATUS_INTERRUPTED)
-        asked = bounded(request.message, asked)
-        # A question the boundaries rewrote is not one to wait on.
-        if asked.status != STATUS_INTERRUPTED:
-            return None
-        # Memory and web text are context for the Composer only, so they never rest in the store.
-        lore_only = tuple(e for e in checkpoint.entries if e.evidence.kind not in CONTEXT_KINDS)
-        try:
-            await self._checkpoints.put(
-                thread_id, replace(checkpoint, entries=lore_only), self._interrupt_ttl
-            )
-        except Exception:  # noqa: BLE001 - a lost checkpoint degrades to a plain answer
-            log.warning("agent checkpoint could not be saved; answering instead")
-            return None
-        return asked, datetime.now(UTC) + timedelta(seconds=self._interrupt_ttl)
-
-    def _record_agent_metrics(self, run: AgentRun, seconds: float) -> None:
-        """Counts only bounded labels: the stop reason is an enum, never user text (MODE-006)."""
-        outcome = TelemetryDimensions(outcome=run.stop_reason.value)
-        self._telemetry.count(CounterSignal.AGENT_TURNS, outcome)
-        self._telemetry.count(CounterSignal.AGENT_PLANNER_CALLS, outcome, run.planner_calls)
-        self._telemetry.count(CounterSignal.AGENT_TOOL_CALLS, outcome, run.tool_calls)
-        if run.forced_finish:
-            self._telemetry.count(CounterSignal.AGENT_FORCED_FINISH, outcome)
-        self._telemetry.observe(HistogramSignal.AGENT_TURN_DURATION, seconds, outcome)
-
-    def _agent_degradation(self, run: AgentRun) -> tuple[str, ...]:
-        """A turn that stopped for any reason but an answer-ready one says why (AGT-006)."""
-        if run.stop_reason.budget_exhausted:
-            self._telemetry.count(
-                CounterSignal.LLM_BUDGET_EXHAUSTED,
-                TelemetryDimensions(
-                    purpose="agent_planner",
-                    outcome=run.stop_reason.value,
-                    lane=Lane.AGENTIC.value,
-                    kind=_STOP_BUDGET_KIND[run.stop_reason].value,
-                ),
-            )
-        if run.stop_reason in _CLEAN_STOPS:
-            return ()
-        return (f"agent_{run.stop_reason.value}",)
 
     async def _thread(self, request: TurnRequest) -> Thread:
         if request.thread_id is None and request.channel_thread_id is not None:
@@ -713,3 +568,7 @@ class AdvancedTurnService:
             )
         # The wait is outside the load step, so its trace stays the load itself.
         return loaded if labelling is None else await labelling.preview(loaded)
+
+
+# The composition root, the v2 routes and the tests import the earlier name.
+AdvancedTurnService = ChatTurnService
