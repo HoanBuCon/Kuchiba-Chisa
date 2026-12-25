@@ -1,10 +1,12 @@
 from datetime import datetime
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.resona import sitting
 from app.domain.services.resona.posture import (
     COOL_TRUST,
+    DirectiveKey,
     Family,
     Kind,
     Posture,
@@ -298,6 +300,13 @@ _HOSTILE_MOOD_WITHOUT_TRUST = "Annoyed"
 _HOSTILE_MOOD_WITH_TRUST = "Hurt"
 
 
+class Directive(NamedTuple):
+    """A behavioural directive: its stored identity and the block the prompt carries."""
+
+    key: DirectiveKey
+    text: str
+
+
 class StateManager:
     """
     Manages 8-dimensional emotional and relational states, translating continuous values
@@ -563,6 +572,20 @@ class StateManager:
         return ""
 
     @classmethod
+    def get_directive(
+        cls,
+        emotion: EmotionState,
+        attachment_val: float,
+        elapsed_hours: float = 0.0,
+        now: datetime | None = None,
+    ) -> Directive:
+        posture = cls.posture_of(emotion)
+        reunion = cls._reunion_block(emotion, attachment_val, elapsed_hours)
+        circadian = "" if posture.mutes_circadian else cls._circadian_block(now)
+        text = reunion + circadian + cls._render(posture, emotion.read.posture_rules)
+        return Directive(posture.key, text)
+
+    @classmethod
     def get_unified_directive(
         cls,
         emotion: EmotionState,
@@ -570,10 +593,7 @@ class StateManager:
         elapsed_hours: float = 0.0,
         now: datetime | None = None,
     ) -> str:
-        posture = cls.posture_of(emotion)
-        reunion = cls._reunion_block(emotion, attachment_val, elapsed_hours)
-        circadian = "" if posture.mutes_circadian else cls._circadian_block(now)
-        return reunion + circadian + cls._render(posture, emotion.read.posture_rules)
+        return cls.get_directive(emotion, attachment_val, elapsed_hours, now).text
 
     @classmethod
     def _circadian_block(cls, now: datetime | None) -> str:

@@ -70,7 +70,7 @@ COZY_COMFORT = 0.60
 
 
 class Kind(StrEnum):
-    """The directive header tag; `mood.directive_key` reads it back from the rendered block."""
+    """The directive header tag."""
 
     DYAD = "DYAD EMOTION"
     PEAK = "RELATIONSHIP PEAK"
@@ -126,6 +126,41 @@ class Rung(StrEnum):
     STEADY_PRESENCE = "Steady Presence"
 
 
+class DirectiveKey(StrEnum):
+    """Stored identity of a directive (`last_directive`), independent of its wording.
+
+    Member names mirror `Rung`; values are already persisted, so never change one.
+    """
+
+    SWEET_GAP_MOE = "dyad:sweet_gap_moe"
+    VULNERABLE_CONFIDING = "dyad:vulnerable_confiding"
+    AFFECTIONATE_POUT = "dyad:affectionate_pout"
+    FLUSTERED_SWEETNESS = "dyad:flustered_sweetness"
+    RELAXED_WONDER = "dyad:relaxed_wonder"
+    PEAK = "peak:g_n_b_tr_n_v_n_a5_t5"
+    EXTREME_FURY = "def:extreme_fury_cold_boundary_s"
+    SEVERE_INDIGNATION = "def:severe_indignation_cold_repr"
+    POUTING_FRUSTRATION = "emo:pouting_frustration"
+    DISTANT_DISPLEASURE = "def:distant_displeasure"
+    MILD_PLAYFUL_POUT = "emo:mild_playful_pout"
+    MILD_ANNOYANCE = "emo:mild_annoyance"
+    GUARDED_SUSPICION = "def:guarded_suspicion_t1"
+    DEEP_SORROW = "emo:deep_sorrow_heartbreak"
+    PENSIVE_MELANCHOLY = "emo:pensive_melancholy"
+    OVERWHELMED_TENSE = "emo:overwhelmed_tense_s1"
+    JOYFUL_BLUSH = "emo:joyful_blush_sweet_fondness"
+    CHEERFUL_BRIGHT = "emo:cheerful_bright"
+    SHY_BLUSH = "emo:shy_blush_logic_masking_b3"
+    HYPER_EXCITED = "emo:hyper_excited_intellectual_e"
+    CURIOUS_INTEREST = "emo:curious_intellectual_interes"
+    SANCTUARY_ZEN = "emo:absolute_havoc_sanctuary_zen"
+    COZY_WARMTH = "emo:cozy_warmth_s3"
+    CLASSIC_KUUDERE = "base:classic_kuudere"
+    HURT_WITHDRAWAL = "def:hurt_withdrawal"
+    TENDER_CONCERN = "emo:tender_concern"
+    STEADY_PRESENCE = "emo:steady_presence"
+
+
 _DYADS = frozenset(
     {
         Rung.SWEET_GAP_MOE,
@@ -173,6 +208,10 @@ class Posture:
     @property
     def title(self) -> str:
         return self.rung.value
+
+    @property
+    def key(self) -> DirectiveKey:
+        return DirectiveKey[self.rung.name]
 
     @property
     def mutes_circadian(self) -> bool:
