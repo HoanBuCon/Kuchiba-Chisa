@@ -19,7 +19,7 @@ AuthMethod = Literal["password", "google", "discord"]
 # Discord accounts may exist without one; their e-mail is then left unset.
 PROVIDERS_REQUIRING_VERIFIED_EMAIL: frozenset[ExternalProvider] = frozenset({"google"})
 # Single-use, e-mailed secrets. Only their SHA-256 is stored.
-AccountTokenPurpose = Literal["verify_email", "password_reset"]
+AccountTokenPurpose = Literal["verify_email", "password_reset", "deletion_cancel"]
 
 _EMAIL_PATTERN = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 EMAIL_MAX_LENGTH = 254
@@ -61,6 +61,12 @@ class Account:
     linked_providers: tuple[ExternalProvider, ...] = ()
     is_active: bool = True
     authz_ver: int = 1
+    deletion_requested_at: datetime | None = None
+
+    @property
+    def can_sign_in(self) -> bool:
+        """A pending deletion locks the account at once, before any row is removed (IAM-010)."""
+        return self.is_active and self.deletion_requested_at is None
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +100,7 @@ class AuthSessionRecord:
     expires_at: datetime
     revoked_at: datetime | None
     auth_method: AuthMethod
+    created_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +126,15 @@ class OutboundAccountEmail:
     ``token`` is the raw secret and must never be logged.
     """
 
-    kind: Literal["verify_email", "password_reset", "existing_account", "claim_account"]
+    kind: Literal[
+        "verify_email",
+        "password_reset",
+        "existing_account",
+        "claim_account",
+        "deletion_scheduled",
+        "deletion_completed",
+    ]
     to: str
-    token: str
+    # Deletion notices carry no link, so no secret.
+    token: str = ""
+    scheduled_for: datetime | None = None

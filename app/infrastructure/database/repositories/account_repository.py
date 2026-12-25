@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,12 +24,18 @@ from app.domain.models.account import (
     ExternalProvider,
     VerifiedExternalIdentity,
 )
+from app.domain.models.background_job import BackgroundJobStatus, account_erasure_job_key
 from app.infrastructure.database.models.account import (
     AccountIdentityModel,
     AccountModel,
     AccountTokenModel,
     AuthSessionModel,
 )
+from app.infrastructure.database.models.admin_session import AdminSessionModel
+from app.infrastructure.database.models.background_job import DurableBackgroundJobModel
+from app.infrastructure.database.models.user import User
+
+ERASURE_JOB_OWNER = "system:account-erasure"
 
 
 class SqlAlchemyAccountRepository(IAccountRepository):
@@ -52,6 +59,7 @@ class SqlAlchemyAccountRepository(IAccountRepository):
             linked_providers=await self._providers(row.id),
             is_active=row.is_active,
             authz_ver=row.authz_ver,
+            deletion_requested_at=row.deletion_requested_at,
         )
 
     async def get_by_id(self, account_id: uuid.UUID) -> Account | None:
@@ -219,6 +227,73 @@ class SqlAlchemyAccountRepository(IAccountRepository):
         )
         return int(result.rowcount or 0)  # type: ignore[attr-defined]
 
+    async def get_session(self, session_id: uuid.UUID) -> AuthSessionRecord | None:
+        row = await self.session.get(AuthSessionModel, session_id)
+        return _record(row) if row is not None else None
+
+    async def schedule_deletion(
+        self, account_id: uuid.UUID, ticket: uuid.UUID, requested_at: datetime
+    ) -> None:
+        await self._set_deletion(account_id, ticket, requested_at)
+        await self.session.execute(
+            update(AdminSessionModel)
+            .where(
+                AdminSessionModel.account_id == account_id,
+                AdminSessionModel.revoked_at.is_(None),
+            )
+            .values(revoked_at=requested_at)
+        )
+
+    async def cancel_deletion(self, account_id: uuid.UUID) -> None:
+        await self._set_deletion(account_id, None, None)
+
+    async def _set_deletion(
+        self, account_id: uuid.UUID, ticket: uuid.UUID | None, requested_at: datetime | None
+    ) -> None:
+        # The version bump ends every access token in the same statement (IAM-003).
+        await self.session.execute(
+            update(AccountModel)
+            .where(AccountModel.id == account_id)
+            .values(
+                deletion_ticket=ticket,
+                deletion_requested_at=requested_at,
+                authz_ver=AccountModel.authz_ver + 1,
+            )
+        )
+
+    async def get_by_deletion_ticket(self, ticket: uuid.UUID) -> Account | None:
+        row = await self.session.scalar(
+            select(AccountModel).where(AccountModel.deletion_ticket == ticket)
+        )
+        return await self._to_account(row) if row is not None else None
+
+    async def unstarted_erasure_at(self, account_id: uuid.UUID) -> datetime | None:
+        ticket = await self.session.scalar(
+            select(AccountModel.deletion_ticket).where(AccountModel.id == account_id)
+        )
+        if ticket is None:
+            return None
+        # Locked, so a worker cannot claim the job while a cancel is being committed.
+        return await self.session.scalar(
+            select(DurableBackgroundJobModel.available_at)
+            .where(
+                DurableBackgroundJobModel.idempotency_key == account_erasure_job_key(ticket),
+                DurableBackgroundJobModel.status == BackgroundJobStatus.PENDING.value,
+                DurableBackgroundJobModel.attempt_count == 0,
+                # A replayed dead letter has already erased part of the account.
+                DurableBackgroundJobModel.replay_count == 0,
+            )
+            .with_for_update()
+        )
+
+    async def ensure_erasure_job_owner(self, principal_id: uuid.UUID) -> None:
+        # A system row: a job owned by the user would cascade away with their memory.
+        await self.session.execute(
+            insert(User)
+            .values(id=principal_id, username=ERASURE_JOB_OWNER, is_active=False)
+            .on_conflict_do_nothing(index_elements=[User.id])
+        )
+
     async def account_exists(self, account_id: uuid.UUID) -> bool:
         found = await self.session.scalar(
             select(AccountModel.id).where(AccountModel.id == account_id)
@@ -310,4 +385,5 @@ def _record(row: AuthSessionModel) -> AuthSessionRecord:
         expires_at=row.expires_at,
         revoked_at=row.revoked_at,
         auth_method=row.auth_method,  # type: ignore[arg-type]
+        created_at=row.created_at,
     )

@@ -25,6 +25,7 @@ class BackgroundJobType(StrEnum):
     MEMORY_REFLECTION = "memory_reflection.v1"
     GUILD_CLEAR = "guild_clear.v1"
     DATA_EXPORT = "data_export.v1"
+    ACCOUNT_ERASURE = "account_erasure.v1"
 
 
 class BackgroundJobStatus(StrEnum):
@@ -52,6 +53,21 @@ class GuildClearPayload:
 
     guild_id: str
     mode: str
+
+    def as_json(self) -> dict[str, Any]:
+        return _json_ready(asdict(self))
+
+
+def account_erasure_job_key(ticket: uuid.UUID) -> str:
+    """One job per deletion request, and the handle that finds it again."""
+    return f"account-erasure:{ticket}"
+
+
+@dataclass(frozen=True)
+class AccountErasurePayload:
+    """A random ticket only, so the finished job row names nobody (P-1)."""
+
+    deletion_ticket: uuid.UUID
 
     def as_json(self) -> dict[str, Any]:
         return _json_ready(asdict(self))
@@ -202,6 +218,8 @@ class BackgroundJobSubmission:
     tenant_id: str | None = None
     payload_version: int = 1
     max_attempts: int = 3
+    # None means claimable as soon as the enqueuing transaction commits.
+    available_at: datetime | None = None
 
     def __post_init__(self) -> None:
         if not 8 <= len(self.idempotency_key) <= 255:

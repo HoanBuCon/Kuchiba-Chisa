@@ -132,6 +132,7 @@ async def _account_writes(account_id: uuid.UUID) -> list[Delete | Update]:
         account_erasure_factory=SqlAlchemyAccountErasure,
         erasure_repo_factory=ErasureJobRepository,
         vector_store=AsyncMock(),
+        export_files=Mock(),
     )
     return await _recorded_writes(lambda session: use_case.execute(session, account_id))
 

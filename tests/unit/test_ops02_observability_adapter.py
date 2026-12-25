@@ -365,3 +365,9 @@ def test_exporter_keeps_the_v2_route_groups() -> None:
     # A group missing from the exporter taxonomy is silently relabelled "other".
     assert _route_group("/api/v2/chat/turns") in _ROUTES
     assert _route_group("/api/v2/threads/{thread_id}") in _ROUTES
+
+
+@pytest.mark.parametrize("path", ["/api/v2/me/memory", "/api/v2/me/account/deletion"])
+def test_privacy_routes_are_not_lumped_into_other(path) -> None:
+    assert _route_group(path) == path
+    assert path in _ROUTES

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from app.application.usecases.erase_account import EraseAccountUseCase
+from app.application.usecases.export_personal_data import ExportFiles
 from app.domain.interfaces.account_erasure import AdminAccountErasureError
 from app.domain.models.ingestion_source import ERASED_SUBJECT
 from app.infrastructure.database.repositories.account_erasure import SqlAlchemyAccountErasure
@@ -28,7 +30,11 @@ class _UnitOfWork:
 
 
 def _use_case(
-    *, admin: bool = False, memory_status: str = "completed"
+    *,
+    admin: bool = False,
+    memory_status: str = "completed",
+    export_ids: list[uuid.UUID] | None = None,
+    export_dir: Path = Path("no-exports-here"),
 ) -> tuple[EraseAccountUseCase, SimpleNamespace]:
     calls: list[str] = []
 
@@ -37,9 +43,14 @@ def _use_case(
 
     doubles = SimpleNamespace(
         calls=calls,
-        memory=SimpleNamespace(execute=step("memory", {"status": memory_status})),
+        memory=SimpleNamespace(
+            erase_stores=step(
+                "memory", SimpleNamespace(completed=memory_status == "completed")
+            )
+        ),
         records=SimpleNamespace(
             holds_admin_role=AsyncMock(return_value=admin),
+            export_ids=step("export_ids", export_ids or []),
             erase_records=step("records"),
         ),
         jobs=SimpleNamespace(
@@ -53,6 +64,7 @@ def _use_case(
         account_erasure_factory=lambda _: doubles.records,
         erasure_repo_factory=lambda _: doubles.jobs,
         vector_store=doubles.vectors,
+        export_files=ExportFiles(export_dir),
     )
     return use_case, doubles
 
@@ -64,7 +76,8 @@ async def test_account_records_go_last_and_the_run_is_recorded() -> None:
     outcome = await use_case.execute(object(), ACCOUNT_ID)
 
     assert outcome["status"] == "completed"
-    assert doubles.calls == ["memory", "lore", "records"]
+    # Read before memory erasure, which cascades the export job rows away.
+    assert doubles.calls == ["export_ids", "memory", "lore", "records"]
     doubles.records.erase_records.assert_awaited_once_with(ACCOUNT_ID, OWNER)
     doubles.vectors.delete_user_scoped_lore.assert_awaited_once_with(OWNER)
     doubles.jobs.create.assert_awaited_once_with(hashlib.sha256(OWNER.encode()).hexdigest())
@@ -89,7 +102,7 @@ async def test_incomplete_memory_erasure_keeps_the_account_for_a_retry() -> None
     outcome = await use_case.execute(object(), ACCOUNT_ID)
 
     assert outcome["status"] == "retry_required"
-    assert doubles.calls == ["memory"]
+    assert doubles.calls == ["export_ids", "memory"]
     assert doubles.jobs.finish.await_args.kwargs["status"] == "RETRY_REQUIRED"
     assert doubles.jobs.finish.await_args.kwargs["store_results"] == {"failed_store": "memory"}
 
@@ -145,3 +158,63 @@ async def test_private_lore_leaves_every_lore_collection_and_no_other() -> None:
     selector = client.delete.await_args.kwargs["points_selector"]
     matched = {condition.key: condition.match.value for condition in selector.filter.must}
     assert matched == {"access_scope": "user", "access_subject_id": OWNER}
+
+
+def _export_file(directory: Path, export_id: uuid.UUID, suffix: str = "") -> Path:
+    path = directory / f"{export_id}.zip{suffix}"
+    path.write_bytes(b"zip")
+    return path
+
+
+@pytest.mark.asyncio
+async def test_export_files_are_removed_once_the_erasure_is_committed(tmp_path: Path) -> None:
+    ready, unfinished, missing, other = (uuid.uuid4() for _ in range(4))
+    files = [_export_file(tmp_path, ready), _export_file(tmp_path, unfinished, ".tmp")]
+    kept = _export_file(tmp_path, other)
+    use_case, doubles = _use_case(export_ids=[ready, unfinished, missing], export_dir=tmp_path)
+    present_at_commit: list[bool] = []
+    doubles.jobs.finish.side_effect = lambda *_, **__: present_at_commit.append(files[0].exists())
+
+    outcome = await use_case.execute(object(), ACCOUNT_ID)
+
+    assert outcome["status"] == "completed"
+    assert present_at_commit == [True]
+    assert not any(path.exists() for path in files) and kept.exists()
+
+
+@pytest.mark.asyncio
+async def test_export_files_go_even_when_a_later_step_must_be_retried(tmp_path: Path) -> None:
+    export_id = uuid.uuid4()
+    path = _export_file(tmp_path, export_id)
+    use_case, doubles = _use_case(export_ids=[export_id], export_dir=tmp_path)
+    doubles.vectors.delete_user_scoped_lore.side_effect = RuntimeError("down")
+
+    outcome = await use_case.execute(object(), ACCOUNT_ID)
+
+    # The job rows naming the files are already gone, so a retry could not find them.
+    assert outcome["status"] == "retry_required" and not path.exists()
+
+
+@pytest.mark.asyncio
+async def test_a_file_that_cannot_be_removed_is_left_to_the_sweeper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_case, _ = _use_case(export_ids=[uuid.uuid4()], export_dir=tmp_path)
+    monkeypatch.setattr(Path, "unlink", Mock(side_effect=OSError("read-only")))
+
+    outcome = await use_case.execute(object(), ACCOUNT_ID)
+
+    assert outcome["status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_export_ids_are_read_from_this_accounts_export_jobs() -> None:
+    export_id = uuid.uuid4()
+    session = AsyncMock()
+    session.scalars.return_value = [export_id]
+
+    found = await SqlAlchemyAccountErasure(session).export_ids(ACCOUNT_ID)
+
+    assert found == [export_id]
+    params = session.scalars.await_args.args[0].compile().params
+    assert set(params.values()) == {ACCOUNT_ID, "data_export.v1"}

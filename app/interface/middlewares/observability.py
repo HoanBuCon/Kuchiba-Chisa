@@ -35,6 +35,8 @@ def _route_group(path_template: str | None) -> str:
         "/api/v1/chat/stream",
         "/api/v1/community/chat",
         "/api/v2/chat/turns",
+        "/api/v2/me/memory",
+        "/api/v2/me/account/deletion",
     }:
         return path_template
     if path_template and path_template.startswith("/api/v2/"):

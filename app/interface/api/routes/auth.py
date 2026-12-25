@@ -49,6 +49,7 @@ from app.application.security.account_email import AccountEmailDispatcher
 from app.application.security.accounts import (
     AccountAuthService,
     AccountLinkRequiredError,
+    AccountPendingDeletionError,
     AccountTokenInvalidError,
     EmailClaimRequiredError,
     EmailNotVerifiedError,
@@ -90,6 +91,7 @@ from app.infrastructure.security.oauth_transaction import (
 from app.interface.api.dependencies.errors import require_client_header
 from app.interface.api.dependencies.human_check import require_human
 from app.interface.api.dependencies.security import CurrentPrincipal, get_current_principal
+from app.interface.api.pending_deletion import pending_deletion_params, pending_deletion_response
 from app.interface.api.schemas.auth import (
     AcceptedResponse,
     AccountSessionResponse,
@@ -122,7 +124,7 @@ _INVALID_CREDENTIALS = "Email hoặc mật khẩu không đúng."
 _EMAIL_NOT_VERIFIED = (
     "Email chưa được xác minh. Hãy mở liên kết trong email, hoặc gửi lại email xác minh."
 )
-_INVALID_LINK = "Liên kết không hợp lệ hoặc đã hết hạn."
+INVALID_LINK = "Liên kết không hợp lệ hoặc đã hết hạn."
 _LAST_LOGIN_METHOD = "Không thể huỷ liên kết phương thức đăng nhập cuối cùng."
 _GUEST_SESSION_INVALID = "Phiên vãng lai không hợp lệ hoặc đã hết hạn."
 _EMAIL_UNAVAILABLE = "Đăng ký và khôi phục bằng email tạm thời chưa được bật."
@@ -162,7 +164,7 @@ def _set_refresh_cookie(response: Response, issued: IssuedAccountSession) -> Non
     )
 
 
-def _clear_refresh_cookie(response: Response) -> None:
+def clear_refresh_cookie(response: Response) -> None:
     response.delete_cookie(
         REFRESH_COOKIE,
         path=REFRESH_COOKIE_PATH,
@@ -181,7 +183,7 @@ def _session_payload(issued: IssuedAccountSession) -> dict[str, Any]:
     ).model_dump()
 
 
-def _account_session_response(issued: IssuedAccountSession, status_code: int) -> JSONResponse:
+def account_session_response(issued: IssuedAccountSession, status_code: int) -> JSONResponse:
     response = JSONResponse(status_code=status_code, content=_session_payload(issued))
     response.headers["Cache-Control"] = "no-store"
     _set_refresh_cookie(response, issued)
@@ -324,6 +326,7 @@ async def auth_capabilities(dispatcher: EmailDispatcher) -> AuthCapabilitiesResp
         discord=settings.discord_oauth_enabled,
         password_registration=dispatcher.enabled,
         turnstile_site_key=settings.turnstile_site_key,
+        account_deletion=True,
     )
 
 
@@ -362,7 +365,7 @@ async def verify_email(
     try:
         await service.verify_email(session, body.token)
     except AccountTokenInvalidError as error:
-        raise HTTPException(status_code=400, detail=_INVALID_LINK) from error
+        raise HTTPException(status_code=400, detail=INVALID_LINK) from error
     await session.commit()
     log.info("Account e-mail verified")
     response = JSONResponse(content={"status": "verified"})
@@ -426,12 +429,12 @@ async def reset_password(
     except AccountPolicyError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except AccountTokenInvalidError as error:
-        raise HTTPException(status_code=400, detail=_INVALID_LINK) from error
+        raise HTTPException(status_code=400, detail=INVALID_LINK) from error
     await session.commit()
     log.info("Password reset completed")
     response = JSONResponse(content={"status": "password_reset"})
     response.headers["Cache-Control"] = "no-store"
-    _clear_refresh_cookie(response)
+    clear_refresh_cookie(response)
     return response
 
 
@@ -453,11 +456,14 @@ async def change_password(
         raise HTTPException(status_code=422, detail=str(error)) from error
     await session.commit()
     log.info("Password changed")
-    return _account_session_response(issued, status.HTTP_200_OK)
+    return account_session_response(issued, status.HTTP_200_OK)
 
 
 @router.post(
-    "/login", response_model=AccountSessionResponse, dependencies=[Depends(require_human)]
+    "/login",
+    response_model=AccountSessionResponse,
+    dependencies=[Depends(require_human)],
+    responses={status.HTTP_409_CONFLICT: {"description": "account_pending_deletion"}},
 )
 async def login(
     body: EmailPasswordRequest,
@@ -479,9 +485,12 @@ async def login(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail=_EMAIL_NOT_VERIFIED
         ) from error
+    except AccountPendingDeletionError as pending:
+        await session.commit()
+        return pending_deletion_response(pending)
     await session.commit()
     log.info("Account login succeeded", auth_method="password")
-    return _account_session_response(issued, status.HTTP_200_OK)
+    return account_session_response(issued, status.HTTP_200_OK)
 
 
 @router.post("/refresh", response_model=AccountSessionResponse)
@@ -494,10 +503,10 @@ async def refresh(request: Request, session: DbSession, service: AccountService)
             status_code=status.HTTP_401_UNAUTHORIZED,
             content={"detail": "Session expired"},
         )
-        _clear_refresh_cookie(response)
+        clear_refresh_cookie(response)
         return response
     await session.commit()
-    return _account_session_response(issued, status.HTTP_200_OK)
+    return account_session_response(issued, status.HTTP_200_OK)
 
 
 @router.post("/logout", status_code=204)
@@ -507,7 +516,7 @@ async def logout(request: Request, session: DbSession, service: AccountService) 
     await session.commit()
     log.info("Account logout")
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    _clear_refresh_cookie(response)
+    clear_refresh_cookie(response)
     return response
 
 
@@ -603,9 +612,11 @@ async def discord_start(
     return await _start_oauth(request, provider, "discord", body.intent)
 
 
-def _app_redirect(provider_name: str = "google", **params: str) -> RedirectResponse:
+def _app_redirect(
+    provider_name: str = "google", separator: str = "?", **params: str
+) -> RedirectResponse:
     target = settings.PUBLIC_APP_URL.rstrip("/") + "/"
-    response = RedirectResponse(f"{target}?{urlencode(params)}", status_code=303)
+    response = RedirectResponse(f"{target}{separator}{urlencode(params)}", status_code=303)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.delete_cookie(
@@ -685,6 +696,15 @@ async def _complete_oauth(
     try:
         issued = await service.sign_in_with_external_identity(
             session, identity, link_to_account_id=transaction.link_account_id
+        )
+    except AccountPendingDeletionError as pending:
+        await session.commit()
+        # A fragment never reaches server logs or Referer headers, unlike a query string.
+        return _app_redirect(
+            provider_name,
+            "#",
+            auth_error="account_pending_deletion",
+            **pending_deletion_params(pending),
         )
     except tuple(_SIGN_IN_FAILURES) as sign_in_error:
         return fail(

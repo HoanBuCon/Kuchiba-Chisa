@@ -137,6 +137,7 @@ OWNER_ROUTES = [
     ("PUT", "/me/preferences", {"memory_enabled": False}),
     ("DELETE", "/me/channel-memory", None),
     ("DELETE", "/me/memory", None),
+    ("POST", "/me/account/deletion", {"confirm": "delete my account"}),
     ("PUT", "/me/channel-mode", {"mode": "advanced"}),
     ("GET", "/me/memory/core", None),
     ("PUT", "/me/memory/core", {}),
