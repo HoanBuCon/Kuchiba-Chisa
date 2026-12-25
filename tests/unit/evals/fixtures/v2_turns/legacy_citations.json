@@ -1,0 +1,12 @@
+{
+  "events": [
+    ["turn.started", {"thread_id": "th-fixture"}],
+    ["turn.completed", {
+      "status": "answered",
+      "response": "Rover sáng lập Black Shores nè Senpai.",
+      "citations": [
+        {"evidence_id": "wiki:1007:bbbb", "title_or_url": "Black Shores", "source_kind": "wiki", "quote": "q"}
+      ]
+    }]
+  ]
+}

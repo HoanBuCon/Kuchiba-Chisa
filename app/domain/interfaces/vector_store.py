@@ -33,9 +33,13 @@ class IVectorStore(ABC):
         self,
         collection: str,
         query_vector: List[float],
+        query_text: str = "",
         limit: int = 4,
         score_threshold: float = 0.3,
         entities_filter: Optional[List[str]] = None,
+        requester_subject_id: str | None = None,
+        requester_tenant_id: str | None = None,
+        requester_channel_id: str | None = None,
     ) -> List[Dict[str, Any]]:
         pass
 
@@ -47,6 +51,11 @@ class IVectorStore(ABC):
         vector: List[float],
         payload: Any,
     ) -> None:
+        pass
+
+    @abstractmethod
+    async def delete_lore_by_page(self, collection: str, page_id: int) -> None:
+        """Deletes the vectors for one lore page during an authorized ingestion run."""
         pass
 
     @abstractmethod

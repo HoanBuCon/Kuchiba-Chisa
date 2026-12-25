@@ -8,7 +8,12 @@ select = ["E", "F", "I", "N", "UP", "ASYNC", "B", "SIM"]
 ignore = ["B008"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["N", "S101"]
+"tests/**" = ["N", "S101", "T20"]
+# CLI scripts report on stdout by design; STD-PY-008 targets application code.
+"scripts/**" = ["T20"]
+"evals/__main__.py" = ["T20"]
+# Persona lines stay whole so they can be compared word for word with the frozen prompt.
+"app/domain/services/persona_v2.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -17,8 +22,77 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
 testpaths = ["tests"]
+faulthandler_timeout = 60
 
 [tool.coverage.run]
 source = ["app"]
 omit = ["*/tests/*", "*/alembic/*"]
+
+# Layer contracts (SRS v2 §3.5.3, STD-ARC-001, STD-AI-001). Run: lint-imports
+[tool.importlinter]
+root_packages = ["app", "evals"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain imports no other layer"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["app.domain"]
+forbidden_modules = ["app.application", "app.infrastructure", "app.interface"]
+# Frozen debt of the v1 image-memory services; delete each entry when R6-06b removes or ports its service.
+ignore_imports = [
+    "app.domain.services.image_ingestion -> app.infrastructure.logging.logger",
+    "app.domain.services.image_ingestion -> app.infrastructure.storage.factory",
+    "app.domain.services.rag.retriever_image_memory -> app.infrastructure.logging.logger",
+    "app.domain.services.rag.retriever_image_memory -> app.infrastructure.vector.qdrant.qdrant_service",
+    "app.domain.services.visual_memory_ingestion -> app.infrastructure.logging.logger",
+    "app.domain.services.visual_memory_ingestion -> app.infrastructure.vector.qdrant.qdrant_service",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application imports only the domain"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["app.application"]
+forbidden_modules = ["app.infrastructure", "app.interface"]
+ignore_imports = [
+    # Composition root misplaced in the application package (STD-ARC-005); moves out after R6-06b (R-061).
+    "app.application.dependencies -> app.infrastructure.**",
+    # Legacy debt frozen on 2026-10-31.
+    "app.application.usecases.clear_community_memory -> app.infrastructure.logging.logger",
+    "app.application.usecases.clear_community_memory -> app.infrastructure.vector.qdrant.qdrant_service",
+]
+
+[[tool.importlinter.contracts]]
+name = "Infrastructure never imports the interface layer"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["app.infrastructure"]
+forbidden_modules = ["app.interface"]
+
+[[tool.importlinter.contracts]]
+name = "LLM provider SDKs stay inside infrastructure adapters"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["app.domain", "app.application", "app.interface"]
+# import-linter rejects external subpackages, so the whole google namespace stands for google.genai.
+forbidden_modules = ["openai", "groq", "google"]
+
+[[tool.importlinter.contracts]]
+name = "Shared code imports no app layer or configuration"
+type = "forbidden"
+source_modules = ["app.shared"]
+forbidden_modules = ["app.domain", "app.application", "app.infrastructure", "app.interface", "app.config"]
+ignore_imports = [
+    # The image fetcher and store still read settings and the old logger (R-064 leftover).
+    "app.shared.security.vision_security -> app.config.settings",
+    "app.shared.security.vision_security -> app.infrastructure.logging.logger",
+]
+
+[[tool.importlinter.contracts]]
+name = "The app never imports the offline eval harness"
+type = "forbidden"
+source_modules = ["app"]
+forbidden_modules = ["evals"]

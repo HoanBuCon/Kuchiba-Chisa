@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, EmbedBuilder, InteractionContextType } from 'discord.js';
 import { DEFAULT_COMMANDS } from '../config/constants.js';
 import { isGuildModeratorOrAdmin } from '../utils/permissions.js';
+import { eraseGuildMembers, isCoreErasureCompleted } from '../security/guildErasure.js';
 
 export const data = new SlashCommandBuilder()
   .setName(DEFAULT_COMMANDS.clear)
@@ -99,6 +100,37 @@ function createPrivateSelfSuccessEmbed(isDM) {
     .setTimestamp();
 }
 
+function createGuildClearStartedEmbed() {
+  return createNoticeEmbed({
+    title: '🧹 CHISA BẮT ĐẦU DỌN RỒI',
+    description:
+      'Chisa đang dọn ngầm cho cả Server, Senpai đợi một chút nhé~ ' +
+      'Dọn xong là Chisa báo ngay ở đây.',
+  });
+}
+
+function createGuildClearStillRunningEmbed() {
+  return createNoticeEmbed({
+    title: '⏳ CHISA VẪN ĐANG DỌN',
+    description:
+      'Server lớn nên Chisa dọn lâu hơn dự kiến, nhưng việc dọn vẫn chạy ngầm và sẽ không bị mất. ' +
+      'Senpai chạy lại lệnh này sau ít phút để xác nhận đã xong nhé.',
+    color: '#e67e22',
+  });
+}
+
+function createGuildErasureIncompleteEmbed(result) {
+  if (result.inProgress) return createGuildClearStillRunningEmbed();
+  return createNoticeEmbed({
+    title: '⚠️ XÓA CHƯA HOÀN TẤT',
+    description:
+      `Có **${result.failedSteps}** bước xóa chưa được Core xác nhận. ` +
+      'Dữ liệu ánh xạ thành viên được giữ lại để có thể chạy lại lệnh an toàn. ' +
+      'Hãy thử lại sau ít phút.',
+    color: '#e67e22',
+  });
+}
+
 export async function execute(client, interaction, discordUser) {
   const { logger, rateLimiter, repositories, coreRagClient } = client.services;
   const rawMode = interaction.options.getString('mode');
@@ -156,10 +188,12 @@ export async function execute(client, interaction, discordUser) {
   const interactionId = await repositories.interactions.createFromContext(interaction, {
     coreUserId: discordUser.core_user_id,
     commandName: data.name,
-    userMessage: `/clear mode:${mode} scope:${scope}`,
     status: 'clearing',
     metadata: { source: 'discord', command: data.name, mode, scope },
   });
+
+  const notifyStarted = () =>
+    interaction.editReply({ embeds: [createGuildClearStartedEmbed()] }).catch(() => {});
 
   try {
     // ── CASE 1: MODE NUKE (Quick-clear toàn bộ Server) ───────────
@@ -174,26 +208,21 @@ export async function execute(client, interaction, discordUser) {
         logger.warn({ err, guildId }, 'Failed to persist clear cutoff to database');
       });
 
-      await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' }).catch((err) => {
-        logger.warn({ err, guildId }, 'Failed to clear community memory during NUKE');
+      const erasure = await eraseGuildMembers({
+        guildId,
+        includeCommunity: true,
+        coreRagClient,
+        repositories,
+        logger,
+        onStarted: notifyStarted,
       });
-
-      const res = await repositories.users.pool.query(
-        'SELECT core_user_id FROM discord_users WHERE discord_guild_id = $1',
-        [guildId]
-      );
-      const coreUserIds = res.rows.map((row) => row.core_user_id);
-      for (const coreUserId of coreUserIds) {
-        await coreRagClient.clearMemory(coreUserId).catch((err) => {
-          logger.warn({ err, coreUserId }, 'Failed to clear user memory during NUKE');
-        });
+      if (!erasure.complete) {
+        await repositories.interactions.markFailure(interactionId, 'Guild erasure incomplete');
+        await interaction.editReply({ embeds: [createGuildErasureIncompleteEmbed(erasure)] });
+        return;
       }
 
-      await repositories.interactions.pool.query('DELETE FROM discord_interactions WHERE discord_guild_id = $1', [guildId]);
-      await repositories.users.pool.query('DELETE FROM discord_users WHERE discord_guild_id = $1', [guildId]);
-
       await repositories.interactions.markSuccess(interactionId, {
-        assistantMessage: 'Server nuke completed',
         metadata: { mode: 'nuke', scope: 'all', cutoffTimestamp },
       });
 
@@ -215,10 +244,14 @@ export async function execute(client, interaction, discordUser) {
           logger.warn({ err, guildId }, 'Failed to persist clear cutoff to database');
         });
 
-        await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' });
+        const communityResult = await coreRagClient.clearCommunityMemory({ guildId, scope: 'all', onStarted: notifyStarted });
+        if (!isCoreErasureCompleted(communityResult)) {
+          await repositories.interactions.markFailure(interactionId, 'Community erasure incomplete');
+          await interaction.editReply({ embeds: [createGuildErasureIncompleteEmbed({ failedSteps: 1, inProgress: communityResult?.status === 'in_progress' })] });
+          return;
+        }
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Community memory cleared for all',
           metadata: { mode: 'community', scope: 'all', cutoffTimestamp },
         });
 
@@ -230,11 +263,11 @@ export async function execute(client, interaction, discordUser) {
           guildId,
           channelId: interaction.channelId,
           coreUserId: discordUser.core_user_id,
+          discordUserId: interaction.user.id,
           scope: 'self',
         });
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Community memory cleared for self',
           metadata: { mode: 'community', scope: 'self' },
         });
 
@@ -248,22 +281,21 @@ export async function execute(client, interaction, discordUser) {
     if (mode === 'private') {
       if (scope === 'all') {
         logger.info({ guildId }, 'Clearing private memory for all guild members');
-        const res = await repositories.users.pool.query(
-          'SELECT core_user_id FROM discord_users WHERE discord_guild_id = $1',
-          [guildId]
-        );
-        const coreUserIds = res.rows.map((row) => row.core_user_id);
-        for (const coreUserId of coreUserIds) {
-          await coreRagClient.clearMemory(coreUserId).catch((err) => {
-            logger.warn({ err, coreUserId }, 'Failed to clear user private memory in all clear');
-          });
+        const erasure = await eraseGuildMembers({
+          guildId,
+          includeCommunity: false,
+          coreRagClient,
+          repositories,
+          logger,
+          onStarted: notifyStarted,
+        });
+        if (!erasure.complete) {
+          await repositories.interactions.markFailure(interactionId, 'Guild erasure incomplete');
+          await interaction.editReply({ embeds: [createGuildErasureIncompleteEmbed(erasure)] });
+          return;
         }
 
-        await repositories.interactions.pool.query('DELETE FROM discord_interactions WHERE discord_guild_id = $1', [guildId]);
-        await repositories.users.pool.query('DELETE FROM discord_users WHERE discord_guild_id = $1', [guildId]);
-
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Private memory cleared for all',
           metadata: { mode: 'private', scope: 'all' },
         });
 
@@ -271,12 +303,11 @@ export async function execute(client, interaction, discordUser) {
         await interaction.editReply({ embeds: [embed] });
       } else {
         logger.info({ userId: interaction.user.id, coreUserId: discordUser.core_user_id }, 'Clearing self private memory');
-        await coreRagClient.clearMemory(discordUser.core_user_id);
+        await coreRagClient.clearSelfMemory(interaction.user.id, { guildId, channelId: interaction.channelId });
         await repositories.interactions.clearUserInteractions(discordUser.core_user_id, interactionId);
         await repositories.users.markCleared(discordUser.core_user_id);
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Private memory cleared for self',
           metadata: { mode: 'private', scope: 'self' },
         });
 
@@ -369,10 +400,12 @@ export async function executePrefix(client, message, argsText, discordUser) {
   const interactionId = await repositories.interactions.createFromContext(message, {
     coreUserId: discordUser.core_user_id,
     commandName: `${client.services.prefixCommandRunner?.prefix || 'c!'}clear`,
-    userMessage: `${client.services.prefixCommandRunner?.prefix || 'c!'}clear ${mode} ${scope}`,
     status: 'clearing',
     metadata: { source: 'discord', command: data.name, mode, scope, isPrefix: true },
   });
+
+  const notifyStarted = () =>
+    message.reply({ embeds: [createGuildClearStartedEmbed()] }).catch(() => {});
 
   try {
     // ── CASE 1: NUKE ──────────────────────────────────────────────
@@ -387,26 +420,21 @@ export async function executePrefix(client, message, argsText, discordUser) {
         logger.warn({ err, guildId }, 'Failed to persist clear cutoff to database in prefix NUKE');
       });
 
-      await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' }).catch((err) => {
-        logger.warn({ err, guildId }, 'Failed community clear during prefix NUKE');
+      const erasure = await eraseGuildMembers({
+        guildId,
+        includeCommunity: true,
+        coreRagClient,
+        repositories,
+        logger,
+        onStarted: notifyStarted,
       });
-
-      const res = await repositories.users.pool.query(
-        'SELECT core_user_id FROM discord_users WHERE discord_guild_id = $1',
-        [guildId]
-      );
-      const coreUserIds = res.rows.map((row) => row.core_user_id);
-      for (const coreUserId of coreUserIds) {
-        await coreRagClient.clearMemory(coreUserId).catch((err) => {
-          logger.warn({ err, coreUserId }, 'Failed user clear during prefix NUKE');
-        });
+      if (!erasure.complete) {
+        await repositories.interactions.markFailure(interactionId, 'Guild erasure incomplete');
+        await message.reply({ embeds: [createGuildErasureIncompleteEmbed(erasure)] });
+        return;
       }
 
-      await repositories.interactions.pool.query('DELETE FROM discord_interactions WHERE discord_guild_id = $1', [guildId]);
-      await repositories.users.pool.query('DELETE FROM discord_users WHERE discord_guild_id = $1', [guildId]);
-
       await repositories.interactions.markSuccess(interactionId, {
-        assistantMessage: 'Prefix NUKE completed',
         metadata: { mode: 'nuke', scope: 'all', cutoffTimestamp },
       });
 
@@ -428,10 +456,14 @@ export async function executePrefix(client, message, argsText, discordUser) {
           logger.warn({ err, guildId }, 'Failed to persist clear cutoff to database in prefix community clear');
         });
 
-        await coreRagClient.clearCommunityMemory({ guildId, scope: 'all' });
+        const communityResult = await coreRagClient.clearCommunityMemory({ guildId, scope: 'all', onStarted: notifyStarted });
+        if (!isCoreErasureCompleted(communityResult)) {
+          await repositories.interactions.markFailure(interactionId, 'Community erasure incomplete');
+          await message.reply({ embeds: [createGuildErasureIncompleteEmbed({ failedSteps: 1, inProgress: communityResult?.status === 'in_progress' })] });
+          return;
+        }
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Prefix community cleared for all',
           metadata: { mode: 'community', scope: 'all', cutoffTimestamp },
         });
 
@@ -443,11 +475,11 @@ export async function executePrefix(client, message, argsText, discordUser) {
           guildId,
           channelId: message.channelId,
           coreUserId: discordUser.core_user_id,
+          discordUserId: message.author.id,
           scope: 'self',
         });
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Prefix community cleared for self',
           metadata: { mode: 'community', scope: 'self' },
         });
 
@@ -461,22 +493,21 @@ export async function executePrefix(client, message, argsText, discordUser) {
     if (mode === 'private') {
       if (scope === 'all') {
         logger.info({ guildId }, 'Prefix clearing private memory for all');
-        const res = await repositories.users.pool.query(
-          'SELECT core_user_id FROM discord_users WHERE discord_guild_id = $1',
-          [guildId]
-        );
-        const coreUserIds = res.rows.map((row) => row.core_user_id);
-        for (const coreUserId of coreUserIds) {
-          await coreRagClient.clearMemory(coreUserId).catch((err) => {
-            logger.warn({ err, coreUserId }, 'Failed user clear in prefix private all');
-          });
+        const erasure = await eraseGuildMembers({
+          guildId,
+          includeCommunity: false,
+          coreRagClient,
+          repositories,
+          logger,
+          onStarted: notifyStarted,
+        });
+        if (!erasure.complete) {
+          await repositories.interactions.markFailure(interactionId, 'Guild erasure incomplete');
+          await message.reply({ embeds: [createGuildErasureIncompleteEmbed(erasure)] });
+          return;
         }
 
-        await repositories.interactions.pool.query('DELETE FROM discord_interactions WHERE discord_guild_id = $1', [guildId]);
-        await repositories.users.pool.query('DELETE FROM discord_users WHERE discord_guild_id = $1', [guildId]);
-
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Prefix private cleared for all',
           metadata: { mode: 'private', scope: 'all' },
         });
 
@@ -484,12 +515,11 @@ export async function executePrefix(client, message, argsText, discordUser) {
         await message.reply({ embeds: [embed] });
       } else {
         logger.info({ userId: message.author.id, coreUserId: discordUser.core_user_id }, 'Prefix clearing self private memory');
-        await coreRagClient.clearMemory(discordUser.core_user_id);
+        await coreRagClient.clearSelfMemory(message.author.id, { guildId, channelId: message.channelId });
         await repositories.interactions.clearUserInteractions(discordUser.core_user_id, interactionId);
         await repositories.users.markCleared(discordUser.core_user_id);
 
         await repositories.interactions.markSuccess(interactionId, {
-          assistantMessage: 'Prefix private cleared for self',
           metadata: { mode: 'private', scope: 'self' },
         });
 

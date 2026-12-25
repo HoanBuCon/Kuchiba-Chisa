@@ -32,7 +32,6 @@ discord/
     commands/               # /ask, /clear, /setup, /docs, /about, /help
     database/
       pool.js               # PostgreSQL connection pool
-      schema.sql            # Migration schema
     events/
       ready.js
       interactionCreate.js  # Xử lý slash commands & interactive buttons
@@ -54,7 +53,7 @@ discord/
 | `/ask <nội dung>` | `c!ask <nội dung>` | Trò chuyện, hỏi đáp lore hoặc tâm sự cùng Chisa |
 | `/clear [mode] [scope]` | `c!clear [mode] [scope]` | Xóa bộ nhớ & làm mới ngữ cảnh (`community / private / nuke`, `self / all`) |
 | `/setup [action] [mode]` | `c!setup [mode] ...` | Thiết lập 3 chế độ không gian kênh: `community`, `semi-private`, `private` (Admin/Mod) |
-| `/docs` | `c!docs` | Xem tài liệu chi tiết về hệ thống cảm xúc RESONA 3.1 & Khí sắc Server |
+| `/docs` | `c!docs` | Xem tài liệu chi tiết về hệ thống cảm xúc RESONA & Khí sắc Server |
 | `/about` | `c!about` | Xem hồ sơ nhân vật, Forte và công nghệ AI Multi-Memory 3.0 tích hợp |
 | `/help` | `c!help` | Bảng điều khiển hướng dẫn tương tác & danh sách lệnh |
 
@@ -71,7 +70,12 @@ discord/
    ```bash
    npm run register:commands
    ```
-4. Khởi chạy Bot:
+4. Apply the repository Alembic migrations from the project root. Discord does
+   not create or repair database schema at startup:
+   ```bash
+   python -m alembic upgrade head
+   ```
+5. Khởi chạy Bot:
    ```bash
    npm start
    ```

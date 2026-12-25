@@ -1,78 +1,56 @@
 """
 Security Module: Multimodal Vision Security Guard, Sanitizer & Storage for Kuchiba Chisa
-Location: app/shared/security/vision_security.py
 """
 
 from __future__ import annotations
+
 import asyncio
 import io
-import ipaddress
 import os
-import socket
 import time
 import uuid
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Tuple, Dict, Any, List
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
 from PIL import Image, ImageOps
 
+from app.config.settings import settings
 from app.infrastructure.logging.logger import get_logger
+from app.shared.security.network_destinations import is_forbidden_ip, validate_public_destination
+from app.shared.security.pinned_target import (
+    PinnedTarget,
+    Resolver,
+    UnsafeDestinationError,
+    resolve_pinned_target,
+)
+from app.shared.utils.maintenance_tasks import MaintenanceTaskSupervisor
 
 log = get_logger(__name__)
 
-# =====================================================================
-# CONSTANTS & SECURITY CONFIGURATION
-# =====================================================================
-# 1. Decompression Bomb Protection (10 Megapixels max = ~40MB RAM peak)
+# Decompression bomb protection (10 Megapixels max = ~40MB RAM peak)
 MAX_IMAGE_PIXELS_ALLOWED: int = 10_000_000
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS_ALLOWED
 
 MAX_IMAGE_WIDTH: int = 4096
 MAX_IMAGE_HEIGHT: int = 4096
-MAX_FILE_SIZE_BYTES: int = 10 * 1024 * 1024  # 10 MB limit
+MAX_FILE_SIZE_BYTES: int = settings.VISION_MAX_IMAGE_BYTES
 MAX_STORAGE_MB_DEFAULT: int = 1024           # 1 GB LRU storage limit
 
-# 2. MIME & Magic Bytes Whitelist
 ALLOWED_MIME_TYPES: set[str] = {
     "image/jpeg",
     "image/png",
     "image/webp",
 }
 
-# 3. SSRF Trusted Domain Whitelist (Discord CDN)
+# SSRF allowlist: only the Discord CDN is fetched.
 TRUSTED_IMAGE_DOMAINS: set[str] = {
     "cdn.discordapp.com",
     "media.discordapp.net",
 }
-
-# 4. Blacklisted IP Networks (SSRF Prevention)
-FORBIDDEN_IP_NETWORKS = [
-    ipaddress.ip_network("0.0.0.0/8"),          # Current network
-    ipaddress.ip_network("10.0.0.0/8"),          # RFC 1918 Private
-    ipaddress.ip_network("100.64.0.0/10"),       # Carrier-grade NAT
-    ipaddress.ip_network("127.0.0.0/8"),         # Loopback
-    ipaddress.ip_network("169.254.0.0/16"),      # Link-local / Cloud Metadata (AWS/GCP/DO)
-    ipaddress.ip_network("172.16.0.0/12"),       # RFC 1918 Private
-    ipaddress.ip_network("192.0.0.0/24"),        # IETF Protocol
-    ipaddress.ip_network("192.0.2.0/24"),        # TEST-NET-1
-    ipaddress.ip_network("192.168.0.0/16"),      # RFC 1918 Private
-    ipaddress.ip_network("198.18.0.0/15"),       # Benchmark testing
-    ipaddress.ip_network("198.51.100.0/24"),     # TEST-NET-2
-    ipaddress.ip_network("203.0.113.0/24"),      # TEST-NET-3
-    ipaddress.ip_network("224.0.0.0/4"),         # Multicast
-    ipaddress.ip_network("240.0.0.0/4"),         # Reserved
-    ipaddress.ip_network("255.255.255.255/32"),  # Broadcast
-    # IPv6 Blacklists
-    ipaddress.ip_network("::1/128"),             # Loopback
-    ipaddress.ip_network("::/128"),              # Unspecified
-    ipaddress.ip_network("fc00::/7"),            # Unique local address (ULA)
-    ipaddress.ip_network("fe80::/10"),           # Link-local address
-    ipaddress.ip_network("::ffff:0:0/96"),       # IPv4-mapped IPv6
-]
-
 
 class VisionSecurityError(Exception):
     """Base exception for Multimodal Vision security violations."""
@@ -89,9 +67,6 @@ class ImageValidationError(VisionSecurityError):
     pass
 
 
-# =====================================================================
-# 1. SSRF DEFENSE: URL VALIDATOR & SECURE ASYNC FETCHER
-# =====================================================================
 class SecureImageFetcher:
     """
     Safely downloads images from external URLs while strictly blocking SSRF,
@@ -100,60 +75,34 @@ class SecureImageFetcher:
 
     @staticmethod
     def is_ip_forbidden(ip_str: str) -> bool:
-        try:
-            ip_obj = ipaddress.ip_address(ip_str)
-            for forbidden_net in FORBIDDEN_IP_NETWORKS:
-                if ip_obj in forbidden_net:
-                    return True
-            return False
-        except ValueError:
-            return True
+        return is_forbidden_ip(ip_str)
 
     @classmethod
-    async def validate_url_and_resolve_ip(cls, url: str) -> Tuple[str, str]:
-        parsed = urlparse(url)
-        if parsed.scheme not in ("https", "http"):
-            raise SSRFViolationError("Scheme must be HTTP or HTTPS")
-
-        hostname = parsed.hostname
+    async def pin_url(
+        cls, url: str, resolver: Resolver = validate_public_destination
+    ) -> PinnedTarget:
+        """Check the allowlist, then pin the request to one validated public address."""
+        hostname = urlparse(url).hostname
         if not hostname:
             raise SSRFViolationError("Invalid hostname in URL")
-
-        # 1. Enforce Domain Whitelist (Discord CDN)
-        # Note: Allow localhost or custom domain if explicitly configured in environment
-        is_trusted = hostname.lower() in TRUSTED_IMAGE_DOMAINS
-        if not is_trusted:
-            allow_all = os.getenv("VISION_ALLOW_ALL_DOMAINS", "false").lower() == "true"
-            if not allow_all:
-                log.warning("SSRF blocked: Domain not in whitelist", hostname=hostname)
-                raise SSRFViolationError(f"Domain '{hostname}' is not authorized")
-
-        # 2. DNS Pre-Resolution Check
-        loop = asyncio.get_running_loop()
+        if hostname.lower() not in TRUSTED_IMAGE_DOMAINS and not settings.VISION_ALLOW_ALL_DOMAINS:
+            log.warning("SSRF blocked: Domain not in whitelist", hostname=hostname)
+            raise SSRFViolationError(f"Domain '{hostname}' is not authorized")
         try:
-            addr_info = await loop.getaddrinfo(
-                hostname, parsed.port or (443 if parsed.scheme == "https" else 80),
-                family=socket.AF_UNSPEC, type=socket.SOCK_STREAM
-            )
-        except socket.gaierror as e:
-            raise SSRFViolationError(f"DNS Resolution failed for {hostname}: {str(e)}")
-
-        for _, _, _, _, sockaddr in addr_info:
-            ip = sockaddr[0]
-            if cls.is_ip_forbidden(ip):
-                # Only allow loopback if explicitly in development mode
-                is_dev = os.getenv("ENVIRONMENT", "production").lower() in ("development", "test")
-                if is_dev and (ip == "127.0.0.1" or ip == "::1"):
-                    continue
-                log.error("SSRF Attack blocked: Hostname resolved to forbidden IP", hostname=hostname, ip=ip)
-                raise SSRFViolationError(f"Access to private/restricted IP ({ip}) is strictly forbidden")
-
-        resolved_ip = addr_info[0][4][0]
-        return hostname, resolved_ip
+            return await resolve_pinned_target(url, resolver)
+        except UnsafeDestinationError as error:
+            log.error("SSRF Attack blocked: destination is not public", hostname=hostname)
+            raise SSRFViolationError(str(error)) from error
 
     @classmethod
-    async def fetch_image(cls, url: str, http_client: Optional[httpx.AsyncClient] = None) -> bytes:
-        await cls.validate_url_and_resolve_ip(url)
+    async def fetch_image(
+        cls,
+        url: str,
+        http_client: httpx.AsyncClient | None = None,
+        resolver: Resolver = validate_public_destination,
+    ) -> bytes:
+        target = await cls.pin_url(url, resolver)
+        extensions = {"sni_hostname": target.sni_hostname} if target.sni_hostname else {}
 
         own_client = False
         client = http_client
@@ -162,7 +111,14 @@ class SecureImageFetcher:
             own_client = True
 
         try:
-            async with client.stream("GET", url, timeout=8.0, follow_redirects=False) as response:
+            async with client.stream(
+                "GET",
+                target.request_url,
+                headers={"Host": target.host_header},
+                timeout=8.0,
+                follow_redirects=False,
+                extensions=extensions,
+            ) as response:
                 if response.status_code != 200:
                     raise ImageValidationError(f"Failed to fetch image, HTTP status: {response.status_code}")
 
@@ -177,18 +133,15 @@ class SecureImageFetcher:
                         raise ImageValidationError(f"Downloaded stream exceeded limit of {MAX_FILE_SIZE_BYTES // (1024*1024)}MB")
 
                 return bytes(buffer)
-        except httpx.TimeoutException:
-            raise ImageValidationError("Image fetch request timed out")
+        except httpx.TimeoutException as error:
+            raise ImageValidationError("Image fetch request timed out") from error
         except httpx.RequestError as e:
-            raise ImageValidationError(f"Network error during image fetch: {str(e)}")
+            raise ImageValidationError(f"Network error during image fetch: {str(e)}") from e
         finally:
             if own_client:
                 await client.aclose()
 
 
-# =====================================================================
-# 2. IMAGE SANITIZER: PURE PIXEL RE-ENCODING & ZERO-METADATA PIPELINE
-# =====================================================================
 class ImageSanitizer:
     """
     Enforces Decompression limits, strips EXIF/GPS metadata,
@@ -213,7 +166,7 @@ class ImageSanitizer:
         cls,
         raw_data: bytes,
         target_max_dim: int = 1536,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Synchronous processing running in threadpool:
         1. Validates magic bytes & dimensions.
@@ -225,7 +178,8 @@ class ImageSanitizer:
 
         try:
             with Image.open(io.BytesIO(raw_data)) as img:
-                width, height = img.size
+                image: Image.Image = img
+                width, height = image.size
                 if width > MAX_IMAGE_WIDTH or height > MAX_IMAGE_HEIGHT:
                     raise ImageValidationError(f"Image dimension ({width}x{height}) exceeds limit ({MAX_IMAGE_WIDTH}x{MAX_IMAGE_HEIGHT})")
 
@@ -233,24 +187,22 @@ class ImageSanitizer:
                     raise ImageValidationError(f"Image pixel count exceeds safety threshold of {MAX_IMAGE_PIXELS_ALLOWED}")
 
                 # Auto-orient based on EXIF orientation tag before dropping it
-                try:
-                    img = ImageOps.exif_transpose(img)
-                except Exception:
-                    pass
+                with suppress(Exception):
+                    image = ImageOps.exif_transpose(image)
 
                 # Handle Animated GIF/WebP: extract first frame
-                if getattr(img, "is_animated", False):
-                    img.seek(0)
+                if getattr(image, "is_animated", False):
+                    image.seek(0)
 
-                # Pure Pixel Extraction: Convert to standard RGB/RGBA canvas
-                if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
-                    converted_img = img.convert("RGBA")
+                if image.mode in ("RGBA", "LA") or (
+                    image.mode == "P" and "transparency" in image.info
+                ):
+                    converted_img: Image.Image = image.convert("RGBA")
                     output_mode = "RGBA"
                 else:
-                    converted_img = img.convert("RGB")
+                    converted_img = image.convert("RGB")
                     output_mode = "RGB"
 
-                # Smart Resizing (Downscale if larger than target_max_dim)
                 curr_w, curr_h = converted_img.size
                 if max(curr_w, curr_h) > target_max_dim:
                     scale = target_max_dim / float(max(curr_w, curr_h))
@@ -260,11 +212,10 @@ class ImageSanitizer:
                 else:
                     new_w, new_h = curr_w, curr_h
 
-                # Create brand new clean canvas and copy raw pixel data (Stripping all EXIF/ICC/XMP)
+                # A fresh canvas carries pixels only, so EXIF, ICC and XMP are dropped.
                 clean_canvas = Image.new(output_mode, (new_w, new_h))
                 clean_canvas.paste(converted_img, (0, 0))
 
-                # Export sanitized full-size WebP
                 out_buffer = io.BytesIO()
                 clean_canvas.save(
                     out_buffer,
@@ -284,19 +235,19 @@ class ImageSanitizer:
                     "size_bytes": len(sanitized_bytes),
                 }
 
-        except Image.DecompressionBombError:
-            raise ImageValidationError("Decompression bomb detected: Image rejected")
+        except Image.DecompressionBombError as error:
+            raise ImageValidationError("Decompression bomb detected: Image rejected") from error
         except Exception as e:
             if isinstance(e, ImageValidationError):
                 raise
-            raise ImageValidationError(f"Corrupted or malicious image payload: {str(e)}")
+            raise ImageValidationError(f"Corrupted or malicious image payload: {str(e)}") from e
 
     @classmethod
     async def sanitize_image(
         cls,
         raw_data: bytes,
         target_max_dim: int = 1536,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Asynchronously delegates image processing to worker thread.
         """
@@ -310,9 +261,6 @@ class ImageSanitizer:
 from app.domain.interfaces.image_storage import IImageStorageProvider
 
 
-# =====================================================================
-# 3. LOCAL FILE SYSTEM STORAGE & LRU QUOTA ENFORCER
-# =====================================================================
 class LocalStorageManager(IImageStorageProvider):
     """
     Manages local WebP files on VPS with date-partitioned paths and LRU eviction.
@@ -320,7 +268,7 @@ class LocalStorageManager(IImageStorageProvider):
 
     def __init__(
         self,
-        base_storage_dir: Optional[Path] = None,
+        base_storage_dir: Path | None = None,
         base_url: str = "/static/uploads",
         max_storage_mb: int = 1024,
     ) -> None:
@@ -336,10 +284,10 @@ class LocalStorageManager(IImageStorageProvider):
 
     async def save_sanitized_image(
         self,
-        sanitized_result: Dict[str, Any],
-        sub_dir: Optional[str] = None,
+        sanitized_result: dict[str, Any],
         is_ephemeral: bool = False,
-    ) -> Dict[str, Any]:
+        sub_dir: str | None = None,
+    ) -> dict[str, Any]:
         """
         Saves full-size WebP to disk partitioned by YYYY/MM.
         Returns complete metadata dictionary with local relative URLs.
@@ -353,15 +301,17 @@ class LocalStorageManager(IImageStorageProvider):
         main_filename = f"{image_id}.webp"
         main_path = (target_dir / main_filename).resolve()
 
-        # Path Traversal Check
         if not main_path.is_relative_to(self.storage_dir):
             raise VisionSecurityError("Path traversal anomaly detected")
 
-        # Async write to disk
         await asyncio.to_thread(main_path.write_bytes, sanitized_result["sanitized_bytes"])
 
-        # Check and enforce LRU Quota in background
-        asyncio.create_task(self.enforce_lru_quota())
+        # Quota is node-local maintenance: coalesce concurrent uploads and keep
+        # the operation lifecycle-tracked through application shutdown.
+        MaintenanceTaskSupervisor.schedule(
+            key=f"image-storage-quota:{self.storage_dir}",
+            operation=self.enforce_lru_quota,
+        )
 
         rel_main_url = f"{self.base_url}/{sub_dir_name}/{main_filename}"
 
@@ -395,16 +345,13 @@ class LocalStorageManager(IImageStorageProvider):
         """
         Scans storage directory and removes oldest files (LRU) when total usage >= 90% quota.
         """
-        try:
-            await asyncio.to_thread(self._enforce_lru_quota_sync)
-        except Exception as e:
-            log.warning("LRU image quota cleanup error", error=str(e))
+        await asyncio.to_thread(self._enforce_lru_quota_sync)
 
     def _enforce_lru_quota_sync(self) -> None:
         if not self.storage_dir.exists():
             return
 
-        all_files: List[Tuple[Path, float, int]] = []
+        all_files: list[tuple[Path, float, int]] = []
         total_bytes = 0
 
         for root, _, files in os.walk(self.storage_dir):
@@ -440,9 +387,6 @@ class LocalStorageManager(IImageStorageProvider):
 SecureImageStorage = LocalStorageManager
 
 
-# =====================================================================
-# 4. VISUAL PROMPT INJECTION (VPI) DEFENSE & SANDBOXING
-# =====================================================================
 class VisualPromptDefense:
     """
     Hardens Prompt structure to prevent Multimodal Visual Prompt Injections

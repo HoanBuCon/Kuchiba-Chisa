@@ -150,7 +150,7 @@ export async function execute(client, interaction, discordUser) {
   const interactionId = await repositories.interactions.createFromContext(interaction, {
     coreUserId: discordUser.core_user_id,
     commandName: data.name,
-    userMessage: question,
+    messageLength: question.length,
     metadata: { source: 'discord', command: data.name, images_count: images.length },
   });
 
@@ -164,6 +164,8 @@ export async function execute(client, interaction, discordUser) {
     if (isCommunityMode) {
       const recentMessages = await fetchRecentChannelMessages(interaction.channel, 15);
       result = await coreRagClient.askCommunity({
+        discordUserId: interaction.user.id,
+        messageId: interaction.id,
         channelId: interaction.channelId,
         guildId: interaction.guildId,
         channelName: interaction.channel?.name || 'general',
@@ -177,22 +179,25 @@ export async function execute(client, interaction, discordUser) {
       });
     } else {
       result = await coreRagClient.ask({
-        coreUserId: discordUser.core_user_id,
+        discordUserId: interaction.user.id,
+        guildId: interaction.guildId ?? null,
+        channelId: interaction.channelId ?? null,
         message: question,
         username: interaction.user.username,
         channelName: interaction.channel ? (interaction.channel.name || 'DM') : 'DM',
         guildName: interaction.guild ? interaction.guild.name : null,
         images,
         isEphemeralReference: false,
+        messageId: interaction.id,
       });
     }
 
     await repositories.interactions.markSuccess(interactionId, {
-      assistantMessage: result.response,
+      responseLength: result.response?.length ?? null,
       metadata: { emotions: result.emotions, source: 'core-rag' },
     });
 
-    await replyWithChunks(interaction, result.response, result.emotions, client, result.attachedImages);
+    await replyWithChunks(interaction, result.response, result.emotions, client, result.attachedImages, result.raw?.citations);
   } catch (error) {
     if (error.status === 429 && error.payload && error.payload.detail) {
       logger.warn({ userId: interaction.user.id, interactionId }, 'Discord /ask blocked by 429 user lock');
@@ -218,7 +223,7 @@ export async function execute(client, interaction, discordUser) {
 
 export async function executePrefix(client, message, question, discordUser, options = {}) {
   const { logger, rateLimiter, repositories, coreRagClient } = client.services;
-  const { images = [], isEphemeralReference = false } = options;
+  const { images = [], isEphemeralReference = false, reference = null } = options;
   const rateKey = `${message.author.id}:ask`;
   const rate = rateLimiter.allow(rateKey);
 
@@ -254,7 +259,7 @@ export async function executePrefix(client, message, question, discordUser, opti
   const interactionId = await repositories.interactions.createFromContext(message, {
     coreUserId: discordUser.core_user_id,
     commandName: `${client.services.prefixCommandRunner?.prefix || 'c!'}ask`,
-    userMessage: finalQuestion,
+    messageLength: finalQuestion.length,
     metadata: { source: 'discord', command: data.name, mode: 'prefix', images_count: images.length },
   });
 
@@ -268,6 +273,8 @@ export async function executePrefix(client, message, question, discordUser, opti
     if (isCommunityMode) {
       const recentMessages = await fetchRecentChannelMessages(message.channel, 15);
       result = await coreRagClient.askCommunity({
+        discordUserId: message.author.id,
+        messageId: message.id,
         channelId: message.channelId,
         guildId: message.guildId,
         channelName: message.channel?.name || 'general',
@@ -278,25 +285,30 @@ export async function executePrefix(client, message, question, discordUser, opti
         recentMessages,
         images,
         isEphemeralReference,
+        reference,
       });
     } else {
       result = await coreRagClient.ask({
-        coreUserId: discordUser.core_user_id,
+        discordUserId: message.author.id,
+        guildId: message.guildId ?? null,
+        channelId: message.channelId ?? null,
         message: finalQuestion,
         username: message.author.username,
         channelName: message.channel ? (message.channel.name || 'DM') : 'DM',
         guildName: message.guild ? message.guild.name : null,
         images,
         isEphemeralReference,
+        reference,
+        messageId: message.id,
       });
     }
 
     await repositories.interactions.markSuccess(interactionId, {
-      assistantMessage: result.response,
+      responseLength: result.response?.length ?? null,
       metadata: { emotions: result.emotions, source: 'core-rag', mode: 'prefix' },
     });
 
-    await replyWithChunks(message, result.response, result.emotions, client, result.attachedImages);
+    await replyWithChunks(message, result.response, result.emotions, client, result.attachedImages, result.raw?.citations);
   } catch (error) {
     if (error.status === 429 && error.payload && error.payload.detail) {
       logger.warn({ userId: message.author.id, interactionId }, 'Discord prefix ask blocked by 429 user lock');

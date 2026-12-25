@@ -1,20 +1,24 @@
 import asyncio
-import json
 import re
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Optional
 
-from app.domain.interfaces.llm_provider import BaseLLMAdapter, StructuredPrompt
+from app.domain.interfaces.llm_provider import (
+    BaseLLMAdapter,
+    LLMCallBudget,
+    LLMPurpose,
+    StructuredPrompt,
+)
 from app.shared.utils.logger import get_logger
 from app.shared.utils.query_cleaner import (
     clean_query_for_rag,
     enrich_query_with_entities,
-    has_coreference_markers,
     strip_platform_mentions,
 )
 
 log = get_logger(__name__)
 
 from dataclasses import dataclass
+
 
 @dataclass
 class RewriteResult:
@@ -58,7 +62,7 @@ REWRITE_SYSTEM_PROMPT = (
     "}"
 )
 
-REWRITE_SCHEMA: Dict[str, Any] = {
+REWRITE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "rewritten_query": {
@@ -128,16 +132,23 @@ class QueryRewriter:
         needs_llm_rewrite: bool = False,
         intent_hint: Optional[str] = None,
         timeout_seconds: float = RAGTuning.REWRITE_TIMEOUT_SECONDS,
+        call_budget: LLMCallBudget | None = None,
     ) -> RewriteResult:
         """
         Main rewrite method.
         Returns:
-            RewriteResult: (rewritten_query, method, needs_vector_search, needs_web_search, needs_image_retrieval, vision_sub_intent)
+            RewriteResult: rewritten query and retrieval-routing decisions.
         """
         # 1. Base cleaned query
         base_query = cleaned_query or clean_query_for_rag(user_message)
         if not base_query:
-            return RewriteResult(user_message, "FAST_PATH", False, False, False, "NONE")
+            return RewriteResult(
+                rewritten_query=user_message,
+                method="FAST_PATH",
+                needs_vector_search=False,
+                needs_web_search=False,
+                needs_image_retrieval=False,
+            )
 
         is_code = is_obvious_code_or_technical_query(user_message)
 
@@ -146,7 +157,13 @@ class QueryRewriter:
             enriched = enrich_query_with_entities(base_query, self.entity_resolver, intent_hint=intent_hint)
             # Default vector search to True for lore/memory unless it's obvious code
             needs_vec = not is_code
-            return RewriteResult(enriched, "FAST_PATH", needs_vec, False, False, "NONE")
+            return RewriteResult(
+                rewritten_query=enriched,
+                method="FAST_PATH",
+                needs_vector_search=needs_vec,
+                needs_web_search=False,
+                needs_image_retrieval=False,
+            )
 
         # 3. LLM Micro-Rewrite (DeepSeek V4 Flash) with context chaining or persona disambiguation
         # Strip platform tags (<@1512944169310748682>) so LLM receives clean user semantic context
@@ -165,12 +182,16 @@ class QueryRewriter:
             response_schema=REWRITE_SCHEMA,
             max_tokens=100,
             temperature=0.1,
+            purpose=LLMPurpose.QUERY_REWRITE,
+            call_budget=call_budget or LLMCallBudget(),
         )
 
         try:
-            from app.domain.context import llm_call_purpose
-            llm_call_purpose.set("micro_llm_query_rewrite")
-            log.info("Executing Micro LLM Rewrite", current=raw_user_query, prev_context=prev_clamped)
+            log.info(
+                "Executing Micro LLM Rewrite",
+                query_chars=len(raw_user_query or ""),
+                has_prev_context=bool(prev_clamped),
+            )
             resp = await asyncio.wait_for(
                 self.llm.generate(prompt),
                 timeout=timeout_seconds,

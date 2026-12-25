@@ -1,5 +1,4 @@
 import time
-from typing import List, Dict, Optional
 from app.domain.interfaces.vector_store import IVectorStore
 from app.domain.services.rag.base import ScoredMemory
 from app.domain.services.rag.reranker import HybridMemoryScorer
@@ -14,20 +13,20 @@ class MemoryRetriever:
     """
     Retrieves and ranks user memories from Qdrant using Hybrid Scoring.
     """
-    def __init__(self, vector_store: IVectorStore, scorer: Optional[HybridMemoryScorer] = None):
+    def __init__(self, vector_store: IVectorStore, scorer: HybridMemoryScorer | None = None):
         self.vector_store = vector_store
         self.scorer = scorer or HybridMemoryScorer()
 
     async def retrieve_memories(
         self,
         collection: str,
-        query_vector: List[float],
+        query_vector: list[float],
         user_id: str,
-        conversation_id: Optional[str] = None,
-        current_emotion: Dict[str, float] = None,
+        conversation_id: str | None = None,
+        current_emotion: dict[str, float] | None = None,
         limit: int = 15,
         top_k: int = RAGTuning.TOP_K
-    ) -> List[ScoredMemory]:
+    ) -> list[ScoredMemory]:
         try:
             candidates = await self.vector_store.search_by_user(
                 collection=collection,
@@ -38,7 +37,12 @@ class MemoryRetriever:
                 score_threshold=0.4
             )
         except Exception as e:
-            log.error("Failed to query user memories from Qdrant", user_id=user_id, conversation_id=conversation_id, error=str(e))
+            log.error(
+                "Failed to query user memories from Qdrant",
+                user_id=user_id,
+                conversation_id=conversation_id,
+                error_type=type(e).__name__,
+            )
             return []
 
         if not candidates:
@@ -50,6 +54,11 @@ class MemoryRetriever:
         for cand in candidates:
             payload = cand["payload"]
             similarity_score = cand["score"]
+            expires_at = payload.get("expires_at")
+            if isinstance(expires_at, int) and expires_at <= now:
+                # Expired records must not be rehydrated while asynchronous
+                # cleanup catches up; this preserves retention at read time.
+                continue
             
             # Adaptive Ebbinghaus Recency decay with importance modulation
             created_at = payload.get("created_at", now)
@@ -92,6 +101,7 @@ class MemoryRetriever:
                     memory_type=payload.get("memory_type", "fact"),
                     memory_tier=tier,
                     final_score=final_score,
+                    metadata=payload,
                     components={
                         "similarity": similarity_score,
                         "recency": recency_score,

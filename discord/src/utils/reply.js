@@ -1,6 +1,29 @@
 import { AttachmentBuilder } from 'discord.js';
-import path from 'node:path';
-import fs from 'node:fs';
+import { approvedAttachmentUrl } from '../security/attachmentManifest.js';
+import { buildSourcesEmbed } from './sources.js';
+
+const FENCE_LINE = /^\s{0,3}(```.*)$/;
+const FENCE_CLOSE = '```';
+const MIN_SPLIT_RATIO = 0.6;
+
+/** Returns the opening fence line still open after `text`, or null when balanced. */
+function openFenceAfter(text, openFence) {
+  let open = openFence;
+  for (const line of text.split('\n')) {
+    const match = FENCE_LINE.exec(line);
+    if (!match) continue;
+    open = open ? null : match[1].trim();
+  }
+  return open;
+}
+
+function findSplitIndex(text, limit) {
+  const minIndex = Math.floor(limit * MIN_SPLIT_RATIO);
+  let splitIndex = text.lastIndexOf('\n', limit);
+  if (splitIndex < minIndex) splitIndex = text.lastIndexOf(' ', limit);
+  if (splitIndex < minIndex) splitIndex = limit;
+  return splitIndex;
+}
 
 export function splitDiscordMessage(text, maxLength = 1900) {
   if (!text || text.length <= maxLength) {
@@ -9,24 +32,42 @@ export function splitDiscordMessage(text, maxLength = 1900) {
 
   const chunks = [];
   let remaining = text;
+  let openFence = null;
 
-  while (remaining.length > maxLength) {
-    let splitIndex = remaining.lastIndexOf('\n', maxLength);
-    if (splitIndex < Math.floor(maxLength * 0.6)) {
-      splitIndex = remaining.lastIndexOf(' ', maxLength);
-    }
-    if (splitIndex < Math.floor(maxLength * 0.6)) {
-      splitIndex = maxLength;
+  while (remaining) {
+    const prefix = openFence ? `${openFence}\n` : '';
+    if (prefix.length + remaining.length <= maxLength) {
+      chunks.push(prefix + remaining);
+      break;
     }
 
-    chunks.push(remaining.slice(0, splitIndex).trim());
-    remaining = remaining.slice(splitIndex).trim();
+    // Reserve room for the fence we may have to close at the end of this chunk.
+    const budget = maxLength - prefix.length - FENCE_CLOSE.length - 1;
+    const splitIndex = findSplitIndex(remaining, Math.max(budget, 1));
+    const body = remaining.slice(0, splitIndex).trimEnd();
+    const stillOpen = openFenceAfter(body, openFence);
+
+    chunks.push(prefix + body + (stillOpen ? `\n${FENCE_CLOSE}` : ''));
+    openFence = stillOpen;
+    // Drop only the separator, so indentation of the next code line survives.
+    remaining = remaining.slice(splitIndex).replace(/^[\n ]/, '');
   }
 
-  if (remaining) {
-    chunks.push(remaining);
-  }
+  return chunks.filter(Boolean);
+}
 
+/** Splits the answer only, keeping the footer in one piece on the last chunk or alone. */
+export function splitWithFooter(answer, footer, maxLength = 1900) {
+  const chunks = splitDiscordMessage(answer, maxLength);
+  if (!footer) return chunks;
+
+  const last = chunks.pop() ?? '';
+  const joined = last ? `${last}\n\n${footer}` : footer;
+  if (joined.length <= maxLength) {
+    chunks.push(joined);
+  } else {
+    chunks.push(last, footer);
+  }
   return chunks.filter(Boolean);
 }
 
@@ -130,7 +171,7 @@ export function getEmotionStatusSummary(emotions = {}) {
 
   // 2. Quan Hệ Bền Vững Đỉnh Cao (Tier A5 / T5)
   if (attachment >= 0.88 && trust >= 0.90 && irritation < 0.25 && sadness < 0.35) {
-    return '💍 Chisa xem Senpai là lý do tồn tại duy nhất, gắn kết trọn đời không thể tách rời.';
+    return '💍 Chisa thương và tin Senpai trọn vẹn, ở bên Senpai là lúc em thấy bình yên nhất.';
   }
 
   // 3. Trạng thái Tiêu cực & Cảnh báo phòng thủ (Chặn triệt để - Không để lọt nhãn chill khi nổi giận)
@@ -192,8 +233,9 @@ export function getEmotionStatusSummary(emotions = {}) {
   return '🍃 Chisa ở trạng thái Kuudere điềm tĩnh, ấm áp và quan tâm Senpai một cách tinh tế.';
 }
 
-export function formatCoreResponse(responseText, emotions, client) {
-  const lines = [responseText?.trim() ?? ''];
+export function formatCoreResponseParts(responseText, emotions, client) {
+  const answer = responseText?.trim() ?? '';
+  let footer = '';
 
   if (emotions && typeof emotions === 'object') {
     const emotionLines = [];
@@ -226,16 +268,18 @@ export function formatCoreResponse(responseText, emotions, client) {
 
     if (emotionLines.length > 0) {
       const summaryText = getEmotionStatusSummary(emotions);
-      lines.push('');
-      lines.push('**[Trạng thái Cảm xúc]**');
-      lines.push('```');
-      lines.push(emotionLines.join('\n'));
-      lines.push('```');
-      lines.push(`*${summaryText}*`);
+      // Blockquote instead of a code fence so custom emojis render and nothing can split open.
+      const quoted = emotionLines.map((line) => `> ${line}`).join('\n');
+      footer = `**[Trạng thái Cảm xúc]**\n${quoted}\n*${summaryText}*`;
     }
   }
 
-  return lines.join('\n');
+  return { answer, footer };
+}
+
+export function formatCoreResponse(responseText, emotions, client) {
+  const { answer, footer } = formatCoreResponseParts(responseText, emotions, client);
+  return footer ? `${answer}\n\n${footer}` : answer;
 }
 
 export async function resolveMentionsInGuild(guild, text) {
@@ -287,50 +331,38 @@ export async function resolveMentionsInGuild(guild, text) {
   return resolvedText;
 }
 
-export async function replyWithChunks(context, text, emotions, client, attachedImages = []) {
+export async function replyWithChunks(context, text, emotions, client, attachedImages = [], citations = []) {
   const isInteraction = typeof context.editReply === 'function';
   const guild = context.guild || null;
 
   // Proactively resolve @mentions to real Discord <@UserID> tags when in a server guild
   const resolvedText = guild ? await resolveMentionsInGuild(guild, text) : text;
 
-  const formatted = formatCoreResponse(resolvedText, emotions, client);
-  const chunks = splitDiscordMessage(formatted, client.services?.config?.reply?.maxChars ?? 1900);
+  const { answer, footer } = formatCoreResponseParts(resolvedText, emotions, client);
+  const chunks = splitWithFooter(answer, footer, client.services?.config?.reply?.maxChars ?? 1900);
 
-  // Build Discord attachments if Chisa retrieved images from memory
+  // Build Discord attachments only from Core-issued evidence manifests.
   const files = [];
   if (Array.isArray(attachedImages) && attachedImages.length > 0) {
-    for (const imgUrlOrPath of attachedImages) {
+    for (const attachment of attachedImages) {
       try {
-        if (typeof imgUrlOrPath === 'string' && imgUrlOrPath.trim()) {
-          if (imgUrlOrPath.startsWith('http://') || imgUrlOrPath.startsWith('https://')) {
-            files.push(new AttachmentBuilder(imgUrlOrPath));
-          } else {
-            // Local file path resolution
-            const relPath = imgUrlOrPath.startsWith('/') ? imgUrlOrPath.slice(1) : imgUrlOrPath;
-            const candidatePaths = [
-              path.resolve(process.cwd(), relPath),
-              path.resolve(process.cwd(), '..', relPath),
-              path.resolve(process.cwd(), 'app', relPath),
-              path.resolve(process.cwd(), '..', 'app', relPath),
-            ];
-            let found = null;
-            for (const p of candidatePaths) {
-              if (fs.existsSync(p)) {
-                found = p;
-                break;
-              }
-            }
-            if (found) {
-              files.push(new AttachmentBuilder(found));
-            } else if (client.services?.coreRagClient?.baseUrl) {
-              const fullUrl = `${client.services.coreRagClient.baseUrl.replace(/\/$/, '')}/${relPath}`;
-              files.push(new AttachmentBuilder(fullUrl));
-            }
-          }
+        const approvedUrl = approvedAttachmentUrl(
+          attachment,
+          client.services?.coreRagClient?.baseUrl ?? '',
+        );
+        if (approvedUrl) {
+          files.push(new AttachmentBuilder(approvedUrl));
+        } else {
+          client.services?.logger?.warn(
+            { attachmentId: attachment?.attachment_id },
+            'Rejected non-approved attachment manifest',
+          );
         }
       } catch (attErr) {
-        client.services?.logger?.warn({ err: attErr, image: imgUrlOrPath }, 'Failed to create AttachmentBuilder for image');
+        client.services?.logger?.warn(
+          { err: attErr, attachmentId: attachment?.attachment_id },
+          'Failed to create AttachmentBuilder for approved manifest',
+        );
       }
     }
   }
@@ -343,21 +375,26 @@ export async function replyWithChunks(context, text, emotions, client, attachedI
     firstMessageOptions.files = files;
   }
 
+  // Sources close the answer, so the embed rides on the last message only.
+  const sourcesEmbed = buildSourcesEmbed(citations);
+  const lastIndex = Math.max(chunks.length - 1, 0);
+  const withSources = (options, i) => (sourcesEmbed && i === lastIndex ? { ...options, embeds: [sourcesEmbed] } : options);
+
   if (isInteraction) {
-    await context.editReply(firstMessageOptions);
+    await context.editReply(withSources(firstMessageOptions, 0));
     for (let i = 1; i < chunks.length; i += 1) {
-      await context.followUp({
+      await context.followUp(withSources({
         content: chunks[i],
         allowedMentions: { parse: ['users'] }
-      });
+      }, i));
     }
   } else {
-    await context.reply(firstMessageOptions);
+    await context.reply(withSources(firstMessageOptions, 0));
     for (let i = 1; i < chunks.length; i += 1) {
-      await context.channel.send({
+      await context.channel.send(withSources({
         content: chunks[i],
         allowedMentions: { parse: ['users'] }
-      });
+      }, i));
     }
   }
 }

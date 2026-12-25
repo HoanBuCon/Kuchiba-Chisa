@@ -44,10 +44,16 @@ class IntentClassifier:
         "vui", "quá", "đi", "nhỉ", "nhở", "thật", "luôn", "nha", "nhé", "nè", "nhen",
         "hén", "đấy", "đó", "lắm", "ghê", "em", "anh", "chisa", "chía", "senpai", "bé", "bạn",
         "yêu", "thương", "nhớ", "quý", "ghét", "thích", "iu", "iêu", "xinh", "cute", "ngoan",
-        "dễ", "thương", "dễ thương", "đáng", "yêu", "đáng yêu", "tuyệt", "vời", "tuyệt vời",
+        "dễ", "dễ thương", "đáng", "đáng yêu", "tuyệt", "vời", "tuyệt vời",
         "mất", "thôi", "rồi", "nào", "hả", "nữa", "buổi", "sáng", "tối", "chiều", "đẹp", "xinh đẹp",
         "nhiều", "hết", "sức"
     }
+
+    # A first-person disclosure can become a consented memory candidate downstream.
+    # It must not be discarded by the small-talk semantic shortcut before typed routing.
+    _PERSONAL_DISCLOSURE_PATTERN = re.compile(
+        r"\b(?:tôi|mình|tớ|anh|chị)\s+(?:đang|vừa|đã|sẽ|có)\b", re.IGNORECASE
+    )
 
     # Small talk regex patterns for greetings + pronouns + affection combinations
     _SMALL_TALK_PATTERNS = [
@@ -222,6 +228,9 @@ class IntentClassifier:
         }
         if any(iw in msg_lower for iw in info_words):
             return True, "Interrogative / Knowledge / Search marker detected"
+
+        if cls._PERSONAL_DISCLOSURE_PATTERN.search(msg_clean):
+            return True, "First-person disclosure requires downstream typed routing"
 
         # Guard 3: Known Wiki / Game Lore Entities (trừ persona bot)
         if entity_resolver:

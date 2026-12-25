@@ -1,13 +1,18 @@
-from typing import Any, List, Dict, Tuple, Optional
 import asyncio
-import re
-from app.domain.interfaces.session import IDbSession
-from app.domain.interfaces.llm_provider import BaseLLMAdapter, StructuredPrompt
+from typing import Any
+
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
+from app.domain.interfaces.llm_provider import (
+    BaseLLMAdapter,
+    LLMCallBudget,
+    LLMPurpose,
+    StructuredPrompt,
+)
+from app.domain.interfaces.session import IDbSession
 from app.shared.utils.logger import get_logger
-from app.domain.interfaces.tracker import IPipelineTracker
 
 log = get_logger(__name__)
+
 
 class ThinkingLoopAgent:
     """
@@ -15,12 +20,11 @@ class ThinkingLoopAgent:
     Web (DuckDuckGo/Tavily/Serper), or Hybrid for missing information,
     acting as the Loop Thinking component of the RAG pipeline.
     """
+
     def __init__(
         self,
-        pipeline_tracker: IPipelineTracker,
-        lore_retriever: Optional[Any] = None,
+        lore_retriever: Any | None = None,
     ):
-        self.pipeline_tracker = pipeline_tracker
         self.lore_retriever = lore_retriever
 
     async def run(
@@ -28,16 +32,17 @@ class ThinkingLoopAgent:
         session: IDbSession,
         user_id: str,
         user_message: str,
-        history: List[Dict[str, str]],
+        history: list[dict[str, str]],
         initial_context: str,
         llm: BaseLLMAdapter,
         embedder: IEmbeddingProvider,
         web_search_tool: Any,
-        initial_search_query: str = None,
+        initial_search_query: str | None = None,
         initial_extracted_facts: str = "",
-        lore_retriever: Optional[Any] = None,
+        lore_retriever: Any | None = None,
         initial_search_target: str = "web",
-    ) -> Tuple[str, List[Dict[str, Any]]]:
+        call_budget: LLMCallBudget | None = None,
+    ) -> tuple[str, list[dict[str, Any]]]:
         from app.config.settings import settings
 
         try:
@@ -55,11 +60,15 @@ class ThinkingLoopAgent:
                     initial_extracted_facts=initial_extracted_facts,
                     lore_retriever=lore_retriever or self.lore_retriever,
                     initial_search_target=initial_search_target,
+                    call_budget=call_budget,
                 ),
-                timeout=float(settings.THINKING_LOOP_TIMEOUT)
+                timeout=float(settings.THINKING_LOOP_TIMEOUT),
             )
-        except asyncio.TimeoutError:
-            log.warning("Thinking loop global timeout reached, returning accumulated context", user_message=user_message)
+        except TimeoutError:
+            log.warning(
+                "Thinking loop global timeout reached, returning accumulated context",
+                message_chars=len(user_message or ""),
+            )
             return initial_context, []
 
     async def _execute_adaptive_search(
@@ -69,16 +78,16 @@ class ThinkingLoopAgent:
         session: IDbSession,
         user_id: str,
         llm: BaseLLMAdapter,
-        embedder: Optional[IEmbeddingProvider],
+        embedder: IEmbeddingProvider | None,
         web_search_tool: Any,
-        history: List[Dict[str, str]],
-        lore_retriever: Optional[Any] = None,
-    ) -> Tuple[str, Dict[str, Any]]:
+        history: list[dict[str, str]],
+        lore_retriever: Any | None = None,
+    ) -> tuple[str, dict[str, Any]]:
         """
         Executes adaptive search according to the target (vector, web, or both).
         """
         results = []
-        details: Dict[str, Any] = {
+        details: dict[str, Any] = {
             "search_target": search_target,
             "search_query": search_query,
             "vector_results": [],
@@ -90,7 +99,10 @@ class ThinkingLoopAgent:
         # 1. Vector Lore Search
         if search_target in ("vector", "both") and lore_retriever and embedder:
             try:
-                log.info("Thinking loop executing Vector Search retry", query=search_query)
+                log.info(
+                    "Thinking loop executing Vector Search retry",
+                    query_chars=len(search_query or ""),
+                )
                 query_vector = await embedder.embed_text(search_query, prefix="query: ")
                 for collection in ["character_lore", "world_lore", "story_lore"]:
                     lore_res = await lore_retriever.retrieve_lore_parent_child(
@@ -112,19 +124,16 @@ class ThinkingLoopAgent:
                             score = 0.5
                             meta = {}
                         results.append(f"[LORE ({collection})] (score={score:.2f}):\n{text}")
-                        details["vector_results"].append({
-                            "text": text,
-                            "score": score,
-                            "collection": collection,
-                            "meta": meta
-                        })
+                        details["vector_results"].append(
+                            {"text": text, "score": score, "collection": collection, "meta": meta}
+                        )
             except Exception as ve:
                 log.warning("Vector search in thinking loop failed", error=str(ve))
 
         # 2. Web Search
         if search_target in ("web", "both") and web_search_tool:
             try:
-                log.info("Thinking loop executing Web Search", query=search_query)
+                log.info("Thinking loop executing Web Search", query_chars=len(search_query or ""))
                 web_res = await web_search_tool.execute(
                     session=session,
                     user_id=user_id,
@@ -152,18 +161,22 @@ class ThinkingLoopAgent:
         session: IDbSession,
         user_id: str,
         user_message: str,
-        history: List[Dict[str, str]],
+        history: list[dict[str, str]],
         initial_context: str,
         llm: BaseLLMAdapter,
         embedder: IEmbeddingProvider,
         web_search_tool: Any,
-        initial_search_query: str = None,
+        initial_search_query: str | None = None,
         initial_extracted_facts: str = "",
-        lore_retriever: Optional[Any] = None,
+        lore_retriever: Any | None = None,
         initial_search_target: str = "web",
-    ) -> Tuple[str, List[Dict[str, Any]]]:
-        log.info("Activating Loop Thinking Agent for user query", user_message=user_message)
-        
+        call_budget: LLMCallBudget | None = None,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        log.info(
+            "Activating Loop Thinking Agent for user query",
+            message_chars=len(user_message or ""),
+        )
+
         # Format history for the model
         history_lines = []
         for msg in history[-6:]:
@@ -174,13 +187,35 @@ class ThinkingLoopAgent:
 
         current_context = initial_context
         max_cycles = 2
-        thinking_steps = []
+        thinking_steps: list[dict[str, Any]] = []
 
         for i in range(1, max_cycles + 1):
             log.info("Starting thinking loop cycle", cycle=i)
-            
+
+            if i > 1 and call_budget is not None and call_budget.remaining_calls <= 1:
+                thinking_steps.append(
+                    {
+                        "cycle": i,
+                        "thinking": "Reserved the remaining provider call for final generation.",
+                        "has_enough_info": True,
+                        "search_query": "",
+                        "search_target": initial_search_target or "web",
+                        "distilled_facts": "",
+                        "search_result": "No further search needed.",
+                    }
+                )
+                log.info(
+                    "Stopping thinking loop to preserve final-generation call budget",
+                    cycle=i,
+                    remaining_calls=call_budget.remaining_calls,
+                )
+                break
+
             if i == 1 and initial_search_query and initial_search_query.strip():
-                log.info("Bypassing Cycle 1 LLM query extraction using assessor query", query=initial_search_query)
+                log.info(
+                    "Bypassing Cycle 1 LLM query extraction using assessor query",
+                    query_chars=len(initial_search_query or ""),
+                )
                 thinking = "ContextAssessor has already evaluated the initial context as unaligned and generated a targeted search query."
                 has_enough_info = False
                 search_query = initial_search_query.strip()
@@ -188,7 +223,6 @@ class ThinkingLoopAgent:
                 distilled_facts = initial_extracted_facts or ""
             else:
                 is_reasoning_cycle = False
-                use_deep_thinking = False
 
                 system_prompt = (
                     "You are an Adaptive Loop Thinking Agent for Kuchiba Chisa (Wuthering Waves).\n"
@@ -230,7 +264,7 @@ class ThinkingLoopAgent:
                 else:
                     user_prompt = (
                         f"[Conversation History]:\n{history_str}\n\n"
-                        f"[User Question]: \"{user_message}\"\n\n"
+                        f'[User Question]: "{user_message}"\n\n'
                         f"[Current Context]:\n{current_context}"
                     )
 
@@ -240,15 +274,21 @@ class ThinkingLoopAgent:
                     "search_target": {
                         "type": "string",
                         "enum": ["web", "vector", "both"],
-                        "description": "Nguồn tìm kiếm tiếp theo: 'vector' = Qdrant game lore DB, 'web' = Internet search, 'both' = cả hai."
+                        "description": (
+                            "Nguồn tìm kiếm tiếp theo: 'vector' = Qdrant game lore DB, "
+                            "'web' = Internet search, 'both' = cả hai."
+                        ),
                     },
                     "distilled_facts": {
                         "type": "string",
-                        "description": "Tóm tắt dữ kiện quan trọng từ context hiện tại (giữ nguyên 100% số liệu, tên riêng, ngày tháng, công thức)"
-                    }
+                        "description": (
+                            "Tóm tắt dữ kiện quan trọng từ context hiện tại "
+                            "(giữ nguyên 100% số liệu, tên riêng, ngày tháng, công thức)"
+                        ),
+                    },
                 }
                 required_fields = ["has_enough_info"]
-                
+
                 if is_reasoning_cycle:
                     schema_properties["thinking"] = {"type": "string"}
                     required_fields.append("thinking")
@@ -256,7 +296,7 @@ class ThinkingLoopAgent:
                 schema = {
                     "type": "object",
                     "properties": schema_properties,
-                    "required": required_fields
+                    "required": required_fields,
                 }
 
                 prompt = StructuredPrompt(
@@ -266,22 +306,22 @@ class ThinkingLoopAgent:
                     response_schema=schema,
                     retrieved_memories=[],
                     retrieved_lore=[],
-                    rag_decisions={"use_deep_thinking": False}
+                    rag_decisions={"use_deep_thinking": False},
+                    purpose=LLMPurpose.THINKING_LOOP,
+                    call_budget=call_budget or LLMCallBudget(),
                 )
 
             try:
                 # Only execute LLM call if not bypassed
                 if not (i == 1 and initial_search_query and initial_search_query.strip()):
-                    from app.domain.context import llm_call_purpose
-                    llm_call_purpose.set(f"thinking_loop_cycle_{i}")
                     response = await llm.generate(prompt)
                     parsed = response.parsed or {}
                     reasoning_content = getattr(response, "reasoning_content", None)
                     thinking = reasoning_content or parsed.get("thinking", "")
-                    
+
                     if not is_reasoning_cycle and not thinking:
                         thinking = f"Bypassed thinking for cycle {i} to save tokens."
-                        
+
                     has_enough_info = parsed.get("has_enough_info", False)
                     search_query = (parsed.get("search_query") or "").strip()
                     search_target = parsed.get("search_target") or "web"
@@ -294,33 +334,24 @@ class ThinkingLoopAgent:
                 if context_is_empty and not has_enough_info and not search_query:
                     search_query = user_message.strip()
 
-                log.info("Thinking cycle evaluated", cycle=i, has_enough_info=has_enough_info, search_query=search_query, search_target=search_target)
+                log.info(
+                    "Thinking cycle evaluated",
+                    cycle=i,
+                    has_enough_info=has_enough_info,
+                    has_search_query=bool(search_query),
+                    search_target=search_target,
+                )
 
                 if has_enough_info or not search_query:
-                    thinking_steps.append({
-                        "cycle": i,
-                        "thinking": thinking,
-                        "has_enough_info": True,
-                        "search_query": "",
-                        "search_target": search_target,
-                        "distilled_facts": distilled_facts,
-                        "search_result": "No further search needed."
-                    })
-                    self.pipeline_tracker.add_step(
-                        name=f"thinking_loop_cycle_{i}",
-                        stage_id="stage_5_rag",
-                        depth=1,
-                        category="llm_inference",
-                        title=f"5.3.{i} [THINKING] Vòng lặp Loop Thinking Cycle {i}",
-                        subtitle="✓ Đã thu thập đủ thông tin (Dừng vòng lặp)",
-                        data={
+                    thinking_steps.append(
+                        {
+                            "cycle": i,
                             "thinking": thinking,
                             "has_enough_info": True,
                             "search_query": "",
                             "search_target": search_target,
                             "distilled_facts": distilled_facts,
                             "search_result": "No further search needed.",
-                            "input_context": current_context
                         }
                     )
                     break
@@ -338,8 +369,6 @@ class ThinkingLoopAgent:
                     lore_retriever=lore_retriever,
                 )
 
-                context_before_search = current_context
-
                 # Append to current context
                 current_context += f"\n\n[Thinking Cycle {i} ({search_target.upper()}) Reasoning]:\n{thinking}\n[Thinking Cycle {i} Results for '{search_query}']:\n{search_result_text}"
 
@@ -355,60 +384,6 @@ class ThinkingLoopAgent:
                 }
                 thinking_steps.append(step_data)
 
-                # ── Real-time step logging for Inspector / Visualizer ──
-                self.pipeline_tracker.add_step(
-                    name=f"thinking_loop_cycle_{i}",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="llm_inference",
-                    title=f"5.3.{i} [THINKING] Vòng lặp Loop Thinking Cycle {i}",
-                    subtitle=f"Đang tìm kiếm ({search_target.upper()}): \"{search_query[:24]}...\"",
-                    data={
-                        "thinking": thinking,
-                        "has_enough_info": False,
-                        "search_query": search_query,
-                        "search_target": search_target,
-                        "distilled_facts": distilled_facts,
-                        "search_result": search_result_text,
-                        "input_context": context_before_search
-                    }
-                )
-
-                # Sub-node for Vector Lore Retrieval (5.3.i.1)
-                if search_target in ("vector", "both") and search_details.get("vector_results"):
-                    self.pipeline_tracker.add_step(
-                        name="lore_retrieval",
-                        stage_id="stage_5_rag",
-                        depth=2,
-                        category="retrieval",
-                        title=f"5.3.{i}.1 [VECTOR] Qdrant Lore Retrieval",
-                        subtitle=f"\"{search_query[:24]}...\" ({len(search_details.get('vector_results', []))} chunks)",
-                        data={
-                            "query": search_query,
-                            "source": f"thinking_loop_cycle_{i}",
-                            "chunks_count": len(search_details.get("vector_results", [])),
-                            "chunks": search_details.get("vector_results", []),
-                        }
-                    )
-
-                # Sub-node for Web Search (5.3.i.1 or 5.3.i.2)
-                if search_target in ("web", "both") and search_details.get("web_results"):
-                    from app.domain.services.tools.web_search import web_search_trace_payload
-                    web_sub_idx = "2" if (search_target == "both" and search_details.get("vector_results")) else "1"
-                    self.pipeline_tracker.add_step(
-                        name="web_search",
-                        stage_id="stage_5_rag",
-                        depth=2,
-                        category="tool_execution",
-                        title=f"5.3.{i}.{web_sub_idx} [TOOL] DuckDuckGo Search & Crawler",
-                        subtitle=f"\"{search_query[:24]}...\" ({len(search_details.get('snippets', []))} snippets)",
-                        data=web_search_trace_payload(
-                            search_details["web_results"],
-                            source=f"thinking_loop_cycle_{i}",
-                            original_message=search_query,
-                        ),
-                    )
-
                 # ── AUTO-SATISFY: Skip Cycle 2 LLM if Cycle 1 search returned valid results ──
                 snippets = search_details.get("snippets") or []
                 vector_hits = search_details.get("vector_results") or []
@@ -416,7 +391,7 @@ class ThinkingLoopAgent:
                 vector_success = len(vector_hits) >= 1
 
                 if search_target == "both":
-                    is_satisfied = (web_success and vector_success)
+                    is_satisfied = web_success and vector_success
                     satisfied_reason = (
                         f"Tìm kiếm Hybrid Cycle 1 trả về {len(vector_hits)} vector chunks và {len(snippets)} web snippets. "
                         "Đầy đủ cả 2 nguồn tri thức ➔ Tự động chuyển sang Prompt Build."
@@ -435,36 +410,25 @@ class ThinkingLoopAgent:
                     )
 
                 if i == 1 and is_satisfied:
-                    log.info("Auto-satisfying after Cycle 1 search", reason=satisfied_reason)
-                    self.pipeline_tracker.add_step(
-                        name="thinking_loop_auto_satisfy",
-                        stage_id="stage_5_rag",
-                        depth=1,
-                        category="decision",
-                        title="5.3.2 [AUTO-SATISFY] Tự động Thỏa mãn Dữ liệu",
-                        subtitle="Đã đủ dữ liệu ➔ Bỏ qua Cycle 2",
-                        data={
-                            "cycle": 1,
-                            "auto_satisfied": True,
-                            "search_target": search_target,
-                            "snippet_count": len(snippets),
-                            "vector_count": len(vector_hits),
-                            "reason": satisfied_reason
-                        }
+                    log.info(
+                        "Auto-satisfying after Cycle 1 search",
+                        has_reason=bool(satisfied_reason),
                     )
                     break
 
             except Exception as e:
                 log.error("Error in thinking loop cycle", cycle=i, error=str(e))
-                thinking_steps.append({
-                    "cycle": i,
-                    "thinking": f"Error occurred: {str(e)}",
-                    "has_enough_info": True,
-                    "search_query": "",
-                    "search_target": "none",
-                    "distilled_facts": "",
-                    "search_result": ""
-                })
+                thinking_steps.append(
+                    {
+                        "cycle": i,
+                        "thinking": f"Error occurred: {str(e)}",
+                        "has_enough_info": True,
+                        "search_query": "",
+                        "search_target": "none",
+                        "distilled_facts": "",
+                        "search_result": "",
+                    }
+                )
                 break
 
         return current_context, thinking_steps

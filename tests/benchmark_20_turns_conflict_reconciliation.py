@@ -35,7 +35,6 @@ from app.infrastructure.database.engine import AsyncSessionFactory
 from app.infrastructure.database.repositories.conversation_repository import SqlAlchemyConversationRepository
 from app.infrastructure.database.repositories.user_repository import SqlAlchemyUserRepository
 from app.shared.utils.user_identity import normalize_user_id
-from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
 
 # 20 Curated Conflict Benchmark Test Cases
 BENCHMARK_20_TURNS = [
@@ -210,13 +209,6 @@ async def run_20_turns_benchmark():
         print(f"🎯 Kỳ vọng : {expected}")
 
         t0 = time.time()
-        pipeline_tracker.start_trace(
-            user_id=test_user_id,
-            message=msg,
-            pipeline="ChatPipeline",
-            source="benchmark"
-        )
-
         async with AsyncSessionFactory() as session:
             reply_text, emotions = await chat_engine.chat(
                 session=session,

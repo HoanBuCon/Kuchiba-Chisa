@@ -34,16 +34,16 @@ def test_ambient_mood_manager_exponential_decay():
     assert decay_0["joy"] == 0.90
 
     # At t = 1800s (1 half-life = 30 minutes), mood should be halfway to Kuudere baseline
-    # Sadness baseline is 0.10. Initial was 0.80. Halfway is 0.10 + (0.80 - 0.10) * 0.5 = 0.45
+    # Sadness baseline is 0.0. Initial was 0.80. Halfway is 0.80 * 0.5 = 0.40
     decay_30min = AmbientMoodManager.calculate_decay(initial_stored, current_time=now + 1800.0)
-    assert pytest.approx(decay_30min["sadness"], abs=0.01) == 0.45
+    assert pytest.approx(decay_30min["sadness"], abs=0.01) == 0.40
     # Comfort baseline is 0.50. Initial was 0.10. Halfway is 0.50 + (0.10 - 0.50) * 0.5 = 0.30
     assert pytest.approx(decay_30min["comfort"], abs=0.01) == 0.30
 
     # At t = 18000s (~5 hours), mood should have returned 99% to Kuudere baseline
     decay_long = AmbientMoodManager.calculate_decay(initial_stored, current_time=now + 18000.0)
-    assert pytest.approx(decay_long["sadness"], abs=0.01) == 0.10
-    assert pytest.approx(decay_long["joy"], abs=0.01) == 0.40
+    assert pytest.approx(decay_long["sadness"], abs=0.01) == 0.0
+    assert pytest.approx(decay_long["joy"], abs=0.01) == 0.15
     assert pytest.approx(decay_long["comfort"], abs=0.01) == 0.50
 
 
@@ -101,14 +101,24 @@ async def test_holistic_multi_user_server_emotion_resonance():
 
     mock_cache.get_json = AsyncMock(side_effect=mock_get_json)
     mock_cache.set_json = AsyncMock(side_effect=mock_set_json)
+    mock_cache.get = AsyncMock(return_value=None)
 
     engine = EmotionEngine()
 
     # Step 1: User A (Provocateur) interacts with rude/hostile sentiment
     user_a_uuid = uuid4()
-    emotion_a = EmotionState(user_id=user_a_uuid, trust=0.40, attachment=0.05, sadness=0.05, irritation=0.10)
+    emotion_a = EmotionState(
+        user_id=user_a_uuid,
+        trust=0.40,
+        attachment=0.05,
+        sadness=0.05,
+        irritation=0.10,
+    )
     mock_emotion_repo = MagicMock()
     mock_emotion_repo.update_emotion = AsyncMock()
+    mock_emotion_repo.apply_mutation = AsyncMock(
+        side_effect=lambda _user_id, _mutation, **_: emotion_a
+    )
 
     update_stage = EmotionUpdateStage(
         emotion_engine=engine,
@@ -136,9 +146,10 @@ async def test_holistic_multi_user_server_emotion_resonance():
 
     await update_stage.process(context_a)
 
-    # Server ambient cache now holds the elevated irritation from User A's interaction
-    assert f"chisa:guild:{server_id}:ambient_mood" in cache_store
-    server_ambient = cache_store[f"chisa:guild:{server_id}:ambient_mood"]
+    # The pipeline no longer writes shared Redis state before its database commit.
+    assert f"chisa:guild:{server_id}:ambient_mood" not in cache_store
+    server_ambient = AmbientMoodManager.extract_ambient_snapshot(context_a.emotion)
+    cache_store[f"chisa:guild:{server_id}:ambient_mood"] = server_ambient
     assert server_ambient["irritation"] >= 0.40
     assert server_ambient["comfort"] <= 0.30
 
@@ -186,10 +197,11 @@ async def test_holistic_multi_user_server_emotion_resonance():
     # But Chisa's ambient irritation is reflected from the server atmosphere
     assert result_context_b.emotion.irritation >= 0.40
 
-    # StateManager automatically activates Affectionate Pout with Senpai!
+    # A high-irritation server ambient state cannot be reclassified as an affectionate dyad.
+    # The personal relationship remains intact, but the response mood stays guarded/playful.
     dyad_b = StateManager.get_emotional_dyad(result_context_b.emotion)
-    assert dyad_b is not None
-    assert dyad_b[0] == "Affectionate Pout"
+    assert dyad_b is None
+    assert StateManager.get_mood(result_context_b.emotion) == "Playful Pout"
 
     # Step 3: User C (Stranger with low trust = 0.20) enters
     user_c_uuid = uuid4()

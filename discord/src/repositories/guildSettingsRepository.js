@@ -21,12 +21,15 @@ export class GuildSettingsRepository {
     );
   }
 
-  async disableAllChannels(guildId) {
-    await this.pool.query(
+  // Returns the removed channel IDs so the caller can evict its cache and notify each channel.
+  async disableAllChisaChannels(guildId) {
+    const res = await this.pool.query(
       `DELETE FROM guild_settings
-       WHERE discord_guild_id = $1`,
+       WHERE discord_guild_id = $1
+       RETURNING chisa_channel_id`,
       [guildId]
     );
+    return res.rows.map((row) => row.chisa_channel_id);
   }
 
   async getAllSettings() {
@@ -35,13 +38,6 @@ export class GuildSettingsRepository {
   }
 
   async setClearCutoff(guildId, timestampMs) {
-    await this.pool.query(
-      `CREATE TABLE IF NOT EXISTS guild_clear_cutoffs (
-         discord_guild_id TEXT PRIMARY KEY,
-         cleared_at BIGINT NOT NULL,
-         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-       )`
-    );
     await this.pool.query(
       `INSERT INTO guild_clear_cutoffs (discord_guild_id, cleared_at, updated_at)
        VALUES ($1, $2, NOW())
@@ -52,13 +48,6 @@ export class GuildSettingsRepository {
   }
 
   async getAllClearCutoffs() {
-    await this.pool.query(
-      `CREATE TABLE IF NOT EXISTS guild_clear_cutoffs (
-         discord_guild_id TEXT PRIMARY KEY,
-         cleared_at BIGINT NOT NULL,
-         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-       )`
-    );
     const res = await this.pool.query("SELECT discord_guild_id, cleared_at FROM guild_clear_cutoffs");
     return res.rows;
   }

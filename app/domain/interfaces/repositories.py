@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import uuid
-from typing import Protocol, List, Optional
-from datetime import datetime
+from typing import Any, Protocol
 
+from app.domain.entities.conversation import ConversationSummary
+from app.domain.entities.emotion import EmotionMutation, EmotionState
+from app.domain.entities.lore import LoreParent
 from app.domain.entities.user import User, UserStats
-from app.domain.entities.emotion import EmotionState
-from app.domain.entities.conversation import Conversation
-from app.domain.entities.message import Message
+from app.domain.models.corpus_manifest import ParentCorpusManifest
+from app.domain.models.corpus_release import (
+    CorpusQualityReport,
+    CorpusRelease,
+    CorpusReleaseAuditEvent,
+)
+from app.domain.models.ingestion_source import IngestionSource, IngestionSourceAuditEvent
 
 
 class IUserRepository(Protocol):
@@ -31,6 +37,10 @@ class IUserRepository(Protocol):
         """
         Saves changes to UserStats.
         """
+        ...
+
+    async def apply_interaction(self, user_id: uuid.UUID, *, last_seen: int) -> UserStats:
+        """Atomically increment one acknowledged turn and its state revision."""
         ...
 
     async def delete_all_for_user(self, user_id: uuid.UUID) -> None:
@@ -57,6 +67,12 @@ class IEmotionRepository(Protocol):
         """
         ...
 
+    async def apply_mutation(
+        self, user_id: uuid.UUID, mutation: EmotionMutation, *, updated_at: int
+    ) -> EmotionState:
+        """Atomically apply one turn's additive mutation to canonical emotion state."""
+        ...
+
     async def delete_all_for_user(self, user_id: uuid.UUID) -> None:
         """
         Deletes the EmotionState for a user.
@@ -81,11 +97,11 @@ class IConversationRepository(Protocol):
         user_id: uuid.UUID,
         role: str,
         content: str,
-        token_count: Optional[int] = None,
+        token_count: int | None = None,
         is_success: bool = True,
-        rewritten_content: Optional[str] = None,
-        media_metadata: Optional[Any] = None,
-    ) -> None:
+        rewritten_content: str | None = None,
+        media_metadata: Any | None = None,
+    ) -> uuid.UUID:
         """
         Persists a new message into STM.
         """
@@ -93,7 +109,7 @@ class IConversationRepository(Protocol):
 
     async def get_last_user_rewritten_query(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         Retrieves the rewritten_content (or original content) of the most recent user message.
         """
@@ -101,7 +117,7 @@ class IConversationRepository(Protocol):
 
     async def get_recent_history(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID, limit: int = 15
-    ) -> List[dict[str, str]]:
+    ) -> list[dict[str, str]]:
         """
         Retrieves the recent messages in a conversation as a list of dicts (oldest first).
         """
@@ -109,7 +125,7 @@ class IConversationRepository(Protocol):
 
     async def get_latest_summary(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         Retrieves the latest summary string for a conversation if available.
         """
@@ -123,26 +139,41 @@ class IConversationRepository(Protocol):
         """
         ...
 
+    async def update_summary_if_newer(
+        self, conversation_id: uuid.UUID, summary: str, *, source_revision: int
+    ) -> ConversationSummary | None:
+        """Publish only when the source watermark is newer than the stored summary."""
+        ...
+
+    async def get_summary_projection(
+        self, conversation_id: uuid.UUID, user_id: uuid.UUID
+    ) -> ConversationSummary | None:
+        """Load canonical summary text and monotonic revisions for cache projection."""
+        ...
+
     async def delete_all_for_user(self, user_id: uuid.UUID) -> None:
         """
         Deletes all conversations and messages for a user.
         """
         ...
 
-from app.domain.entities.lore import LoreParent
+    async def get_image_ids_for_user(self, user_id: uuid.UUID) -> list[str]:
+        """Return image object IDs referenced only by this user's messages."""
+        ...
+
 
 class ILoreParentRepository(Protocol):
     """
     Domain adapter port for storing and retrieving full parent lore documents.
     """
 
-    async def get_parent(self, parent_id: uuid.UUID) -> Optional[LoreParent]:
+    async def get_parent(self, parent_id: uuid.UUID) -> LoreParent | None:
         """
         Retrieves a single parent document by its UUID.
         """
         ...
 
-    async def get_parents_batch(self, parent_ids: List[uuid.UUID]) -> List[LoreParent]:
+    async def get_parents_batch(self, parent_ids: list[uuid.UUID]) -> list[LoreParent]:
         """
         Retrieves multiple parent documents efficiently.
         """
@@ -154,29 +185,68 @@ class ILoreParentRepository(Protocol):
         """
         ...
 
-
-class IChunkStateRepository(Protocol):
-    async def get_chunk_state(self, chunk_id: uuid.UUID) -> Optional[dict]:
-        ...
-    async def check_hash_exists(self, chunk_hash: str) -> bool:
-        ...
-        
-class IEntityRepository(Protocol):
-    async def get_all_entities(self) -> List[dict]:
-        ...
-    async def get_latest_update_timestamp(self) -> Optional[datetime]:
+    async def get_corpus_manifest(
+        self, *, source_id: uuid.UUID, corpus_version: str
+    ) -> ParentCorpusManifest:
+        """Return a non-content receipt for exactly one staged parent corpus."""
         ...
 
-class IAliasRepository(Protocol):
-    async def get_all_aliases(self) -> List[dict]:
+
+class IIngestionSourceRepository(Protocol):
+    """Durable registry that controls which external sources may be crawled."""
+
+    async def get_source(self, source_id: uuid.UUID) -> IngestionSource | None:
         ...
 
-class IPipelineJobRepository(Protocol):
-    async def create_job(self, stage: str, worker: str) -> uuid.UUID:
+    async def save_source(self, source: IngestionSource) -> None:
         ...
-        
-    async def update_job_status(self, job_id: uuid.UUID, status: str, error: Optional[str] = None) -> None:
+
+
+class IIngestionSourceAuditRepository(Protocol):
+    """Append-only audit port for curator-controlled source transitions."""
+
+    async def record(self, event: IngestionSourceAuditEvent) -> None:
         ...
-        
-    async def log_event(self, job_id: uuid.UUID, event_type: str, details: dict) -> None:
+
+
+class ICorpusReleaseRepository(Protocol):
+    """Persist non-content staging receipts and curator lifecycle audit events."""
+
+    async def save_release(self, release: CorpusRelease) -> None:
+        ...
+
+    async def get_release(self, release_id: uuid.UUID) -> CorpusRelease | None:
+        ...
+
+    async def get_release_by_staging_collection(
+        self, staging_collection: str
+    ) -> CorpusRelease | None:
+        ...
+
+    async def save_quality_report(self, report: CorpusQualityReport) -> None:
+        ...
+
+    async def get_quality_report(self, release_id: uuid.UUID) -> CorpusQualityReport | None:
+        ...
+
+    async def record_audit(self, event: CorpusReleaseAuditEvent) -> None:
+        ...
+
+    async def commit(self) -> None:
+        """Commit a release lifecycle boundary before an external alias operation."""
+        ...
+
+
+class IErasureJobRepository(Protocol):
+    async def create(self, subject_hash: str) -> Any:
+        ...
+
+    async def finish(
+        self,
+        job_id: uuid.UUID,
+        *,
+        status: str,
+        store_results: dict[str, str],
+        error_code: str | None = None,
+    ) -> None:
         ...

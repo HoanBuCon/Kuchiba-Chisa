@@ -1,8 +1,10 @@
-import time
-from typing import List, Optional, Any, Dict
-from app.domain.interfaces.llm_provider import BaseLLMAdapter, StructuredPrompt
+from typing import Any
+
 from app.domain.interfaces.cache_provider import ICacheProvider
+from app.domain.interfaces.community_state import ICommunityStateStore
+from app.domain.interfaces.llm_provider import BaseLLMAdapter, LLMPurpose, StructuredPrompt
 from app.domain.services.community.transcript_formatter import ChannelTranscriptFormatter
+from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.shared.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -19,9 +21,17 @@ class CommunityTopicSummarizer:
     BUFFER_OVERLAP_MESSAGES = 10
     SUMMARIZE_INTERVAL = 30
 
-    def __init__(self, llm: BaseLLMAdapter, cache: ICacheProvider):
+    def __init__(
+        self,
+        llm: BaseLLMAdapter,
+        cache: ICacheProvider,
+        pii_redactor: PiiRedactor | None = None,
+        state_store: ICommunityStateStore | None = None,
+    ):
         self.llm = llm
         self.cache = cache
+        self.pii_redactor = pii_redactor or PiiRedactor()
+        self.state_store = state_store
         self.SUMMARY_SCHEMA = {
             "type": "object",
             "properties": {
@@ -33,56 +43,87 @@ class CommunityTopicSummarizer:
             "required": ["topic_summary"]
         }
 
-    def _counter_key(self, channel_id: str) -> str:
-        return f"chisa:channel:{channel_id}:msg_count"
+    @staticmethod
+    def _channel_prefix(channel_id: str, guild_id: str | None = None) -> str:
+        if guild_id:
+            return f"chisa:guild:{guild_id}:channel:{channel_id}"
+        return f"chisa:channel:{channel_id}"
 
-    def _summary_key(self, channel_id: str) -> str:
-        return f"chisa:channel:{channel_id}:topic_summary"
+    @classmethod
+    def summary_cache_key(cls, channel_id: str, guild_id: str | None = None) -> str:
+        return f"{cls._channel_prefix(channel_id, guild_id)}:topic_summary"
 
-    def _buffer_key(self, channel_id: str) -> str:
-        return f"chisa:channel:{channel_id}:rolling_buffer"
+    def _counter_key(self, channel_id: str, guild_id: str | None = None) -> str:
+        return f"{self._channel_prefix(channel_id, guild_id)}:msg_count"
 
-    async def increment_message_count(self, channel_id: str) -> int:
+    def _summary_key(self, channel_id: str, guild_id: str | None = None) -> str:
+        return self.summary_cache_key(channel_id, guild_id)
+
+    def _buffer_key(self, channel_id: str, guild_id: str | None = None) -> str:
+        return f"{self._channel_prefix(channel_id, guild_id)}:rolling_buffer"
+
+    @staticmethod
+    def _channel_index_key(guild_id: str) -> str:
+        return f"chisa:guild:{guild_id}:community_channels"
+
+    async def increment_message_count(self, channel_id: str, guild_id: str | None = None) -> int:
         """Increment message counter for the channel in Redis."""
-        key = self._counter_key(channel_id)
+        key = self._counter_key(channel_id, guild_id)
         try:
             val = await self.cache.get(key)
             count = (int(val) if val else 0) + 1
             await self.cache.set(key, str(count), ttl=self.SUMMARY_TTL_SECONDS)
             return count
         except Exception as e:
-            log.warning("Failed to increment channel message counter in Redis", channel_id=channel_id, error=str(e))
+            log.warning(
+                "Failed to increment channel message counter in Redis",
+                channel_id=channel_id,
+                error_type=type(e).__name__,
+            )
             return 1
 
-    async def get_topic_summary(self, channel_id: str) -> Optional[str]:
+    async def get_topic_summary(
+        self, channel_id: str, guild_id: str | None = None
+    ) -> str | None:
         """Fetch active topic summary from Redis."""
         if not channel_id:
             return None
-        key = self._summary_key(channel_id)
+        key = self._summary_key(channel_id, guild_id)
         try:
             summary = await self.cache.get(key)
             return summary.strip() if summary else None
         except Exception as e:
-            log.warning("Failed to fetch channel topic summary from Redis", channel_id=channel_id, error=str(e))
+            log.warning(
+                "Failed to fetch channel topic summary from Redis",
+                channel_id=channel_id,
+                error_type=type(e).__name__,
+            )
             return None
 
-    async def get_rolling_buffer(self, channel_id: str) -> List[Dict[str, Any]]:
+    async def get_rolling_buffer(
+        self, channel_id: str, guild_id: str | None = None
+    ) -> list[dict[str, Any]]:
         """Fetch accumulated rolling message buffer from Redis."""
         if not channel_id:
             return []
         try:
-            buf = await self.cache.get_json(self._buffer_key(channel_id))
+            buf = await self.cache.get_json(self._buffer_key(channel_id, guild_id))
             return buf if isinstance(buf, list) else []
         except Exception as e:
-            log.warning("Failed to fetch channel rolling buffer from Redis", channel_id=channel_id, error=str(e))
+            log.warning(
+                "Failed to fetch channel rolling buffer from Redis",
+                channel_id=channel_id,
+                error_type=type(e).__name__,
+            )
             return []
 
     async def append_messages(
         self,
         channel_id: str,
-        messages: Optional[List[Any]] = None,
-        current_user_turn: Optional[Dict[str, Any]] = None,
-        current_assistant_turn: Optional[Dict[str, Any]] = None,
+        messages: list[Any] | None = None,
+        current_user_turn: dict[str, Any] | None = None,
+        current_assistant_turn: dict[str, Any] | None = None,
+        guild_id: str | None = None,
     ) -> None:
         """
         Appends new channel messages and the current conversation turn to the Redis Rolling Buffer.
@@ -92,7 +133,7 @@ class CommunityTopicSummarizer:
             return
 
         try:
-            buffer: List[Dict[str, Any]] = await self.get_rolling_buffer(channel_id)
+            buffer: list[dict[str, Any]] = await self.get_rolling_buffer(channel_id, guild_id)
 
             def _msg_sig(m: Any) -> tuple:
                 if isinstance(m, dict):
@@ -120,6 +161,7 @@ class CommunityTopicSummarizer:
                     sig = _msg_sig(m)
                     if sig[1] and sig not in seen_sigs:
                         clean_content = ChannelTranscriptFormatter.clean_message_content(raw_content)
+                        clean_content = self.pii_redactor.redact(clean_content).value
                         if not clean_content:
                             continue
                         if isinstance(m, dict):
@@ -145,14 +187,18 @@ class CommunityTopicSummarizer:
                 if not ChannelTranscriptFormatter.is_noise_or_command(user_content, is_bot=False, speaker_name=current_user_turn.get("speaker_name", "User")):
                     sig = _msg_sig(current_user_turn)
                     if sig not in seen_sigs:
-                        buffer.append(current_user_turn)
+                        sanitized_user_turn = dict(current_user_turn)
+                        sanitized_user_turn["content"] = self.pii_redactor.redact(
+                            user_content
+                        ).value
+                        buffer.append(sanitized_user_turn)
                         seen_sigs.add(sig)
 
             if current_assistant_turn and current_assistant_turn.get("content"):
                 asst_content = ChannelTranscriptFormatter.clean_message_content(current_assistant_turn.get("content", ""))
                 if asst_content:
                     asst_turn = dict(current_assistant_turn)
-                    asst_turn["content"] = asst_content
+                    asst_turn["content"] = self.pii_redactor.redact(asst_content).value
                     sig = _msg_sig(asst_turn)
                     if sig not in seen_sigs:
                         buffer.append(asst_turn)
@@ -161,25 +207,49 @@ class CommunityTopicSummarizer:
             if len(buffer) > self.BUFFER_MAX_MESSAGES:
                 buffer = buffer[-self.BUFFER_MAX_MESSAGES:]
 
-            await self.cache.set_json(self._buffer_key(channel_id), buffer, ttl=self.SUMMARY_TTL_SECONDS)
+            await self.cache.set_json(
+                self._buffer_key(channel_id, guild_id), buffer, ttl=self.SUMMARY_TTL_SECONDS
+            )
+            if guild_id:
+                index_key = self._channel_index_key(guild_id)
+                known_channels = await self.cache.get_json(index_key)
+                channel_ids = known_channels if isinstance(known_channels, list) else []
+                if channel_id not in channel_ids:
+                    await self.cache.set_json(
+                        index_key,
+                        [*channel_ids, channel_id],
+                        ttl=self.SUMMARY_TTL_SECONDS,
+                    )
         except Exception as e:
-            log.warning("Failed to append messages to Redis rolling buffer", channel_id=channel_id, error=str(e))
+            log.warning(
+                "Failed to append messages to Redis rolling buffer",
+                channel_id=channel_id,
+                error_type=type(e).__name__,
+            )
 
     async def summarize_channel_topic(
         self,
         channel_id: str,
         guild_id: str,
-        messages: Optional[List[Any]] = None,
-        trace_id: Optional[str] = None,
-    ) -> Optional[str]:
+        messages: list[Any] | None = None,
+        trace_id: str | None = None,
+        propagate_errors: bool = False,
+        source_revision: int | None = None,
+        previous_summary_snapshot: str | None = None,
+    ) -> str | None:
         """
         Background execution: Calls LLM to summarize channel topic with 3-tier context:
         1. Previous Topic Summary (Redis)
         2. Accumulated History Buffer (Redis Rolling Buffer)
         3. Live Recent Channel Messages (15 raw Discord messages)
         """
-        rolling_buffer = await self.get_rolling_buffer(channel_id)
-        live_messages = messages or []
+        is_versioned_snapshot = source_revision is not None and self.state_store is not None
+        rolling_buffer = (
+            list(messages or [])
+            if is_versioned_snapshot
+            else await self.get_rolling_buffer(channel_id, guild_id)
+        )
+        live_messages = [] if is_versioned_snapshot else (messages or [])
 
         if not rolling_buffer and not live_messages:
             return None
@@ -213,7 +283,11 @@ class CommunityTopicSummarizer:
             return None
 
         # 3. Fetch Previous Summary from Redis
-        previous_summary = await self.get_topic_summary(channel_id)
+        previous_summary = (
+            previous_summary_snapshot
+            if is_versioned_snapshot
+            else await self.get_topic_summary(channel_id, guild_id)
+        )
 
         # Build 3-Tier User Message Sections
         sections = []
@@ -249,92 +323,60 @@ class CommunityTopicSummarizer:
             temperature=0.3,
             retrieved_memories=[],
             retrieved_lore=[],
-            rag_decisions={"use_deep_thinking": False}
+            rag_decisions={"use_deep_thinking": False},
+            purpose=LLMPurpose.COMMUNITY_SUMMARY,
         )
 
         try:
-            from app.domain.context import llm_call_purpose
-            llm_call_purpose.set("community_topic_summarize")
             response = await self.llm.generate(prompt)
             parsed = response.parsed or {}
-            summary_text = str(parsed.get("topic_summary", "")).strip()
+            summary_text = self.pii_redactor.redact(
+                str(parsed.get("topic_summary", "")).strip()
+            ).value
 
             if summary_text:
-                await self.cache.set(
-                    self._summary_key(channel_id),
-                    summary_text,
-                    ttl=self.SUMMARY_TTL_SECONDS
-                )
-                
-                # Trim rolling buffer to retain last BUFFER_OVERLAP_MESSAGES for subsequent continuity
-                if rolling_buffer and len(rolling_buffer) > self.BUFFER_OVERLAP_MESSAGES:
-                    trimmed = rolling_buffer[-self.BUFFER_OVERLAP_MESSAGES:]
-                    await self.cache.set_json(self._buffer_key(channel_id), trimmed, ttl=self.SUMMARY_TTL_SECONDS)
+                if source_revision is not None and self.state_store is not None:
+                    published = await self.state_store.publish_summary(
+                        guild_id=guild_id,
+                        channel_id=channel_id,
+                        source_revision=source_revision,
+                        summary=summary_text,
+                    )
+                    if not published:
+                        log.info(
+                            "Discarded stale community summary",
+                            channel_id=channel_id,
+                            source_revision=source_revision,
+                        )
+                        return None
+                else:
+                    await self.cache.set(
+                        self._summary_key(channel_id, guild_id),
+                        summary_text,
+                        ttl=self.SUMMARY_TTL_SECONDS,
+                    )
 
-                sample_transcript = (formatted_live_transcript or formatted_history_transcript)[:300]
+                    # Legacy jobs have no watermark. Versioned BE-03 jobs retain
+                    # all messages appended after their immutable snapshot.
+                    if rolling_buffer and len(rolling_buffer) > self.BUFFER_OVERLAP_MESSAGES:
+                        trimmed = rolling_buffer[-self.BUFFER_OVERLAP_MESSAGES:]
+                        await self.cache.set_json(
+                            self._buffer_key(channel_id, guild_id),
+                            trimmed,
+                            ttl=self.SUMMARY_TTL_SECONDS,
+                        )
+
                 log.info("Community topic summary updated in Redis", channel_id=channel_id, summary_length=len(summary_text))
-                self._record_pipeline_step(
-                    status="success",
-                    topic_summary=summary_text,
-                    channel_id=channel_id,
-                    previous_summary=previous_summary,
-                    transcript_sample=sample_transcript,
-                    trace_id=trace_id
-                )
                 return summary_text
             else:
-                sample_transcript = (formatted_live_transcript or formatted_history_transcript)[:300]
                 log.warning("Topic summarizer produced empty summary", channel_id=channel_id)
-                self._record_pipeline_step(
-                    status="empty",
-                    topic_summary="",
-                    channel_id=channel_id,
-                    previous_summary=previous_summary,
-                    transcript_sample=sample_transcript,
-                    trace_id=trace_id
-                )
                 return None
         except Exception as e:
-            sample_transcript = (formatted_live_transcript or formatted_history_transcript)[:300] if 'formatted_live_transcript' in locals() else ""
-            log.error("Failed to summarize community topic", channel_id=channel_id, error=str(e))
-            self._record_pipeline_step(
-                status="failed",
-                topic_summary="",
+            log.error(
+                "Failed to summarize community topic",
                 channel_id=channel_id,
-                previous_summary=previous_summary,
-                transcript_sample=sample_transcript,
-                trace_id=trace_id
+                error_type=type(e).__name__,
             )
+            if propagate_errors:
+                raise
             return None
-
-    def _record_pipeline_step(
-        self,
-        status: str,
-        topic_summary: str,
-        channel_id: str,
-        previous_summary: Optional[str] = None,
-        transcript_sample: str = "",
-        trace_id: Optional[str] = None
-    ) -> None:
-        try:
-            from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
-            word_count = len(topic_summary.split()) if topic_summary else 0
-            pipeline_tracker.add_step(
-                name="summarize_channel_topic",
-                stage_id="stage_10_bg",
-                depth=1,
-                category="task",
-                title="10.2 [BG] Tóm tắt Mạch Kênh Cộng đồng",
-                subtitle=f"{word_count} từ tóm tắt ({status})",
-                trace_id=trace_id,
-                data={
-                    "status": status,
-                    "channel_id": channel_id,
-                    "topic_summary": topic_summary,
-                    "previous_summary": previous_summary,
-                    "transcript_sample": transcript_sample,
-                    "word_count": word_count,
-                }
-            )
-        except Exception:
-            pass

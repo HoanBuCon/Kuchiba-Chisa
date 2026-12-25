@@ -1,11 +1,31 @@
-from typing import List, Tuple, Optional, Callable, Any, Dict
-from app.domain.interfaces.vector_store import IVectorStore
+import math
+import uuid
+from collections.abc import Callable
+from time import monotonic
+from typing import Any
+
+from app.domain.interfaces.observability import (
+    CounterSignal,
+    HistogramSignal,
+    IOperationalTelemetry,
+    NoopOperationalTelemetry,
+    TelemetryDimensions,
+    TraceOperation,
+)
 from app.domain.interfaces.repositories import ILoreParentRepository
+from app.domain.interfaces.reranker import (
+    ICrossEncoderReranker,
+    RerankerDataBoundary,
+    RerankerFailureKind,
+    RerankerUnavailableError,
+)
+from app.domain.interfaces.vector_store import IVectorStore
+from app.domain.services.rag.deterministic_reranker_fallback import (
+    DeterministicRerankerFallback,
+)
 from app.domain.services.rag.reranker import KeywordOverlapReranker
 from app.domain.tuning.rag import RAGTuning
 from app.shared.utils.logger import get_logger
-import uuid
-
 from app.shared.utils.token_estimator import TokenEstimator
 
 log = get_logger(__name__)
@@ -19,15 +39,22 @@ class LoreRetriever:
     def __init__(
         self, 
         vector_store: IVectorStore, 
-        reranker: Optional[KeywordOverlapReranker] = None,
-        lore_parent_repo_factory: Optional[Callable[[Any], ILoreParentRepository]] = None
+        reranker: KeywordOverlapReranker | None = None,
+        lore_parent_repo_factory: Callable[[Any], ILoreParentRepository] | None = None,
+        cross_encoder_reranker: ICrossEncoderReranker | None = None,
+        telemetry: IOperationalTelemetry | None = None,
     ):
         self.vector_store = vector_store
         self.reranker = reranker or KeywordOverlapReranker()
         self.lore_parent_repo_factory = lore_parent_repo_factory
+        self.cross_encoder_reranker = cross_encoder_reranker
+        self.telemetry = telemetry or NoopOperationalTelemetry()
+        self._cross_encoder_fallback = DeterministicRerankerFallback()
 
     @staticmethod
-    def resolve_windowed_parent(parent_markdown: Optional[str], child_text: str, window_chars: int = 1200) -> str:
+    def resolve_windowed_parent(
+        parent_markdown: str | None, child_text: str, window_chars: int = 1200
+    ) -> str:
         """
         Extracts a localized context window around child_text instead of loading the entire parent markdown.
         Preserves Markdown Section Headers and prevents Parent Document Bloat.
@@ -101,28 +128,50 @@ class LoreRetriever:
     async def retrieve_lore_parent_child(
         self,
         collection: str,
-        query_vector: List[float],
+        query_vector: list[float],
         session: Any = None,
         query_text: str = "",
         top_k: int = RAGTuning.TOP_K,
         score_threshold: float = RAGTuning.SCORE_THRESHOLD,
-        entities_filter: Optional[List[str]] = None,
-        max_token_budget: Optional[int] = None,
-    ) -> List[Tuple[str, float, Dict[str, Any]]]:
+        entities_filter: list[str] | None = None,
+        requester_subject_id: str | None = None,
+        requester_tenant_id: str | None = None,
+        requester_channel_id: str | None = None,
+        max_token_budget: int | None = None,
+        enable_cross_encoder_rerank: bool = True,
+    ) -> list[tuple[str, float, dict[str, Any]]]:
+        retrieval_dimensions = TelemetryDimensions(stage="hybrid", dependency="qdrant")
+        retrieval_started = monotonic()
         try:
             if not self.vector_store:
                 return []
-                
-            candidates = await self.vector_store.search_lore(
-                collection=collection,
-                query_vector=query_vector,
-                limit=15,
-                score_threshold=score_threshold,
-                entities_filter=entities_filter,
+
+            with self.telemetry.span(
+                TraceOperation.RAG_RETRIEVAL, retrieval_dimensions
+            ) as retrieval_span:
+                candidates = await self.vector_store.search_lore(
+                    collection=collection,
+                    query_vector=query_vector,
+                    query_text=query_text,
+                    limit=15,
+                    score_threshold=score_threshold,
+                    entities_filter=entities_filter,
+                    requester_subject_id=requester_subject_id,
+                    requester_tenant_id=requester_tenant_id,
+                    requester_channel_id=requester_channel_id,
+                )
+                retrieval_span.set_status("ok")
+        except Exception as error:
+            log.warning(
+                "Lore parent-child retrieval failed", error_type=type(error).__name__
             )
-        except Exception as e:
-            log.warning("Lore parent-child retrieval failed", collection=collection, error=str(e))
             return []
+        finally:
+            self.telemetry.observe(
+                HistogramSignal.RAG_RETRIEVAL_DURATION,
+                monotonic() - retrieval_started,
+                retrieval_dimensions,
+            )
 
         query_tokens = self.reranker.tokenize(query_text)
         filter_set = set(entities_filter) if entities_filter else set()
@@ -153,10 +202,34 @@ class LoreRetriever:
                     (metadata_score * RAGTuning.WEIGHT_METADATA)
                 )
                 
+                dense_score = cand.get("dense_score")
+                sparse_score = cand.get("sparse_score")
                 scoring_meta = {
                     "collection": collection,
+                    "point_id": str(cand.get("id", "")),
                     "source_type": payload.get("source_type", "wiki"),
-                    "vector_score": round(score, 4),
+                    "parent_id": payload.get("parent_id"),
+                    "page_id": payload.get("page_id"),
+                    "section_id": payload.get("section_id"),
+                    "chunk_index": payload.get("chunk_index"),
+                    "chunk_start_offset": payload.get("chunk_start_offset"),
+                    "chunk_end_offset": payload.get("chunk_end_offset"),
+                    "revision_id": payload.get("revision_id"),
+                    "access_scope": payload.get("access_scope"),
+                    "access_subject_id": payload.get("access_subject_id"),
+                    "access_tenant_id": payload.get("access_tenant_id"),
+                    "access_channel_id": payload.get("access_channel_id"),
+                    "vector_score": round(
+                        float(dense_score if dense_score is not None else score), 4
+                    ),
+                    "dense_score": (
+                        round(float(dense_score), 4) if dense_score is not None else None
+                    ),
+                    "sparse_score": (
+                        round(float(sparse_score), 4) if sparse_score is not None else None
+                    ),
+                    "dense_sparse_rrf_score": round(score, 6),
+                    "retrieval_mode": cand.get("retrieval_mode", "dense_legacy"),
                     "keyword_score": round(keyword_score, 4),
                     "metadata_score": round(metadata_score, 4),
                     "hybrid_score": round(hybrid_score, 4),
@@ -169,9 +242,14 @@ class LoreRetriever:
                 scored_candidates.append((cand, hybrid_score))
 
         scored_candidates.sort(key=lambda x: x[1], reverse=True)
+        scored_candidates = await self._cross_encoder_rerank(
+            query_text=query_text,
+            scored_candidates=scored_candidates,
+            enabled=enable_cross_encoder_rerank,
+        )
 
         seen_parents = set()
-        lore_chunks = []
+        lore_chunks: list[tuple[str, float, dict[str, Any]]] = []
         accumulated_tokens = 0
         
         # Collect parent IDs to fetch from DB
@@ -186,7 +264,7 @@ class LoreRetriever:
                     pass
 
         # Fetch parents if repo factory and session are provided
-        parent_docs = {}
+        parent_docs: dict[str, str] = {}
         if self.lore_parent_repo_factory and session and parent_ids_to_fetch:
             try:
                 repo = self.lore_parent_repo_factory(session)
@@ -230,5 +308,191 @@ class LoreRetriever:
                 
             if len(lore_chunks) >= top_k:
                 break
-                
+
+        if lore_chunks:
+            self.telemetry.observe(
+                HistogramSignal.RAG_RETRIEVAL_SCORE,
+                float(lore_chunks[0][1]),
+                TelemetryDimensions(stage="hybrid", status="ok"),
+            )
         return lore_chunks
+
+    async def _cross_encoder_rerank(
+        self,
+        *,
+        query_text: str,
+        scored_candidates: list[tuple[dict[str, Any], float]],
+        enabled: bool,
+    ) -> list[tuple[dict[str, Any], float]]:
+        """Rerank top candidates with the configured cross encoder or expose fallback.
+
+        Lexical/vector scores remain provenance features only when a cross encoder
+        succeeds. A missing, invalid, or late model never blocks chat retrieval;
+        callers can observe the deterministic fallback through evidence metadata.
+        """
+        if not scored_candidates:
+            return scored_candidates
+        if not enabled:
+            return self._apply_cross_encoder_fallback(
+                scored_candidates,
+                "not_applicable",
+                degraded=False,
+            )
+        if self.cross_encoder_reranker is None or not query_text.strip():
+            return self._apply_cross_encoder_fallback(scored_candidates, "not_configured")
+
+        rerankable = scored_candidates[: RAGTuning.CROSS_ENCODER_CANDIDATE_LIMIT]
+        provider = self.cross_encoder_reranker.provider_name
+        rerank_dimensions = TelemetryDimensions(provider=provider, stage="reranker_total")
+        if self._reranker_requires_public_evidence() and not self._all_public(rerankable):
+            log.warning(
+                "Remote reranker denied non-public evidence; using deterministic fallback"
+            )
+            self.telemetry.count(
+                CounterSignal.RERANKER_PRIVACY_REJECTIONS,
+                TelemetryDimensions(
+                    provider=provider,
+                    stage="provider_http",
+                    failure_class="privacy_rejected",
+                ),
+            )
+            self.telemetry.count(CounterSignal.RERANKER_FALLBACKS, rerank_dimensions)
+            return self._apply_cross_encoder_fallback(scored_candidates, "remote_policy")
+        documents = [
+            str(candidate.get("payload", {}).get("text_content", ""))
+            for candidate, _ in rerankable
+        ]
+        if not all(documents):
+            return self._apply_cross_encoder_fallback(scored_candidates, "invalid_candidate")
+        rerank_started = monotonic()
+        self.telemetry.count(CounterSignal.RERANKER_CALLS, rerank_dimensions)
+        try:
+            with self.telemetry.span(
+                TraceOperation.RAG_RERANK, rerank_dimensions
+            ) as rerank_span:
+                cross_encoder_scores = await self.cross_encoder_reranker.rerank(
+                    query_text, documents
+                )
+                rerank_span.set_status("ok")
+        except RerankerUnavailableError as error:
+            log.warning(
+                "Cross-encoder reranking unavailable; using deterministic fallback",
+                error_type=type(error).__name__,
+                failure_kind=error.failure_kind.value,
+            )
+            fallback_reason = self._provider_failure_reason(error.failure_kind)
+            failure_class = self._provider_failure_class(error.failure_kind)
+            failed_dimensions = TelemetryDimensions(
+                provider=provider,
+                stage="provider_http",
+                failure_class=failure_class,
+            )
+            self.telemetry.count(CounterSignal.RERANKER_ERRORS, failed_dimensions)
+            self.telemetry.count(CounterSignal.RERANKER_FALLBACKS, failed_dimensions)
+            return self._apply_cross_encoder_fallback(
+                scored_candidates,
+                fallback_reason,
+            )
+        except TimeoutError as error:
+            log.warning(
+                "Cross-encoder reranking unavailable; using deterministic fallback",
+                error_type=type(error).__name__,
+                failure_kind="timeout",
+            )
+            failed_dimensions = TelemetryDimensions(
+                provider=provider,
+                stage="provider_http",
+                failure_class="timeout",
+            )
+            self.telemetry.count(CounterSignal.RERANKER_ERRORS, failed_dimensions)
+            self.telemetry.count(CounterSignal.RERANKER_FALLBACKS, failed_dimensions)
+            return self._apply_cross_encoder_fallback(
+                scored_candidates,
+                "provider_timeout",
+            )
+        finally:
+            self.telemetry.observe(
+                HistogramSignal.RAG_RERANKER_TOTAL_DURATION,
+                monotonic() - rerank_started,
+                rerank_dimensions,
+            )
+        if len(cross_encoder_scores) != len(rerankable) or not all(
+            math.isfinite(score) for score in cross_encoder_scores
+        ):
+            log.warning("Cross-encoder returned an invalid score set; using deterministic fallback")
+            return self._apply_cross_encoder_fallback(scored_candidates, "invalid_score_set")
+
+        reranked: list[tuple[dict[str, Any], float]] = []
+        for (candidate, _), raw_score in zip(rerankable, cross_encoder_scores, strict=True):
+            calibrated_score = self._calibrate_cross_encoder_score(raw_score)
+            scoring_meta = candidate["scoring_meta"]
+            scoring_meta["cross_encoder_score"] = round(float(raw_score), 6)
+            scoring_meta["reranker_score"] = round(calibrated_score, 6)
+            scoring_meta["reranker_mode"] = "cross_encoder"
+            scoring_meta["reranker_fallback"] = False
+            scoring_meta["reranker_degraded"] = False
+            reranked.append((candidate, calibrated_score))
+        for candidate, score in scored_candidates[RAGTuning.CROSS_ENCODER_CANDIDATE_LIMIT :]:
+            scoring_meta = candidate["scoring_meta"]
+            scoring_meta["reranker_mode"] = "candidate_limit_fallback"
+            scoring_meta["reranker_fallback"] = True
+            scoring_meta["reranker_degraded"] = True
+            reranked.append((candidate, score))
+        reranked.sort(key=lambda item: item[1], reverse=True)
+        return reranked
+
+    def _apply_cross_encoder_fallback(
+        self,
+        scored_candidates: list[tuple[dict[str, Any], float]],
+        reason: str,
+        degraded: bool = True,
+    ) -> list[tuple[dict[str, Any], float]]:
+        return self._cross_encoder_fallback.apply(
+            scored_candidates,
+            reason=reason,
+            degraded=degraded,
+        )
+
+    @staticmethod
+    def _provider_failure_reason(failure_kind: RerankerFailureKind) -> str:
+        return {
+            RerankerFailureKind.TIMEOUT: "provider_timeout",
+            RerankerFailureKind.RATE_LIMIT: "provider_rate_limit",
+            RerankerFailureKind.BILLING: "provider_billing",
+            RerankerFailureKind.AUTH: "provider_auth",
+            RerankerFailureKind.PROVIDER: "provider_unavailable",
+            RerankerFailureKind.INVALID_RESPONSE: "provider_invalid_response",
+            RerankerFailureKind.UNAVAILABLE: "provider_unavailable",
+        }[failure_kind]
+
+    @staticmethod
+    def _provider_failure_class(failure_kind: RerankerFailureKind) -> str:
+        return {
+            RerankerFailureKind.TIMEOUT: "timeout",
+            RerankerFailureKind.RATE_LIMIT: "rate_limit",
+            RerankerFailureKind.BILLING: "billing",
+            RerankerFailureKind.AUTH: "auth_config",
+            RerankerFailureKind.PROVIDER: "provider_unavailable",
+            RerankerFailureKind.INVALID_RESPONSE: "invalid_response",
+            RerankerFailureKind.UNAVAILABLE: "provider_unavailable",
+        }[failure_kind]
+
+    def _reranker_requires_public_evidence(self) -> bool:
+        """Treat an unlabelled adapter as remote until it proves otherwise."""
+        return (
+            getattr(self.cross_encoder_reranker, "data_boundary", None)
+            is not RerankerDataBoundary.LOCAL
+        )
+
+    @staticmethod
+    def _all_public(scored_candidates: list[tuple[dict[str, Any], float]]) -> bool:
+        return all(
+            candidate.get("payload", {}).get("access_scope") == "public"
+            for candidate, _ in scored_candidates
+        )
+
+    @staticmethod
+    def _calibrate_cross_encoder_score(raw_score: float) -> float:
+        """Map model logits to a bounded score for existing RAG fusion consumers."""
+        bounded_logit = max(-20.0, min(20.0, float(raw_score)))
+        return 1.0 / (1.0 + math.exp(-bounded_logit))

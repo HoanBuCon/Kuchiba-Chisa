@@ -1,13 +1,25 @@
 from __future__ import annotations
-import uuid
+
 import enum
+import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
-from sqlalchemy import ForeignKey, Float, Integer, Boolean, DateTime, Enum as SQLEnum
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import Index
 
-from app.infrastructure.database.models.base import Base, UUIDMixin, TimestampMixin
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy import Enum as SQLEnum
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.infrastructure.database.models.base import Base, TimestampMixin, UUIDMixin
 
 if TYPE_CHECKING:
     from app.infrastructure.database.models.user import User
@@ -35,6 +47,11 @@ class MemoryMetadata(Base, UUIDMixin, TimestampMixin):
     
     memory_type: Mapped[MemoryType] = mapped_column(SQLEnum(MemoryType, name="memory_type_enum", create_type=False), nullable=False, index=True)
     
+    # MEM-011: Postgres owns the text; Qdrant is an index rebuilt from these columns.
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    expires_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
     # Hybrid ranking mechanics
     importance_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     emotional_intensity: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)

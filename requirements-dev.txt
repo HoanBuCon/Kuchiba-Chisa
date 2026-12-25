@@ -2,6 +2,11 @@
 -r requirements.txt
 
 # ── Testing ──────────────────────────────────────────────────────────
+coverage==7.13.4
+hypothesis==6.170.35
+sortedcontainers==2.4.0
+iniconfig==2.3.0
+pluggy==1.6.0
 pytest==8.3.4
 pytest-asyncio==0.24.0
 pytest-cov==6.0.0
@@ -9,5 +14,19 @@ pytest-cov==6.0.0
 # ── Linting & Formatting ─────────────────────────────────────────────
 ruff==0.8.4
 mypy==1.13.0
+mypy_extensions==1.1.0
 types-passlib==1.7.7.20240819
-types-python-jose==3.3.4.20240106
+types-pyasn1==0.6.0.20250914
+types-PyYAML==6.0.12.20250915
+
+# ── Convention gates (SRS v2 §14.13) ─────────────────────────────────
+import-linter==2.1
+grimp==3.18
+pip-audit==2.7.3
+pre-commit==4.7.0
+
+# ── Code metrics (scripts/count_loc.py) ──────────────────────────────
+gitdb==4.0.12
+GitPython==3.1.51
+pygount==3.2.0
+smmap==5.0.3

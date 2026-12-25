@@ -36,7 +36,6 @@ from app.infrastructure.database.engine import AsyncSessionFactory
 from app.infrastructure.database.repositories.conversation_repository import SqlAlchemyConversationRepository
 from app.infrastructure.database.repositories.user_repository import SqlAlchemyUserRepository
 from app.shared.utils.user_identity import normalize_user_id
-from app.infrastructure.logging.pipeline_tracker import pipeline_tracker
 
 # 30 Curated Conversational Test Cases
 TEST_SCENARIO_TURNS = [
@@ -123,13 +122,6 @@ async def run_30_turns_test():
         if expect_bg:
             print(f"  🎯 Mục tiêu nền: {expect_bg}")
 
-        trace_id = pipeline_tracker.start_trace(
-            user_id=test_user_id,
-            message=user_msg,
-            pipeline="ChatPipeline",
-            source="web"
-        )
-
         async with AsyncSessionFactory() as session:
             reply_text, emotions = await chat_engine.chat(
                 session=session,
@@ -151,11 +143,6 @@ async def run_30_turns_test():
         else:
             await asyncio.sleep(0.5)
 
-        pipeline_tracker.end_trace(
-            response_text=reply_text,
-            emotions=emotions,
-            status="success"
-        )
 
     total_time = round(time.time() - start_time, 2)
     print("\n" + "=" * 80)

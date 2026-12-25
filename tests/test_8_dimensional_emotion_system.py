@@ -12,7 +12,6 @@ sys.path.insert(0, os.path.abspath("."))
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.state_manager import StateManager
-from app.application.dependencies import container
 from app.infrastructure.database.engine import AsyncSessionFactory
 
 
@@ -24,24 +23,22 @@ def test_trust_5_tier_ladder_and_compliance():
     # T1 Guarded (<0.35)
     s_t1 = EmotionState(user_id=uuid.uuid4(), trust=0.20)
     t1_tier, _ = StateManager.get_trust_tier(s_t1.trust)
-    prompt_t1 = StateManager.format_state(s_t1)
     print(f"  • Trust=0.20 -> Tier: '{t1_tier}'")
     assert "T1" in t1_tier and "Dè chừng" in t1_tier
 
     # T4 Confidant (0.75 - 0.90) - Dễ dụ & Nghe lời
     s_t4 = EmotionState(user_id=uuid.uuid4(), trust=0.82)
-    t4_tier, _ = StateManager.get_trust_tier(s_t4.trust)
-    prompt_t4 = StateManager.format_state(s_t4)
+    t4_tier, t4_directive = StateManager.get_trust_tier(s_t4.trust)
     print(f"  • Trust=0.82 -> Tier: '{t4_tier}'")
-    print(f"  • Directive T4:\n{prompt_t4}\n")
+    print(f"  • Directive T4: {t4_directive}\n")
     assert "T4" in t4_tier and "Tri kỷ" in t4_tier
-    assert "mềm lòng" in prompt_t4 or "chiều theo" in prompt_t4
+    assert "xuôi theo ý Senpai" in t4_directive
 
     # T5 Devoted Trust (>=0.90)
     s_t5 = EmotionState(user_id=uuid.uuid4(), trust=0.95)
     t5_tier, _ = StateManager.get_trust_tier(s_t5.trust)
     print(f"  • Trust=0.95 -> Tier: '{t5_tier}'")
-    assert "T5" in t5_tier and "Tuyệt đối" in t5_tier
+    assert "T5" in t5_tier and "Tin cậy trọn vẹn" in t5_tier
 
     print("  ✓ PASS: Thang đo 5 Nấc Tin tưởng (Trust Ladder) hoạt động chuẩn xác!")
 
@@ -55,19 +52,19 @@ def test_attachment_5_tier_and_absence_longing():
     s_a1 = EmotionState(user_id=uuid.uuid4(), attachment=0.10)
     a1_tier, _ = StateManager.get_attachment_tier(s_a1.attachment)
     print(f"  • Attachment=0.10 -> Tier: '{a1_tier}'")
-    assert "A1" in a1_tier and "Độc lập" in a1_tier
+    assert "A1" in a1_tier and "Mới quen" in a1_tier
 
     # A4 Deep Intimacy
     s_a4 = EmotionState(user_id=uuid.uuid4(), attachment=0.78, trust=0.80)
     a4_tier, _ = StateManager.get_attachment_tier(s_a4.attachment)
     print(f"  • Attachment=0.78 -> Tier: '{a4_tier}'")
-    assert "A4" in a4_tier and "Tâm đầu ý hợp" in a4_tier
+    assert "A4" in a4_tier and "Thân thiết" in a4_tier
 
     # Absence Longing test: Senpai quay lại sau 48 tiếng
     prompt_longing = StateManager.format_state(s_a4, elapsed_hours=48.0)
     print(f"  • Directive khi vắng bóng 48h:\n{prompt_longing}\n")
-    assert "[ABSENCE LONGING: ĐÃ VẮNG BÓNG 48 TIẾNG" in prompt_longing
-    assert "nhớ nhung" in prompt_longing or "hờn dỗi" in prompt_longing
+    assert "[GẶP LẠI SAU 2 ngày]" in prompt_longing
+    assert "không trách, không hờn dỗi" in prompt_longing
 
     print("  ✓ PASS: Thang đo Gắn bó & Hiệu ứng Nhớ nhung theo Thời gian kích hoạt hoàn hảo!")
 
@@ -131,16 +128,16 @@ def test_antagonistic_cross_inhibition_and_pout_shield():
     print("  ✓ PASS: Ma trận Ức chế Đối kháng & Khiên Pout Shield hoạt động xuất sắc 100%!")
 
 
-async def test_end_to_end_8_dimensional_chat_cycle():
+async def test_end_to_end_8_dimensional_chat_cycle(test_chat_engine):
     print("\n" + "=" * 80)
     print("🚀 TEST 5: END-TO-END CHAT ENGINE CYCLE WITH 8-DIMENSIONAL EMOTIONS")
     print("=" * 80)
 
-    chat_engine = container.chat_engine
+    chat_engine = test_chat_engine
     user_id = f"test_8d_user_{uuid.uuid4().hex[:6]}"
 
     async with AsyncSessionFactory() as session:
-        reply_text, emotions = await chat_engine.chat(
+        reply_text, emotions, _, _ = await chat_engine.chat(
             session=session,
             user_id=user_id,
             user_message="Chisa ơi, em có thấy anh thông minh và đáng yêu không nào?"

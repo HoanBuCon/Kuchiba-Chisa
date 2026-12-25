@@ -1,22 +1,40 @@
 import asyncio
 from enum import Enum
-from typing import List, Dict, Any, Optional, Set
-from app.domain.tuning.rag import RAGTuning
-from app.domain.interfaces.session import IDbSession
+from typing import Any
+
 from app.domain.interfaces.embedding_provider import IEmbeddingProvider
-from app.domain.interfaces.llm_provider import BaseLLMAdapter
-from app.domain.services.rag.base import RAGContext
-from app.domain.services.rag.retriever_memory import MemoryRetriever
-from app.domain.services.rag.retriever_guild_memory import GuildMemoryRetriever
-from app.domain.services.rag.retriever_lore import LoreRetriever
-from app.domain.services.rag.retriever_image_memory import ImageMemoryRetriever
+from app.domain.interfaces.llm_provider import BaseLLMAdapter, LLMCallBudget
+from app.domain.interfaces.session import IDbSession
+from app.domain.services.guardrails.injection_guard import (
+    ContentSource,
+    GuardAction,
+    InjectionGuard,
+)
 from app.domain.services.rag.assessor import ContextAssessor
-from app.domain.services.rag.thinking_loop import ThinkingLoopAgent
+from app.domain.services.rag.base import (
+    Evidence,
+    EvidenceAccess,
+    RAGContext,
+    image_memory_evidence,
+    lore_evidence,
+    memory_evidence,
+)
 from app.domain.services.rag.entity_resolver import EntityResolver
+from app.domain.services.rag.lore_fusion import fuse_lore_collection_buckets
+from app.domain.services.rag.retriever_guild_memory import GuildMemoryRetriever
+from app.domain.services.rag.retriever_image_memory import ImageMemoryRetriever
+from app.domain.services.rag.retriever_lore import LoreRetriever
+from app.domain.services.rag.retriever_memory import MemoryRetriever
+from app.domain.services.rag.thinking_loop import ThinkingLoopAgent
+from app.domain.tuning.rag import RAGTuning
 from app.shared.utils.logger import get_logger
-from app.domain.interfaces.tracker import IPipelineTracker
 
 log = get_logger(__name__)
+
+
+class VectorQueryInvariantError(ValueError):
+    """Raised when a routed vector search reaches retrieval without an embedding."""
+
 
 class RAGPipeline:
     """
@@ -25,14 +43,14 @@ class RAGPipeline:
     """
     def __init__(
         self,
-        memory_retriever: Optional[MemoryRetriever] = None,
-        lore_retriever: Optional[LoreRetriever] = None,
-        guild_memory_retriever: Optional[GuildMemoryRetriever] = None,
-        image_memory_retriever: Optional[ImageMemoryRetriever] = None,
-        assessor: Optional[ContextAssessor] = None,
-        thinking_loop_agent: Optional[ThinkingLoopAgent] = None,
-        pipeline_tracker: Optional[IPipelineTracker] = None,
-        entity_resolver: Optional[EntityResolver] = None
+        memory_retriever: MemoryRetriever | None = None,
+        lore_retriever: LoreRetriever | None = None,
+        guild_memory_retriever: GuildMemoryRetriever | None = None,
+        image_memory_retriever: ImageMemoryRetriever | None = None,
+        assessor: ContextAssessor | None = None,
+        thinking_loop_agent: ThinkingLoopAgent | None = None,
+        entity_resolver: EntityResolver | None = None,
+        injection_guard: InjectionGuard | None = None,
     ):
         if memory_retriever is None:
             raise ValueError("memory_retriever is required")
@@ -45,9 +63,7 @@ class RAGPipeline:
             self.lore_retriever = lore_retriever
             
         self.guild_memory_retriever = guild_memory_retriever
-        self.image_memory_retriever = image_memory_retriever or (
-            ImageMemoryRetriever(memory_retriever.vector_store) if memory_retriever else None
-        )
+        self.image_memory_retriever = image_memory_retriever
             
         if assessor is None:
             self.assessor = ContextAssessor()
@@ -59,17 +75,13 @@ class RAGPipeline:
         else:
             self.thinking_loop_agent = thinking_loop_agent
             
-        if pipeline_tracker is None:
-            raise ValueError("pipeline_tracker is required")
-        else:
-            self.pipeline_tracker = pipeline_tracker
-            
         self.entity_resolver = entity_resolver
+        self.injection_guard = injection_guard or InjectionGuard()
 
     @staticmethod
-    def _normalize_intents(intents: List[Any]) -> Set[str]:
+    def _normalize_intents(intents: list[Any]) -> set[str]:
         """Normalize intent values to uppercase strings for stable routing checks."""
-        normalized: Set[str] = set()
+        normalized: set[str] = set()
         for intent in intents:
             if isinstance(intent, Enum):
                 normalized.add(str(intent.value).upper())
@@ -82,21 +94,22 @@ class RAGPipeline:
         session: IDbSession,
         user_id: str,
         user_message: str,
-        query_vector: Optional[List[float]],
+        query_vector: list[float] | None,
         cleaned_query: str,
-        intents: List[Any],
-        current_emotions: Dict[str, float],
-        history: List[Dict[str, str]],
+        intents: list[Any],
+        current_emotions: dict[str, float],
+        history: list[dict[str, str]],
         llm: BaseLLMAdapter,
         embedder: IEmbeddingProvider,
         web_search_tool: Any,
         is_small_talk: bool = False,
-        conversation_summary: str = None,
-        conversation_id: Optional[str] = None,
-        guild_id: Optional[str] = None,
-        channel_id: Optional[str] = None,
+        conversation_summary: str | None = None,
+        conversation_id: str | None = None,
+        guild_id: str | None = None,
+        channel_id: str | None = None,
         needs_vector_search: bool = True,
         needs_web_search: bool = False,
+        llm_call_budget: LLMCallBudget | None = None,
     ) -> RAGContext:
         """
         Runs E2E RAG Pipeline: Retrieves memory & lore, checks alignment, and runs thinking loop if necessary.
@@ -105,6 +118,7 @@ class RAGPipeline:
         memories = []
         guild_memories = []
         retrieved_images = []
+        evidence: list[Evidence] = []
         lore_chunks = []
         queried_lore_cols = []
         intent_strs = self._normalize_intents(intents)
@@ -121,7 +135,12 @@ class RAGPipeline:
             and not is_hybrid_search_mode
         )
 
-        LORE_COLLECTIONS = ["character_lore", "world_lore", "story_lore"]
+        if needs_vector_search and not is_small_talk and has_knowledge_intent and not query_vector:
+            raise VectorQueryInvariantError(
+                "Vector retrieval was requested without a query embedding"
+            )
+
+        lore_collections = ["character_lore", "world_lore", "story_lore"]
         extracted = set()
         expanded = set()
         scoring_details = []
@@ -132,79 +151,123 @@ class RAGPipeline:
 
         # Helper coroutine: Execute Qdrant Vector Lore & Memory Retrieval
         async def _fetch_vector_lore_and_memory():
-            nonlocal lore_scored, memories, guild_memories, retrieved_images, lore_chunks, queried_lore_cols, extracted, expanded, scoring_details
+            nonlocal evidence
+            nonlocal expanded
+            nonlocal extracted
+            nonlocal guild_memories
+            nonlocal lore_chunks
+            nonlocal lore_scored
+            nonlocal memories
+            nonlocal queried_lore_cols
+            nonlocal retrieved_images
+            nonlocal scoring_details
             if not query_vector:
                 return
 
-            retrieval_tasks = []
-            active_intents = []
-            should_fetch_lore = ("LORE" in intent_strs or "OTHER" in intent_strs or "KNOWLEDGE_OR_TASK" in intent_strs)
+            retrieval_tasks: list[tuple[str, str, Any]] = []
+            should_fetch_lore = bool(
+                {"LORE", "OTHER", "KNOWLEDGE_OR_TASK"} & intent_strs
+            )
+            should_rerank_lore = bool({"LORE", "KNOWLEDGE_OR_TASK"} & intent_strs)
 
             if should_fetch_lore:
                 if self.entity_resolver:
                     extracted = self.entity_resolver.extract_entities(cleaned_query)
                     expanded = self.entity_resolver.expand_entities(extracted)
-                    log.info("Entity Resolver Output", extracted=list(extracted), expanded=list(expanded))
+                    log.info(
+                        "Entity Resolver Output",
+                        extracted_count=len(extracted),
+                        expanded_count=len(expanded),
+                    )
 
-                for col_name in LORE_COLLECTIONS:
-                    active_intents.append("LORE")
+                for col_name in lore_collections:
                     queried_lore_cols.append(col_name)
                     retrieval_tasks.append(
-                        self.lore_retriever.retrieve_lore_parent_child(
-                            collection=col_name,
-                            query_vector=query_vector,
-                            session=session,
-                            query_text=cleaned_query,
-                            top_k=RAGTuning.TOP_K,
-                            score_threshold=RAGTuning.SCORE_THRESHOLD,
-                            entities_filter=list(expanded) if expanded else None
+                        (
+                            "LORE",
+                            col_name,
+                            self.lore_retriever.retrieve_lore_parent_child(
+                                collection=col_name,
+                                query_vector=query_vector,
+                                session=session,
+                                query_text=cleaned_query,
+                                top_k=RAGTuning.TOP_K,
+                                score_threshold=RAGTuning.SCORE_THRESHOLD,
+                                entities_filter=list(expanded) if expanded else None,
+                                requester_subject_id=str(user_id),
+                                requester_tenant_id=str(guild_id) if guild_id else None,
+                                requester_channel_id=str(channel_id) if channel_id else None,
+                                enable_cross_encoder_rerank=should_rerank_lore,
+                            ),
                         )
                     )
 
-            if "MEMORY" in intent_strs or "KNOWLEDGE_OR_TASK" in intent_strs or "OTHER" in intent_strs or "LORE" in intent_strs:
-                active_intents.append("MEMORY")
+            if {"MEMORY", "KNOWLEDGE_OR_TASK", "OTHER", "LORE"} & intent_strs:
                 retrieval_tasks.append(
-                    self.memory_retriever.retrieve_memories(
-                        collection="memories",
-                        query_vector=query_vector,
-                        user_id=user_id,
-                        conversation_id=conversation_id,
-                        current_emotion=current_emotions,
-                        limit=10,
-                        top_k=RAGTuning.TOP_K
+                    (
+                        "MEMORY",
+                        "memories",
+                        self.memory_retriever.retrieve_memories(
+                            collection="memories",
+                            query_vector=query_vector,
+                            user_id=user_id,
+                            conversation_id=conversation_id,
+                            current_emotion=current_emotions,
+                            limit=10,
+                            top_k=RAGTuning.TOP_K,
+                        ),
                     )
                 )
 
-                if self.guild_memory_retriever and guild_id and not guild_id.startswith("CHANNEL_") and guild_id != "DM":
-                    active_intents.append("GUILD_MEMORY")
+                if (
+                    self.guild_memory_retriever
+                    and guild_id
+                    and not guild_id.startswith("CHANNEL_")
+                    and guild_id != "DM"
+                ):
                     retrieval_tasks.append(
-                        self.guild_memory_retriever.retrieve_guild_memories(
-                            collection="guild_memories",
-                            query_vector=query_vector,
-                            guild_id=str(guild_id),
-                            channel_id=str(channel_id) if channel_id else None,
-                            limit=10,
-                            top_k=RAGTuning.TOP_K
+                        (
+                            "GUILD_MEMORY",
+                            "guild_memories",
+                            self.guild_memory_retriever.retrieve_guild_memories(
+                                collection="guild_memories",
+                                query_vector=query_vector,
+                                guild_id=str(guild_id),
+                                channel_id=str(channel_id) if channel_id else None,
+                                limit=10,
+                                top_k=RAGTuning.TOP_K,
+                            ),
                         )
                     )
 
-            if "RETRIEVE_PAST_IMAGE" in intent_strs and self.image_memory_retriever and query_vector:
-                active_intents.append("IMAGE_MEMORY")
+            if (
+                "RETRIEVE_PAST_IMAGE" in intent_strs
+                and self.image_memory_retriever
+                and query_vector
+            ):
                 retrieval_tasks.append(
-                    self.image_memory_retriever.retrieve_image_memories(
-                        query_vector=query_vector,
-                        user_id=user_id,
-                        guild_id=guild_id,
-                        is_community=bool(guild_id and not str(guild_id).startswith("CHANNEL_") and guild_id != "DM"),
-                        limit=5,
-                        score_threshold=0.68,
+                    (
+                        "IMAGE_MEMORY",
+                        "image_memories",
+                        self.image_memory_retriever.retrieve_image_memories(
+                            query_vector=query_vector,
+                            user_id=user_id,
+                            guild_id=guild_id,
+                            is_community=bool(
+                                guild_id
+                                and not str(guild_id).startswith("CHANNEL_")
+                                and guild_id != "DM"
+                            ),
+                            limit=5,
+                            score_threshold=0.68,
+                        ),
                     )
                 )
 
             if retrieval_tasks:
                 try:
                     results = []
-                    for task in retrieval_tasks:
+                    for _, _, task in retrieval_tasks:
                         try:
                             res = await task
                         except Exception as e:
@@ -212,25 +275,75 @@ class RAGPipeline:
                         results.append(res)
 
                     # Fair Multi-Collection Fusion (RRF + Normalized Score Fusion)
-                    collection_buckets: Dict[str, List[Tuple[str, float, dict]]] = {}
-                    for intent_type, col_name, retrieved_data in zip(active_intents, queried_lore_cols + ["guild_memories"] * (len(active_intents) - len(queried_lore_cols)), results):
+                    collection_buckets: dict[str, list[tuple[str, float, dict]]] = {}
+                    for (intent_type, col_name, _), retrieved_data in zip(
+                        retrieval_tasks, results, strict=True
+                    ):
                         if isinstance(retrieved_data, Exception):
                             log.warning("Retrieval sub-task failed", error=str(retrieved_data), collection=col_name)
                             continue
                         if intent_type == "MEMORY":
                             for m in retrieved_data:
-                                if m.text_content and m.text_content not in memories:
+                                assessment = self.injection_guard.assess(
+                                    m.text_content, ContentSource.MEMORY
+                                )
+                                if (
+                                    assessment.action is not GuardAction.QUARANTINE
+                                    and m.text_content
+                                    and m.text_content not in memories
+                                ):
                                     memories.append(m.text_content)
+                                    evidence.append(
+                                        memory_evidence(
+                                            memory=m,
+                                            kind="memory",
+                                            access=EvidenceAccess(
+                                                scope="user", subject_id=str(user_id)
+                                            ),
+                                        )
+                                    )
                         elif intent_type == "GUILD_MEMORY":
                             for m in retrieved_data:
-                                if m.text_content and m.text_content not in guild_memories:
+                                assessment = self.injection_guard.assess(
+                                    m.text_content, ContentSource.MEMORY
+                                )
+                                if (
+                                    assessment.action is not GuardAction.QUARANTINE
+                                    and m.text_content
+                                    and m.text_content not in guild_memories
+                                ):
                                     guild_memories.append(m.text_content)
+                                    evidence.append(
+                                        memory_evidence(
+                                            memory=m,
+                                            kind="guild_memory",
+                                            access=EvidenceAccess(
+                                                scope="tenant",
+                                                tenant_id=str(guild_id),
+                                                channel_id=str(channel_id)
+                                                if channel_id
+                                                else None,
+                                            ),
+                                        )
+                                    )
                         elif intent_type == "IMAGE_MEMORY":
                             for img_mem in retrieved_data:
                                 if hasattr(img_mem, "model_dump"):
-                                    retrieved_images.append(img_mem.model_dump())
+                                    image_data = img_mem.model_dump()
                                 elif isinstance(img_mem, dict):
-                                    retrieved_images.append(img_mem)
+                                    image_data = img_mem
+                                else:
+                                    continue
+                                assessment = self.injection_guard.assess(
+                                    str(image_data.get("visual_caption", "")),
+                                    ContentSource.IMAGE_DERIVED,
+                                )
+                                if assessment.action is GuardAction.QUARANTINE:
+                                    continue
+                                retrieved_images.append(image_data)
+                                evidence.append(
+                                    image_memory_evidence(image=image_data, user_id=str(user_id))
+                                )
                         else:
                             if col_name not in collection_buckets:
                                 collection_buckets[col_name] = []
@@ -240,22 +353,29 @@ class RAGPipeline:
                                 else:
                                     text, score = item
                                     meta = {}
+                                assessment = self.injection_guard.assess(
+                                    text, ContentSource.RETRIEVED_EVIDENCE
+                                )
+                                if assessment.action is GuardAction.QUARANTINE:
+                                    log.warning(
+                                        "Quarantined injected retrieval evidence",
+                                        rule_id=assessment.rule_id,
+                                        fingerprint=assessment.fingerprint,
+                                    )
+                                    continue
                                 collection_buckets[col_name].append((text, score, meta))
 
-                    # Apply RRF and Interleaving to prevent single-collection starvation
-                    scored_by_text: Dict[str, Tuple[float, dict]] = {}
-                    for col_name, items in collection_buckets.items():
-                        for rank, (text, score, meta) in enumerate(items, start=1):
-                            rrf_score = (1.0 / (60.0 + rank)) * 10.0 + score
-                            if text not in scored_by_text:
-                                scored_by_text[text] = (rrf_score, meta)
-                            else:
-                                existing_score, existing_meta = scored_by_text[text]
-                                scored_by_text[text] = (existing_score + rrf_score, {**existing_meta, **meta})
-
-                    lore_scored = [(t, s, m) for t, (s, m) in scored_by_text.items()]
-                    lore_scored.sort(key=lambda x: x[1], reverse=True)
+                    # Apply the shared runtime fusion to prevent collection starvation.
+                    lore_scored = fuse_lore_collection_buckets(collection_buckets)
                     lore_chunks = [x[0] for x in lore_scored[:RAGTuning.TOP_K]]
+                    for text, score, metadata in lore_scored[:RAGTuning.TOP_K]:
+                        evidence.append(
+                            lore_evidence(
+                                text=text,
+                                final_score=score,
+                                metadata=metadata,
+                            )
+                        )
                     if len(memories) > RAGTuning.TOP_K:
                         memories = memories[:RAGTuning.TOP_K]
                     if len(guild_memories) > RAGTuning.TOP_K:
@@ -264,83 +384,16 @@ class RAGPipeline:
                     log.error("Failed to retrieve data from Qdrant vector database", error=str(ex))
 
             scoring_details = [x[2] for x in lore_scored[:RAGTuning.TOP_K] if len(x) > 2 and x[2]]
-
-            # Emit sub-nodes 5.1.a, 5.1.c, 5.1.d, 5.1.e
-            if lore_chunks:
-                self.pipeline_tracker.add_step(
-                    name="lore_retrieval",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.a [VECTOR] Truy hồi Lore Qdrant (Parent-Child)",
-                    subtitle=f"\"{cleaned_query[:24]}...\" ({len(lore_chunks)} chunks từ {len(queried_lore_cols)} collections)",
-                    data={
-                        "query": cleaned_query,
-                        "source": "knowledge_retrieval_round_1",
-                        "collections_queried": queried_lore_cols,
-                        "chunks_count": len(lore_chunks),
-                        "chunks": [
-                            {"text": x[0], "score": round(x[1], 3), "metadata": x[2] if len(x) > 2 else {}}
-                            for x in lore_scored[:RAGTuning.TOP_K]
-                        ],
-                        "extracted_entities": list(extracted),
-                        "expanded_entities": list(expanded),
-                    }
-                )
-
-            if memories:
-                self.pipeline_tracker.add_step(
-                    name="memory_retrieval",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.c [MEMORY] Truy hồi Ký ức Dài hạn (Qdrant Memory)",
-                    subtitle=f"Đã tìm thấy {len(memories)} ký ức liên quan",
-                    data={
-                        "source": "knowledge_retrieval_round_1",
-                        "memories_count": len(memories),
-                        "memories": memories,
-                    }
-                )
-
-            if guild_memories:
-                self.pipeline_tracker.add_step(
-                    name="guild_memory_retrieval",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.d [GUILD MEMORY] Truy hồi Tri thức Server (Qdrant Guild)",
-                    subtitle=f"Đã tìm thấy {len(guild_memories)} tri thức / sự kiện chung của Server",
-                    data={
-                        "source": "knowledge_retrieval_round_1",
-                        "guild_id": str(guild_id),
-                        "guild_memories_count": len(guild_memories),
-                        "guild_memories": guild_memories,
-                    }
-                )
-
-            if retrieved_images:
-                self.pipeline_tracker.add_step(
-                    name="image_memory_retrieval",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.e [IMAGE MEMORY] Truy hồi Ký Ức Hình Ảnh (Qdrant Image Memories)",
-                    subtitle=f"Đã tìm thấy {len(retrieved_images)} ảnh phù hợp (Top Score: {retrieved_images[0].get('score', 0):.2f})",
-                    data={
-                        "source": "knowledge_retrieval_round_1",
-                        "retrieved_images_count": len(retrieved_images),
-                        "retrieved_images": retrieved_images,
-                    }
-                )
-
         # Helper coroutine: Execute Web Search & Deep Crawler
         async def _fetch_web_search_data():
             nonlocal web_search_1_res, search_msg
             if not web_search_tool:
                 return
 
-            log.info("Knowledge Retrieval executing Web Search (Round 1)", query=web_search_1_query)
+            log.info(
+                "Knowledge Retrieval executing Web Search (Round 1)",
+                query_chars=len(web_search_1_query or ""),
+            )
             try:
                 web_search_1_res = await web_search_tool.execute(
                     session=session,
@@ -352,20 +405,10 @@ class RAGPipeline:
                     bypass_optimize=True
                 )
                 search_msg = web_search_1_res.get("message", "")
-                from app.domain.services.tools.web_search import web_search_trace_payload
-                self.pipeline_tracker.add_step(
-                    name="web_search",
-                    stage_id="stage_5_rag",
-                    depth=1,
-                    category="retrieval",
-                    title="5.1.b [SEARCH] DuckDuckGo Search & Deep Crawler",
-                    subtitle=f"\"{web_search_1_query[:24]}...\" ({len(web_search_1_res.get('snippets', []))} snippets)",
-                    data=web_search_trace_payload(
-                        web_search_1_res,
-                        source="knowledge_retrieval_round_1",
-                        original_message=web_search_1_query,
-                    ),
-                )
+                assessment = self.injection_guard.assess(search_msg, ContentSource.WEB)
+                if assessment.action is GuardAction.QUARANTINE:
+                    search_msg = ""
+                    web_search_1_res = None
             except Exception as ex:
                 log.error("Failed to execute Web Search Round 1", error=str(ex))
                 search_msg = "(No context retrieved from Web Search)"
@@ -373,20 +416,6 @@ class RAGPipeline:
         # ── EXECUTE STAGE 5 RETRIEVAL ACCORDING TO MODE ──
         if is_hybrid_search_mode:
             # Emit Stage 5 Root Step for Hybrid Mode
-            self.pipeline_tracker.add_step(
-                name="rag_retrieval",
-                stage_id="stage_5_rag",
-                depth=0,
-                category="stage_root",
-                title="Stage 5: [RAG] Truy hồi Tri thức Đa tầng",
-                subtitle="Hybrid Mode · Vector Lore (Qdrant) + DuckDuckGo Web Search",
-                data={
-                    "mode": "HYBRID_SEARCH",
-                    "should_retrieve": True,
-                    "search_query": web_search_1_query,
-                    "intents": list(intent_strs),
-                }
-            )
             await asyncio.gather(_fetch_vector_lore_and_memory(), _fetch_web_search_data())
 
             context_pieces = []
@@ -399,51 +428,11 @@ class RAGPipeline:
             retrieved_context_str = "\n\n".join(context_pieces) if context_pieces else "(No context retrieved)"
 
         elif is_web_search_mode and web_search_tool:
-            self.pipeline_tracker.add_step(
-                name="rag_retrieval",
-                stage_id="stage_5_rag",
-                depth=0,
-                category="stage_root",
-                title="Stage 5: [RAG] Truy hồi Tri thức Đa tầng",
-                subtitle=f"Web Search Mode · \"{web_search_1_query[:25]}...\"",
-                data={
-                    "mode": "WEB_SEARCH",
-                    "should_retrieve": True,
-                    "search_query": web_search_1_query,
-                    "intents": list(intent_strs),
-                }
-            )
             await _fetch_web_search_data()
             retrieved_context_str = f"[Web Search Round 1 Results for '{web_search_1_query}']:\n{search_msg}" if search_msg else "(No context retrieved from Web Search)"
 
         elif is_vector_search_mode and query_vector:
             await _fetch_vector_lore_and_memory()
-            self.pipeline_tracker.add_step(
-                name="rag_retrieval",
-                stage_id="stage_5_rag",
-                depth=0,
-                category="stage_root",
-                title="Stage 5: [RAG] Truy hồi Tri thức Đa tầng",
-                subtitle=f"Vector Search · {len(lore_chunks)} lore · {len(memories)} mems · {len(guild_memories)} guild",
-                data={
-                    "mode": "VECTOR_SEARCH",
-                    "should_retrieve": True,
-                    "intents": list(intent_strs),
-                    "lore_collections_queried": queried_lore_cols,
-                    "extracted_entities": list(extracted),
-                    "expanded_entities": list(expanded),
-                    "retrieved_lore_chunks": lore_chunks,
-                    "lore_scoring_details": scoring_details,
-                    "retrieved_memories": memories,
-                    "retrieved_guild_memories": guild_memories,
-                    "guild_memories_count": len(guild_memories),
-                    "weights": {
-                        "vector": RAGTuning.WEIGHT_VECTOR,
-                        "keyword": RAGTuning.WEIGHT_KEYWORD,
-                        "metadata": RAGTuning.WEIGHT_METADATA
-                    }
-                }
-            )
             context_pieces = []
             if lore_chunks:
                 context_pieces.append("[Retrieved Lore Chunks]:\n" + "\n".join(lore_chunks))
@@ -453,27 +442,6 @@ class RAGPipeline:
                 context_pieces.append("[Retrieved Server Guild Memories]:\n" + "\n".join(guild_memories))
             retrieved_context_str = "\n\n".join(context_pieces) if context_pieces else "(No context retrieved)"
 
-        else:
-            skip_reason = "Code / Technical or Small Talk bypass (0ms RAG)"
-            if is_small_talk:
-                skip_reason = "Small Talk detected (L1 Intent bypass)"
-            elif not has_knowledge_intent:
-                skip_reason = f"Intent '{', '.join(intent_strs)}' does not require Lore or Web retrieval"
-
-            self.pipeline_tracker.add_step(
-                name="rag_retrieval",
-                stage_id="stage_5_rag",
-                depth=0,
-                category="stage_root",
-                title="Stage 5: [RAG] Truy hồi Tri thức Đa tầng",
-                subtitle=f"0ms RAG Bypass ({skip_reason})",
-                data={
-                    "mode": "BYPASS",
-                    "should_retrieve": False,
-                    "skip_reason": skip_reason,
-                    "intents": list(intent_strs),
-                }
-            )
 
         # ── UNIVERSAL CONTEXT ASSESSOR (Đánh giá Đủ Context, Viết lại Query & Chắt lọc Dữ kiện) ──
         is_aligned = True
@@ -490,6 +458,7 @@ class RAGPipeline:
                 llm=llm,
                 history=history,
                 conversation_summary=conversation_summary,
+                call_budget=llm_call_budget,
             )
             if len(assess_res) == 6:
                 is_aligned, alignment_reason, search_query, use_lore, extracted_facts, search_target = assess_res
@@ -508,50 +477,10 @@ class RAGPipeline:
             use_lore = False
             extracted_facts = ""
             
-        # Log assessment result in trace
-        history_mode = "summary" if (conversation_summary and conversation_summary.strip()) else "raw"
-        if history_mode == "summary":
-            history_display = conversation_summary.strip()
-        elif history and len(history) > 0:
-            history_lines = []
-            for m in history[-4:]:
-                r = m.get("role", "user").upper()
-                c = m.get("content", "")
-                history_lines.append(f"{r}: {c}")
-            history_display = "\n".join(history_lines)
-        else:
-            history_display = "(Không có lịch sử trò chuyện)"
-
-        self.pipeline_tracker.add_step(
-            name="information_alignment_check",
-            stage_id="stage_5_rag",
-            depth=1,
-            category="decision",
-            title="5.2 [LLM & DECISION] Context Assessor & Chắt lọc Dữ kiện",
-            subtitle="✓ Đã đủ thông tin" if is_aligned else f"⚠️ Thiếu dữ liệu ➔ Query 2 ({search_target.upper()}): \"{search_query[:20]}...\"",
-            data={
-                "is_aligned": is_aligned,
-                "reason": alignment_reason,
-                "triggers_loop_thinking": not is_aligned,
-                "use_lore": use_lore,
-                "extracted_facts": extracted_facts,
-                "search_target": search_target,
-                "lore_count": len(lore_chunks),
-                "memory_count": len(memories),
-                "guild_memory_count": len(guild_memories),
-                "has_rag_context": bool(lore_chunks or memories or guild_memories or web_search_1_res),
-                "generated_search_query": search_query,
-                "history_mode": history_mode,
-                "history": history_display,
-                "latest_query": user_message,
-                "retrieved_context": retrieved_context_str
-            }
-        )
-
 
         # ── LOOP THINKING (Search Lần 2 nếu ContextAssessor phát hiện thiếu dữ liệu) ──
         tool_output_msg = ""
-        thinking_steps = []
+        thinking_steps: list[dict[str, Any]] = []
         if not is_aligned:
             # Use dynamically decided target from ContextAssessor if available
             initial_target = search_target or ("both" if is_hybrid_search_mode else ("vector" if is_vector_search_mode else "web"))
@@ -569,6 +498,7 @@ class RAGPipeline:
                 initial_extracted_facts=extracted_facts,
                 lore_retriever=self.lore_retriever,
                 initial_search_target=initial_target,
+                call_budget=llm_call_budget,
             )
 
             # ── BUILD TOOL OUTPUT MESSAGE (KẾT HỢP FACTUAL SUMMARY + DỮ LIỆU TÌM KIẾM MỚI TỪ LOOP) ──
@@ -625,6 +555,7 @@ class RAGPipeline:
             memories=memories,
             guild_memories=guild_memories,
             retrieved_images=retrieved_images,
+            evidence=[item for item in evidence if use_lore or item.kind != "lore"],
             tool_output_msg=tool_output_msg,
             is_aligned=is_aligned,
             alignment_reason=alignment_reason,

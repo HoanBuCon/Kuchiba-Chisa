@@ -1,3 +1,8 @@
+// Only sizes and ids are kept: message text lives in thread_turns alone (ADR-0006, MEM-007).
+function withLength(metadata, key, length) {
+  return length === null ? metadata : { ...metadata, [key]: length };
+}
+
 export class InteractionRepository {
   constructor(pool) {
     this.pool = pool;
@@ -15,7 +20,7 @@ export class InteractionRepository {
     discordChannelName = null,
     discordMessageId = null,
     commandName,
-    userMessage,
+    messageLength = null,
     status = 'pending',
     metadata = {},
   }) {
@@ -32,12 +37,11 @@ export class InteractionRepository {
          discord_channel_name,
          discord_message_id,
          command_name,
-         user_message,
          status,
          metadata,
          created_at,
          updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,NOW(),NOW())
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,NOW(),NOW())
        RETURNING id`,
       [
         discordUserId,
@@ -51,9 +55,8 @@ export class InteractionRepository {
         discordChannelName,
         discordMessageId,
         commandName,
-        userMessage,
         status,
-        JSON.stringify(metadata),
+        JSON.stringify(withLength(metadata, 'message_length', messageLength)),
       ],
     );
 
@@ -71,16 +74,15 @@ export class InteractionRepository {
     );
   }
 
-  async markSuccess(id, { assistantMessage, metadata = {} }) {
+  async markSuccess(id, { responseLength = null, metadata = {} }) {
     await this.pool.query(
       `UPDATE discord_interactions
        SET status = 'success',
-           assistant_message = $2,
            core_response_at = NOW(),
-           metadata = $3::jsonb,
+           metadata = $2::jsonb,
            updated_at = NOW()
        WHERE id = $1`,
-      [id, assistantMessage, JSON.stringify(metadata)],
+      [id, JSON.stringify(withLength(metadata, 'response_length', responseLength))],
     );
   }
 
@@ -111,7 +113,7 @@ export class InteractionRepository {
     );
   }
 
-  async createFromContext(context, { coreUserId, commandName, userMessage, status = 'pending', metadata = {} }) {
+  async createFromContext(context, { coreUserId, commandName, messageLength, status = 'pending', metadata = {} }) {
     const isInteraction = typeof context.editReply === 'function';
     const user = isInteraction ? context.user : context.author;
     const channel = context.channel;
@@ -129,7 +131,7 @@ export class InteractionRepository {
       discordChannelName: channel?.name ?? null,
       discordMessageId: context.id,
       commandName,
-      userMessage,
+      messageLength,
       status,
       metadata,
     });

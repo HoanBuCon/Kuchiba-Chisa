@@ -11,10 +11,13 @@ Design principles:
 """
 
 from __future__ import annotations
+
 import math
 import time
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any
+
+from app.domain.services.resona.mood import decayed_mood
 from app.shared.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -42,8 +45,7 @@ VALID_STANCES = {
 }
 
 
-# ── 1. Base Profiles for 7 Archetypes (6 Mood Dimensions) ───────
-ARCHETYPE_PROFILES: Dict[str, Dict[str, float]] = {
+ARCHETYPE_PROFILES: dict[str, dict[str, float]] = {
     "flustered_affection": {"shyness": 0.40, "joy": 0.15, "comfort": 0.20, "sadness": 0.00, "irritation": 0.00, "curiosity": 0.05},
     "playful_pout":        {"shyness": 0.20, "joy": 0.05, "comfort": 0.05, "sadness": 0.00, "irritation": 0.25, "curiosity": 0.10},
     "melancholic_care":    {"shyness": 0.05, "joy": -0.20, "comfort": 0.25, "sadness": 0.35, "irritation": 0.00, "curiosity": 0.10},
@@ -54,19 +56,18 @@ ARCHETYPE_PROFILES: Dict[str, Dict[str, float]] = {
 }
 
 
-# ── 2. Relational Base Deltas according to user_stance ──────────
-STANCE_RELATION_DELTAS: Dict[str, Dict[str, float]] = {
+STANCE_RELATION_DELTAS: dict[str, dict[str, float]] = {
     "loving":     {"trust_gain": +0.04, "attachment_gain": +0.03},
     "playful":    {"trust_gain": +0.015, "attachment_gain": +0.015},
-    "vulnerable": {"trust_gain": +0.05, "attachment_gain": +0.02}, # Cùng chia sẻ tâm sự -> Trust tăng mạnh
+    # Sharing a confidence builds trust fastest.
+    "vulnerable": {"trust_gain": +0.05, "attachment_gain": +0.02},
     "neutral":    {"trust_gain": +0.005, "attachment_gain": +0.005},
-    "hostile":    {"trust_gain": -0.20, "attachment_gain": -0.10}, # Chỉ duy nhất trường hợp này mới trừ Trust
+    # The only stance that costs trust.
+    "hostile":    {"trust_gain": -0.20, "attachment_gain": -0.10},
 }
 
 
-# ── 3. Relational Resonance Matrix (Synergy Modifiers) ──────────
-RESONANCE_MATRIX: Dict[tuple[str, str], Dict[str, Any]] = {
-    # 1. Nhóm Tình Cảm & Thả Thính (Loving)
+RESONANCE_MATRIX: dict[tuple[str, str], dict[str, Any]] = {
     ("loving", "flustered_affection"): {
         "shyness_mult": 1.5, "attachment_mult": 1.6, "trust_mult": 1.3,
         "comfort_mult": 1.2, "joy_mult": 1.3, "pout_shield": True
@@ -81,7 +82,6 @@ RESONANCE_MATRIX: Dict[tuple[str, str], Dict[str, Any]] = {
         "pout_shield": False
     },
 
-    # 2. Nhóm Trêu Ghẹo (Playful)
     ("playful", "playful_pout"): {
         "irritation_gain": 0.08, "attachment_mult": 1.4, "trust_mult": 1.0,
         "pout_shield": True
@@ -96,7 +96,6 @@ RESONANCE_MATRIX: Dict[tuple[str, str], Dict[str, Any]] = {
         "pout_shield": False
     },
 
-    # 3. Nhóm Tâm Sự Yếu Lòng & An Ủi (Vulnerable)
     ("vulnerable", "melancholic_care"): {
         "trust_mult": 1.8, "comfort_mult": 1.5, "sadness_mult": 1.2, "attachment_mult": 1.4,
         "pout_shield": True
@@ -111,7 +110,6 @@ RESONANCE_MATRIX: Dict[tuple[str, str], Dict[str, Any]] = {
         "pout_shield": False
     },
 
-    # 4. Nhóm Xung Đột & Thù Địch (Hostility)
     ("hostile", "guarded_cold"): {
         "trust_penalty_mult": 1.8, "attachment_penalty_mult": 1.5, "irritation_mult": 1.8, "shyness_drain": True,
         "pout_shield": False
@@ -124,7 +122,6 @@ RESONANCE_MATRIX: Dict[tuple[str, str], Dict[str, Any]] = {
         "pout_shield": False, "trust_penalty_mult": 1.2, "irritation_mult": 1.5
     },
 
-    # 5. Nhóm Trung Tính (Neutral)
     ("neutral", "playful_pout"): {
         "irritation_gain": 0.05, "trust_mult": 1.0, "attachment_mult": 1.0,
         "pout_shield": True
@@ -154,6 +151,15 @@ class EmotionDelta:
     valence: float = 0.0                 # Backward-compatible alias
 
 
+def _finite_or(value: object, default: float) -> float:
+    """Read a model number; NaN, infinities and junk fall back so they never clamp to an extreme."""
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    return number if math.isfinite(number) else default
+
+
 class EmotionEngine:
     """
     Continuous rule-based & cognitive-affective engine that computes emotion deltas
@@ -163,7 +169,6 @@ class EmotionEngine:
     The caller must commit the session.
     """
 
-    # ── RESONA ENGINE Baselines ──────────────────────────────────────────────
     BASELINES = {
         "joy": 0.15,
         "sadness": 0.00,
@@ -189,20 +194,59 @@ class EmotionEngine:
     CAP = 1.0
     FLOOR = 0.0
 
+    HALF_LIVES_SEC = {
+        "joy": 2700.0,  # 45 minutes
+        "sadness": 10800.0,  # 3 hours
+        "trust": 604800.0,  # 7 days
+        "irritation": 900.0,  # 15 minutes
+        "attachment": float("inf"),  # the long-term bond has no passive decay
+        "shyness": 900.0,  # 15 minutes
+        "curiosity": 1800.0,  # 30 minutes
+        "comfort": 7200.0,  # 2 hours
+    }
+    LN2 = 0.69314718056
+
     @staticmethod
     def _clamp(value: float, min_val: float = 0.0, max_val: float = 1.0) -> float:
         return max(min_val, min(max_val, value))
 
+    @classmethod
+    def _decay_factors(cls, elapsed_sec: float) -> dict[str, float]:
+        return {
+            name: 1.0 if half_life == float("inf") else math.exp(-cls.LN2 / half_life * elapsed_sec)
+            for name, half_life in cls.HALF_LIVES_SEC.items()
+        }
+
+    @staticmethod
+    def _elapsed_sec(state: EmotionState, now_ms: int) -> float:
+        if not state.updated_at or state.updated_at <= 0:
+            return 0.0
+        return max(0.0, (now_ms - state.updated_at) / 1000.0)
+
+    @classmethod
+    def decayed(cls, state: EmotionState, now_ms: int | None = None) -> EmotionState:
+        """Return a copy decayed to now_ms; the input and its updated_at stay untouched."""
+        now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+        elapsed_sec = cls._elapsed_sec(state, now_ms)
+        factors = cls._decay_factors(elapsed_sec)
+        relaxed = {
+            name: cls.BASELINES[name] + (getattr(state, name) - cls.BASELINES[name]) * factor
+            for name, factor in factors.items()
+        }
+        # Mood relaxes with the channels so a quarrel does not colour the next day (EMO-009).
+        relaxed["mood_valence"] = decayed_mood(state.mood_valence, elapsed_sec)
+        return replace(state, **relaxed)
+
     def update(
         self,
         state: "EmotionState",
-        sentiment_analysis: dict = None,
-        intensity: float = None,
-        valence: float = None,
-        primary_emotion: str = None,
-        reaction: str = None,
-        user_stance: str = None,
-        variance: float = None,
+        sentiment_analysis: dict | None = None,
+        intensity: float | None = None,
+        valence: float | None = None,
+        primary_emotion: str | None = None,
+        reaction: str | None = None,
+        user_stance: str | None = None,
+        variance: float | None = None,
         is_positive: bool = False,
         is_negative: bool = False,
         is_rude: bool = False,
@@ -211,17 +255,17 @@ class EmotionEngine:
         chisa_happy: bool = False,
         chisa_annoyed: bool = False,
         chisa_flustered: bool = False,
+        now_ms: int | None = None,
     ) -> EmotionDelta:
         """
         Apply emotion deltas based on RESONA ENGINE 3.0 Dual-Flag Matrix (reaction, user_stance, intensity, variance)
         with 100% backward compatibility for RESONA 2.0 (primary_emotion, valence, intensity) and legacy booleans.
         """
-        # Ensure state has all 8 fields with safe baselines
         for key, val in self.BASELINES.items():
             if not hasattr(state, key) or getattr(state, key) is None:
                 setattr(state, key, val)
 
-        # 1. Resolve Inputs into Normalized RESONA ENGINE 3.0 Variables
+        # Every input shape is normalised to reaction, stance, intensity and variance.
         raw_reaction = reaction
         raw_stance = user_stance
         raw_intensity = intensity
@@ -239,7 +283,6 @@ class EmotionEngine:
             if raw_variance is None:
                 raw_variance = sentiment_analysis.get("valence", 0.0)
 
-        # Fallback from direct keyword arguments
         if raw_reaction is None and primary_emotion is not None:
             raw_reaction = primary_emotion
         if raw_variance is None and valence is not None:
@@ -288,16 +331,9 @@ class EmotionEngine:
                 raw_reaction = "neutral" if is_neutral else "calm_warmth"
                 raw_stance = "neutral"
 
-        # Defaults and Sanitization
-        try:
-            eff_intensity = self._clamp(float(raw_intensity if raw_intensity is not None else 0.5), 0.0, 1.0)
-        except (ValueError, TypeError):
-            eff_intensity = 0.5
+        eff_intensity = self._clamp(_finite_or(raw_intensity, 0.5), 0.0, 1.0)
 
-        try:
-            eff_variance = self._clamp(float(raw_variance if raw_variance is not None else 0.0), -1.0, 1.0)
-        except (ValueError, TypeError):
-            eff_variance = 0.0
+        eff_variance = self._clamp(_finite_or(raw_variance, 0.0), -1.0, 1.0)
 
         eff_reaction = str(raw_reaction or "calm_warmth").lower().strip()
         if eff_reaction not in VALID_ARCHETYPES:
@@ -333,31 +369,11 @@ class EmotionEngine:
             valence=eff_variance,
         )
 
-        # 2. Time-Aware Psychological Homeostasis (Exponential Decay toward Baseline)
-        current_time_ms = int(time.time() * 1000)
-        elapsed_sec = 0.0
-        if state.updated_at and state.updated_at > 0:
-            elapsed_sec = max(0.0, (current_time_ms - state.updated_at) / 1000.0)
+        # Homeostasis: channels drift back to baseline before this turn applies.
+        current_time_ms = int(time.time() * 1000) if now_ms is None else now_ms
+        elapsed_sec = self._elapsed_sec(state, current_time_ms)
         state.updated_at = current_time_ms
-
-        HALF_LIVES = {
-            "joy": 2700.0,          # 45 minutes
-            "sadness": 10800.0,      # 3 hours
-            "trust": 604800.0,       # 7 days
-            "irritation": 900.0,     # 15 minutes
-            "attachment": float("inf"), # Attachment preserves long-term bond, no passive decay
-            "shyness": 900.0,        # 15 minutes
-            "curiosity": 1800.0,     # 30 minutes
-            "comfort": 7200.0,       # 2 hours
-        }
-
-        decay_factor = {}
-        for emotion, half_life in HALF_LIVES.items():
-            if half_life == float("inf"):
-                decay_factor[emotion] = 1.0
-            else:
-                decay_constant = 0.69314718056 / half_life
-                decay_factor[emotion] = math.exp(-decay_constant * elapsed_sec)
+        decay_factor = self._decay_factors(elapsed_sec)
 
         delta.joy = (self.BASELINES["joy"] + (state.joy - self.BASELINES["joy"]) * decay_factor["joy"]) - state.joy
         delta.sadness = (self.BASELINES["sadness"] + (state.sadness - self.BASELINES["sadness"]) * decay_factor["sadness"]) - state.sadness
@@ -368,13 +384,11 @@ class EmotionEngine:
         delta.curiosity = (self.BASELINES["curiosity"] + (state.curiosity - self.BASELINES["curiosity"]) * decay_factor["curiosity"]) - state.curiosity
         delta.comfort = (self.BASELINES["comfort"] + (state.comfort - self.BASELINES["comfort"]) * decay_factor["comfort"]) - state.comfort
 
-        # 3. Lookup Relational Resonance Matrix & Synergies
         synergy = RESONANCE_MATRIX.get((eff_user_stance, eff_reaction), {})
         synergy_allows_pout = synergy.get("pout_shield", True) is not False
         is_natural_pout = (state.trust >= 0.65 and state.attachment >= 0.25 and eff_reaction == "playful_pout")
         pout_shield = (synergy.get("pout_shield", False) or is_natural_pout) and synergy_allows_pout and (eff_user_stance != "hostile")
 
-        # Pre-calculate Psychological Multipliers
         trust_factor = state.trust
         positivity_multiplier = 0.5 + trust_factor   # 0.5x to 1.5x
         negativity_multiplier = 1.5 - trust_factor   # 1.5x to 0.5x
@@ -382,7 +396,6 @@ class EmotionEngine:
         joy_dampener = max(0.2, 1.0 - state.sadness)
         sad_dampener = max(0.2, 1.0 - state.joy)
 
-        # 4. Non-linear Matrix Dispersion across 6 Mood Channels
         base_profile = ARCHETYPE_PROFILES.get(eff_reaction, ARCHETYPE_PROFILES["calm_warmth"])
 
         for channel in ["joy", "sadness", "shyness", "curiosity", "comfort", "irritation"]:
@@ -390,7 +403,6 @@ class EmotionEngine:
             synergy_mult = synergy.get(f"{channel}_mult", 1.0)
             bonus_gain = synergy.get(f"{channel}_gain", 0.0) or synergy.get(f"{channel}_bonus", 0.0)
 
-            # Variance Modifier
             var_mod = 0.0
             if channel == "sadness" and eff_variance < 0:
                 var_mod = abs(eff_variance) * 0.15
@@ -401,7 +413,6 @@ class EmotionEngine:
 
             raw_stimulus = (base_weight * eff_intensity * synergy_mult) + var_mod + bonus_gain
 
-            # Apply Damping & Trust Multipliers
             if channel == "joy":
                 raw_stimulus *= positivity_multiplier * joy_dampener
             elif channel == "sadness":
@@ -409,7 +420,7 @@ class EmotionEngine:
             elif channel == "irritation" and eff_reaction == "guarded_cold":
                 raw_stimulus *= negativity_multiplier
 
-            # Saturation Headroom Law
+            # Saturation: a channel near its limit moves less.
             current_val = getattr(state, channel)
             if raw_stimulus >= 0:
                 headroom = 1.0 - current_val
@@ -420,7 +431,6 @@ class EmotionEngine:
             current_delta = getattr(delta, channel)
             setattr(delta, channel, current_delta + channel_delta)
 
-        # 5. Relational Progression: Trust & Attachment Dynamics
         stance_info = STANCE_RELATION_DELTAS.get(eff_user_stance, STANCE_RELATION_DELTAS["neutral"])
         trust_base = stance_info["trust_gain"]
         trust_mult = synergy.get("trust_mult", 1.0)
@@ -504,7 +514,6 @@ class EmotionEngine:
             withdrawal_penalty = min(0.08, withdrawal_intensity * 0.04 * (1.0 + abs(eff_variance)))
             delta.attachment -= withdrawal_penalty
 
-        # Apply and Clamp Deltas across all 8 Dimensions
         state.joy = self._clamp(state.joy + delta.joy)
         state.sadness = self._clamp(state.sadness + delta.sadness)
         state.trust = self._clamp(state.trust + delta.trust)

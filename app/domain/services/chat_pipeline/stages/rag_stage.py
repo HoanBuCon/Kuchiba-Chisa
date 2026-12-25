@@ -38,12 +38,13 @@ class RAGStage(PipelineStage):
             embedder=self.embedder,
             web_search_tool=self.tool_router.tool_map.get("web_search"),
             is_small_talk=context.is_small_talk,
-            conversation_summary=context.conversation_summary,
+            conversation_summary=context.conversation_summary or "",
             conversation_id=str(context.conv_id) if context.conv_id else None,
             guild_id=context.guild_id,
             channel_id=context.channel_id,
             needs_vector_search=context.needs_vector_search,
             needs_web_search=context.needs_web_search,
+            llm_call_budget=context.llm_call_budget,
         )
         
         context.rag_context = rag_context

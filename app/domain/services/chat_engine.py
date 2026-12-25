@@ -1,19 +1,39 @@
-import time
-import uuid
+from __future__ import annotations
+
 import asyncio
-import dataclasses
-from typing import Tuple, Dict, Any, List, Optional, Callable, AsyncContextManager
-from app.domain.interfaces.session import IDbSession
-from app.config.settings import settings
-from app.shared.utils.background_tasks import BackgroundTaskManager
-from app.domain.interfaces.embedding_provider import IEmbeddingProvider
-from app.domain.interfaces.llm_provider import BaseLLMAdapter, StructuredPrompt
+import uuid
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from time import monotonic
+from typing import Any
+
 from app.domain.entities.emotion import EmotionState
-from app.domain.entities.memory import MemoryPayload
-from app.domain.interfaces.vector_store import IVectorStore
-from app.domain.interfaces.repositories import IUserRepository, IEmotionRepository, IConversationRepository
-from app.domain.interfaces.uow import IUnitOfWork
+from app.domain.interfaces.background_jobs import IDurableBackgroundJobQueue
 from app.domain.interfaces.cache_provider import ICacheProvider
+from app.domain.interfaces.embedding_provider import IEmbeddingProvider
+from app.domain.interfaces.llm_provider import (
+    BaseLLMAdapter,
+    LLMCallBudget,
+    LLMPurpose,
+    StructuredPrompt,
+)
+from app.domain.interfaces.observability import (
+    HistogramSignal,
+    IOperationalTelemetry,
+    NoopOperationalTelemetry,
+    TelemetryDimensions,
+    TraceOperation,
+)
+from app.domain.interfaces.repositories import (
+    IConversationRepository,
+    IEmotionRepository,
+    IUserRepository,
+)
+from app.domain.interfaces.session import IDbSession
+from app.domain.interfaces.uow import IUnitOfWork
+from app.domain.interfaces.vector_store import IVectorStore
+from app.domain.services.attachment_manifest import AttachmentManifest
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stage import PipelineStage
 from app.shared.utils.logger import get_logger
@@ -26,14 +46,85 @@ class ChatEngineBusyError(Exception):
         self.user_id = user_id
         super().__init__(f"Chat engine busy for user {user_id} — concurrent request rejected")
 
+@dataclass(frozen=True)
+class ChatExecutionResult:
+    """Typed terminal chat state; citations are server-validated evidence IDs."""
+
+    reply_text: str
+    emotions: dict[str, float]
+    images_processed: list[dict[str, Any]]
+    attached_images: list[AttachmentManifest]
+    citation_ids: list[str]
+
+    def legacy_tuple(
+        self,
+    ) -> tuple[str, dict[str, float], list[dict[str, Any]], list[AttachmentManifest]]:
+        """Preserve the internal legacy call contract while API callers migrate."""
+        return self.reply_text, self.emotions, self.images_processed, self.attached_images
+
+
 class ChatPipeline:
-    def __init__(self, stages: List[PipelineStage]):
+    _STAGE_NAMES = {
+        "InitializationStage": "initialization",
+        "IntentStage": "intent",
+        "CacheStage": "cache",
+        "ToolRoutingStage": "tool_routing",
+        "RAGStage": "rag",
+        "ContextBuildingStage": "context_building",
+        "ProviderPiiRedactionStage": "provider_pii_redaction",
+        "LLMGenerationStage": "llm_generation",
+        "EmotionUpdateStage": "emotion_update",
+        "PersistenceStage": "persistence",
+        "CacheUpdateStage": "cache_update",
+        "BackgroundTaskStage": "background_task",
+    }
+
+    def __init__(
+        self,
+        stages: list[PipelineStage],
+        telemetry: IOperationalTelemetry | None = None,
+    ) -> None:
         self.stages = stages
+        self.telemetry = telemetry or NoopOperationalTelemetry()
 
     async def execute(self, context: ChatContext) -> ChatContext:
-        for stage in self.stages:
-            context = await stage.process(context)
-        return context
+        pipeline_started = monotonic()
+        with self.telemetry.span(
+            TraceOperation.CHAT_PIPELINE, TelemetryDimensions()
+        ) as pipeline_span:
+            try:
+                for stage in self.stages:
+                    stage_name = self._STAGE_NAMES.get(type(stage).__name__, "other")
+                    dimensions = TelemetryDimensions(stage=stage_name)
+                    stage_started = monotonic()
+                    with self.telemetry.span(
+                        TraceOperation.PIPELINE_STAGE, dimensions
+                    ) as stage_span:
+                        try:
+                            context = await stage.process(context)
+                        except BaseException:
+                            stage_span.set_status("error", "unhandled")
+                            raise
+                        else:
+                            stage_span.set_status("ok")
+                        finally:
+                            self.telemetry.observe(
+                                HistogramSignal.PIPELINE_STAGE_DURATION,
+                                monotonic() - stage_started,
+                                dimensions,
+                            )
+            except BaseException:
+                pipeline_span.set_status("error", "unhandled")
+                raise
+            else:
+                pipeline_span.set_status("ok")
+                return context
+            finally:
+                self.telemetry.observe(
+                    HistogramSignal.CHAT_PIPELINE_DURATION,
+                    monotonic() - pipeline_started,
+                    TelemetryDimensions(),
+                )
 
 class ChatEngine:
     """
@@ -48,11 +139,14 @@ class ChatEngine:
         emotion_repo_factory: Callable[[IDbSession], IEmotionRepository],
         conv_repo_factory: Callable[[IDbSession], IConversationRepository],
         user_repo_factory: Callable[[IDbSession], IUserRepository],
-        db_session_factory: Callable[[], AsyncContextManager[IDbSession]],
+        db_session_factory: Callable[[], AbstractAsyncContextManager[IDbSession]],
         # The following are needed for background tasks that weren't extracted
         llm: BaseLLMAdapter,
         embedder: IEmbeddingProvider,
         vector_store: IVectorStore,
+        background_job_queue: IDurableBackgroundJobQueue | None = None,
+        llm_max_calls: int = 2,
+        llm_deadline_seconds: float = 60.0,
     ):
         self.pipeline = pipeline
         self.uow_factory = uow_factory
@@ -65,6 +159,9 @@ class ChatEngine:
         self.llm = llm
         self.embedder = embedder
         self.vector_store = vector_store
+        self.background_job_queue = background_job_queue
+        self.llm_max_calls = llm_max_calls
+        self.llm_deadline_seconds = llm_deadline_seconds
         
         self.db_session_factory = db_session_factory
 
@@ -72,26 +169,11 @@ class ChatEngine:
         from app.shared.utils.user_identity import normalize_user_id
         user_uuid = normalize_user_id(user_id)
         
-        # 1. Check Redis State Cache (~0.2ms)
-        if self.cache_provider:
-            from app.domain.services.user_state_cache import UserStateCache
-            cached_state = await UserStateCache.get_state(self.cache_provider, user_uuid)
-            if cached_state:
-                _, emotion, _ = cached_state
-                return emotion
-
-        # 2. Cache MISS -> Fallback to PostgreSQL
+        # Mutable state is canonical in PostgreSQL; Redis is a post-commit projection.
         user_repo = self.user_repo_factory(session)
         await user_repo.get_or_create_user(user_uuid)
         emotion_repo = self.emotion_repo_factory(session)
         emotion = await emotion_repo.get_emotion_state(user_uuid)
-        
-        # Write-Through to Redis Cache
-        if self.cache_provider:
-            stats = await user_repo.get_user_stats(user_uuid)
-            from app.domain.services.user_state_cache import UserStateCache
-            await UserStateCache.set_state(self.cache_provider, user_uuid, stats, emotion)
-
         return emotion
 
     async def get_history(self, session: IDbSession, user_id: str, limit: int = 50) -> list[dict[str, str]]:
@@ -109,10 +191,32 @@ class ChatEngine:
         session: IDbSession,
         user_id: str,
         user_message: str,
-        on_token: Optional[Callable[[str], Any]] = None,
-        images: Optional[List[str]] = None,
+        on_token: Callable[[str], Any] | None = None,
+        images: list[str] | None = None,
         is_ephemeral_reference: bool = False,
-    ) -> Tuple[str, Dict[str, float], List[Dict[str, Any]], List[str]]:
+        is_guest: bool = False,
+    ) -> tuple[str, dict[str, float], list[dict[str, Any]], list[AttachmentManifest]]:
+        result = await self.chat_detailed(
+            session=session,
+            user_id=user_id,
+            user_message=user_message,
+            on_token=on_token,
+            images=images,
+            is_ephemeral_reference=is_ephemeral_reference,
+            is_guest=is_guest,
+        )
+        return result.legacy_tuple()
+
+    async def chat_detailed(
+        self,
+        session: IDbSession,
+        user_id: str,
+        user_message: str,
+        on_token: Callable[[str], Any] | None = None,
+        images: list[str] | None = None,
+        is_ephemeral_reference: bool = False,
+        is_guest: bool = False,
+    ) -> ChatExecutionResult:
         log.info("Starting ChatEngine cycle", user_id=user_id, has_images=bool(images))
 
         # ── Per-user distributed lock to prevent race conditions (TTL 120s) ──
@@ -121,16 +225,30 @@ class ChatEngine:
         if not acquired:
             log.warning("Chat lock not acquired — concurrent request for same user", user_id=user_id)
             raise ChatEngineBusyError(user_id)
+        lease_lost = asyncio.Event()
+        stop_heartbeat = asyncio.Event()
+        heartbeat = asyncio.create_task(
+            self._renew_chat_lock(lock_key, acquired, stop_heartbeat, lease_lost)
+        )
         try:
-            return await self._chat_inner(
+            result = await self._chat_inner(
                 session=session,
                 user_id=user_id,
                 user_message=user_message,
                 on_token=on_token,
                 images=images,
                 is_ephemeral_reference=is_ephemeral_reference,
+                is_guest=is_guest,
             )
+            if lease_lost.is_set():
+                raise ChatEngineBusyError(user_id)
+            if not await self.cache.renew_lock(lock_key, acquired, ttl=120):
+                raise ChatEngineBusyError(user_id)
+            await session.commit()
+            return result
         finally:
+            stop_heartbeat.set()
+            await heartbeat
             await self.cache.release_lock(lock_key, token=acquired)
 
     async def community_chat(
@@ -141,13 +259,44 @@ class ChatEngine:
         user_message: str,
         speaker_name: str,
         channel_name: str = "general",
-        guild_id: Optional[str] = None,
-        guild_name: Optional[str] = None,
-        recent_messages: Optional[List[Any]] = None,
-        on_token: Optional[Callable[[str], Any]] = None,
-        images: Optional[List[str]] = None,
+        guild_id: str | None = None,
+        guild_name: str | None = None,
+        recent_messages: list[Any] | None = None,
+        on_token: Callable[[str], Any] | None = None,
+        images: list[str] | None = None,
         is_ephemeral_reference: bool = False,
-    ) -> Tuple[str, Dict[str, float], List[Dict[str, Any]], List[str]]:
+    ) -> tuple[str, dict[str, float], list[dict[str, Any]], list[AttachmentManifest]]:
+        result = await self.community_chat_detailed(
+            session=session,
+            channel_id=channel_id,
+            user_id=user_id,
+            user_message=user_message,
+            speaker_name=speaker_name,
+            channel_name=channel_name,
+            guild_id=guild_id,
+            guild_name=guild_name,
+            recent_messages=recent_messages,
+            on_token=on_token,
+            images=images,
+            is_ephemeral_reference=is_ephemeral_reference,
+        )
+        return result.legacy_tuple()
+
+    async def community_chat_detailed(
+        self,
+        session: IDbSession,
+        channel_id: str,
+        user_id: str,
+        user_message: str,
+        speaker_name: str,
+        channel_name: str = "general",
+        guild_id: str | None = None,
+        guild_name: str | None = None,
+        recent_messages: list[Any] | None = None,
+        on_token: Callable[[str], Any] | None = None,
+        images: list[str] | None = None,
+        is_ephemeral_reference: bool = False,
+    ) -> ChatExecutionResult:
         log.info(
             "Starting ChatEngine Community cycle",
             channel_id=channel_id,
@@ -163,6 +312,11 @@ class ChatEngine:
         if not acquired:
             log.warning("Community chat lock not acquired — concurrent request for same speaker", user_id=user_id)
             raise ChatEngineBusyError(user_id)
+        lease_lost = asyncio.Event()
+        stop_heartbeat = asyncio.Event()
+        heartbeat = asyncio.create_task(
+            self._renew_chat_lock(lock_key, acquired, stop_heartbeat, lease_lost)
+        )
         try:
             context = ChatContext(
                 session=session,
@@ -178,21 +332,53 @@ class ChatEngine:
                 recent_community_messages=recent_messages or [],
                 images=images or [],
                 is_ephemeral_reference=is_ephemeral_reference,
+                llm_call_budget=self._new_llm_call_budget(),
             )
             context = await self.pipeline.execute(context)
-            return context.chisa_reply, context.updated_emotions, context.images_processed, context.attached_images
+            result = ChatExecutionResult(
+                reply_text=context.chisa_reply,
+                emotions=context.updated_emotions,
+                images_processed=context.images_processed,
+                attached_images=context.attached_images,
+                citation_ids=context.citation_ids,
+            )
+            if lease_lost.is_set():
+                raise ChatEngineBusyError(user_id)
+            if not await self.cache.renew_lock(lock_key, acquired, ttl=120):
+                raise ChatEngineBusyError(user_id)
+            await session.commit()
+            return result
         finally:
+            stop_heartbeat.set()
+            await heartbeat
             await self.cache.release_lock(lock_key, token=acquired)
+
+    async def _renew_chat_lock(
+        self,
+        lock_key: str,
+        token: str,
+        stop: asyncio.Event,
+        lease_lost: asyncio.Event,
+    ) -> None:
+        while not stop.is_set():
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=40.0)
+                return
+            except TimeoutError:
+                if not await self.cache.renew_lock(lock_key, token, ttl=120):
+                    lease_lost.set()
+                    return
 
     async def _chat_inner(
         self,
         session: IDbSession,
         user_id: str,
         user_message: str,
-        on_token: Optional[Callable[[str], Any]] = None,
-        images: Optional[List[str]] = None,
+        on_token: Callable[[str], Any] | None = None,
+        images: list[str] | None = None,
         is_ephemeral_reference: bool = False,
-    ) -> Tuple[str, Dict[str, float], List[Dict[str, Any]], List[str]]:
+        is_guest: bool = False,
+    ) -> ChatExecutionResult:
         try:
             # Run Chat Pipeline (CacheStage handles pure-lore caching internally)
             context = ChatContext(
@@ -202,9 +388,17 @@ class ChatEngine:
                 on_token=on_token,
                 images=images or [],
                 is_ephemeral_reference=is_ephemeral_reference,
+                is_guest=is_guest,
+                llm_call_budget=self._new_llm_call_budget(),
             )
             context = await self.pipeline.execute(context)
-            return context.chisa_reply, context.updated_emotions, context.images_processed, context.attached_images
+            return ChatExecutionResult(
+                reply_text=context.chisa_reply,
+                emotions=context.updated_emotions,
+                images_processed=context.images_processed,
+                attached_images=context.attached_images,
+                citation_ids=context.citation_ids,
+            )
             
         except Exception as e:
             log.warning("Production chat generation failed, saving user message as failed", user_id=user_id, error=str(e))
@@ -222,7 +416,14 @@ class ChatEngine:
                 log.error("Failed to save failed message to database in production pipeline", error=str(db_err))
             raise e
 
-    async def _unified_auto_summarize(self, user_id: str, conv_id: Any) -> None:
+    async def _unified_auto_summarize(
+        self,
+        user_id: str,
+        conv_id: Any,
+        *,
+        propagate_errors: bool = False,
+        source_revision: int | None = None,
+    ) -> None:
         """
         Background auto-summarization workflow for Private 1-on-1 DM triggered every 10 interactions.
         1. Loads previous summary (from PostgreSQL or Redis) + last 20 messages (10 interaction turns).
@@ -233,8 +434,10 @@ class ChatEngine:
         log.info("Starting background auto-summarization...", user_id=user_id, conv_id=str(conv_id))
         async with self.db_session_factory() as session:
             try:
+                from app.domain.services.community.transcript_formatter import (
+                    ChannelTranscriptFormatter,
+                )
                 from app.shared.utils.user_identity import normalize_user_id
-                from app.domain.services.community.transcript_formatter import ChannelTranscriptFormatter
 
                 user_uuid = normalize_user_id(user_id)
                 conv_uuid = uuid.UUID(str(conv_id)) if isinstance(conv_id, (str, uuid.UUID)) else conv_id
@@ -242,14 +445,7 @@ class ChatEngine:
                 user_repo = self.user_repo_factory(session)
 
                 # 1. Load previous summary & stats
-                previous_summary = None
-                if self.cache_provider:
-                    try:
-                        previous_summary = await self.cache_provider.get(f"chisa:user:{user_uuid}:summary")
-                    except Exception:
-                        pass
-                if not previous_summary:
-                    previous_summary = await conv_repo.get_latest_summary(user_uuid, conv_uuid)
+                previous_summary = await conv_repo.get_latest_summary(user_uuid, conv_uuid)
 
                 stats = await user_repo.get_user_stats(user_uuid)
                 is_full_refresh = stats and stats.interaction_count > 0 and stats.interaction_count % 100 == 0
@@ -323,30 +519,71 @@ class ChatEngine:
                     retrieved_memories=[],
                     retrieved_lore=[],
                     rag_decisions={"use_deep_thinking": False},
+                    purpose=LLMPurpose.PRIVATE_SUMMARY,
                 )
 
-                from app.domain.context import llm_call_purpose
-                llm_call_purpose.set("auto_summarize_private")
                 response = await self.llm.generate(prompt)
                 parsed = response.parsed or {}
                 summary_text = str(parsed.get("summary", "")).strip()
 
                 if summary_text:
-                    # 1. Save summary to PostgreSQL
-                    await conv_repo.update_conversation_summary(conv_uuid, summary_text)
-                    await session.commit()
-                    log.info("Conversation summary saved to PostgreSQL", conv_id=str(conv_uuid))
+                    effective_source_revision = (
+                        stats.interaction_count
+                        if source_revision is None
+                        else source_revision
+                    )
+                    published = await conv_repo.update_summary_if_newer(
+                        conv_uuid,
+                        summary_text,
+                        source_revision=effective_source_revision,
+                    )
+                    if published is not None:
+                        if self.background_job_queue is None:
+                            raise RuntimeError("Summary cache projection queue is unavailable")
+                        from app.domain.models.background_job import (
+                            BackgroundJobSubmission,
+                            BackgroundJobType,
+                            PrivateSummaryCachePayload,
+                        )
 
-                    # 2. Sync to Redis Summary Cache (TTL 7 days)
-                    if self.cache_provider:
-                        try:
-                            await self.cache_provider.set(f"chisa:user:{user_uuid}:summary", summary_text, ttl=7 * 24 * 3600)
-                            log.info("Conversation summary synced to Redis cache", user_id=str(user_uuid))
-                        except Exception as cache_err:
-                            log.warning("Failed to sync summary to Redis cache", error=str(cache_err))
+                        cache_payload = PrivateSummaryCachePayload(
+                            user_id=user_uuid,
+                            conversation_id=conv_uuid,
+                            summary_revision=published.revision,
+                            source_revision=published.source_revision,
+                        )
+                        await self.background_job_queue.enqueue(
+                            session,
+                            BackgroundJobSubmission(
+                                job_type=BackgroundJobType.PRIVATE_SUMMARY_CACHE,
+                                idempotency_key=(
+                                    f"private-summary-cache:{conv_uuid}:{published.revision}"
+                                ),
+                                payload=cache_payload.as_json(),
+                                principal_id=user_uuid,
+                            ),
+                        )
+                    await session.commit()
+                    log.info(
+                        "Conversation summary transaction committed",
+                        conv_id=str(conv_uuid),
+                        applied=published is not None,
+                    )
                 else:
                     log.warning("Auto-summarize produced empty summary_text", conv_id=str(conv_uuid))
 
             except Exception as e:
-                log.error("Failed to run background auto-summarization", error=str(e), user_id=user_id)
+                log.error(
+                    "Failed to run background auto-summarization",
+                    error_type=type(e).__name__,
+                    user_id=user_id,
+                )
+                if propagate_errors:
+                    raise
+
+    def _new_llm_call_budget(self) -> LLMCallBudget:
+        return LLMCallBudget.with_deadline(
+            max_calls=self.llm_max_calls,
+            timeout_seconds=self.llm_deadline_seconds,
+        )
 

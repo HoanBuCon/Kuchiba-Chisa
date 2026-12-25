@@ -2,6 +2,49 @@ import { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import { Send, MessageSquare, Trash2, Zap, Heart, Smile, Frown, Shield, Plus, X, Sparkles, Search, Coffee } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import { AccountStatus, AuthModal } from './AuthPanel.jsx';
+import { GuestTransferPrompt, LoginMethodsModal } from './AccountPanels.jsx';
+import { MemorySettings } from './MemorySettings.jsx';
+import { CHAT_HUMAN_CHECK_MESSAGE, obtainTurnstileToken } from './turnstile.js';
+import { AnswerBody } from './chat/AnswerBody.jsx';
+import { StepTimeline } from './chat/StepTimeline.jsx';
+import { EMPTY_TIMELINE, timelineReducer } from './chat/steps.js';
+import {
+  entityImage,
+  isChatV2Enabled,
+  needsGuestHumanCheck,
+  newTurnBody,
+  streamTurn,
+  threadApi,
+  threadTitle,
+  toConversations,
+  turnNotice,
+  turnsToMessages,
+} from './chatV2.js';
+import {
+  bootstrapSession,
+  changePassword,
+  consumeAuthFragment,
+  consumeOAuthRedirect,
+  ensureFreshSession,
+  fetchCapabilities,
+  forgotPassword,
+  forgetGuestToken,
+  guestTransferMessage,
+  login,
+  logout,
+  markGuestOffer,
+  readGuestToken,
+  register,
+  resendVerification,
+  resetPassword,
+  startOAuth,
+  takeGuestOffer,
+  transferGuestThreads,
+  unlinkIdentity,
+  verifyEmail,
+} from './auth.js';
+import { API_V1_BASE as BASE, API_V2_BASE as V2_BASE } from './config.js';
 
 // ── Persistent Device UUID ──────────────────────────────────────────
 const getDeviceId = () => {
@@ -41,16 +84,18 @@ const saveConversations = (convs) => {
   }
 };
 
-const BASE = 'http://localhost:8000/api/v1';
+const CHAT_V2 = isChatV2Enabled(import.meta.env.VITE_CHAT_V2);
+const UNTITLED_THREAD = 'Cuộc trò chuyện mới';
 const GREETING = { role: 'chisa', content: 'Chào Senpai~ Em là Chisa đây ♡  Hôm nay Senpai có gì muốn tâm sự với em không?' };
 
 // ── SSE Chat Streaming Handler ───────────────────────────────────────────
-async function streamChatResponse(payload, { onLoopThinkingStart, onToken } = {}) {
+async function streamChatResponse(payload, accessToken, { onLoopThinkingStart, onToken } = {}) {
   const response = await fetch(`${BASE}/chat/stream`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       accept: 'text/event-stream',
+      authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(payload),
   });
@@ -104,7 +149,7 @@ async function streamChatResponse(payload, { onLoopThinkingStart, onToken } = {}
       if (eventName === 'token' && typeof onToken === 'function') {
         onToken(data?.token || '');
       }
-      if (eventName === 'complete') {
+      if (eventName === 'done') {
         finalPayload = data;
       }
       if (eventName === 'error') {
@@ -121,7 +166,7 @@ async function streamChatResponse(payload, { onLoopThinkingStart, onToken } = {}
 }
 
 // ── Emotion Status Summary Helper (21 Plutchik Dyads & Nuances) ──────────
-export function getEmotionStatusSummary(emotions = {}) {
+function getEmotionStatusSummary(emotions = {}) {
   const trust = Number(emotions.trust || 0);
   const attachment = Number(emotions.attachment || 0);
   const shyness = Number(emotions.shyness || 0);
@@ -150,7 +195,7 @@ export function getEmotionStatusSummary(emotions = {}) {
 
   // 2. Quan Hệ Bền Vững Đỉnh Cao (Tier A5 / T5)
   if (attachment >= 0.88 && trust >= 0.90 && irritation < 0.25 && sadness < 0.35) {
-    return '💍 Chisa xem Senpai là lý do tồn tại duy nhất, gắn kết trọn đời không thể tách rời.';
+    return '💍 Chisa thương và tin Senpai trọn vẹn, ở bên Senpai là lúc em thấy bình yên nhất.';
   }
 
   // 3. Trạng thái Tiêu cực & Cảnh báo phòng thủ (Chặn triệt để - Không để lọt nhãn chill khi nổi giận)
@@ -213,7 +258,36 @@ export function getEmotionStatusSummary(emotions = {}) {
 }
 
 // ── Message Component ───────────────────────────────────────────────────
+// Fixed aspect-ratio box reserves the space, so a late-loading picture never shifts the chat.
+function MessageImage({ image }) {
+  const view = entityImage(image, V2_BASE);
+  if (!view) return null;
+  return (
+    <figure className="chisa-msg-image">
+      <a href={view.originalHref} target="_blank" rel="noopener noreferrer" title="Xem ảnh gốc">
+        <img src={view.src} alt={image.alt || 'Ảnh minh hoạ trong câu trả lời của Chisa'} loading="lazy" decoding="async" />
+      </a>
+      <figcaption>
+        {view.attribution}
+        {view.sourceHref && (
+          <>
+            {' '}
+            <a href={view.sourceHref} target="_blank" rel="noopener noreferrer">Trang nguồn</a>
+          </>
+        )}
+      </figcaption>
+    </figure>
+  );
+}
+
 function Message({ msg }) {
+  if (msg.role === 'system') {
+    return (
+      <div className="msg-row">
+        <div className="msg-system" role="status">{msg.content}</div>
+      </div>
+    );
+  }
   if (msg.role === 'user') {
     if (msg.content === '/clear') {
       return (
@@ -237,14 +311,14 @@ function Message({ msg }) {
       <div className="msg-chisa">
         <img src="/dance_chisa.gif" className="chisa-avatar-img" alt="Chisa" />
         <div className="chisa-bubble">
-          <div className="chisa-content">
-            <ReactMarkdown>{msg.content}</ReactMarkdown>
-          </div>
-          {msg.caption && (
-            <div className="chisa-msg-caption">
-              <span>{msg.caption}</span>
-            </div>
-          )}
+          <AnswerBody msg={msg} apiBase={V2_BASE}>
+            {msg.caption && (
+              <div className="chisa-msg-caption">
+                <span>{msg.caption}</span>
+              </div>
+            )}
+            <MessageImage image={msg.image} />
+          </AnswerBody>
         </div>
       </div>
     </div>
@@ -318,7 +392,8 @@ function Sidebar({
   onSelectSession, 
   onCreateSession, 
   onDeleteSession, 
-  onClearMemory 
+  onClearMemory,
+  accountPanel,
 }) {
   return (
     <aside className="sidebar">
@@ -364,6 +439,7 @@ function Sidebar({
       <div className="sidebar-spacer" />
 
       <div className="sidebar-footer">
+        {accountPanel}
         <button
           className="sidebar-item"
           onClick={onClearMemory}
@@ -384,17 +460,39 @@ function Sidebar({
 
 // ── Main App ─────────────────────────────────────────────────────────────
 export default function App() {
-  const [conversations, setConversations]   = useState(getStoredConversations);
-  const [activeSessionId, setActiveSessionId] = useState(() => conversations[0]?.id || getDeviceId());
+  const [conversations, setConversations]   = useState(CHAT_V2 ? [] : getStoredConversations);
+  const [activeSessionId, setActiveSessionId] = useState(() => (CHAT_V2 ? null : conversations[0]?.id || getDeviceId()));
+  const selectedThreadRef = useRef(null);
   const [messages, setMessages]             = useState([]);
   const [input, setInput]                   = useState('');
   const [isLoading, setIsLoading]           = useState(false);
   const [isThinkingMode, setIsThinkingMode] = useState(false);
   const [streamedText, setStreamedText]     = useState('');
+  const [liveTimeline, setLiveTimeline]     = useState(EMPTY_TIMELINE);
+  const timelineRef = useRef(EMPTY_TIMELINE);
+  const turnStartedAtRef = useRef(0);
+
+  // The ref keeps the final timeline readable after the stream ends, past stale closures.
+  const dispatchTimeline = (action) => {
+    timelineRef.current = timelineReducer(timelineRef.current, action);
+    setLiveTimeline(timelineRef.current);
+  };
   const [emotions, setEmotions]             = useState({ joy: 0.5, sadness: 0.0, trust: 0.5, irritation: 0.0, attachment: 0.0 });
   const [emotionCaption, setEmotionCaption] = useState('');
   const [isHistoryLoading, setIsHistoryLoading] = useState(true);
   const [isEmotionOpen, setIsEmotionOpen]   = useState(false);
+  const [webSession, setWebSession]         = useState(null);
+  const [authCapabilities, setAuthCapabilities] = useState({ password: true, password_registration: false, google: false, discord: false });
+  const [isAuthOpen, setIsAuthOpen]         = useState(false);
+  const [isMemoryOpen, setIsMemoryOpen]     = useState(false);
+  const [authMode, setAuthMode]             = useState('login');
+  const [resetToken, setResetToken]         = useState(null);
+  const [authNotice, setAuthNotice]         = useState(null);
+  const [isMethodsOpen, setIsMethodsOpen]   = useState(false);
+  const [isGuestOfferOpen, setIsGuestOfferOpen] = useState(false);
+  const [isGuestTransferring, setIsGuestTransferring] = useState(false);
+  const sessionRef = useRef(null);
+  const pendingGuestOfferRef = useRef(false);
 
   const messagesEndRef = useRef(null);
   const textareaRef    = useRef(null);
@@ -402,24 +500,201 @@ export default function App() {
   const scrollToBottom = () =>
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
 
-  // Fetch history & emotions whenever activeSessionId changes
+  const applySession = (session) => {
+    sessionRef.current = session;
+    setWebSession(session);
+  };
+
+  // Always use a fresh, server-issued session for API calls. An expired account
+  // session degrades to anonymous and tells the user to sign in again.
+  const ensureSession = async () => {
+    const current = sessionRef.current;
+    const fresh = await ensureFreshSession(current);
+    if (fresh !== current) {
+      applySession(fresh);
+      if (fresh.expired) {
+        setAuthNotice({ type: 'error', text: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.' });
+      }
+    }
+    return fresh;
+  };
+
   useEffect(() => {
+    let active = true;
+    const notice = consumeOAuthRedirect();
+    if (notice) setAuthNotice(notice);
+    // The flag is always cleared; the question waits for the account session it needs.
+    if (takeGuestOffer() && notice?.type === 'success') pendingGuestOfferRef.current = true;
+    const fragment = consumeAuthFragment();
+    if (fragment?.action === 'verify-email') {
+      verifyEmail(fragment.token)
+        .then(() => {
+          if (!active) return;
+          setAuthNotice({ type: 'success', text: 'Email đã được xác minh. Hãy đăng nhập.' });
+          setAuthMode('login');
+          setIsAuthOpen(true);
+        })
+        .catch(err => { if (active) setAuthNotice({ type: 'error', text: err?.message || 'Liên kết không hợp lệ hoặc đã hết hạn.' }); });
+    } else if (fragment?.action === 'reset-password') {
+      setResetToken(fragment.token);
+      setAuthMode('reset');
+      setIsAuthOpen(true);
+    }
+    fetchCapabilities().then(caps => { if (active) setAuthCapabilities(caps); });
+    bootstrapSession()
+      .then(session => {
+        if (!active) return;
+        applySession(session);
+        if (pendingGuestOfferRef.current && session?.kind === 'account') setIsGuestOfferOpen(true);
+        pendingGuestOfferRef.current = false;
+      })
+      .catch(console.error);
+    return () => { active = false; };
+  }, []);
+
+  const openAuth = (mode = 'login') => {
+    setAuthMode(mode);
+    setIsAuthOpen(true);
+  };
+
+  // Each handler resolves to an inline message for the modal, or closes it.
+  const authHandlers = {
+    login: async (email, password, humanToken) => {
+      const offerGuestThread = hasGuestThread();
+      applySession(await login(email, password, humanToken));
+      if (offerGuestThread) setIsGuestOfferOpen(true);
+      setIsAuthOpen(false);
+      setAuthNotice({ type: 'success', text: 'Đăng nhập thành công.' });
+      return null;
+    },
+    register: async (email, password, humanToken) => {
+      await register(email, password, humanToken);
+      return 'Nếu email hợp lệ, Chisa đã gửi thư cho bạn. Hãy mở liên kết trong thư để tiếp tục.';
+    },
+    resend: async (email, humanToken) => {
+      await resendVerification(email, humanToken);
+      return 'Nếu tài khoản đang chờ xác minh, email mới đã được gửi (tối đa vài lần mỗi ngày).';
+    },
+    forgot: async (email, humanToken) => {
+      await forgotPassword(email, humanToken);
+      return 'Nếu email có tài khoản, Chisa đã gửi liên kết đặt lại mật khẩu (hiệu lực 30 phút).';
+    },
+    reset: async (newPassword) => {
+      await resetPassword(resetToken, newPassword);
+      setResetToken(null);
+      applySession(await logout());
+      setAuthMode('login');
+      return 'Đã đặt mật khẩu mới và đăng xuất mọi thiết bị. Hãy đăng nhập lại.';
+    },
+    change: async (currentPassword, newPassword) => {
+      const session = await ensureSession();
+      applySession(await changePassword(session.access_token, currentPassword, newPassword));
+      setIsAuthOpen(false);
+      setAuthNotice({ type: 'success', text: 'Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.' });
+      return null;
+    },
+  };
+
+  // IAM-008: only an anonymous session with a v2 thread has something to hand over.
+  const hasGuestThread = () =>
+    CHAT_V2 && sessionRef.current?.kind === 'anonymous' && conversations.length > 0 && Boolean(readGuestToken());
+
+  const handleGuestTransfer = async () => {
+    setIsGuestTransferring(true);
+    try {
+      const session = await ensureSession();
+      const moved = await transferGuestThreads(session.access_token, readGuestToken());
+      forgetGuestToken();
+      setAuthNotice({ type: 'success', text: guestTransferMessage(moved) });
+      if (moved > 0) await loadThreads(session.access_token);
+    } catch (err) {
+      setAuthNotice({ type: 'error', text: err?.message || 'Không thể chuyển cuộc trò chuyện.' });
+    } finally {
+      setIsGuestTransferring(false);
+      setIsGuestOfferOpen(false);
+    }
+  };
+
+  const handleResendVerification = async (email) => {
+    try {
+      const siteKey = authCapabilities.turnstile_site_key;
+      await resendVerification(email, siteKey ? await obtainTurnstileToken(siteKey) : undefined);
+      setAuthNotice({ type: 'success', text: 'Nếu tài khoản đang chờ xác minh, email mới đã được gửi.' });
+    } catch (err) {
+      setAuthNotice({ type: 'error', text: err?.message || 'Không thể gửi lại email xác minh.' });
+    }
+  };
+
+  const handleLogout = async () => {
+    applySession(await logout());
+    setAuthNotice({ type: 'success', text: 'Đã đăng xuất.' });
+  };
+
+  const startProviderSignIn = async (provider, intent) => {
+    const session = intent === 'link' ? await ensureSession() : null;
+    if (intent === 'login' && hasGuestThread()) markGuestOffer();
+    await startOAuth(provider, intent, session?.access_token);
+  };
+
+  const handleOAuth = async (provider, intent = 'login') => {
+    try {
+      await startProviderSignIn(provider, intent);
+    } catch (err) {
+      setAuthNotice({ type: 'error', text: err?.message || 'Không thể bắt đầu đăng nhập.' });
+    }
+  };
+
+  // Rejects with a Vietnamese message; the methods dialog shows it next to the row.
+  const handleUnlink = async (provider) => {
+    const session = await ensureSession();
+    const account = await unlinkIdentity(session.access_token, provider);
+    applySession({ ...sessionRef.current, account });
+    setAuthNotice({ type: 'success', text: 'Đã huỷ liên kết.' });
+  };
+
+  // Backend memory belongs to the verified principal, never a local UI thread ID.
+  // A slow read must not overwrite the thread the person has since opened.
+  const showThread = async (id, accessToken) => {
+    selectedThreadRef.current = id;
+    const turns = id ? await threadApi(V2_BASE, accessToken).turns(id) : [];
+    if (selectedThreadRef.current === id) setMessages(turnsToMessages(turns, GREETING));
+  };
+
+  const loadThreads = async (accessToken) => {
+    const threads = await threadApi(V2_BASE, accessToken).list();
+    const first = threads[0]?.id ?? null;
+    setConversations(toConversations(threads, UNTITLED_THREAD));
+    setActiveSessionId(first);
+    await showThread(first, accessToken);
+  };
+
+  const subjectId = webSession?.subject_id;
+  useEffect(() => {
+    if (!subjectId) return undefined;
+    let active = true;
     setIsHistoryLoading(true);
+    (async () => {
+    const session = await ensureSession();
+    if (!active) return;
+    const config = { headers: { authorization: `Bearer ${session.access_token}` } };
     
     // Fetch History
-    axios.get(`${BASE}/chat/history/${activeSessionId}?limit=50`)
-      .then(res => {
-        const hist = res.data?.history || [];
-        setMessages(hist.length
-          ? hist.map(m => ({ role: m.role === 'assistant' ? 'chisa' : m.role, content: m.content }))
-          : [GREETING]
-        );
-      })
+    const history = CHAT_V2
+      ? loadThreads(session.access_token)
+      : axios.get(`${BASE}/chat/history/${session.subject_id}?limit=50`, config)
+        .then(res => {
+          const hist = res.data?.history || [];
+          setMessages(hist.length
+            ? hist.map(m => ({ role: m.role === 'assistant' ? 'chisa' : m.role, content: m.content }))
+            : [GREETING]
+          );
+        });
+    history
       .catch(() => setMessages([GREETING]))
       .finally(() => setIsHistoryLoading(false));
 
     // Fetch Emotions
-    axios.get(`${BASE}/chat/emotions/${activeSessionId}`)
+    axios.get(`${BASE}/chat/emotions/${session.subject_id}`, config)
       .then(res => {
         if (res.data) {
           setEmotions(res.data);
@@ -427,7 +702,10 @@ export default function App() {
         }
       })
       .catch(console.error);
-  }, [activeSessionId]);
+    })().catch(console.error);
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subjectId]);
 
   useEffect(() => { scrollToBottom(); }, [messages, isLoading]);
 
@@ -442,6 +720,14 @@ export default function App() {
 
   // Create a new conversation thread
   const handleCreateNewChat = () => {
+    if (CHAT_V2) {
+      if (isLoading) return;
+      // The server creates the thread with its first turn, so an empty chat leaves no record.
+      selectedThreadRef.current = null;
+      setActiveSessionId(null);
+      setMessages([GREETING]);
+      return;
+    }
     const newId = `chisa-conv-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const newTitle = `Cuộc trò chuyện ${conversations.length + 1}`;
     const newConv = { id: newId, title: newTitle, createdAt: Date.now() };
@@ -455,8 +741,25 @@ export default function App() {
 
   // Select a conversation thread
   const handleSelectSession = (id) => {
-    if (id === activeSessionId) return;
+    if (id === activeSessionId || (CHAT_V2 && isLoading)) return;
     setActiveSessionId(id);
+    if (!CHAT_V2) return;
+    setIsHistoryLoading(true);
+    ensureSession()
+      .then(session => showThread(id, session.access_token))
+      .catch(console.error)
+      .finally(() => setIsHistoryLoading(false));
+  };
+
+  const removeThread = async (id) => {
+    const session = await ensureSession();
+    await threadApi(V2_BASE, session.access_token).remove(id);
+    const remaining = conversations.filter(c => c.id !== id);
+    setConversations(remaining);
+    if (id !== activeSessionId) return;
+    const next = remaining[0]?.id ?? null;
+    setActiveSessionId(next);
+    await showThread(next, session.access_token);
   };
 
   // Delete a conversation thread (Wipes backend memory + removes from local session list)
@@ -466,8 +769,19 @@ export default function App() {
       return;
     }
 
+    if (CHAT_V2) {
+      if (!isLoading) await removeThread(id).catch(console.error);
+      return;
+    }
+
     try {
-      await axios.delete(`${BASE}/chat/clear/${id}`).catch(console.error);
+      if (webSession) {
+        const session = await ensureSession();
+        await axios.delete(
+          `${BASE}/chat/clear/${session.subject_id}`,
+          { headers: { authorization: `Bearer ${session.access_token}` } },
+        ).catch(console.error);
+      }
     } catch {
       // Ignore backend delete errors if network issue
     }
@@ -491,14 +805,27 @@ export default function App() {
 
   // Clear memory for current session
   const handleClearMemory = async () => {
-    if (!window.confirm("Senpai có chắc chắn muốn xóa đi mọi kỷ niệm của đoạn hội thoại này không?")) {
+    const clearPrompt = CHAT_V2
+      ? "Senpai có chắc chắn muốn xóa đi mọi kỷ niệm và mọi đoạn hội thoại không?"
+      : "Senpai có chắc chắn muốn xóa đi mọi kỷ niệm của đoạn hội thoại này không?";
+    if (!window.confirm(clearPrompt)) {
       return;
     }
     setMessages(prev => [...prev, { role: 'user', content: '/clear' }]);
     setIsLoading(true);
     try {
-      const res = await axios.delete(`${BASE}/chat/clear/${activeSessionId}`);
+      if (!webSession) throw new Error('Web session is unavailable');
+      const session = await ensureSession();
+      const res = await axios.delete(
+        `${BASE}/chat/clear/${session.subject_id}`,
+        { headers: { authorization: `Bearer ${session.access_token}` } },
+      );
       setMessages([{ role: 'chisa', content: `🌸 ${res.data?.message || 'Ký ức đã được xóa!'}` }]);
+      if (CHAT_V2) {
+        selectedThreadRef.current = null;
+        setConversations([]);
+        setActiveSessionId(null);
+      }
       setEmotions({ joy: 0.1, sadness: 0.0, trust: 0.5, irritation: 0.0, attachment: 0.0 });
       setEmotionCaption('🍃 Chisa ở trạng thái Kuudere điềm tĩnh, ấm áp ngầm và quan tâm Senpai tinh tế.');
     } catch {
@@ -508,9 +835,32 @@ export default function App() {
     }
   };
 
+  // The first turn creates the thread on the server, and the sidebar adopts it from there.
+  const sendTurnV2 = (userText, accessToken, humanToken, siteKey) => streamTurn({
+    base: V2_BASE,
+    accessToken,
+    humanToken,
+    refreshHumanToken: siteKey ? () => obtainTurnstileToken(siteKey) : undefined,
+    body: newTurnBody(userText, activeSessionId),
+    onStarted: (started) => {
+      const notice = turnNotice(started);
+      if (notice) setMessages(prev => [...prev, { role: 'system', content: notice }]);
+      if (activeSessionId) return;
+      const threadId = started.thread_id;
+      const title = threadTitle(userText);
+      selectedThreadRef.current = threadId;
+      setActiveSessionId(threadId);
+      setConversations(prev => [{ id: threadId, title }, ...prev]);
+      threadApi(V2_BASE, accessToken).rename(threadId, title).catch(console.error);
+    },
+    onToken: (delta) => setStreamedText(prev => prev + delta),
+    onStep: (event) => dispatchTimeline({ type: 'step', event }),
+    onEvidence: (event) => dispatchTimeline({ type: 'evidence', event }),
+  });
+
   // Send message
   const handleSend = async () => {
-    if (!input.trim() || isLoading) return;
+    if (!input.trim() || isLoading || !webSession) return;
     const userText = input.trim();
     setInput('');
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
@@ -519,7 +869,7 @@ export default function App() {
 
     // Auto-update conversation title if it's generic ("Cuộc trò chuyện X")
     const currentConv = conversations.find(c => c.id === activeSessionId);
-    if (currentConv && currentConv.title.startsWith('Cuộc trò chuyện')) {
+    if (!CHAT_V2 && currentConv && currentConv.title.startsWith('Cuộc trò chuyện')) {
       const truncatedTitle = userText.length > 22 ? `${userText.slice(0, 22)}...` : userText;
       const updatedConvs = conversations.map(c => 
         c.id === activeSessionId ? { ...c, title: truncatedTitle } : c
@@ -532,24 +882,38 @@ export default function App() {
     setIsLoading(true);
     setIsThinkingMode(false);
     setStreamedText('');
+    dispatchTimeline({ type: 'reset' });
+    turnStartedAtRef.current = Date.now();
 
     try {
-      const res = await streamChatResponse(
-        { user_id: activeSessionId, message: userText, source: 'web' },
-        {
-          onLoopThinkingStart: () => {
-            setIsThinkingMode(true);
+      const session = await ensureSession();
+      const siteKey = authCapabilities.turnstile_site_key;
+      const humanToken = needsGuestHumanCheck(session, activeSessionId, siteKey)
+        ? await obtainTurnstileToken(siteKey)
+        : undefined;
+      const res = CHAT_V2
+        ? await sendTurnV2(userText, session.access_token, humanToken, siteKey)
+        : await streamChatResponse(
+          { message: userText },
+          session.access_token,
+          {
+            onLoopThinkingStart: () => {
+              setIsThinkingMode(true);
+            },
+            onToken: (token) => {
+              setIsThinkingMode(false);
+              setStreamedText(prev => prev + token);
+            }
           },
-          onToken: (token) => {
-            setIsThinkingMode(false);
-            setStreamedText(prev => prev + token);
-          }
-        },
-      );
+        );
 
       if (res?.response) {
         const caption = res.emotion_caption || '';
-        setMessages(prev => [...prev, { role: 'chisa', content: res.response, caption }]);
+        const { steps, evidence } = timelineRef.current;
+        const timeline = steps.length || evidence.length
+          ? { steps, evidence, elapsedMs: Date.now() - turnStartedAtRef.current }
+          : null;
+        setMessages(prev => [...prev, { role: 'chisa', content: res.response, caption, citations: res.citations, image: res.image, timeline }]);
         if (res.emotions) {
           setEmotions(res.emotions);
           if (caption) setEmotionCaption(caption);
@@ -557,12 +921,16 @@ export default function App() {
       } else {
         throw new Error('bad response');
       }
-    } catch {
-      setMessages(prev => [...prev, { role: 'chisa', content: '*(Lỗi kết nối)* Xin lỗi Senpai... Em đang gặp sự cố, hãy thử lại sau nhé!' }]);
+    } catch (err) {
+      const content = err?.humanCheck
+        ? `*(Chưa xác minh)* ${CHAT_HUMAN_CHECK_MESSAGE}`
+        : '*(Lỗi kết nối)* Xin lỗi Senpai... Em đang gặp sự cố, hãy thử lại sau nhé!';
+      setMessages(prev => [...prev, { role: 'chisa', content }]);
     } finally {
       setIsThinkingMode(false);
       setIsLoading(false);
       setStreamedText('');
+      dispatchTimeline({ type: 'reset' });
     }
   };
 
@@ -582,6 +950,50 @@ export default function App() {
         onCreateSession={handleCreateNewChat}
         onDeleteSession={handleDeleteSession}
         onClearMemory={handleClearMemory}
+        accountPanel={
+          <AccountStatus
+            session={webSession}
+            capabilities={authCapabilities}
+            onOpen={() => openAuth('login')}
+            onChangePassword={() => openAuth('change')}
+            onLogout={handleLogout}
+            onMethods={() => setIsMethodsOpen(true)}
+            onResendVerification={handleResendVerification}
+            onMemory={() => setIsMemoryOpen(true)}
+          />
+        }
+      />
+      <MemorySettings
+        open={isMemoryOpen}
+        onClose={() => setIsMemoryOpen(false)}
+        v1Base={BASE}
+        v2Base={V2_BASE}
+        chatV2={CHAT_V2}
+        getToken={async () => (await ensureSession()).access_token}
+      />
+      <LoginMethodsModal
+        open={isMethodsOpen}
+        account={webSession?.kind === 'account' ? webSession.account : null}
+        capabilities={authCapabilities}
+        onClose={() => setIsMethodsOpen(false)}
+        onLink={(provider) => startProviderSignIn(provider, 'link')}
+        onUnlink={handleUnlink}
+        onChangePassword={() => { setIsMethodsOpen(false); openAuth('change'); }}
+      />
+      <GuestTransferPrompt
+        open={isGuestOfferOpen}
+        busy={isGuestTransferring}
+        onAccept={handleGuestTransfer}
+        onDecline={() => setIsGuestOfferOpen(false)}
+      />
+      <AuthModal
+        open={isAuthOpen}
+        mode={authMode}
+        onModeChange={setAuthMode}
+        capabilities={authCapabilities}
+        onClose={() => { setIsAuthOpen(false); setResetToken(null); }}
+        handlers={authHandlers}
+        onOAuth={(provider) => handleOAuth(provider, 'login')}
       />
 
       {/* ── Main Chat Panel ── */}
@@ -606,6 +1018,15 @@ export default function App() {
           </button>
         </header>
 
+        {authNotice && (
+          <div className={`auth-notice ${authNotice.type}`} role="status">
+            <span>{authNotice.text}</span>
+            <button className="drawer-close-btn" onClick={() => setAuthNotice(null)} aria-label="Đóng">
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
         {/* Messages Feed */}
         <div className="messages-feed">
           {isHistoryLoading ? (
@@ -620,6 +1041,9 @@ export default function App() {
 
           {isLoading && (
             <div className="msg-row">
+              {liveTimeline.steps.length > 0 && (
+                <div className="msg-chisa live-timeline-row"><StepTimeline timeline={liveTimeline} /></div>
+              )}
               <div className="msg-chisa">
                 <img src="/pet_chisa_gif.gif" className="chisa-avatar-img" alt="Chisa" />
                 {streamedText ? (
@@ -675,7 +1099,10 @@ export default function App() {
               <Send size={16} />
             </button>
           </div>
-          <div className="input-hint">Gõ <code>/clear</code> để xóa ký ức • Shift+Enter để xuống dòng</div>
+          <div className="input-hint">
+            Gõ <code>/clear</code> để xóa ký ức • Shift+Enter để xuống dòng •{' '}
+            <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Quyền riêng tư</a>
+          </div>
         </div>
       </div>
 
