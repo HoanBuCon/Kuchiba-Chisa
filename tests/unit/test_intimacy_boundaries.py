@@ -295,17 +295,15 @@ def test_mood_hold_never_moves_the_intimacy_tier(monkeypatch: pytest.MonkeyPatch
     from dataclasses import replace
 
     from app.domain.services.resona import turn_update
+    from app.domain.services.resona.posture import DirectiveKey
 
     # A directive edge at trust 0.90 that a +0.05 trust probe can reach from 0.87.
-    def pick(emotion: EmotionState) -> str:
-        title = "PEAK" if emotion.trust >= 0.90 else "CLOSE"
-        return f"[RELATIONSHIP PEAK: {title}]"
+    def pick(emotion: EmotionState) -> DirectiveKey:
+        return DirectiveKey.PEAK if emotion.trust >= 0.90 else DirectiveKey.CLASSIC_KUUDERE
 
-    monkeypatch.setattr(turn_update, "pick_directive", pick)
+    monkeypatch.setattr(turn_update, "pick_directive_key", pick)
     state = EmotionState(user_id=uuid4(), trust=0.87, attachment=0.90, irritation=0.10)
-    state = replace(
-        state, last_directive=turn_update.mood.directive_key(pick(replace(state, trust=0.92)))
-    )
+    state = replace(state, last_directive=pick(replace(state, trust=0.92)))
 
     held = turn_update.hold_for_read(state)
 

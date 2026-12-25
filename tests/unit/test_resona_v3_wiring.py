@@ -11,8 +11,7 @@ from uuid import UUID
 import pytest
 
 from app.domain.entities.emotion import EmotionState
-from app.domain.services.resona import mood
-from app.domain.services.resona.turn_update import ResonaFlags, pick_directive
+from app.domain.services.resona.turn_update import ResonaFlags, pick_directive_key
 from app.infrastructure.knowledge import personal_context as personal_context_module
 
 USER = UUID("00000000-0000-0000-0000-000000000042")
@@ -89,7 +88,7 @@ async def test_mood_flag_persists_valence_and_directive(monkeypatch) -> None:
 @pytest.mark.asyncio
 async def test_mood_flag_holds_the_last_directive_on_read(monkeypatch) -> None:
     pouting = _stored(irritation=0.41, trust=0.7)
-    last = mood.directive_key(pick_directive(pouting))
+    last = pick_directive_key(pouting)
     cooled = _stored(irritation=0.38, trust=0.7, last_directive=last)
 
     shown = (
@@ -101,7 +100,7 @@ async def test_mood_flag_holds_the_last_directive_on_read(monkeypatch) -> None:
         await _loader(monkeypatch, cooled)[0].load("owner", is_guest=False, question="q")
     ).emotion
 
-    assert mood.directive_key(pick_directive(shown)) == last
+    assert pick_directive_key(shown) == last
     assert plain is cooled
 
 

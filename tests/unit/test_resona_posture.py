@@ -25,7 +25,12 @@ from app.domain.services.resona.posture import (
     legacy_rung,
     pick_posture,
 )
-from app.domain.services.resona.turn_update import build_mutation, hold_for_read, pick_directive
+from app.domain.services.resona.turn_update import (
+    build_mutation,
+    hold_for_read,
+    pick_directive,
+    pick_directive_key,
+)
 from app.domain.services.state_manager import _POSTURE_MOODS, StateManager
 
 NOW_MS = 1_700_000_000_000
@@ -179,9 +184,9 @@ def test_the_picker_is_total_and_its_kind_matches_its_header(
         mood_valence=valence,
     )
     posture = pick_posture(state)
-    text = pick_directive(state)
-    assert f"[{posture.kind.value}: {posture.title}]" in text
-    assert mood.directive_key(text).split(":")[0] in {"dyad", "peak", "def", "emo", "base"}
+    directive = pick_directive(state)
+    assert f"[{posture.kind.value}: {posture.title}]" in directive.text
+    assert directive.key is posture.key
 
 
 # ── Replay of scripted acts through the real turn code (no LLM) ───────────────
@@ -396,20 +401,20 @@ def test_the_mood_label_says_hurt_for_the_hostile_family() -> None:
 
 def test_hysteresis_holds_the_family_at_the_ratio_gate() -> None:
     lone = _state(negative_ratio=0.24, irritation=0.3, trust=0.8)
-    last = mood.directive_key(pick_directive(lone))
+    last = pick_directive_key(lone)
     just_over = replace(lone, negative_ratio=0.26)
-    assert mood.directive_key(pick_directive(just_over)) != last
-    held = mood.hold_directive(just_over, last, pick_directive)
-    assert mood.directive_key(pick_directive(held)) == last
+    assert pick_directive_key(just_over) != last
+    held = mood.hold_directive(just_over, last, pick_directive_key)
+    assert pick_directive_key(held) == last
     assert abs(held.negative_ratio - just_over.negative_ratio) <= 0.02 + 1e-9
 
 
 def test_hysteresis_holds_the_family_at_the_mood_gate() -> None:
     calm = _state(mood_valence=-0.28, trust=0.6)
-    last = mood.directive_key(pick_directive(calm))
+    last = pick_directive_key(calm)
     soured = replace(calm, mood_valence=-0.32)
-    held = mood.hold_directive(soured, last, pick_directive)
-    assert mood.directive_key(pick_directive(held)) == last
+    held = mood.hold_directive(soured, last, pick_directive_key)
+    assert pick_directive_key(held) == last
 
 
 # ── Flags off: byte-identical, and the approved wording is pinned ─────────────

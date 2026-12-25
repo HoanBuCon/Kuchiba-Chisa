@@ -13,23 +13,28 @@ from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.resona import acts, appraisal, mood, relationship, sitting
 from app.domain.services.resona.bounds import clamp
 from app.domain.services.resona.intimacy import intimacy_tier
-from app.domain.services.state_manager import StateManager
+from app.domain.services.resona.posture import DirectiveKey
+from app.domain.services.state_manager import Directive, StateManager
 
 # Only the hour of day reaches the circadian block, which never changes a directive's key.
 _REFERENCE_NOW = datetime(2000, 1, 1, 12, 0)
 _MS_PER_SECOND = 1000
 
 
-def pick_directive(emotion: EmotionState) -> str:
-    """The behavioural directive text the prompt would carry for this state under the v3 rules."""
+def pick_directive(emotion: EmotionState) -> Directive:
+    """The behavioural directive the prompt would carry for this state under the v3 rules."""
     rules = emotion.read_with(posture_rules=True)
-    return StateManager.get_unified_directive(rules, emotion.attachment, 0.0, _REFERENCE_NOW)
+    return StateManager.get_directive(rules, emotion.attachment, 0.0, _REFERENCE_NOW)
+
+
+def pick_directive_key(emotion: EmotionState) -> DirectiveKey:
+    return pick_directive(emotion).key
 
 
 def hold_for_read(emotion: EmotionState) -> EmotionState:
     """The state to show the prompt: v3 posture rules, with hysteresis near a directive's edge."""
     shown = emotion.read_with(posture_rules=True)
-    held = mood.hold_directive(shown, emotion.last_directive, pick_directive)
+    held = mood.hold_directive(shown, emotion.last_directive, pick_directive_key)
     # The nudge only steadies wording; it must never move how close Chisa lets Senpai get.
     return held if intimacy_tier(held) == intimacy_tier(shown) else shown
 
@@ -77,8 +82,8 @@ def _directive_after(stored: EmotionState, moved: EmotionState, fields: Mapping[
         negative_ratio=clamp(stored.negative_ratio + fields.get("negative_ratio", 0.0)),
         mood_valence=max(-1.0, min(1.0, stored.mood_valence + fields["mood_valence"])),
     )
-    held = mood.hold_directive(settled, stored.last_directive, pick_directive)
-    return mood.directive_key(pick_directive(held))
+    held = mood.hold_directive(settled, stored.last_directive, pick_directive_key)
+    return pick_directive_key(held).value
 
 
 def _engine_deltas(

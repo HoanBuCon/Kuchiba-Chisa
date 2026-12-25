@@ -14,7 +14,6 @@
   "app/domain/services/community/transcript_formatter.py::ChannelTranscriptFormatter.compress_messages": 11,
   "app/domain/services/context_budget_manager.py::ContextBudgetManager.allocate": 21,
   "app/domain/services/context_builder.py::ContextBuilder.build": 23,
-  "app/domain/services/emotion_engine.py::EmotionEngine.update": 47,
   "app/domain/services/guardrails/grounded_output.py::GroundedOutputAssembler.assemble": 14,
   "app/domain/services/intent_classifier.py::IntentClassifier.detect_persona_trait": 17,
   "app/domain/services/memory_extractor.py::MemoryExtractor.extract_and_store_batch": 25,
