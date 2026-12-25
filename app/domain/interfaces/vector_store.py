@@ -58,6 +58,13 @@ class IVectorStore(ABC):
         pass
 
     @abstractmethod
+    async def delete_user_scoped_lore(self, subject_id: str) -> None:
+        """
+        Deletes the lore only this subject may read, from every lore collection.
+        """
+        pass
+
+    @abstractmethod
     async def search_guild_memories(
         self,
         collection: str,

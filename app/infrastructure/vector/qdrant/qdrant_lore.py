@@ -5,11 +5,15 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from qdrant_client.http.models import FieldCondition, Filter, MatchValue
+from qdrant_client.http.models import FieldCondition, Filter, FilterSelector, MatchValue
 
+from app.domain.ingestion.units import Collection
 from app.domain.tuning.rag import RAGTuning
 from app.infrastructure.vector.qdrant.qdrant_base import QdrantAdapterBase
 from app.infrastructure.vector.qdrant.sparse_encoder import SparseTextEncoder
+
+# Knowledge releases use their own names, next to the three v1 lore collections.
+_RELEASE_COLLECTIONS = frozenset(collection.value for collection in Collection)
 
 
 class QdrantLore(QdrantAdapterBase):
@@ -118,6 +122,23 @@ class QdrantLore(QdrantAdapterBase):
                 hybrid_enabled=hybrid_enabled,
             )
         return results
+
+    async def delete_user_scoped_lore(self, subject_id: str) -> None:
+        """Every physical collection, not only the active aliases: a rollback must not revive it."""
+        private = Filter(
+            must=[
+                FieldCondition(key="access_scope", match=MatchValue(value="user")),
+                FieldCondition(key="access_subject_id", match=MatchValue(value=subject_id)),
+            ]
+        )
+        existing = await self._client.get_collections()
+        for name in (collection.name for collection in existing.collections):
+            if self._is_lore_collection(name) or name.split("__", 1)[0] in _RELEASE_COLLECTIONS:
+                await self._client.delete(
+                    collection_name=name,
+                    points_selector=FilterSelector(filter=private),
+                    wait=True,
+                )
 
     async def _search_lore_candidates(
         self,
