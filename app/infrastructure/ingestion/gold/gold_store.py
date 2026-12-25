@@ -24,7 +24,9 @@ from app.domain.ingestion.knowledge import (
     Quest,
 )
 from app.domain.ingestion.units import Collection
+from app.infrastructure.ingestion.files import ArtifactError, require_schema_version
 
+SCHEMA_VERSION = 1
 CHUNKS_FILE = "chunks.jsonl.gz"
 DUPLICATES_FILE = "duplicate_of.json.gz"
 KNOWLEDGE_FILE = "knowledge.json.gz"
@@ -86,15 +88,30 @@ class FileGoldStore:
         return max(versions, key=_version_order) if versions else None
 
     def read_chunks(self, version: str) -> list[Chunk]:
-        raw = gzip.decompress((self._gold / version / CHUNKS_FILE).read_bytes())
+        raw = gzip.decompress(self._verified_bytes(version, CHUNKS_FILE))
         return [_chunk(json.loads(line)) for line in raw.decode("utf-8").splitlines()]
 
     def read_manifest(self, version: str) -> dict[str, Any]:
-        return json.loads((self._gold / version / MANIFEST_FILE).read_text(encoding="utf-8"))
+        path = self._gold / version / MANIFEST_FILE
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        # Releases published before the field existed use the first layout.
+        found = manifest.get("schema_version", SCHEMA_VERSION)
+        require_schema_version(found, SCHEMA_VERSION, f"corpus {version}")
+        return manifest
 
     def read_knowledge(self, version: str) -> KnowledgeBase:
-        raw = gzip.decompress((self._gold / version / KNOWLEDGE_FILE).read_bytes())
+        raw = gzip.decompress(self._verified_bytes(version, KNOWLEDGE_FILE))
         return _knowledge(json.loads(raw))
+
+    def _verified_bytes(self, version: str, name: str) -> bytes:
+        """Fail closed: a file that differs from what was published is never parsed."""
+        content = (self._gold / version / name).read_bytes()
+        expected = self.read_manifest(version).get("checksums", {}).get(name)
+        if hashlib.sha256(content).hexdigest() != expected:
+            raise ArtifactError(
+                f"corpus {version}: {name} does not match its manifest checksum; assemble again"
+            )
+        return content
 
     def write(
         self,
@@ -123,7 +140,8 @@ class FileGoldStore:
         for name, content in files.items():
             (staging / name).write_bytes(content)
         checksums = {name: hashlib.sha256(content).hexdigest() for name, content in files.items()}
-        document = json.dumps({**manifest, "checksums": checksums}, ensure_ascii=False, indent=1)
+        published = {**manifest, "schema_version": SCHEMA_VERSION, "checksums": checksums}
+        document = json.dumps(published, ensure_ascii=False, indent=1)
         (staging / MANIFEST_FILE).write_text(document, encoding="utf-8")
         # A reader sees a complete version or none at all.
         os.replace(staging, target)

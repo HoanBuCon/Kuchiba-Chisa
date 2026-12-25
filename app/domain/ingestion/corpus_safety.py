@@ -139,9 +139,7 @@ class CorpusSafetyPolicy:
         """Return every rule the page breaks; any finding not exempted quarantines it."""
         findings: set[str] = set()
         for text in _corpus_texts(document):
-            rule = self._rule(text, document.page_id)
-            if rule:
-                findings.add(rule)
+            findings.update(self._unapproved_rules(text, document.page_id))
             findings.update(f"pii:{name}" for name in self._pii.redact(text).categories)
         return tuple(sorted(findings))
 
@@ -152,9 +150,7 @@ class CorpusSafetyPolicy:
         masked = _map_strings(infoboxes, self._without_email)
         findings: set[str] = set()
         for text in _strings(masked):
-            rule = self._rule(text, page_id)
-            if rule:
-                findings.add(rule)
+            findings.update(self._unapproved_rules(text, page_id))
             findings.update(f"pii:{name}" for name in self._pii.redact(text).categories)
         return masked, tuple(sorted(findings))
 
@@ -169,9 +165,11 @@ class CorpusSafetyPolicy:
         result = self._pii.redact(text)
         return result.value if set(result.categories) == EMAIL_ONLY else text
 
-    def _rule(self, text: str, page_id: int) -> str | None:
+    def _unapproved_rules(self, text: str, page_id: int) -> set[str]:
+        """An approval excuses its own rule only, never another one matching the same text."""
         checksum = sha256(text.encode("utf-8")).hexdigest()
-        decision = self._gate.inspect(text=text, source_id=f"page:{page_id}", checksum=checksum)
-        if not decision.quarantined or (page_id, decision.rule_id, checksum) in self._exempt:
-            return None
-        return decision.rule_id
+        return {
+            rule
+            for rule, _ in self._gate.findings(text)
+            if (page_id, rule, checksum) not in self._exempt
+        }

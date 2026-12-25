@@ -16,7 +16,7 @@ from app.domain.ingestion.documents import (
     GlossaryEntry,
     TurnKind,
 )
-from app.infrastructure.ingestion.files import atomic_write_bytes
+from app.infrastructure.ingestion.files import atomic_write_bytes, require_schema_version
 
 SCHEMA_VERSION = 1
 
@@ -81,4 +81,6 @@ class FileSilverStore:
         resolved = (self._root / path).resolve()
         if not resolved.is_relative_to(self._root.resolve()):
             raise ValueError("silver path escapes the store root")
-        return document_from_dict(json.loads(gzip.decompress(resolved.read_bytes())))
+        record = json.loads(gzip.decompress(resolved.read_bytes()))
+        require_schema_version(record.get("schema_version"), SCHEMA_VERSION, path)
+        return document_from_dict(record)

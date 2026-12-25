@@ -40,7 +40,7 @@ from app.infrastructure.ingestion.entity_image_store import (
     PillowImageInspector,
     load_image_policy,
 )
-from app.infrastructure.ingestion.gates_config import load_gate_policies
+from app.infrastructure.ingestion.gates_config import load_data_gate_policy
 from app.infrastructure.ingestion.gold.config import load_gold_settings
 from app.infrastructure.ingestion.gold.gold_store import FileGoldStore
 from app.infrastructure.ingestion.gold.passage_embedder import FastEmbedPassageEmbedder
@@ -339,8 +339,8 @@ def _data_gate(args: argparse.Namespace) -> GateReport:
     if version is None:
         raise SystemExit("no gold corpus to gate; run assemble first")
     previous = gold.read_manifest(args.previous) if args.previous else None
-    policy, _ = load_gate_policies()
-    report = evaluate_data_gate(gold.read_manifest(version), previous, policy)
+    manifest = gold.read_manifest(version)
+    report = evaluate_data_gate(manifest, previous, load_data_gate_policy())
     _emit(
         {
             "corpus_version": version,

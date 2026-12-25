@@ -8,6 +8,10 @@ from types import SimpleNamespace
 import pytest
 
 from app.application.ingestion.wiki_sync import RunStatus, SyncReport
+from app.domain.ingestion.knowledge import KnowledgeBase
+from app.domain.ingestion.release_gates import REQUIRED_QUALITY
+from app.infrastructure.ingestion import gates_config
+from app.infrastructure.ingestion.gold.gold_store import FileGoldStore
 from app.infrastructure.ingestion.wiki_sync_config import load_wiki_sync_config
 from app.interface.cli import wiki_sync
 
@@ -153,3 +157,14 @@ async def test_wiki_client_is_configured_from_the_source(monkeypatch) -> None:
     assert client.timeout.read == source.timeout_seconds
     assert client.follow_redirects and client.max_redirects == wiki_sync.MAX_REDIRECTS
     assert client.is_closed
+
+
+def test_data_gate_does_not_depend_on_the_retrieval_policy(tmp_path, monkeypatch) -> None:
+    quality = dict.fromkeys(REQUIRED_QUALITY, 0) | {"chunks": 1, "pages": 1}
+    manifest = {"quality": quality, "counts": {"collection": {"lore_canon": 1}}}
+    empty = KnowledgeBase((), (), (), (), ())
+    FileGoldStore(tmp_path).write("2026.11.02-1", [], {}, empty, manifest)
+    monkeypatch.setattr(wiki_sync, "_data_root", lambda: tmp_path)
+    monkeypatch.setattr(gates_config.yaml, "safe_load", lambda _: {"data": {}})
+
+    assert wiki_sync._data_gate(SimpleNamespace(version=None, previous=None)).passed
