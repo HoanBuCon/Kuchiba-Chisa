@@ -110,6 +110,11 @@ export async function eraseGuildMembers({
       'DELETE FROM discord_users WHERE core_user_id = ANY($1::uuid[])',
       [coreUserIds],
     );
+    // The channel setup belongs to the server and stays; only the person who did it is forgotten.
+    await repositories.users.pool.query(
+      'UPDATE guild_settings SET setup_by_user_id = NULL, updated_at = NOW() WHERE discord_guild_id = $1',
+      [guildId],
+    );
   } else {
     logger.warn(
       { guildId, failedSteps: failures.length, totalUsers: coreUserIds.length },
