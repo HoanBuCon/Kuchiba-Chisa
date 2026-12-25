@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
@@ -17,6 +18,8 @@ from app.domain.value_objects.principal import PrincipalAuthentication, Principa
 # The bot mints 120 s tokens; the margin keeps a leaked secret from forging long-lived ones.
 WORKLOAD_MAX_LIFETIME_SECONDS = 300
 WORKLOAD_CLOCK_SKEW_SECONDS = 60
+# The claim becomes part of a storage key, so it may only be a snowflake-shaped id.
+DISCORD_ID_PATTERN = re.compile(r"[0-9]{1,20}")
 
 
 class AuthenticationError(Exception):
@@ -187,7 +190,20 @@ class JwtAuthenticator(IAccountTokenIssuer):
             authentication=authentication,
             session_id=session_id,
             authz_ver=JwtAuthenticator._authz_ver(claims) if authentication == "account" else None,
+            memory_scope=JwtAuthenticator._memory_scope(claims, token_use, tenant_id),
         )
+
+    @staticmethod
+    def _memory_scope(claims: dict[str, Any], token_use: str, tenant_id: str | None) -> str | None:
+        """Only the bot, inside a guild, may narrow the memory owner to one channel."""
+        value = claims.get("memory_scope")
+        if value is None:
+            return None
+        if token_use != "workload" or tenant_id is None:
+            raise AuthenticationError("credential may not carry a memory scope")
+        if not isinstance(value, str) or not DISCORD_ID_PATTERN.fullmatch(value):
+            raise AuthenticationError("credential memory scope is invalid")
+        return value
 
     @staticmethod
     def _authentication(

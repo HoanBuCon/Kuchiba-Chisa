@@ -30,7 +30,7 @@ def _memory(memory_id: str, text: str) -> ScoredMemory:
 
 
 def _loader(monkeypatch):
-    repo = MagicMock(get_memory_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()))
+    repo = MagicMock(get_stored_policy=AsyncMock(return_value=MemoryPrivacyPolicy.member_default()))
     loader, core, retriever = _personal_context(monkeypatch, repo)
     retriever.retrieve_memories = AsyncMock(
         return_value=[_memory("bad", MALICIOUS), _memory("ok", BENIGN)]

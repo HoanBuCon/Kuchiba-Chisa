@@ -9,6 +9,8 @@ from fastapi import Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.dependencies import get_memory_policy_service
+from app.application.privacy.consent_parent import record_consent_parent
 from app.application.security.memory_subject import memory_subject
 from app.domain.models.rbac import Permission
 from app.domain.models.thread import ChatMode, Thread, channel_thread_id
@@ -58,9 +60,11 @@ async def owner_principal(
     admission: Admission,
     # Function scope closes the session before a stream starts, so no connection is held open.
     session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],
+    memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
 ) -> PrincipalContext:
     """A Discord workload credential never acts for a registered web account (IAM-009)."""
     await deny_workload_account_target(admission, session, principal, principal.subject_id)
+    await record_consent_parent(principal, session, memory_policy)
     return principal
 
 

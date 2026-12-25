@@ -4,6 +4,7 @@ import time
 import uuid
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.entities.user import User as UserEntity
@@ -11,6 +12,10 @@ from app.domain.entities.user import UserStats as UserStatsEntity
 from app.domain.interfaces.repositories import IUserRepository
 from app.infrastructure.database.models.user import User as UserModel
 from app.infrastructure.database.models.user_stats import UserStats as UserStatsModel
+
+
+def _default_username(user_id: uuid.UUID) -> str:
+    return f"web_user_{str(user_id)[:6]}"
 
 
 class SqlAlchemyUserRepository(IUserRepository):
@@ -26,7 +31,7 @@ class SqlAlchemyUserRepository(IUserRepository):
         result = await self.session.execute(stmt)
         user_db = result.scalar_one_or_none()
         if not user_db:
-            user_db = UserModel(id=user_id, username=f"web_user_{str(user_id)[:6]}")
+            user_db = UserModel(id=user_id, username=_default_username(user_id))
             self.session.add(user_db)
             await self.session.flush()
             await self.session.refresh(user_db)
@@ -35,6 +40,18 @@ class SqlAlchemyUserRepository(IUserRepository):
             username=user_db.username,
             is_active=user_db.is_active,
             discord_id=user_db.discord_id
+        )
+
+    async def link_consent_parent(self, user_id: uuid.UUID, parent_id: uuid.UUID) -> None:
+        # One statement, so two first requests of a channel cannot collide on the new row.
+        await self.session.execute(
+            insert(UserModel)
+            .values(id=user_id, username=_default_username(user_id), consent_parent_id=parent_id)
+            .on_conflict_do_update(
+                index_elements=[UserModel.id],
+                set_={"consent_parent_id": parent_id},
+                where=UserModel.consent_parent_id.is_(None),
+            )
         )
 
     async def get_user_stats(self, user_id: uuid.UUID) -> UserStatsEntity:
