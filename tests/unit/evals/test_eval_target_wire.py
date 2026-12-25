@@ -10,6 +10,7 @@ from evals import persona
 from evals.memory.backend import BackendError, HttpMemoryBackend
 from evals.memory.credentials import WorkloadSigner
 from evals.memory.dataset import Scenario
+from evals.targets import TargetError
 
 SIGNER = WorkloadSigner("s" * 40, "issuer", "audience", "HS256", "http://localhost")
 SCENARIO = {"id": "s1", "group": "daily", "turns": ["một", "hai"], "expect": "warm"}
@@ -68,7 +69,7 @@ async def test_persona_turn_without_completion_is_a_failed_sample() -> None:
 async def test_persona_does_not_wait_out_a_session_rate_limit() -> None:
     client, requests = _client(lambda: _stream(STARTED, COMPLETED), session_status=429)
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(TargetError, match="HTTPStatusError"):
         await persona._play(client, SCENARIO)
 
     assert len(requests) == 1
@@ -77,7 +78,7 @@ async def test_persona_does_not_wait_out_a_session_rate_limit() -> None:
 async def test_persona_turn_http_error_stops_the_play() -> None:
     client, requests = _client(lambda: httpx.Response(500))
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(TargetError, match="HTTPStatusError"):
         await persona._play(client, SCENARIO)
 
     assert len(requests) == 2
