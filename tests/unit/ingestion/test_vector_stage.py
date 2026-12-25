@@ -10,6 +10,7 @@ from app.application.ingestion.vector_stage import (
     vector_key,
 )
 from app.domain.ingestion.chunking import Chunk
+from app.domain.ingestion.corpus_safety import CorpusSafetyPolicy
 from app.domain.ingestion.knowledge import KnowledgeBase, knowledge_counts
 from app.domain.ingestion.units import Collection
 from app.domain.interfaces.vectors import StagingError
@@ -91,7 +92,8 @@ class FakeIndex:
 def gold(tmp_path):
     store = FileGoldStore(tmp_path)
     chunks = [_chunk(1), _chunk(2), _chunk(3), _chunk(4, Collection.DIALOGUE)]
-    store.write(VERSION, chunks, {}, EMPTY, {})
+    scanned = {"components": {"safety_rules": CorpusSafetyPolicy().version}}
+    store.write(VERSION, chunks, {}, EMPTY, scanned)
     return store
 
 
