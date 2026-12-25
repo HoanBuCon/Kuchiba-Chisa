@@ -13,6 +13,7 @@ from app.domain.interfaces.llm_provider import (
     LLMCapability,
     LLMEmptyOutputError,
     LLMError,
+    LLMErrorCode,
     LLMFailureClass,
     LLMGatewayError,
     LLMGatewayOutcome,
@@ -865,14 +866,13 @@ def classify_llm_failure(error: BaseException) -> LLMFailureClass:
     if isinstance(error, LLMGatewayError):
         return error.failure_class
     if isinstance(error, LLMError):
-        code = (error.code or "").upper()
-        if code in {"AUTH", "AUTH_CONFIG", "CONFIG", "INVALID_API_KEY"}:
+        if error.code == LLMErrorCode.AUTH_CONFIG:
             return LLMFailureClass.AUTH_CONFIG
-        if code == "BILLING":
+        if error.code == LLMErrorCode.BILLING:
             return LLMFailureClass.BILLING
-        if code in {"PROVIDER_5XX", "SERVER_ERROR"}:
+        if error.code == LLMErrorCode.PROVIDER_5XX:
             return LLMFailureClass.PROVIDER_5XX
-        if code in {"TRANSPORT", "NETWORK"}:
+        if error.code == LLMErrorCode.TRANSPORT:
             return LLMFailureClass.TRANSPORT
         return LLMFailureClass.UNKNOWN if not error.retryable else LLMFailureClass.TRANSPORT
     return LLMFailureClass.UNKNOWN

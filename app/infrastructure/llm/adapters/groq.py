@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator
 from typing import Any, cast
 
@@ -16,6 +15,7 @@ from app.domain.interfaces.llm_provider import (
     BaseLLMAdapter,
     LLMEmptyOutputError,
     LLMError,
+    LLMErrorCode,
     LLMInvalidResponseError,
     LLMRateLimitError,
     LLMResponse,
@@ -38,14 +38,18 @@ def _translate_groq_error(error: Exception) -> LLMError:
     if "rate_limit" in normalized or "429" in normalized:
         return LLMRateLimitError()
     if any(marker in normalized for marker in ("401", "403", "api key", "unauthorized")):
-        return LLMError("Groq authentication failed", retryable=False, code="AUTH_CONFIG")
+        return LLMError(
+            "Groq authentication failed", retryable=False, code=LLMErrorCode.AUTH_CONFIG
+        )
     if "context_length" in normalized or "token limit" in normalized:
         return LLMTokenOverflowError()
     if "413" in normalized or "payload too large" in normalized:
-        return LLMError("Groq payload too large", retryable=False, code="PAYLOAD_TOO_LARGE")
+        return LLMError(
+            "Groq payload too large", retryable=False, code=LLMErrorCode.PAYLOAD_TOO_LARGE
+        )
     if any(marker in normalized for marker in ("500", "502", "503", "504")):
-        return LLMError("Groq provider unavailable", retryable=True, code="PROVIDER_5XX")
-    return LLMError("Groq transport request failed", retryable=True, code="TRANSPORT")
+        return LLMError("Groq provider unavailable", retryable=True, code=LLMErrorCode.PROVIDER_5XX)
+    return LLMError("Groq transport request failed", retryable=True, code=LLMErrorCode.TRANSPORT)
 
 # ─── Groq Adapter ─────────────────────────────────────────────────────────────
 

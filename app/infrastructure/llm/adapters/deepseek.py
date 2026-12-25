@@ -15,6 +15,7 @@ from app.domain.interfaces.llm_provider import (
     BaseLLMAdapter,
     LLMEmptyOutputError,
     LLMError,
+    LLMErrorCode,
     LLMInvalidResponseError,
     LLMRateLimitError,
     LLMResponse,
@@ -173,17 +174,23 @@ class DeepSeekAdapter(BaseLLMAdapter):
             if response.status_code == 429:
                 raise LLMRateLimitError()
             elif response.status_code == 413:
-                raise LLMError("Payload too large", retryable=False, code="PAYLOAD_TOO_LARGE")
+                raise LLMError(
+                    "Payload too large", retryable=False, code=LLMErrorCode.PAYLOAD_TOO_LARGE
+                )
             elif response.status_code == HTTP_PAYMENT_REQUIRED:
                 raise billing_exhausted_error("DeepSeek")
             elif response.status_code >= 500:
                 raise LLMError(
                     f"Server error: {response.status_code}",
                     retryable=True,
-                    code="PROVIDER_5XX",
+                    code=LLMErrorCode.PROVIDER_5XX,
                 )
             elif response.status_code != 200:
-                code = "AUTH_CONFIG" if response.status_code in (401, 403) else "PROVIDER_ERROR"
+                code = (
+                    LLMErrorCode.AUTH_CONFIG
+                    if response.status_code in (401, 403)
+                    else LLMErrorCode.PROVIDER_ERROR
+                )
                 raise LLMError(
                     f"DeepSeek API request rejected with status {response.status_code}",
                     retryable=False,
@@ -197,7 +204,7 @@ class DeepSeekAdapter(BaseLLMAdapter):
             raise LLMError(
                 "DeepSeek transport request failed",
                 retryable=True,
-                code="TRANSPORT",
+                code=LLMErrorCode.TRANSPORT,
             ) from e
         except json.JSONDecodeError as error:
             raise LLMInvalidResponseError("Failed to decode JSON from DeepSeek response") from error
@@ -322,7 +329,7 @@ class DeepSeekAdapter(BaseLLMAdapter):
                         raise LLMError(
                             "DeepSeek authentication failed",
                             retryable=False,
-                            code="AUTH_CONFIG",
+                            code=LLMErrorCode.AUTH_CONFIG,
                         )
                     if response.status_code == HTTP_PAYMENT_REQUIRED:
                         raise billing_exhausted_error("DeepSeek")
@@ -330,12 +337,12 @@ class DeepSeekAdapter(BaseLLMAdapter):
                         raise LLMError(
                             "DeepSeek provider unavailable",
                             retryable=True,
-                            code="PROVIDER_5XX",
+                            code=LLMErrorCode.PROVIDER_5XX,
                         )
                     raise LLMError(
                         "DeepSeek streaming request rejected",
                         retryable=False,
-                        code="PROVIDER_ERROR",
+                        code=LLMErrorCode.PROVIDER_ERROR,
                     )
                 
                 async for line in response.aiter_lines():
@@ -403,7 +410,7 @@ class DeepSeekAdapter(BaseLLMAdapter):
             raise LLMError(
                 "DeepSeek streaming transport failed",
                 retryable=True,
-                code="TRANSPORT",
+                code=LLMErrorCode.TRANSPORT,
             ) from e
 
     async def validate_response(self, raw: str, schema: dict[str, Any]) -> dict[str, Any]:
