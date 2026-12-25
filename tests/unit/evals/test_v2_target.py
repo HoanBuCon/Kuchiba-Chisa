@@ -7,11 +7,7 @@ import pytest
 
 from evals.dataset import Category, GoldenCase, Language, Turn
 from evals.targets import HttpChatV2Target, TargetError, pages_from_v2_events, parse_sse
-
-
-def _sse(*events) -> str:
-    return "".join(f"event: {e}\ndata: {json.dumps(d)}\n\n" for e, d in events)
-
+from tests.support.eval_fakes import sse_body
 
 CASE = GoldenCase(
     id="lore-001",
@@ -37,7 +33,7 @@ def _client(completed: dict) -> tuple[httpx.AsyncClient, list]:
         ]
         if completed:
             events.append(("turn.completed", completed))
-        return httpx.Response(200, text=_sse(*events))
+        return httpx.Response(200, text=sse_body(*events))
 
     transport = httpx.MockTransport(handler)
     return httpx.AsyncClient(transport=transport, base_url="http://test"), bodies
@@ -50,7 +46,7 @@ def test_pages_keep_rank_order_without_duplicates() -> None:
 
 
 def test_sse_is_parsed_in_order() -> None:
-    text = _sse(("a", {"x": 1}), ("b", {"y": 2}))
+    text = sse_body(("a", {"x": 1}), ("b", {"y": 2}))
 
     assert parse_sse(text) == [("a", {"x": 1}), ("b", {"y": 2})]
 
@@ -98,7 +94,7 @@ async def test_session_rate_limit_is_waited_out_not_reported_as_an_error(monkeyp
             return httpx.Response(200, json={"access_token": "t"})
         return httpx.Response(
             200,
-            text=_sse(
+            text=sse_body(
                 ("turn.started", {"thread_id": "th"}),
                 ("turn.completed", {"status": "answered"}),
             ),
@@ -127,7 +123,7 @@ async def test_step_events_are_kept_as_tool_and_status_pairs() -> None:
             return httpx.Response(200, json={"access_token": "t"})
         events = [("turn.started", {"thread_id": "th"}), *steps]
         events.append(("turn.completed", {"response": "Đáp.", "status": "answered"}))
-        return httpx.Response(200, text=_sse(*events))
+        return httpx.Response(200, text=sse_body(*events))
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://test")
     async with client:

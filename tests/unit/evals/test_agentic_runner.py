@@ -18,13 +18,10 @@ from evals.agentic.usage import MeteredTarget, TurnUsage, total_usage
 from evals.dataset import GoldenSet, load_golden_set
 from evals.scoring import CaseResult, Status
 from evals.targets import HttpChatV2Target, Observation, TargetError, UnsupportedCaseError
+from tests.support.eval_fakes import sse_body
 
 AGENTIC_V1 = Path("data/evaluations/agentic_v1/agentic_v1.yaml")
 THREAD = "11111111-1111-1111-1111-111111111111"
-
-
-def _sse(*events) -> str:
-    return "".join(f"event: {e}\ndata: {json.dumps(d)}\n\n" for e, d in events)
 
 
 def _client(mode_effective: str, status: str = "answered") -> tuple[httpx.AsyncClient, list]:
@@ -39,7 +36,7 @@ def _client(mode_effective: str, status: str = "answered") -> tuple[httpx.AsyncC
         }
         return httpx.Response(
             200,
-            text=_sse(
+            text=sse_body(
                 ("turn.started", started),
                 ("agent.step", {"step": 1, "tool": "plan", "status": "running"}),
                 ("agent.step", {"step": 2, "tool": "web_search", "status": "running"}),
@@ -257,7 +254,7 @@ async def test_an_exhausted_cap_runs_no_baseline_case(golden) -> None:
 
 async def test_a_reply_without_turn_started_is_not_scored_as_the_requested_mode(golden) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, text=_sse(("turn.completed", {"response": "x"})))
+        return httpx.Response(200, text=sse_body(("turn.completed", {"response": "x"})))
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://t")
 

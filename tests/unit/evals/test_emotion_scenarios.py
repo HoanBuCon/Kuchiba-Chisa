@@ -2,46 +2,20 @@
 
 import asyncio
 import json
-from collections.abc import Callable
 from dataclasses import replace
 from functools import cache
-from typing import Any
 
 import pytest
 
 from app.application.security.json_schema import validate_structured_output
 from app.domain.entities.emotion import EmotionState
-from app.domain.interfaces.llm_provider import LLMResponse, StructuredPrompt
 from evals.emotion import clock as fake_clock
 from evals.emotion import cost, engines, scenarios
 from evals.emotion.scenarios import Scenario
+from tests.support.eval_fakes import FRIENDLY, NEUTRAL, FakeComposer
 
 PRICE = cost.FLASH_PRICE
-FRIENDLY = {"reaction": "calm_warmth", "user_stance": "loving", "intensity": 0.5, "variance": 0.3}
 HOSTILE = {"reaction": "guarded_cold", "user_stance": "hostile", "intensity": 0.8, "variance": -0.8}
-NEUTRAL = {"reaction": "neutral", "user_stance": "neutral", "intensity": 0.3, "variance": 0.0}
-
-
-class FakeComposer:
-    """Plays Chisa: a fixed reply and a sentiment chosen from the user's line."""
-
-    def __init__(
-        self,
-        label: Callable[[str], dict[str, Any]] = lambda text: FRIENDLY,
-        reply: str = "Dạ Senpai~",
-    ) -> None:
-        self._label = label
-        self._reply = reply
-        self.prompts: list[StructuredPrompt] = []
-
-    async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
-        self.prompts.append(prompt)
-        return LLMResponse(
-            raw_content="{}",
-            parsed={"response": self._reply, "sentiment": self._label(prompt.user_message)},
-            input_tokens=5000,
-            output_tokens=200,
-        )
 
 
 @cache

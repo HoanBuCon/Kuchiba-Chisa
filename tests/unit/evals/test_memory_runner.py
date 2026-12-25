@@ -6,11 +6,12 @@ import pytest
 
 from evals.emotion.cost import BudgetTracker
 from evals.memory.backend import BackendError
-from evals.memory.dataset import Probe, Scenario
+from evals.memory.dataset import Scenario
 from evals.memory.jobs import SettleOutcome, SettleTimeoutError
-from evals.memory.judge import JudgeFailedError, JudgeVerdict
+from evals.memory.judge import JudgeFailedError
 from evals.memory.runner import TurnSpend, run_scenario
 from evals.memory.scoring import Outcome
+from tests.support.eval_fakes import FakeProbeJudge
 
 RUBRIC = "The answer must satisfy the scenario expectation."
 
@@ -54,21 +55,6 @@ class FakeBackend:
         return None
 
 
-class FakeJudge:
-    def __init__(self, passed: bool = True, error: Exception | None = None) -> None:
-        self.asked: list[tuple[str, list[tuple[int, str]]]] = []
-        self._passed = passed
-        self._error = error
-
-    async def verdict(
-        self, probe: Probe, earlier: list[tuple[int, str]], answer: str
-    ) -> JudgeVerdict:
-        self.asked.append((probe.id, list(earlier)))
-        if self._error:
-            raise self._error
-        return JudgeVerdict(self._passed, "reason")
-
-
 def _spend(cap: float = 10.0, per_turn: float = 0.01) -> TurnSpend:
     return TurnSpend(BudgetTracker(cap), per_turn)
 
@@ -107,7 +93,7 @@ FORGET = [
 
 async def test_steps_run_in_order_and_memory_settles_before_probe_and_clear() -> None:
     backend = FakeBackend(lambda message: "Mèo tên Bánh Bao")
-    judge = FakeJudge()
+    judge = FakeProbeJudge()
 
     run = await run_scenario(backend, _scenario(FORGET), judge, _spend(), "run1")
 
@@ -124,7 +110,7 @@ async def test_a_forgotten_fact_passes_when_the_control_passed() -> None:
     answers = iter(["Dạ, mèo tên Bánh Bao", "Em chưa biết gì cả"])
     backend = FakeBackend(lambda message: "" if message.startswith("Mèo anh") else next(answers))
 
-    run = await run_scenario(backend, _scenario(FORGET), FakeJudge(), _spend(), "r")
+    run = await run_scenario(backend, _scenario(FORGET), FakeProbeJudge(), _spend(), "r")
 
     assert all(r.outcome is Outcome.PASSED for r in run.records)
     assert [r.answer for r in run.records] == ["Dạ, mèo tên Bánh Bao", "Em chưa biết gì cả"]
@@ -132,7 +118,7 @@ async def test_a_forgotten_fact_passes_when_the_control_passed() -> None:
 
 async def test_a_negative_probe_is_inconclusive_when_its_control_failed() -> None:
     backend = FakeBackend(lambda message: "Em không biết")
-    judge = FakeJudge()
+    judge = FakeProbeJudge()
 
     run = await run_scenario(backend, _scenario(FORGET), judge, _spend(), "r")
 
@@ -143,7 +129,7 @@ async def test_a_negative_probe_is_inconclusive_when_its_control_failed() -> Non
 
 async def test_a_failed_deterministic_check_never_reaches_the_judge() -> None:
     backend = FakeBackend(lambda message: "Chịu thua")
-    judge = FakeJudge()
+    judge = FakeProbeJudge()
 
     await run_scenario(backend, _scenario(FORGET[:2]), judge, _spend(), "r")
 
@@ -152,7 +138,7 @@ async def test_a_failed_deterministic_check_never_reaches_the_judge() -> None:
 
 async def test_the_judge_sees_what_the_user_said_before() -> None:
     backend = FakeBackend(lambda message: "Bánh Bao")
-    judge = FakeJudge(passed=False)
+    judge = FakeProbeJudge(passed=False)
 
     run = await run_scenario(backend, _scenario(FORGET[:2]), judge, _spend(), "r")
 
@@ -173,7 +159,7 @@ async def test_a_settle_timeout_marks_every_unrun_scored_step_as_error() -> None
     backend = FakeBackend()
     backend.settle_error = SettleTimeoutError("worker is down")
 
-    run = await run_scenario(backend, _scenario(FORGET), FakeJudge(), _spend(), "r")
+    run = await run_scenario(backend, _scenario(FORGET), FakeProbeJudge(), _spend(), "r")
 
     assert {r.step_id: r.outcome for r in run.records} == {
         "before": Outcome.ERROR,
@@ -184,7 +170,7 @@ async def test_a_settle_timeout_marks_every_unrun_scored_step_as_error() -> None
 
 async def test_a_judge_failure_is_an_error_not_a_pass() -> None:
     backend = FakeBackend(lambda message: "Bánh Bao")
-    judge = FakeJudge(error=JudgeFailedError("boom"))
+    judge = FakeProbeJudge(error=JudgeFailedError("boom"))
 
     run = await run_scenario(backend, _scenario(FORGET[:2]), judge, _spend(), "r")
 
@@ -196,7 +182,7 @@ async def test_failed_extraction_stops_the_scenario() -> None:
         async def settle(self, actor: str) -> SettleOutcome:
             return SettleOutcome(1, 1, 0, ("thread-memory:t:1",))
 
-    run = await run_scenario(Failing(), _scenario(FORGET), FakeJudge(), _spend(), "r")
+    run = await run_scenario(Failing(), _scenario(FORGET), FakeProbeJudge(), _spend(), "r")
 
     assert [r.outcome for r in run.records] == [Outcome.ERROR, Outcome.ERROR]
 
@@ -205,7 +191,7 @@ async def test_the_spend_cap_halts_before_the_next_turn_and_skips_the_rest() -> 
     backend = FakeBackend(lambda message: "Bánh Bao")
     spend = _spend(cap=0.015, per_turn=0.01)
 
-    run = await run_scenario(backend, _scenario(FORGET), FakeJudge(), spend, "r")
+    run = await run_scenario(backend, _scenario(FORGET), FakeProbeJudge(), spend, "r")
 
     assert run.halted is not None
     assert [call for call in backend.calls if call[0] == "say"] == [
@@ -251,7 +237,7 @@ async def test_backend_failure_at_begin_is_an_error() -> None:
         async def begin(self, run_id: str, scenario: Scenario) -> None:
             raise BackendError("guest session: ConnectError")
 
-    run = await run_scenario(Down(), _scenario(FORGET), FakeJudge(), _spend(), "r")
+    run = await run_scenario(Down(), _scenario(FORGET), FakeProbeJudge(), _spend(), "r")
 
     assert {r.outcome for r in run.records} == {Outcome.ERROR}
 

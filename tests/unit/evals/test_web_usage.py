@@ -1,7 +1,5 @@
 """Web-usage checks: did the turn search, which tiers it cited, was speculation labelled."""
 
-import pytest
-
 from evals.dataset import Behavior, Category, GoldenCase, Language, Tier, Turn, WebExpectation
 from evals.web_usage import check_web, observe_web
 

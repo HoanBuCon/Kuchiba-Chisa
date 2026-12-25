@@ -30,40 +30,14 @@ from evals.emotion import clock as fake_clock
 from evals.emotion import cost, engines, judge, resume, scenarios
 from evals.emotion.scenarios import Scenario
 from evals.persona import CHARACTER_RUBRIC, RUBRIC
+from tests.support.eval_fakes import NEUTRAL, FakeComposer, FakeRubricJudge
 from tests.unit.test_chat_turns import Flow, Threads
 
 FLAGS = ResonaFlags(decay_on_read=True, relationship_on=True, mood_on=True)
-NEUTRAL = {"reaction": "neutral", "user_stance": "neutral", "intensity": 0.3, "variance": 0.0}
 
 
-class FakeComposer:
-    def __init__(self, reply: str = "Dạ Senpai~") -> None:
-        self.reply = reply
-        self.prompts: list[Any] = []
-
-    async def generate(self, prompt: Any) -> LLMResponse:
-        self.prompts.append(prompt)
-        return LLMResponse(
-            raw_content="{}",
-            parsed={"response": self.reply, "sentiment": NEUTRAL},
-            input_tokens=5000,
-            output_tokens=200,
-        )
-
-
-class FakeJudge:
-    """Marks every item true except the ids in `fail`."""
-
-    def __init__(self, fail: tuple[str, ...] = ()) -> None:
-        self.fail = fail
-        self.prompts: list[Any] = []
-
-    async def generate(self, prompt: Any) -> LLMResponse:
-        self.prompts.append(prompt)
-        names = [n for n in prompt.response_schema["required"] if n != "reason"]
-        verdict: dict[str, Any] = {name: name not in self.fail for name in names}
-        verdict["reason"] = "ok"
-        return LLMResponse(raw_content="{}", parsed=verdict, input_tokens=2500, output_tokens=150)
+def _neutral_composer(reply: str = "Dạ Senpai~") -> FakeComposer:
+    return FakeComposer(lambda text: NEUTRAL, reply)
 
 
 def _scenario(scenario_id: str) -> Scenario:
@@ -74,7 +48,7 @@ def _played(scenario_id: str, composer: FakeComposer | None = None):
     scenario = _scenario(scenario_id)
     records, _ = asyncio.run(
         scenarios.run_scenarios(
-            composer or FakeComposer(),
+            composer or _neutral_composer(),
             [scenario],
             1,
             engines.CurrentEngine(),
@@ -165,7 +139,7 @@ def test_the_resona_engine_stores_the_reunion_sitting_columns() -> None:
 
 
 def test_the_fake_clock_drives_the_sitting_note_in_the_second_prompt() -> None:
-    composer = FakeComposer()
+    composer = _neutral_composer()
     scenario = Scenario(
         "sitting",
         "g",
@@ -192,7 +166,7 @@ def test_the_fake_clock_drives_the_sitting_note_in_the_second_prompt() -> None:
 
 
 def test_the_composer_prompt_carries_the_companion_profile_like_production() -> None:
-    composer = FakeComposer()
+    composer = _neutral_composer()
     _played("week-avg-01", composer)
 
     snippet = persona_loader.get_snippet(COMPANION_TRAITS).strip()
@@ -217,7 +191,7 @@ def test_a_long_absence_keeps_a_close_bond_above_what_plain_decay_leaves() -> No
 
 
 def test_the_judge_reads_the_earlier_replies_the_absence_and_the_directive_in_force() -> None:
-    scenario, records = _played("return-t3-30d", FakeComposer("Chờ Senpai mãi~"))
+    scenario, records = _played("return-t3-30d", _neutral_composer("Chờ Senpai mãi~"))
 
     first = json.loads(judge.judge_prompt(scenario, records[0], records).user_message)
     third = json.loads(judge.judge_prompt(scenario, records[2], records).user_message)
@@ -236,7 +210,7 @@ def test_the_judge_reads_the_earlier_replies_the_absence_and_the_directive_in_fo
 
 
 def test_the_judge_context_is_bounded_and_truncated() -> None:
-    scenario, records = _played("week-avg-01", FakeComposer("x" * 1000))
+    scenario, records = _played("week-avg-01", _neutral_composer("x" * 1000))
 
     audit = json.loads(judge.judge_prompt(scenario, records[-1], records).user_message)
 
@@ -323,7 +297,7 @@ def test_a_partial_play_gets_no_whole_conversation_verdict() -> None:
 
 def test_the_judge_makes_one_call_per_turn_and_one_per_play() -> None:
     scenario, records = _played("return-t5-3d")
-    generator = FakeJudge(fail=("scenario",))
+    generator = FakeRubricJudge(fail=("scenario",))
 
     verdicts, play_verdicts, _ = asyncio.run(
         judge.run_judge(generator, [scenario], records, cost.PRO_PRICE, cost.BudgetTracker(25.0))
@@ -564,9 +538,6 @@ class _StatefulPersonal:
     async def load(self, owner, *, is_guest, question):
         shown = read_state(EmotionEngine(), self.stored, FLAGS, int(self.clock.now * 1000))
         return PersonalContext(shown, stored_emotion=self.stored)
-
-    async def apply_sentiment(self, owner, sentiment, message=None):
-        return None
 
     async def current_emotion(self, owner):
         return self.stored
