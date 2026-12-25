@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.application.chat_turns import AdvancedTurnService, TurnRequest
 from app.application.dependencies import get_chat_admission_control
+from app.config.settings import settings
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMResponse
 from app.domain.interfaces.personal_context import PersonalContext
@@ -38,7 +39,8 @@ from app.interface.api.dependencies.security import (
     get_current_principal,
     get_effective_permissions,
 )
-from app.interface.api.routes import chat_v2
+from app.interface.api.routes.v2 import turns as turns_router
+from tests.unit.v2_router_support import mount_v2, use_runtime
 
 TOPIC = "Nhóm đang bàn về cách đánh boss tuần này."
 SENTIMENT = {"reaction": "calm_warmth", "user_stance": "neutral", "intensity": 0.3, "variance": 0.0}
@@ -291,11 +293,11 @@ def client(monkeypatch) -> TestClient:
         return None
 
     Runtime.turns = RecordingTurns()
-    monkeypatch.setattr(chat_v2, "get_chat_turn_runtime", runtime)
-    monkeypatch.setattr(chat_v2, "admit_chat", admitted)
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", True)
+    use_runtime(monkeypatch, runtime)
+    monkeypatch.setattr(turns_router, "admit_chat", admitted)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     app = FastAPI()
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    mount_v2(app)
     app.dependency_overrides[get_effective_permissions] = guest_permissions
     app.dependency_overrides[get_chat_admission_control] = _NoAccounts
     app.dependency_overrides[get_db_session] = lambda: None

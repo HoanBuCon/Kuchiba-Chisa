@@ -17,6 +17,11 @@ def access_denied() -> HTTPException:
     return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
 
+def not_found() -> HTTPException:
+    """A missing or hidden resource: ``detail`` is a plain string."""
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+
 def require_client_header(request: Request) -> None:
     """Cross-site forms cannot set a custom header, so requiring one blocks CSRF."""
     if request.headers.get(CLIENT_HEADER) != "web":

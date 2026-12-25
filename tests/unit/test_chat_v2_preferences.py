@@ -6,10 +6,12 @@ from types import SimpleNamespace
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.application.dependencies import get_memory_policy_service
+from app.config.settings import settings
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.security import get_current_principal
-from app.interface.api.routes import chat_v2
+from tests.unit.v2_router_support import mount_v2
 
 
 def _principal(authentication: str) -> PrincipalContext:
@@ -53,13 +55,13 @@ class Policy:
 
 
 def _client(monkeypatch, authentication: str, policy: Policy) -> tuple[TestClient, Session]:
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", True)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     session = Session()
     app = FastAPI()
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    mount_v2(app)
     app.dependency_overrides[get_current_principal] = lambda: _principal(authentication)
     app.dependency_overrides[get_db_session] = lambda: session
-    app.dependency_overrides[chat_v2.get_memory_policy_service] = lambda: policy
+    app.dependency_overrides[get_memory_policy_service] = lambda: policy
     return TestClient(app), session
 
 

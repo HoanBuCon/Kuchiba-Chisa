@@ -10,10 +10,17 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.application.chat_turns import EVENT_COMPLETED, TurnEvent
-from app.application.dependencies import get_chat_admission_control, get_human_check
+from app.application.dependencies import (
+    get_chat_admission_control,
+    get_clear_user_memory_use_case,
+    get_human_check,
+    get_manage_personal_memory_use_case,
+    get_memory_policy_service,
+)
 from app.application.security.chat_admission import WorkloadTargetDeniedError
+from app.config.settings import settings
 from app.domain.models.rbac import guest_permissions
-from app.domain.models.thread import Thread
+from app.domain.models.thread import ChatMode, Thread
 from app.domain.services.chisa_voice import TURN_FAILED
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
@@ -21,7 +28,10 @@ from app.interface.api.dependencies.security import (
     get_current_principal,
     get_effective_permissions,
 )
-from app.interface.api.routes import chat_v2
+from app.interface.api.routes import v2
+from app.interface.api.routes.v2 import common
+from app.interface.api.routes.v2 import turns as turns_router
+from tests.unit.v2_router_support import mount_v2, use_runtime
 
 WEB_ACCOUNT = str(uuid4())
 DISCORD_USER = "discord-user-1"
@@ -114,20 +124,20 @@ class Harness:
             self.admitted.append(principal)
             return "reservation"
 
-        monkeypatch.setattr(chat_v2, "get_chat_turn_runtime", get_runtime)
-        monkeypatch.setattr(chat_v2, "admit_chat", admitted)
-        monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", True)
+        use_runtime(monkeypatch, get_runtime)
+        monkeypatch.setattr(turns_router, "admit_chat", admitted)
+        monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
         app = FastAPI()
-        app.include_router(chat_v2.router, prefix="/api/v2")
+        mount_v2(app)
         overrides = app.dependency_overrides
         overrides[get_current_principal] = lambda: principal
         overrides[get_effective_permissions] = guest_permissions
         overrides[get_chat_admission_control] = lambda: self.admission
         overrides[get_db_session] = lambda: None
         overrides[get_human_check] = HumanCheckDenied
-        overrides[chat_v2.get_manage_personal_memory_use_case] = lambda: SimpleNamespace()
-        overrides[chat_v2.get_memory_policy_service] = lambda: SimpleNamespace()
-        overrides[chat_v2.get_clear_user_memory_use_case] = lambda: SimpleNamespace()
+        overrides[get_manage_personal_memory_use_case] = lambda: SimpleNamespace()
+        overrides[get_memory_policy_service] = lambda: SimpleNamespace()
+        overrides[get_clear_user_memory_use_case] = lambda: SimpleNamespace()
         self.client = TestClient(app, raise_server_exceptions=False)
 
 
@@ -173,13 +183,14 @@ def test_workload_aimed_at_a_web_account_is_refused_on_every_owner_route(
 
 def test_every_owner_route_is_covered_by_the_boundary_dependency() -> None:
     def depends_on_boundary(dependant) -> bool:
-        return dependant.call is chat_v2._owner_principal or any(
+        return dependant.call is common.owner_principal or any(
             depends_on_boundary(child) for child in dependant.dependencies
         )
 
     unguarded = {
         route.path.removeprefix("/api/v2")
-        for route in chat_v2.router.routes
+        for router in v2.ROUTERS
+        for route in router.routes
         if not depends_on_boundary(route.dependant)
     }
 
@@ -198,7 +209,7 @@ def test_guild_owner_still_reaches_the_clear_route(monkeypatch) -> None:
         _principal(DISCORD_USER, workload=True), tenant_id="guild-1", channel_id="channel-1"
     )
     harness = Harness(monkeypatch, guild_member)
-    harness.client.app.dependency_overrides[chat_v2.get_clear_user_memory_use_case] = lambda: (
+    harness.client.app.dependency_overrides[get_clear_user_memory_use_case] = lambda: (
         SimpleNamespace(execute=_completed)
     )
 
@@ -266,7 +277,7 @@ def test_guest_with_an_owned_thread_skips_the_human_check_after_the_first_turn(
         id=uuid4(),
         owner_principal="guest-1",
         channel="web",
-        mode=chat_v2.ChatMode.ADVANCED,
+        mode=ChatMode.ADVANCED,
         title=None,
         created_at=datetime.now(UTC),
     )

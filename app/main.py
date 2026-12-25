@@ -28,11 +28,11 @@ from app.interface.api.routes import (
     admin_session,
     auth,
     chat,
-    chat_v2,
     community,
     discord_identity,
     guild_memory_v2,
     health,
+    v2,
 )
 from app.interface.middlewares.observability import ObservabilityMiddleware
 from app.interface.middlewares.rate_limiter import RateLimitMiddleware
@@ -161,14 +161,7 @@ def create_app() -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-            "http://localhost:5174",
-            "http://127.0.0.1:5174",
-        ]
-        if settings.is_dev
-        else [],
+        allow_origins=settings.CORS_DEV_ORIGINS if settings.is_dev else [],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -186,7 +179,8 @@ def create_app() -> FastAPI:
         app.include_router(community.router, prefix="/api/v1", tags=["Community"])
 
     app.include_router(admin_ingestion.router, prefix="/api/v1")
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    for router in v2.ROUTERS:
+        app.include_router(router, prefix="/api/v2")
     app.include_router(guild_memory_v2.router, prefix="/api/v2")
     app.include_router(discord_identity.router, prefix="/api/v2")
     app.include_router(admin_roles.router, prefix="/api/v2")
