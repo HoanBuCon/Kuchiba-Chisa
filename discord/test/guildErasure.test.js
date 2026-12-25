@@ -8,6 +8,7 @@ const silentLogger = { warn: () => {}, info: () => {} };
 
 function fakeRepositories(coreUserIds) {
   const deleted = [];
+  const updated = [];
   const pool = {
     query: async (sql, params) => {
       if (sql.startsWith('SELECT core_user_id')) {
@@ -22,10 +23,14 @@ function fakeRepositories(coreUserIds) {
         deleted.push({ sql, params });
         return { rowCount: 1 };
       }
+      if (sql.startsWith('UPDATE')) {
+        updated.push({ sql, params });
+        return { rowCount: 1 };
+      }
       throw new Error(`unexpected SQL: ${sql}`);
     },
   };
-  return { repositories: { users: { pool }, interactions: { pool } }, deleted };
+  return { repositories: { users: { pool }, interactions: { pool } }, deleted, updated };
 }
 
 function fakeCore({ failUser = null, pendingUser = null, communityStatus = 'success' } = {}) {
@@ -207,4 +212,23 @@ test('v2 job still running reports inProgress and keeps the mappings', async () 
   });
   assert.deepEqual(result, { complete: false, totalUsers: 1, failedSteps: 1, inProgress: true });
   assert.deepEqual(deleted, []);
+});
+
+test('a completed guild erasure forgets who set up the guild but keeps its settings (P-4)', async () => {
+  const { repositories, deleted, updated } = fakeRepositories(['u1']);
+  await eraseGuildMembers({
+    guildId: 'g1', includeCommunity: true, coreRagClient: fakeV2Core().client, repositories, logger: silentLogger,
+  });
+  assert.equal(updated.length, 1);
+  assert.match(updated[0].sql, /^UPDATE guild_settings SET setup_by_user_id = NULL, updated_at = NOW\(\) WHERE discord_guild_id = \$1$/);
+  assert.deepEqual(updated[0].params, ['g1']);
+  assert.equal(deleted.some((d) => d.sql.includes('guild_settings')), false);
+});
+
+test('an incomplete guild erasure leaves the guild settings untouched (P-4)', async () => {
+  const { repositories, updated } = fakeRepositories(['u1']);
+  await eraseGuildMembers({
+    guildId: 'g1', includeCommunity: true, coreRagClient: fakeV2Core({ throws: true }).client, repositories, logger: silentLogger,
+  });
+  assert.deepEqual(updated, []);
 });
