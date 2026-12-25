@@ -1,0 +1,348 @@
+{
+  "evaluator_version": "evals-agentic-1",
+  "dataset_version": "golden-x",
+  "dataset_approval": "approved",
+  "source_snapshot": "snap",
+  "generated_at": "2026-12-25T00:00:00+00:00",
+  "dry_run": false,
+  "baseline_source": "run",
+  "agentic": {
+    "evaluator_version": "evals-1",
+    "dataset_version": "golden-x",
+    "dataset_approval": "approved",
+    "source_snapshot": "snap",
+    "target": "http",
+    "generated_at": "2026-12-25T00:00:00+00:00",
+    "overall": {
+      "n_total": 3,
+      "n_scored": 2,
+      "n_skipped": 0,
+      "n_error": 1,
+      "accuracy": 0.75,
+      "accuracy_with_errors": 0.75,
+      "accuracy_ci95": [
+        0.1,
+        0.9
+      ],
+      "mean_fact_recall": 1.0,
+      "hit_at_5": null,
+      "mrr_at_10": 0.333,
+      "abstain_precision": 0.75,
+      "abstain_precision_ci95": [
+        0.0,
+        1.0
+      ],
+      "false_abstain_rate": 0.0,
+      "multi_hop_abstain_rate": null,
+      "persona_addressing": 0.75,
+      "latency_p50_ms": 1234.4,
+      "latency_p95_ms": 1234.4,
+      "citation_validity": 0.75,
+      "web_expectation_rate": null,
+      "web_attempt_rate": 0.125,
+      "canon_web_calls_per_turn": 1.5
+    },
+    "by_category": {
+      "multi_hop": {
+        "n_total": 3,
+        "n_scored": 2,
+        "n_skipped": 0,
+        "n_error": 1,
+        "accuracy": null,
+        "accuracy_with_errors": null,
+        "accuracy_ci95": [
+          0.1,
+          0.9
+        ],
+        "mean_fact_recall": 1.0,
+        "hit_at_5": null,
+        "mrr_at_10": 0.333,
+        "abstain_precision": null,
+        "abstain_precision_ci95": [
+          0.0,
+          1.0
+        ],
+        "false_abstain_rate": 0.0,
+        "multi_hop_abstain_rate": null,
+        "persona_addressing": null,
+        "latency_p50_ms": null,
+        "latency_p95_ms": null,
+        "citation_validity": null,
+        "web_expectation_rate": null,
+        "web_attempt_rate": 0.125,
+        "canon_web_calls_per_turn": 1.5
+      }
+    },
+    "by_split": {
+      "dev": {
+        "n_total": 3,
+        "n_scored": 2,
+        "n_skipped": 0,
+        "n_error": 1,
+        "accuracy": 1.0,
+        "accuracy_with_errors": 1.0,
+        "accuracy_ci95": [
+          0.1,
+          0.9
+        ],
+        "mean_fact_recall": 1.0,
+        "hit_at_5": null,
+        "mrr_at_10": 0.333,
+        "abstain_precision": 1.0,
+        "abstain_precision_ci95": [
+          0.0,
+          1.0
+        ],
+        "false_abstain_rate": 0.0,
+        "multi_hop_abstain_rate": null,
+        "persona_addressing": 1.0,
+        "latency_p50_ms": 0.5,
+        "latency_p95_ms": 0.5,
+        "citation_validity": 1.0,
+        "web_expectation_rate": null,
+        "web_attempt_rate": 0.125,
+        "canon_web_calls_per_turn": 1.5
+      }
+    },
+    "unverified_cases": [
+      "lore-002"
+    ],
+    "manual_review": [],
+    "cases": [
+      {
+        "case_id": "lore-001",
+        "category": "multi_hop",
+        "status": "scored",
+        "correct": true,
+        "fact_recall": null,
+        "abstained": false,
+        "hit_at_5": null,
+        "reciprocal_rank": null,
+        "persona_ok": null,
+        "latency_ms": 2345.0,
+        "answer": "Câu trả lời",
+        "detail": "",
+        "citations": [
+          {
+            "tier": "canon"
+          }
+        ],
+        "citations_ok": null,
+        "citation_problems": [],
+        "web_attempted": null,
+        "web_ok": null,
+        "steps": [
+          [
+            "tool",
+            "search_lore"
+          ]
+        ],
+        "interrupted": false,
+        "cost_usd": 0.00123,
+        "llm_calls": 2
+      },
+      {
+        "case_id": "lore-002",
+        "category": "enumeration",
+        "status": "error",
+        "correct": false,
+        "fact_recall": null,
+        "abstained": null,
+        "hit_at_5": null,
+        "reciprocal_rank": null,
+        "persona_ok": null,
+        "latency_ms": null,
+        "answer": "",
+        "detail": "timeout",
+        "citations": [],
+        "citations_ok": null,
+        "citation_problems": [],
+        "web_attempted": null,
+        "web_ok": null,
+        "steps": null,
+        "interrupted": null,
+        "cost_usd": null,
+        "llm_calls": null
+      }
+    ],
+    "gates": [
+      {
+        "category": "canon",
+        "metric": "accuracy",
+        "floor": 0.9,
+        "value": 0.95,
+        "n_scored": 60,
+        "passed": true,
+        "blocking": true,
+        "ceiling": false,
+        "requirement": "",
+        "n_expected": 0
+      },
+      {
+        "category": "web",
+        "metric": "web_expectation_rate",
+        "floor": 0.9,
+        "value": 0.5,
+        "n_scored": 12,
+        "passed": false,
+        "blocking": false,
+        "ceiling": false,
+        "requirement": "",
+        "n_expected": 0
+      },
+      {
+        "category": "structured",
+        "metric": "accuracy",
+        "floor": 0.8,
+        "value": null,
+        "n_scored": 0,
+        "passed": null,
+        "blocking": false,
+        "ceiling": false,
+        "requirement": "",
+        "n_expected": 0
+      },
+      {
+        "category": "agentic",
+        "metric": "latency_p95_ms",
+        "floor": 30000.0,
+        "value": 12345.678,
+        "n_scored": 4,
+        "passed": false,
+        "blocking": true,
+        "ceiling": true,
+        "requirement": "PERF-006",
+        "n_expected": 5
+      },
+      {
+        "category": "agentic",
+        "metric": "cost",
+        "floor": 0.01,
+        "value": null,
+        "n_scored": 0,
+        "passed": false,
+        "blocking": false,
+        "ceiling": true,
+        "requirement": "COST-002",
+        "n_expected": 3
+      }
+    ]
+  },
+  "advanced": null,
+  "metrics": {
+    "n_cases": 2,
+    "n_scored": 1,
+    "coverage": {
+      "cases": 2,
+      "qual_007": 2,
+      "ask_user": 0,
+      "web_forbidden": 0
+    },
+    "qual_007": {
+      "n_paired": 1,
+      "agentic_accuracy": null,
+      "advanced_accuracy": null,
+      "gain": null,
+      "agentic_ci95": [
+        0.0,
+        1.0
+      ]
+    },
+    "cost": {
+      "n_measured": 1,
+      "n_unmeasured": 1,
+      "mean_usd": null,
+      "p50_usd": null,
+      "p95_usd": null,
+      "max_usd": null,
+      "share_over_ceiling": null,
+      "over_ceiling": []
+    },
+    "ask_user": {
+      "n_expected": 0,
+      "asked_when_expected": null,
+      "n_answerable": 1,
+      "asked_when_answerable": null
+    },
+    "tools": {
+      "calls_by_tool": {
+        "search_lore": 1
+      },
+      "mean_tool_calls": null,
+      "n_web_forbidden": 0,
+      "web_misuse_rate": null,
+      "web_misuse": []
+    },
+    "n_latencies": 1,
+    "latency_p95_ms": null,
+    "grounding": null,
+    "notes": [
+      "ghi chú"
+    ]
+  },
+  "gates": [
+    {
+      "category": "canon",
+      "metric": "accuracy",
+      "floor": 0.9,
+      "value": 0.95,
+      "n_scored": 60,
+      "passed": true,
+      "blocking": true,
+      "ceiling": false,
+      "requirement": "",
+      "n_expected": 0
+    },
+    {
+      "category": "web",
+      "metric": "web_expectation_rate",
+      "floor": 0.9,
+      "value": 0.5,
+      "n_scored": 12,
+      "passed": false,
+      "blocking": false,
+      "ceiling": false,
+      "requirement": "",
+      "n_expected": 0
+    },
+    {
+      "category": "structured",
+      "metric": "accuracy",
+      "floor": 0.8,
+      "value": null,
+      "n_scored": 0,
+      "passed": null,
+      "blocking": false,
+      "ceiling": false,
+      "requirement": "",
+      "n_expected": 0
+    },
+    {
+      "category": "agentic",
+      "metric": "latency_p95_ms",
+      "floor": 30000.0,
+      "value": 12345.678,
+      "n_scored": 4,
+      "passed": false,
+      "blocking": true,
+      "ceiling": true,
+      "requirement": "PERF-006",
+      "n_expected": 5
+    },
+    {
+      "category": "agentic",
+      "metric": "cost",
+      "floor": 0.01,
+      "value": null,
+      "n_scored": 0,
+      "passed": false,
+      "blocking": false,
+      "ceiling": true,
+      "requirement": "COST-002",
+      "n_expected": 3
+    }
+  ],
+  "spent_usd": 0.5,
+  "max_usd": 2.0,
+  "stopped_by_cap": false
+}

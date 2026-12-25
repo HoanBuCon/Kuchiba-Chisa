@@ -1,0 +1,95 @@
+{
+  "dataset_version": "e9-x",
+  "corpus_version": "corpus-x",
+  "generated_at": "2026-12-25T00:00:00+00:00",
+  "links": {
+    "variant": {
+      "n": 4,
+      "hit_off": 0.25,
+      "hit_on": 1.5,
+      "new_wrong": 1,
+      "new_wrong_rate": 0.125,
+      "changed": 2
+    },
+    "empty": {
+      "n": 0,
+      "hit_off": null,
+      "hit_on": null,
+      "new_wrong": 0,
+      "new_wrong_rate": null,
+      "changed": 0
+    }
+  },
+  "gates": [
+    {
+      "category": "canon",
+      "metric": "accuracy",
+      "floor": 0.9,
+      "value": 0.95,
+      "n_scored": 60,
+      "passed": true,
+      "blocking": true,
+      "ceiling": false,
+      "requirement": "",
+      "n_expected": 0
+    },
+    {
+      "category": "web",
+      "metric": "web_expectation_rate",
+      "floor": 0.9,
+      "value": 0.5,
+      "n_scored": 12,
+      "passed": false,
+      "blocking": false,
+      "ceiling": false,
+      "requirement": "",
+      "n_expected": 0
+    },
+    {
+      "category": "structured",
+      "metric": "accuracy",
+      "floor": 0.8,
+      "value": null,
+      "n_scored": 0,
+      "passed": null,
+      "blocking": false,
+      "ceiling": false,
+      "requirement": "",
+      "n_expected": 0
+    }
+  ],
+  "verdict": "KEEP_OFF",
+  "reasons": [
+    "gate failed: x (0.500)"
+  ],
+  "examples": [
+    {
+      "id": "e9-variant-001",
+      "text": "Ai là Trường Ly?",
+      "introduced": [
+        "X"
+      ]
+    }
+  ],
+  "retrieval": {
+    "variant": {
+      "n": 3,
+      "hit_off": 0.5,
+      "hit_on": 1.0,
+      "recall_off": 0.25,
+      "recall_on": 0.75,
+      "mrr_off": 0.1,
+      "mrr_on": 0.2,
+      "regressed": 1,
+      "hit_on_ci95": [
+        0.3,
+        0.9
+      ]
+    }
+  },
+  "unverified_queries": 2,
+  "evaluator_version": "evals-entity-link-1.0.0",
+  "notes": [
+    "a note"
+  ]
+}
