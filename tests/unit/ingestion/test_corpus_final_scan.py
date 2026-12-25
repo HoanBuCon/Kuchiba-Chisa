@@ -200,14 +200,14 @@ async def test_changed_safety_rules_recheck_accepted_pages(changed) -> None:
         def clean(self, page, family):
             return _doc(1, "A lantern.")
 
-    ledger = Ledger()
+    ledger, silver = Ledger(), Silver()
 
     def stage(safety):
         return SilverStage(
             Inventory(_state(1)),
             Bronze(),
             Cleaner(),
-            Silver(),
+            silver,
             ledger,
             policy=CheckPolicy(residue=re.compile(r"\{\{")),
             contracts={},

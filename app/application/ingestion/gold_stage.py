@@ -6,7 +6,7 @@ import hashlib
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,11 +17,18 @@ from app.domain.ingestion.chunking import (
     ChunkPolicy,
     TokenCounter,
 )
+from app.domain.ingestion.corpus_safety import CorpusSafetyPolicy
 from app.domain.ingestion.dedup import OwnerPolicy, deduplicate, drop_duplicate_bodies, fingerprint
 from app.domain.ingestion.documents import CanonicalDocument
-from app.domain.ingestion.knowledge import build_knowledge, enrich_chunks, knowledge_counts
+from app.domain.ingestion.knowledge import (
+    StructuredPage,
+    build_knowledge,
+    enrich_chunks,
+    knowledge_counts,
+)
 from app.domain.ingestion.page_checks import SAFETY_REASON_PREFIX, Verdict
 from app.domain.ingestion.pages import PageState
+from app.domain.ingestion.stored_safety import unsafe_pages
 from app.domain.ingestion.units import Unit, document_units
 from app.domain.interfaces.gold import IGoldStore, IStructuredStore
 from app.domain.interfaces.silver import ISilverLedger, ISilverStore
@@ -46,6 +53,16 @@ class GoldReport:
     corpus_version: str
     path: str
     quality: dict[str, int]
+    # Page -> rules broken by its stored text; nothing of such a page enters the corpus.
+    withheld: dict[int, tuple[str, ...]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class _Assembly:
+    units: tuple[Unit, ...]
+    kept_units: tuple[Unit, ...]
+    duplicate_of: dict[str, int]
+    chunked: list[Chunk]
 
 
 def corpus_fingerprint(chunks: Sequence[Chunk]) -> str:
@@ -123,6 +140,7 @@ class GoldStage:
         settings: GoldSettings,
         *,
         structured: IStructuredStore | None = None,
+        safety: CorpusSafetyPolicy | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._inventory = inventory
@@ -132,6 +150,7 @@ class GoldStage:
         self._chunker = Chunker(count_tokens, settings.chunk_policy)
         self._settings = settings
         self._structured = structured
+        self._safety = safety or CorpusSafetyPolicy()
         self._clock = clock
 
     async def run(self) -> GoldReport:
@@ -139,12 +158,13 @@ class GoldStage:
         documents, missing = await self._effective_documents(states)
         entries = await self._ledger.load()
         verdicts = [entries[pid] for pid, s in states.items() if s.in_text_scope and pid in entries]
-        units = [unit for document in documents for unit in document_units(document)]
-        deduped = deduplicate(units, self._settings.owner_policy)
-        chunked = self._chunker.chunk(deduped.units)
-        uncovered = uncovered_units(deduped.units, chunked)
         wiki_wide = self._structured.load() if self._structured else {}
-        knowledge = build_knowledge(documents, states, wiki_wide)
+        documents, safe_states, wiki_wide, assembly, withheld = self._screen(
+            documents, states, wiki_wide
+        )
+        units, deduped_units, chunked = assembly.units, assembly.kept_units, assembly.chunked
+        uncovered = uncovered_units(deduped_units, chunked)
+        knowledge = build_knowledge(documents, safe_states, wiki_wide)
         chunks = with_attribution(
             enrich_chunks(drop_duplicate_bodies(chunked, self._settings.owner_policy), knowledge),
             documents,
@@ -153,17 +173,24 @@ class GoldStage:
             **quality_report(chunks, self._settings.chunk_policy, self._settings.tiny_chunk_tokens),
             "pages": len(documents),
             "pages_without_silver": missing,
-            "units_removed_as_duplicates": len(units) - len(deduped.units),
+            "units_removed_as_duplicates": len(units) - len(deduped_units),
             "uncovered_units": len(uncovered),
             "pages_quarantined": sum(e.verdict is Verdict.QUARANTINE for e in verdicts),
             "pages_held": sum(e.verdict is Verdict.HOLD for e in verdicts),
-            "pages_safety_blocked": sum(
-                any(reason.startswith(SAFETY_REASON_PREFIX) for reason in e.reasons)
-                for e in verdicts
+            "pages_safety_blocked": len(
+                withheld.keys()
+                | {
+                    e.page_id
+                    for e in verdicts
+                    if any(reason.startswith(SAFETY_REASON_PREFIX) for reason in e.reasons)
+                }
             ),
         }
         version = self._gold.next_version(self._clock().date())
         manifest = self._manifest(version, documents, chunks, quality)
+        manifest["safety"] = {
+            "withheld_pages": {str(pid): list(rules) for pid, rules in sorted(withheld.items())}
+        }
         manifest["counts"]["knowledge"] = knowledge_counts(knowledge)
         manifest["counts"]["entity_types"] = dict(
             Counter(e.entity_type for e in knowledge.entities)
@@ -172,8 +199,38 @@ class GoldStage:
             "checked": len(wiki_wide),
             "with_infobox": sum(bool(page.infoboxes) for page in wiki_wide.values()),
         }
-        path = self._gold.write(version, chunks, deduped.duplicate_of, knowledge, manifest)
-        return GoldReport(version, path, quality)
+        path = self._gold.write(version, chunks, assembly.duplicate_of, knowledge, manifest)
+        return GoldReport(version, path, quality, withheld)
+
+    def _screen(
+        self,
+        documents: Sequence[CanonicalDocument],
+        states: Mapping[int, PageState],
+        wiki_wide: Mapping[int, StructuredPage],
+    ) -> tuple[
+        list[CanonicalDocument],
+        dict[int, PageState],
+        dict[int, StructuredPage],
+        _Assembly,
+        dict[int, tuple[str, ...]],
+    ]:
+        """Reassemble without unsafe pages until none is left, so shared text finds a new owner."""
+        withheld: dict[int, tuple[str, ...]] = {}
+        while True:
+            kept = [d for d in documents if d.page_id not in withheld]
+            safe_states = {pid: s for pid, s in states.items() if pid not in withheld}
+            outside = {pid: p for pid, p in wiki_wide.items() if pid not in withheld}
+            assembly = self._assemble(kept)
+            found = unsafe_pages(self._safety, kept, safe_states, outside, assembly.chunked)
+            if not found:
+                return kept, safe_states, outside, assembly, withheld
+            withheld.update(found)
+
+    def _assemble(self, documents: Sequence[CanonicalDocument]) -> _Assembly:
+        units = tuple(unit for document in documents for unit in document_units(document))
+        deduped = deduplicate(units, self._settings.owner_policy)
+        chunked = self._chunker.chunk(deduped.units)
+        return _Assembly(units, deduped.units, deduped.duplicate_of, chunked)
 
     async def _effective_documents(
         self, states: Mapping[int, PageState]
@@ -204,6 +261,7 @@ class GoldStage:
             "created_at": self._clock().isoformat(),
             "components": {
                 "assembler": settings.assembler_version,
+                "safety_rules": self._safety.version,
                 "config_hash": settings.config_hash,
                 "cleaners": sorted({document.cleaner_version for document in documents}),
                 "tokenizer": settings.tokenizer_model,
