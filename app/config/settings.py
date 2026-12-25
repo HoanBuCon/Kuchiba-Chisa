@@ -353,6 +353,11 @@ class Settings(BaseSettings):
     # Discord interaction log (metadata only) shares the sweep cadence above (SEC-3).
     DISCORD_INTERACTION_RETENTION_ENABLED: bool = True
     DISCORD_INTERACTION_RETENTION_DAYS: int = Field(default=30, ge=1, le=365)
+    # Self data export files: written by the worker, served by the API, never backed up.
+    DATA_EXPORT_DIR: str = "data/exports"
+    DATA_EXPORT_TTL_HOURS: int = Field(default=48, ge=1, le=168)
+    # Cap on the uncompressed JSON of one export.
+    DATA_EXPORT_MAX_BYTES: int = Field(default=100 * 1024 * 1024, ge=1_024, le=1024**3)
 
     PROMPT_BUDGET_SMALL_TALK: int = 5000
     PROMPT_BUDGET_RAG: int = 8000

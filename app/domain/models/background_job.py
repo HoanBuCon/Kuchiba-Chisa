@@ -24,6 +24,7 @@ class BackgroundJobType(StrEnum):
     THREAD_SUMMARY = "thread_summary.v1"
     MEMORY_REFLECTION = "memory_reflection.v1"
     GUILD_CLEAR = "guild_clear.v1"
+    DATA_EXPORT = "data_export.v1"
 
 
 class BackgroundJobStatus(StrEnum):

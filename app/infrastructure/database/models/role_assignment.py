@@ -38,7 +38,9 @@ class RoleAssignmentModel(Base):
     role: Mapped[str] = mapped_column(String(16), nullable=False)
     # An account ID, or a system actor such as "system:expiry".
     granted_by: Mapped[str] = mapped_column(
-        String(ACTOR_LENGTH), nullable=False, info={"pii": True}
+        String(ACTOR_LENGTH),
+        nullable=False,
+        info={"pii": True, "export": False, "export_reason": "another person's identifier"},
     )
     granted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -47,6 +49,8 @@ class RoleAssignmentModel(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_by: Mapped[str | None] = mapped_column(
-        String(ACTOR_LENGTH), nullable=True, info={"pii": True}
+        String(ACTOR_LENGTH),
+        nullable=True,
+        info={"pii": True, "export": False, "export_reason": "another person's identifier"},
     )
     revoke_reason: Mapped[str | None] = mapped_column(Text, nullable=True, info={"pii": True})

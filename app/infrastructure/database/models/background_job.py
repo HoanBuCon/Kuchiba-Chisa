@@ -27,6 +27,7 @@ class DurableBackgroundJobModel(Base):
         ),
         Index("ix_durable_jobs_available", "status", "available_at"),
         Index("ix_durable_jobs_lease_expiry", "status", "lease_expires_at"),
+        {"info": {"export": "internal queue; payloads hold identifiers only"}},
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)

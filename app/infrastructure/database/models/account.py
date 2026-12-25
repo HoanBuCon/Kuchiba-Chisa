@@ -39,7 +39,9 @@ class AccountModel(Base):
     )
     email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     password_hash: Mapped[str | None] = mapped_column(
-        String(255), nullable=True, info={"pii": True}
+        String(255),
+        nullable=True,
+        info={"pii": True, "export": False, "export_reason": "credential verifier"},
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -54,7 +56,10 @@ class AccountModel(Base):
     )
     # Random handle the erasure job carries, so its payload never names the account.
     deletion_ticket: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), nullable=True, unique=True
+        UUID(as_uuid=True),
+        nullable=True,
+        unique=True,
+        info={"export": False, "export_reason": "internal erasure handle"},
     )
     # Bumped whenever roles or status change, which invalidates older tokens (IAM-003).
     authz_ver: Mapped[int] = mapped_column(
@@ -100,7 +105,10 @@ class AuthSessionModel(Base):
     )
     # SHA-256 of the refresh secret; the secret itself is never stored.
     token_hash: Mapped[str] = mapped_column(
-        String(64), nullable=False, unique=True, info={"pii": True}
+        String(64),
+        nullable=False,
+        unique=True,
+        info={"pii": True, "export": False, "export_reason": "credential verifier"},
     )
     auth_method: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -128,7 +136,10 @@ class AccountTokenModel(Base):
     )
     purpose: Mapped[str] = mapped_column(String(32), nullable=False)
     token_hash: Mapped[str] = mapped_column(
-        String(64), nullable=False, unique=True, info={"pii": True}
+        String(64),
+        nullable=False,
+        unique=True,
+        info={"pii": True, "export": False, "export_reason": "credential verifier"},
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
