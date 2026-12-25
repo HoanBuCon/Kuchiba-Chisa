@@ -12,11 +12,6 @@ from dataclasses import dataclass
 from enum import Enum
 from urllib.parse import unquote
 
-from app.domain.models.corpus_safety_exception import (
-    ApprovedCorpusSafetyException,
-    CorpusSafetyProvenance,
-)
-
 
 class ContentSource(str, Enum):
     USER = "user"
@@ -58,12 +53,6 @@ class CorpusSafetyDecision:
     checksum: str
     rule_id: str | None = None
     fingerprint: str | None = None
-    provenance: CorpusSafetyProvenance | None = None
-    exception_applied: bool = False
-    exception_id: str | None = None
-    exception_reason: str | None = None
-    approved_by: str | None = None
-    approved_at: str | None = None
 
 
 class InjectionGuard:
@@ -256,13 +245,8 @@ class PromptLeakageGuard:
 class CorpusSafetyGate:
     """Fail closed before an untrusted corpus is embedded or staged for publication."""
 
-    def __init__(
-        self,
-        injection_guard: InjectionGuard | None = None,
-        approved_exceptions: tuple[ApprovedCorpusSafetyException, ...] = (),
-    ) -> None:
+    def __init__(self, injection_guard: InjectionGuard | None = None) -> None:
         self._injection_guard = injection_guard or InjectionGuard()
-        self._approved_exceptions = approved_exceptions
 
     @property
     def ruleset_version(self) -> str:
@@ -271,52 +255,12 @@ class CorpusSafetyGate:
     def findings(self, text: str) -> set[tuple[str, str]]:
         return self._injection_guard.findings(text)
 
-    def inspect(
-        self,
-        *,
-        text: str,
-        source_id: str,
-        checksum: str,
-        provenance: CorpusSafetyProvenance | None = None,
-    ) -> CorpusSafetyDecision:
+    def inspect(self, *, text: str, source_id: str, checksum: str) -> CorpusSafetyDecision:
         assessment = self._injection_guard.assess(text, ContentSource.RETRIEVED_EVIDENCE)
-        approved_exception = next(
-            (
-                exception
-                for exception in self._approved_exceptions
-                if exception.matches(
-                    text=text,
-                    supplied_checksum=checksum,
-                    rule_id=assessment.rule_id,
-                    finding_fingerprint=assessment.fingerprint,
-                    provenance=provenance,
-                )
-            ),
-            None,
-        )
         return CorpusSafetyDecision(
-            quarantined=(
-                assessment.action is GuardAction.QUARANTINE
-                and approved_exception is None
-            ),
+            quarantined=assessment.action is GuardAction.QUARANTINE,
             source_id=source_id,
             checksum=checksum,
             rule_id=assessment.rule_id,
             fingerprint=assessment.fingerprint,
-            provenance=provenance,
-            exception_applied=approved_exception is not None,
-            exception_id=(
-                approved_exception.exception_id if approved_exception is not None else None
-            ),
-            exception_reason=(
-                approved_exception.curator_reason if approved_exception is not None else None
-            ),
-            approved_by=(
-                approved_exception.approved_by if approved_exception is not None else None
-            ),
-            approved_at=(
-                approved_exception.approved_at.isoformat()
-                if approved_exception is not None
-                else None
-            ),
         )
