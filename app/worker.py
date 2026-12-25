@@ -7,11 +7,17 @@ import asyncio
 import signal
 import socket
 import uuid
+from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 from app.application.background.worker import DurableBackgroundWorker
 from app.application.dependencies import container
 from app.application.security.role_expiry import RoleExpirySweeper
+from app.application.usecases.export_personal_data import (
+    ExportFiles,
+    ExportPersonalDataUseCase,
+)
 from app.config.settings import settings
 from app.domain.interfaces.observability import (
     CounterSignal,
@@ -33,6 +39,11 @@ from app.infrastructure.background.discord_interaction_retention import (
 from app.infrastructure.background.discord_interaction_retention import (
     PostgresDiscordInteractionPurger,
 )
+from app.infrastructure.background.export_handler import DataExportJobHandler
+from app.infrastructure.background.export_retention import (
+    SWEEP_LABEL as DATA_EXPORT_SWEEP_LABEL,
+)
+from app.infrastructure.background.export_retention import ExportFilePurger
 from app.infrastructure.background.guest_retention import (
     GuestRetentionSweeper,
     PostgresGuestThreadPurger,
@@ -65,6 +76,9 @@ from app.infrastructure.database.engine import (
 )
 from app.infrastructure.database.repositories.core_memory_consolidation_store import (
     PostgresCoreMemoryConsolidationStore,
+)
+from app.infrastructure.database.repositories.personal_data_export import (
+    SqlAlchemyPersonalDataReader,
 )
 from app.infrastructure.database.repositories.reflection_input_source import (
     PostgresReflectionInputSource,
@@ -115,6 +129,7 @@ async def run_worker() -> None:
         embedder=container.embedder,
     )
     consolidation_store = PostgresCoreMemoryConsolidationStore(AsyncSessionFactory)
+    export_files = ExportFiles(Path(settings.DATA_EXPORT_DIR))
     worker = DurableBackgroundWorker(
         queue=container.background_job_queue,
         handlers={
@@ -151,6 +166,12 @@ async def run_worker() -> None:
                 AsyncSessionFactory,
                 container.clear_guild_memory_use_case,
                 container.chat_admission_control,
+            ),
+            BackgroundJobType.DATA_EXPORT: DataExportJobHandler(
+                AsyncSessionFactory,
+                ExportPersonalDataUseCase(
+                    SqlAlchemyPersonalDataReader, export_files, settings.DATA_EXPORT_MAX_BYTES
+                ),
             ),
             BackgroundJobType.THREAD_SUMMARY: ThreadSummaryJobHandler(
                 AsyncSessionFactory,
@@ -229,6 +250,19 @@ async def run_worker() -> None:
             label=DISCORD_INTERACTION_SWEEP_LABEL,
         ).run(interaction_retention_stop)
     )
+    export_retention_stop = asyncio.Event()
+    export_retention = asyncio.create_task(
+        GuestRetentionSweeper(
+            ExportFilePurger(export_files, timedelta(hours=settings.DATA_EXPORT_TTL_HOURS)),
+            enabled=True,
+            # The purger owns the hour-grained lifetime.
+            retention_days=0,
+            interval_seconds=settings.GUEST_RETENTION_INTERVAL_SECONDS,
+            batch_size=settings.GUEST_RETENTION_BATCH_SIZE,
+            max_batches=settings.GUEST_RETENTION_MAX_BATCHES_PER_SWEEP,
+            label=DATA_EXPORT_SWEEP_LABEL,
+        ).run(export_retention_stop)
+    )
     try:
         await worker.run()
     finally:
@@ -240,6 +274,8 @@ async def run_worker() -> None:
         await guest_retention
         interaction_retention_stop.set()
         await interaction_retention
+        export_retention_stop.set()
+        await export_retention
         await _stop_heartbeat(heartbeat)
         await redis_service.disconnect()
         await qdrant_service.disconnect()

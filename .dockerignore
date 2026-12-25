@@ -13,6 +13,7 @@ discord/node_modules
 # Never ship local runtime data or secrets in an image (user uploads are private
 # memory files and belong only in the uploads volume).
 app/static/uploads
+data/exports
 .env
 .env.*
 !.env.example

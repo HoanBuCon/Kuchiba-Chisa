@@ -65,6 +65,7 @@ scratch/
 
 # Ingestion Data
 data/clean_wiki/
+data/exports/
 data/chunks/
 data/ingestion/
 data/canonical/

@@ -685,6 +685,64 @@
         "title": "CurrentIdentityResponse",
         "type": "object"
       },
+      "DataExportState": {
+        "enum": [
+          "running",
+          "ready",
+          "failed"
+        ],
+        "title": "DataExportState",
+        "type": "string"
+      },
+      "DataExportView": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DataExportState"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "expires_at",
+          "size_bytes"
+        ],
+        "title": "DataExportView",
+        "type": "object"
+      },
       "DiscordLinkStatus": {
         "description": "Deliberately carries no account id, email or role name.",
         "properties": {
@@ -3377,6 +3435,98 @@
         "summary": "Discord Link Status",
         "tags": [
           "Discord identity"
+        ]
+      }
+    },
+    "/api/v2/me/exports": {
+      "get": {
+        "operationId": "list_exports_api_v2_me_exports_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DataExportView"
+                  },
+                  "title": "Response List Exports Api V2 Me Exports Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Exports",
+        "tags": [
+          "Privacy"
+        ]
+      },
+      "post": {
+        "operationId": "create_export_api_v2_me_exports_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "429": {
+            "description": "One export per 24 hours"
+          }
+        },
+        "summary": "Create Export",
+        "tags": [
+          "Privacy"
+        ]
+      }
+    },
+    "/api/v2/me/exports/{export_id}/download": {
+      "get": {
+        "operationId": "download_export_api_v2_me_exports__export_id__download_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Export Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown, expired or another account's export"
+          },
+          "409": {
+            "description": "The export is not ready"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Export",
+        "tags": [
+          "Privacy"
         ]
       }
     },

@@ -33,6 +33,7 @@ from app.infrastructure.database.repositories.emotion_repository import (
 )
 from app.infrastructure.database.repositories.erasure_job_repository import ErasureJobRepository
 from app.infrastructure.database.repositories.user_repository import SqlAlchemyUserRepository
+from tests.unit.export_support import recorded_selects
 
 DISCORD_SRC = Path(__file__).resolve().parents[2] / "discord" / "src"
 # Tables only the Node adapter erases: per user on `/clear` self, per guild on `/clear` all.
@@ -54,16 +55,6 @@ RETAINED = {
     "admin_audit_events": "append-only hash chain (SEC-ADM-007, SEC-DATA-003)",
     "erasure_jobs": "pseudonymous evidence that an erasure ran",
     "ingestion_source_audit_events": "append-only source governance audit",
-}
-
-NOT_EXPORTED = {
-    "accounts.password_hash": "credential verifier",
-    "account_tokens.token_hash": "credential verifier",
-    "auth_sessions.token_hash": "credential verifier",
-    "admin_sessions.token_hash": "credential verifier",
-    "admin_sessions.csrf_hash": "credential verifier",
-    "admin_mfa_factors.secret_sealed": "TOTP secret",
-    "admin_recovery_codes.code_digest": "recovery credential",
 }
 
 
@@ -189,7 +180,6 @@ def _with_cascades(deleted: set[str]) -> set[str]:
 
 def test_exemptions_name_marked_columns() -> None:
     assert set(RETAINED) <= set(PII_TABLES)
-    assert set(NOT_EXPORTED) <= PII_COLUMNS
 
 
 @pytest.mark.asyncio
@@ -244,11 +234,30 @@ def test_guild_erasure_removes_the_adapter_tables() -> None:
     assert "guild_settings.setup_by_user_id" in cleared
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="S2-037: the data:export_self permission has no implementation, so nothing is exported",
-)
-def test_export_covers_every_pii_column() -> None:
-    # TODO(S2-037): read the export service's column list here once an export exists.
-    exported: set[str] = set()
-    assert PII_COLUMNS - set(NOT_EXPORTED) <= exported
+def _never_exported() -> set[str]:
+    """Columns the models mark as never exported, alone or with their whole table."""
+    return {
+        f"{table.name}.{column.name}"
+        for table in Base.metadata.tables.values()
+        for column in table.columns
+        if "export" in table.info or column.info.get("export") is False
+    }
+
+
+def test_export_exclusions_state_a_reason() -> None:
+    for table in Base.metadata.tables.values():
+        assert table.info.get("export", "reason").strip()
+        for column in table.columns:
+            if column.info.get("export") is False:
+                assert column.info.get("export_reason"), f"{table.name}.{column.name}"
+
+
+@pytest.mark.asyncio
+async def test_export_covers_every_pii_column() -> None:
+    selected = {
+        f"{column.table.name}.{column.name}"
+        for statement in await recorded_selects()
+        for column in statement.selected_columns
+    }
+    assert PII_COLUMNS - _never_exported() <= selected
+    assert not selected & _never_exported()

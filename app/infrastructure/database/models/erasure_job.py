@@ -16,6 +16,7 @@ class ErasureJobModel(Base, UUIDMixin):
     """Tracks store-level erasure progress without retaining raw user content."""
 
     __tablename__ = "erasure_jobs"
+    __table_args__ = {"info": {"export": "pseudonymous erasure evidence, a hash only"}}
 
     subject_hash: Mapped[str] = mapped_column(
         String(64), nullable=False, index=True, info={"pii": True}

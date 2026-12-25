@@ -20,7 +20,9 @@ class AdminMfaFactorModel(Base):
         UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
     )
     # Fernet token; the plaintext secret never reaches the database or the logs.
-    secret_sealed: Mapped[str] = mapped_column(Text, nullable=False, info={"pii": True})
+    secret_sealed: Mapped[str] = mapped_column(
+        Text, nullable=False, info={"pii": True, "export": False, "export_reason": "TOTP secret"}
+    )
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_used_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     failed_attempts: Mapped[int] = mapped_column(
@@ -42,7 +44,11 @@ class AdminRecoveryCodeModel(Base):
     account_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False
     )
-    code_digest: Mapped[str] = mapped_column(String(64), nullable=False, info={"pii": True})
+    code_digest: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        info={"pii": True, "export": False, "export_reason": "recovery credential"},
+    )
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 

@@ -18,7 +18,10 @@ HASH_LENGTH = 64
 
 class AdminAuditEventModel(Base):
     __tablename__ = "admin_audit_events"
-    __table_args__ = (Index("ix_admin_audit_events_created_at", "created_at"),)
+    __table_args__ = (
+        Index("ix_admin_audit_events_created_at", "created_at"),
+        {"info": {"export": "operational record naming other people"}},
+    )
 
     seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     actor: Mapped[str] = mapped_column(String(ACTOR_LENGTH), nullable=False, info={"pii": True})
