@@ -1,9 +1,13 @@
-"""File writes shared by the ingestion stores."""
+"""File writes and read errors shared by the ingestion stores."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
+
+
+class ArtifactError(ValueError):
+    """A stored artifact cannot be trusted, so nothing is read from it."""
 
 
 def atomic_write_bytes(path: Path, data: bytes, *, temporary: Path | None = None) -> None:
