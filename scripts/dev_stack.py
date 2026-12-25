@@ -1078,7 +1078,7 @@ def mint_workload_token(env: Env, subject: str, scopes: list[str]) -> str:
             "scopes": scopes,
             "source": "discord",
             "token_use": "workload",
-            "tenant_id": "dev-smoke-guild",
+            "tenant_id": "1001",
             "channel_id": "dev-smoke-channel",
             "iss": env.get("DISCORD_WORKLOAD_JWT_ISSUER", "kuchiba-chisa-discord"),
             "aud": env.get("JWT_AUDIENCE", "kuchiba-chisa-api"),
@@ -1167,7 +1167,7 @@ def cmd_test(args: argparse.Namespace, python: str) -> int:
     if is_running("discord"):
         discord_log = (LOG_DIR / "discord.log").read_text(encoding="utf-8", errors="replace")
         smoke.check("discord bot logged in", "Discord bot login completed" in discord_log)
-        bot_subject = str(uuid.uuid4())
+        bot_subject = str(uuid.uuid4().int % 10**15)  # Core wants a Discord-shaped id
         workload = mint_workload_token(env, bot_subject, ["chat:write"])
         secrets_seen.append(workload)
         status, events = http_turn(BACKEND_URL, workload, "Xin chao tu Discord smoke test")

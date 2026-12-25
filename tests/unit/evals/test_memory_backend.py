@@ -161,6 +161,12 @@ async def test_ids_are_fresh_per_run_and_scenario() -> None:
     assert fresh_id("r1", "s", "u") == fresh_id("r1", "s", "u")
 
 
+def test_ids_are_shaped_like_discord_ids_but_never_realistic_ones() -> None:
+    for label in ("guild-a", "user-a", "private-a-1"):
+        minted = fresh_id("r1", "s", label)
+        assert minted.isdecimal() and len(minted) < 17
+
+
 async def test_settle_waits_on_the_extraction_key_of_each_turn_under_the_guild_member_key() -> None:
     server, probe = Server(), RecordingProbe()
     backend = _backend(server, probe)

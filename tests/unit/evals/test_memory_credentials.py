@@ -36,7 +36,7 @@ REMOTE_URLS = (
 
 
 def test_token_carries_the_guild_user_and_channel_and_expires_soon() -> None:
-    token = SIGNER.mint(user_id="u", guild_id="g", channel_id="c", now=1_000)
+    token = SIGNER.mint(user_id="3001", guild_id="1001", channel_id="c", now=1_000)
 
     claims = jwt.decode(
         token,
@@ -47,14 +47,14 @@ def test_token_carries_the_guild_user_and_channel_and_expires_soon() -> None:
         options={"verify_exp": False, "verify_iat": False},
     )
 
-    assert (claims["sub"], claims["tenant_id"], claims["channel_id"]) == ("u", "g", "c")
+    assert (claims["sub"], claims["tenant_id"], claims["channel_id"]) == ("3001", "1001", "c")
     assert claims["token_use"] == "workload" and claims["source"] == "discord"
     assert claims["exp"] - claims["iat"] == TOKEN_LIFETIME_SECONDS
     assert "memory_scope" not in claims
 
 
 @pytest.mark.parametrize(
-    ("guild", "channel_scope"), [("g1", None), ("g1", "123456789"), (None, None)]
+    ("guild", "channel_scope"), [("1001", None), ("1001", "123456789"), (None, None)]
 )
 def test_core_files_a_signed_token_under_the_owner_the_suite_polls(
     guild: str | None, channel_scope: str | None, monkeypatch: pytest.MonkeyPatch
@@ -63,13 +63,13 @@ def test_core_files_a_signed_token_under_the_owner_the_suite_polls(
     monkeypatch.setenv(SECRET_VARIABLE, "w" * 40)
     monkeypatch.setattr("app.config.settings.settings.DISCORD_WORKLOAD_JWT_SECRET", "w" * 40)
     token = WorkloadSigner.from_environment(LOCAL).mint(
-        user_id="u1", guild_id=guild, channel_id="55", memory_scope=channel_scope
+        user_id="3001", guild_id=guild, channel_id="55", memory_scope=channel_scope
     )
 
     principal = JwtAuthenticator().authenticate_token(token)
 
     assert memory_subject_uuid(principal) == normalize_user_id(
-        memory_key(guild, "u1", channel_scope)
+        memory_key(guild, "3001", channel_scope)
     )
 
 

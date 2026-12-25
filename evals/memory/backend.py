@@ -62,14 +62,10 @@ class _Identity:
 
 
 def fresh_id(run_id: str, scenario_id: str, label: str) -> str:
-    """A throwaway Discord-like id, unique per run and scenario so no memory carries over."""
+    """A throwaway numeric id, unique per run and scenario so no memory carries over."""
     digest = hashlib.sha256(f"{run_id}:{scenario_id}:{label}".encode()).hexdigest()
-    return f"ev{digest[:ID_HEX_CHARS]}"
-
-
-def fresh_channel_id(run_id: str, scenario_id: str, label: str) -> str:
-    """Numeric like a Discord channel, because Core accepts no other memory scope."""
-    return str(int(fresh_id(run_id, scenario_id, label)[len("ev") :], 16))
+    # Core accepts only numeric ids; 12 hex digits stay shorter than any real snowflake.
+    return str(int(digest[:ID_HEX_CHARS], 16))
 
 
 def memory_key(guild_id: str | None, user_id: str, private_channel: str | None = None) -> str:
@@ -112,7 +108,7 @@ class HttpMemoryBackend:
                     identity.guild_id = fresh_id(run_id, scenario.id, f"guild-{actor.guild}")
                 identity.user_id = fresh_id(run_id, scenario.id, f"user-{actor.user}")
                 if actor.private:
-                    identity.private_channel = fresh_channel_id(
+                    identity.private_channel = fresh_id(
                         run_id, scenario.id, f"private-{actor.guild}-{actor.private}"
                     )
             else:
