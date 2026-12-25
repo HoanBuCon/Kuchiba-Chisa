@@ -361,6 +361,8 @@ Mỗi gói test trước, một PR, chỉ sửa đúng các file liệt kê. Th�
 
 ## 8. Câu hỏi cho chủ dự án
 
+> **Đã duyệt 2026-12-26:** chủ dự án chọn đúng đề xuất ở cả 9 câu: (1a) chờ 7 ngày, (2a) `/clear` chỉ xoá ký ức, (3a) chỉ huỷ liên kết Discord, (4a) chỉ CLI vận hành, (5a) không xuất audit, (6a) export Discord chưa liên kết vào backlog, (7a) tải trong phiên, (8) 48 giờ / 100 MB / 1 lần mỗi 24 giờ, (9a) không thêm cột `status`. Các đề xuất sửa SRS ở mục 6 theo đó được áp dụng.
+
 1. **Thời gian chờ trước khi xoá hẳn.**
    - (a) 7 ngày, huỷ bằng cách đăng nhập lại;
    - (b) 30 ngày;
