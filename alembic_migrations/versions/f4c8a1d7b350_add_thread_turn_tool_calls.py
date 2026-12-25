@@ -2,6 +2,7 @@
 
 Additive only; turns stored before the Agentic lane count zero.
 
+Reversibility: conditional - discards recorded tool call counts.
 Revision ID: f4c8a1d7b350
 Revises: e6b3c8d92f14
 Create Date: 2026-12-01

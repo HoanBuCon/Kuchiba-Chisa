@@ -4,6 +4,7 @@ Additive only. Raw tokens are never stored: ``token_hash`` holds SHA-256. Existi
 accounts keep ``email_verified`` as-is (password accounts created before this
 revision were never verified and must verify by e-mail before signing in).
 
+Reversibility: conditional - discards pending verification and reset tokens.
 Revision ID: 4d8e2b6c1f37
 Revises: 1a7c3e5f9b20
 Create Date: 2026-10-05

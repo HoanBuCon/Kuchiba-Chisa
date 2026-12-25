@@ -3,6 +3,7 @@
 Additive and nullable, without backfill: Private memory stored earlier is filed under the guild
 owner. Downgrading drops the links, so Private scopes return to the member default.
 
+Reversibility: conditional - discards consent links, so Private scopes use the member default.
 Revision ID: d8f2a4c6e1b3
 Revises: c5e7a9b1d3f6
 Create Date: 2026-12-25

@@ -1,5 +1,6 @@
 """Add consented long-term-memory retention settings.
 
+Reversibility: conditional - discards users' memory consent choices and their audit events.
 Revision ID: e5f3a7c9d102
 Revises: d4f2c8e6a915
 Create Date: 2026-09-05

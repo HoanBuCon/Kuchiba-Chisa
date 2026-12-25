@@ -3,6 +3,7 @@
 Existing rows start with their current trust and attachment as the peak, so the
 absence floor never sits above what the user has actually reached.
 
+Reversibility: conditional - discards relationship peaks, buckets and mood.
 Revision ID: c91e4b7a2d63
 Revises: a7d3f1c58e29
 Create Date: 2026-12-09

@@ -1,5 +1,6 @@
 """Add durable, non-content corpus release receipts and audit events.
 
+Reversibility: conditional - discards corpus release receipts and their audit events.
 Revision ID: b6d2f9c4e713
 Revises: a4c9e7d2b6f1
 Create Date: 2026-09-05

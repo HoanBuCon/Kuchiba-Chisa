@@ -2,6 +2,7 @@
 
 Additive only. The legacy entities and aliases tables stay until the legacy code goes (I5).
 
+Reversibility: reversible - the next ingestion run rebuilds the knowledge tables.
 Revision ID: d7a2c5e8b914
 Revises: c4e8a1d7f352
 Create Date: 2026-11-02

@@ -6,6 +6,7 @@ whose owner is neither an account nor a user row become guest threads. Any doubt
 thread unmarked, and the retention job never deletes an unmarked thread. The downgrade only
 drops the marker.
 
+Reversibility: conditional - a re-upgrade re-derives guest markers and may mark fewer threads.
 Revision ID: a7d3f1c58e29
 Revises: e8a4c2d61f07
 Create Date: 2026-12-07

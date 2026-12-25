@@ -2,6 +2,7 @@
 
 Additive only: no existing table changes.
 
+Reversibility: conditional - discards admin sessions.
 Revision ID: e6b3c8d92f14
 Revises: d5a2f7b31c86
 Create Date: 2026-12-01

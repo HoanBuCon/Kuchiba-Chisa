@@ -45,9 +45,27 @@ statement reaches the server, so do not enable `log_statement=all` while it runs
 
 ## Rollback and downgrade limitations
 
-An Alembic downgrade is not automatically safe. Before release, classify each
-migration as reversible, conditionally reversible, or restore-only and document
-the expected lock/data effects.
+An Alembic downgrade is not automatically safe. Every revision docstring carries one
+`Reversibility: <class> - <effect>` line, and a new revision must add it before release
+together with any expected lock effects:
+
+| Class | Meaning of `alembic downgrade -1` |
+|---|---|
+| `reversible` | Restores the previous schema; anything discarded is rebuilt by a later sync, ingestion or `migrate` run |
+| `conditional` | Runs, but discards data that is not rebuilt or leaves part of the upgrade in place; read the effect and take a backup first |
+| `restore-only` | Refuses, fails, or leaves a database that cannot be upgraded again; restore the verified backup |
+
+`reversible` and `conditional` revisions must survive `upgrade`, `downgrade -1`, `upgrade` on an
+empty database.
+
+Generate revision ids with `make migrate-new MSG="..."` (`alembic revision`); never pick them by
+hand, because look-alike ids are easy to confuse. Existing ids are not renamed.
+
+Restore-only revisions:
+
+- `f4eea57ac3c7`: the downgrade does not drop the enum types, so the next upgrade cannot create them.
+- `3b24b1dd93b3`: the downgrade recreates `affection_logs` and `emotional_states`, which still exist.
+- `7a8c9d0e1f2b`: the downgrade raises on purpose, as described below.
 
 Migration `7a8c9d0e1f2b` adopts pre-existing Discord tables without deleting rows.
 Its automatic downgrade deliberately refuses to drop those tables because their
