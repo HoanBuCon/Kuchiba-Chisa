@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+import pytest
+
 from app.domain.ingestion.release_gates import (
     RetrievalGatePolicy,
     evaluate_data_gate,
@@ -76,6 +78,16 @@ def test_manifest_that_never_measured_safety_fails() -> None:
     del manifest["quality"]["pages_safety_blocked"]
 
     assert evaluate_data_gate(manifest).failures == ("manifest_complete",)
+
+
+@pytest.mark.parametrize("unmeasured", ["current", "active"])
+def test_release_without_knowledge_counts_fails_the_change_check(unmeasured) -> None:
+    manifests = {"current": deepcopy(MANIFEST), "active": deepcopy(MANIFEST)}
+    del manifests[unmeasured]["counts"]["knowledge"]
+
+    report = evaluate_data_gate(manifests["current"], manifests["active"])
+
+    assert report.failures == ("knowledge_change",)
 
 
 SUMMARY = {
