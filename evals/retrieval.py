@@ -28,7 +28,11 @@ from qdrant_client import AsyncQdrantClient, models
 from app.application.ingestion.vector_stage import staging_collection
 from app.config.settings import settings
 from app.domain.ingestion.entity_linking import EntityLinker
-from app.domain.ingestion.release_gates import GateReport, evaluate_retrieval_gate
+from app.domain.ingestion.release_gates import (
+    GateCheck,
+    GateReport,
+    evaluate_retrieval_gate,
+)
 from app.domain.ingestion.text_normalization import normalize_text
 from app.domain.ingestion.units import Collection
 from app.domain.interfaces.reranker import RerankerDataBoundary
@@ -149,7 +153,7 @@ def score_case(case: GoldenCase, question: str, ranked: Sequence[int]) -> CaseOu
 
 def _group(outcomes: Sequence[CaseOutcome]) -> dict[str, Any]:
     hits = sum(outcome.hit for outcome in outcomes)
-    low, high = wilson_interval(hits, len(outcomes)) if outcomes else (0.0, 0.0)
+    low, high = wilson_interval(hits, len(outcomes))
     return {
         "cases": len(outcomes),
         "hit_at_5": round(hits / len(outcomes), 3) if outcomes else None,
@@ -348,6 +352,9 @@ def _selected_modes(args: argparse.Namespace) -> Sequence[str]:
 def _retrieval_gate(
     summary: dict[str, Any], outcomes: Sequence[CaseOutcome], active_report: str | None
 ) -> GateReport:
+    # Nothing measured has no rates to compare, and must fail rather than read as clean.
+    if not outcomes:
+        return GateReport((GateCheck("cases_measured", False, "no case was measured"),))
     _, policy = load_gate_policies()
     active = None
     if active_report:

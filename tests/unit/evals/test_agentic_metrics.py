@@ -162,7 +162,7 @@ def test_gate_rows_show_the_bound_direction_and_exact_numbers() -> None:
 
     assert (
         gate_row(gate)
-        == "| cost | max_usd_per_turn (COST-002) | ≤ 0.01 | 0.0042 | pass | report only (n=3/3) |"
+        == "| cost | max_usd_per_turn (COST-002) | ≤ 0.01 | 0.0042 | - | advisory (n=3/3) |"
     )
 
 

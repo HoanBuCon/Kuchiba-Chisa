@@ -44,17 +44,6 @@ class PromptLeakageAssessment:
     fingerprint: str | None = None
 
 
-@dataclass(frozen=True)
-class CorpusSafetyDecision:
-    """Non-sensitive record of a corpus safety decision for curator review."""
-
-    quarantined: bool
-    source_id: str
-    checksum: str
-    rule_id: str | None = None
-    fingerprint: str | None = None
-
-
 class InjectionGuard:
     """Classify prompt override and exfiltration attempts without persisting raw text."""
 
@@ -254,13 +243,3 @@ class CorpusSafetyGate:
 
     def findings(self, text: str) -> set[tuple[str, str]]:
         return self._injection_guard.findings(text)
-
-    def inspect(self, *, text: str, source_id: str, checksum: str) -> CorpusSafetyDecision:
-        assessment = self._injection_guard.assess(text, ContentSource.RETRIEVED_EVIDENCE)
-        return CorpusSafetyDecision(
-            quarantined=assessment.action is GuardAction.QUARANTINE,
-            source_id=source_id,
-            checksum=checksum,
-            rule_id=assessment.rule_id,
-            fingerprint=assessment.fingerprint,
-        )

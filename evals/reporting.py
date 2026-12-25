@@ -22,20 +22,23 @@ def table_row(cells: Sequence[str]) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
-def _verdict(passed: bool | None) -> str:
-    if passed is None:
+def verdict(gate: GateResult, advisory: str = "-") -> str:
+    """A sample too small to block states no outcome, so it can never read as a pass."""
+    if not gate.blocking:
+        return advisory
+    if gate.passed is None:
         return "n/a"
-    return "pass" if passed else "FAIL"
+    return "pass" if gate.passed else "FAIL"
 
 
 def _scope(blocking: bool, sample: str) -> str:
-    return "blocking" if blocking else f"report only (n={sample})"
+    return "blocking" if blocking else f"advisory (n={sample})"
 
 
 def floor_gate_row(gate: GateResult, value: str) -> str:
     """For suites whose gates are all lower bounds; the caller picks the precision of `value`."""
     scope = _scope(gate.blocking, str(gate.n_scored))
-    return table_row([gate.metric, f">= {gate.floor:.2f}", value, _verdict(gate.passed), scope])
+    return table_row([gate.metric, f">= {gate.floor:.2f}", value, verdict(gate), scope])
 
 
 def ratio_or_count(value: float | None) -> str:
@@ -61,7 +64,7 @@ def gate_row(gate: GateResult) -> str:
             name,
             f"{bound} {_gate_number(gate, gate.floor)}",
             _gate_number(gate, gate.value),
-            _verdict(gate.passed),
+            verdict(gate),
             _scope(gate.blocking, sample),
         ]
     )

@@ -73,5 +73,7 @@ def test_run_command_exits_non_zero_before_any_case_when_billing_is_exhausted(
     monkeypatch.setattr("evals.reranker_preflight.preflight_reranker", exhausted)
     monkeypatch.setattr("evals.__main__.run_golden_set", must_not_run)
 
-    assert main(["run", "--base-url", "http://test"]) == EXIT_RERANKER_BILLING
+    argv = ["run", "--base-url", "http://test", "--max-usd", "10"]
+
+    assert main(argv) == EXIT_RERANKER_BILLING
     assert "balance exhausted" in capsys.readouterr().err

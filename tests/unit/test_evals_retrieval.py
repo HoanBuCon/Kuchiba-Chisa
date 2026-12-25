@@ -1,5 +1,7 @@
 """Retrieval evaluation: page-level ranking, cross-collection fusion and grouped metrics."""
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +11,7 @@ from evals.retrieval import (
     GOLDEN_PATH,
     TRANSLATIONS_PATH,
     CaseOutcome,
+    _retrieval_gate,
     fuse_ranked,
     in_gate,
     load_translations,
@@ -60,8 +63,23 @@ def test_summary_groups_by_category_and_language_with_confidence_interval() -> N
     assert summary["by_language"]["vi"]["cases"] == 2
 
 
-def test_empty_evaluation_reports_no_rates() -> None:
-    assert summarize([])["overall"]["hit_at_5"] is None
+def test_empty_evaluation_reports_no_rates_and_an_interval_that_proves_nothing() -> None:
+    overall = summarize([])["overall"]
+
+    assert overall["hit_at_5"] is None
+    assert overall["hit_at_5_ci95"] == [0.0, 1.0]
+
+
+@pytest.mark.parametrize("has_active", [False, True])
+def test_the_gate_fails_when_nothing_was_measured(tmp_path: Path, has_active: bool) -> None:
+    summary = summarize([]) | {"verified_cases": 500}
+    report = tmp_path / "active.json"
+    report.write_text(json.dumps({"modes": {"runtime_local": summary}}), encoding="utf-8")
+
+    gate = _retrieval_gate(summary, [], str(report) if has_active else None)
+
+    assert not gate.passed
+    assert gate.failures
 
 
 def test_rerank_reorders_the_head_and_keeps_the_tail() -> None:

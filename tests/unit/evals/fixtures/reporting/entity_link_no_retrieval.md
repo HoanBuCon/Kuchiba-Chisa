@@ -16,8 +16,8 @@ Dataset `e9-x`, evaluator `evals-entity-link-1.0.0`, 2026-12-25T00:00:00+00:00. 
 | Metric | Floor | Value | Verdict | Scope |
 |---|---|---|---|---|
 | accuracy | >= 0.90 | 0.950 | pass | blocking |
-| web_expectation_rate | >= 0.90 | 0.500 | FAIL | report only (n=12) |
-| accuracy | >= 0.80 | n/a | n/a | report only (n=0) |
+| web_expectation_rate | >= 0.90 | 0.500 | - | advisory (n=12) |
+| accuracy | >= 0.80 | n/a | - | advisory (n=0) |
 
 ## New wrong links (first examples)
 
