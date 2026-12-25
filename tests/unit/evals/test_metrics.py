@@ -38,7 +38,7 @@ def test_ranking_metrics_use_the_first_relevant_position() -> None:
 def test_wilson_interval_brackets_the_proportion() -> None:
     low, high = wilson_interval(9, 10)
     assert low < 0.9 < high
-    assert wilson_interval(0, 0) == (0.0, 0.0)
+    assert wilson_interval(0, 0) == (0.0, 1.0)
     assert wilson_interval(10, 10)[1] == pytest.approx(1.0)
 
 

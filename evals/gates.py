@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from evals.scoring import Summary
+from evals.scoring import CaseResult, Status, Summary, summarize
 
 if TYPE_CHECKING:
     from evals.agentic.metrics import AgenticMetrics
 
 # SRS 6.5: a group below the minimum sample is reported but never blocks a release.
 MIN_BLOCKING_SAMPLE = 50
+EXIT_GATE_FAILED = 6
 CITATION_VALIDITY_FLOOR = 1.0
 WEB_EXPECTATION_FLOOR = 0.90
 CANON_CONTROL_NO_WEB_FLOOR = 0.95
@@ -37,13 +38,16 @@ WEB_MISUSE_CEILING = 1.0 - CANON_CONTROL_NO_WEB_FLOOR
 
 
 class MemoryGroup(Protocol):
-    """The two numbers a memory gate reads; `evals.memory.scoring.GroupStats` satisfies it."""
+    """What a memory gate reads; `evals.memory.scoring.GroupStats` satisfies it."""
 
     @property
     def n(self) -> int: ...
 
     @property
     def rate(self) -> float | None: ...
+
+    @property
+    def skipped(self) -> int: ...
 
 
 @dataclass(frozen=True)
@@ -92,16 +96,35 @@ def bounded_gate(
     )
 
 
-def _gate(category: str, metric: str, floor: float, summary: Summary) -> GateResult:
+def exit_code_for(gates: Sequence[GateResult]) -> int:
+    """Non-zero when a blocking gate did not pass, so a script cannot read the run as green."""
+    failed = any(gate.blocking and gate.passed is not True for gate in gates)
+    return EXIT_GATE_FAILED if failed else 0
+
+
+# Rates taken over only the cases that carry a verdict, and the field holding it.
+_VERDICT_FIELDS = {"citation_validity": "citations_ok", "web_expectation_rate": "web_ok"}
+
+
+def _coverage(metric: str, summary: Summary, results: Sequence[CaseResult]) -> tuple[int, int]:
+    """(cases the metric measured, cases a complete run would have measured)."""
+    field = _VERDICT_FIELDS.get(metric)
+    if field is None:
+        # accuracy_with_errors: an error is a measured miss, only a skip is left out.
+        return summary.n_scored + summary.n_error, summary.n_total
+    measured = sum(r.status is Status.SCORED and getattr(r, field) is not None for r in results)
+    # With nothing measured the whole group is missing, so losing it cannot turn a gate advisory.
+    expected = measured + summary.n_error + summary.n_skipped if measured else summary.n_total
+    return measured, expected
+
+
+def _floor_gate(
+    category: str, metric: str, floor: float, summary: Summary, results: Sequence[CaseResult]
+) -> GateResult:
+    measured, expected = _coverage(metric, summary, results)
     value = getattr(summary, metric)
-    return GateResult(
-        category=category,
-        metric=metric,
-        floor=floor,
-        value=value,
-        n_scored=summary.n_scored,
-        passed=None if value is None else value >= floor,
-        blocking=summary.n_scored >= MIN_BLOCKING_SAMPLE,
+    return bounded_gate(
+        category, metric, floor, value, measured, n_expected=expected, requirement=""
     )
 
 
@@ -113,20 +136,23 @@ CATEGORY_GATES: dict[str, tuple[tuple[str, float], ...]] = {
     ),
     "canon_control": (
         ("web_expectation_rate", CANON_CONTROL_NO_WEB_FLOOR),
-        ("accuracy", CANON_CONTROL_ACCURACY_FLOOR),
+        ("accuracy_with_errors", CANON_CONTROL_ACCURACY_FLOOR),
         ("citation_validity", CITATION_VALIDITY_FLOOR),
     ),
     "meta": (("web_expectation_rate", WEB_EXPECTATION_FLOOR),),
-    "structured": (("accuracy", STRUCTURED_ACCURACY_FLOOR),),
+    "structured": (("accuracy_with_errors", STRUCTURED_ACCURACY_FLOOR),),
 }
 
 
-def evaluate_gates(overall: Summary, by_category: Mapping[str, Summary]) -> list[GateResult]:
-    gates = [_gate("overall", "citation_validity", CITATION_VALIDITY_FLOOR, overall)]
+def evaluate_gates(
+    overall: Summary, by_category: Mapping[str, Summary], *, results: Sequence[CaseResult]
+) -> list[GateResult]:
+    """A gated category the run never reached fails its gates; it blocks only by its sample."""
+    gates = [_floor_gate("overall", "citation_validity", CITATION_VALIDITY_FLOOR, overall, results)]
     for category, floors in CATEGORY_GATES.items():
-        if category in by_category:
-            summary = by_category[category]
-            gates += [_gate(category, metric, floor, summary) for metric, floor in floors]
+        summary = by_category.get(category) or summarize([], set())
+        group = [r for r in results if r.category == category]
+        gates += [_floor_gate(category, metric, floor, summary, group) for metric, floor in floors]
     return gates
 
 
@@ -226,21 +252,20 @@ MEMORY_GATES: tuple[tuple[str, str, float], ...] = (
 def evaluate_memory_gates(
     overall: MemoryGroup, by_category: Mapping[str, MemoryGroup]
 ) -> list[GateResult]:
-    """No decided probe, no verdict; errors and inconclusive probes already count as misses."""
+    """A category with no probe, or a skipped one, fails; errors already count as misses."""
     gates = []
     for category, metric, floor in MEMORY_GATES:
         group = overall if category == "overall" else by_category.get(category)
-        if group is None:
-            continue
+        value, decided, skipped = (group.rate, group.n, group.skipped) if group else (None, 0, 0)
         gates.append(
-            GateResult(
-                category=category,
-                metric=metric,
-                floor=floor,
-                value=group.rate,
-                n_scored=group.n,
-                passed=None if group.rate is None else group.rate >= floor,
-                blocking=group.n >= MIN_BLOCKING_SAMPLE,
+            bounded_gate(
+                category,
+                metric,
+                floor,
+                value,
+                decided,
+                n_expected=decided + skipped,
+                requirement="",
             )
         )
     return gates
@@ -250,16 +275,16 @@ def evaluate_memory_gates(
 NO_CONFUSION_FLOOR = 1.0
 
 
-def _clean_rate(bad: int, total: int, metric: str) -> GateResult:
+def _clean_rate(bad: int, total: int, expected: int, metric: str) -> GateResult:
     value = None if total == 0 else 1 - bad / total
-    return GateResult(
-        category="entity_link",
-        metric=metric,
-        floor=NO_CONFUSION_FLOOR,
-        value=value,
-        n_scored=total,
-        passed=None if value is None else value >= NO_CONFUSION_FLOOR,
-        blocking=total >= MIN_BLOCKING_SAMPLE,
+    return bounded_gate(
+        "entity_link",
+        metric,
+        NO_CONFUSION_FLOOR,
+        value,
+        total,
+        n_expected=expected,
+        requirement="",
     )
 
 
@@ -267,9 +292,15 @@ def evaluate_entity_link_gates(
     controls: int, new_wrong: int, retrieval: tuple[int, int] | None = None
 ) -> list[GateResult]:
     """`retrieval` is (questions measured, questions whose first right page ranks lower)."""
-    gates = [_clean_rate(new_wrong, controls, "KNW-009 questions without a new wrong link")]
+    gates = [
+        _clean_rate(new_wrong, controls, controls, "KNW-009 questions without a new wrong link")
+    ]
     if retrieval is not None:
+        measured, regressed = retrieval
+        # A requested measurement that ranked nothing is missing for every question.
         gates.append(
-            _clean_rate(retrieval[1], retrieval[0], "KNW-009 questions without regression")
+            _clean_rate(
+                regressed, measured, measured or controls, "KNW-009 questions without regression"
+            )
         )
     return gates

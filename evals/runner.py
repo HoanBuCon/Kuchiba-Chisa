@@ -97,5 +97,5 @@ async def run_golden_set(
             [r.case_id for r in results if r.status is Status.SCORED]
         ),
         cases=results,
-        gates=evaluate_gates(overall, by_category),
+        gates=evaluate_gates(overall, by_category, results=results),
     )

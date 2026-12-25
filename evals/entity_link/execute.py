@@ -19,10 +19,11 @@ from evals.entity_link.cli import select_queries
 from evals.entity_link.dataset import load_query_set
 from evals.entity_link.report import EntityLinkReport, verdict_for, write_report
 from evals.entity_link.retriever import StagedRetriever, ingestion_dir
-from evals.gates import evaluate_entity_link_gates
+from evals.gates import evaluate_entity_link_gates, exit_code_for
 
 GOLDEN_PATH = Path("data/evaluations/golden_v2/golden_v2.yaml")
 EXAMPLE_LIMIT = 25
+EXIT_NO_QUESTION = 2
 HEADER = (
     "# E9 query set (KNW-009), generated from the entity store; never edit by hand.\n"
     "# Han-Viet readings come from the stored Chinese names; the frames carry no names.\n"
@@ -84,6 +85,9 @@ async def _run(args: argparse.Namespace) -> int:
     queries = select_queries(query_set, args.split, args.limit)
     cases = [] if args.no_golden else list(load_golden_set(args.golden).cases)
     probes = measure.query_probes(queries) + measure.golden_probes(cases, knowledge)
+    if not probes:
+        _say("No question matches the filters.")
+        return EXIT_NO_QUESTION
     _say(
         f"E9 on {version}: {len(queries)} queries, {len(cases)} golden controls, retrieval "
         f"{'on' if args.retrieval else 'off'}; cost 0 USD (no LLM, no paid API)"
@@ -116,7 +120,7 @@ async def _run(args: argparse.Namespace) -> int:
     stem = f"entity-link-e9-{version}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
     json_path, markdown_path = write_report(report, args.output, stem)
     _say(f"Verdict {verdict}. Report: {markdown_path} ({json_path.name})")
-    return 0
+    return exit_code_for(gates)
 
 
 def execute(args: argparse.Namespace) -> int:

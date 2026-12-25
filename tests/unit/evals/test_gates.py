@@ -32,6 +32,10 @@ def _summaries(results: list[CaseResult]) -> tuple[Summary, dict[str, Summary]]:
     }
 
 
+def _gates(results: list[CaseResult]):
+    return evaluate_gates(*_summaries(results), results=results)
+
+
 def _by_key(gates):
     return {(gate.category, gate.metric): gate for gate in gates}
 
@@ -42,7 +46,7 @@ def test_theory_gate_needs_web_use_and_valid_citations() -> None:
         _result("t2", "lore_theory", web_ok=True, citations_ok=False),
     ]
 
-    gates = _by_key(evaluate_gates(*_summaries(results)))
+    gates = _by_key(_gates(results))
 
     assert gates[("lore_theory", "web_expectation_rate")].passed is True
     assert gates[("lore_theory", "citation_validity")].passed is False
@@ -52,20 +56,20 @@ def test_theory_gate_needs_web_use_and_valid_citations() -> None:
 def test_canon_control_gate_catches_a_leak() -> None:
     results = [_result(f"c{n}", "canon_control", web_ok=n != 0) for n in range(10)]
 
-    gate = _by_key(evaluate_gates(*_summaries(results)))[("canon_control", "web_expectation_rate")]
+    gate = _by_key(_gates(results))[("canon_control", "web_expectation_rate")]
 
     assert gate.value == 0.9 and gate.passed is False
 
 
-def test_a_gate_without_data_has_no_verdict() -> None:
-    gates = _by_key(evaluate_gates(*_summaries([_result("m1", "meta")])))
+def test_a_gate_without_data_fails() -> None:
+    gates = _by_key(_gates([_result("m1", "meta")]))
 
-    assert gates[("meta", "web_expectation_rate")].passed is None
-    assert gates[("overall", "citation_validity")].passed is None
+    assert gates[("meta", "web_expectation_rate")].passed is False
+    assert gates[("overall", "citation_validity")].passed is False
 
 
 def test_small_groups_are_report_only() -> None:
-    gates = evaluate_gates(*_summaries([_result("m1", "meta", web_ok=True)]))
+    gates = _gates([_result("m1", "meta", web_ok=True)])
 
     assert not any(gate.blocking for gate in gates)
     assert MIN_BLOCKING_SAMPLE == 50
@@ -74,7 +78,7 @@ def test_small_groups_are_report_only() -> None:
 def test_group_reaching_the_minimum_sample_blocks() -> None:
     results = [_result(f"m{n}", "meta", web_ok=True) for n in range(MIN_BLOCKING_SAMPLE)]
 
-    gate = _by_key(evaluate_gates(*_summaries(results)))[("meta", "web_expectation_rate")]
+    gate = _by_key(_gates(results))[("meta", "web_expectation_rate")]
 
     assert gate.blocking and gate.passed is True
 
@@ -93,10 +97,11 @@ def test_errors_count_as_misses_in_the_accuracy_that_includes_them() -> None:
     assert summary.accuracy_with_errors == 0.5
 
 
-def test_categories_absent_from_the_run_have_no_gate() -> None:
-    gates = evaluate_gates(*_summaries([_result("l1", "lore_single_hop")]))
+def test_categories_absent_from_the_run_fail_their_gates_without_blocking() -> None:
+    gates = _gates([_result("l1", "lore_single_hop")])
 
-    assert [gate.category for gate in gates] == ["overall"]
+    absent = [gate for gate in gates if gate.category != "overall"]
+    assert absent and not any(gate.passed or gate.blocking for gate in absent)
 
 
 def test_report_lists_gates_and_the_new_columns() -> None:
@@ -115,7 +120,7 @@ def test_report_lists_gates_and_the_new_columns() -> None:
         unverified_cases=[],
         manual_review=[],
         cases=results,
-        gates=evaluate_gates(overall, by_category),
+        gates=evaluate_gates(overall, by_category, results=results),
     )
 
     markdown = render_markdown(report)

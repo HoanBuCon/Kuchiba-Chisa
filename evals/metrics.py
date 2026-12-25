@@ -38,9 +38,9 @@ def reciprocal_rank(ranked: Sequence[int], relevant: set[int], k: int) -> float:
 
 
 def wilson_interval(successes: int, total: int, z: float = WILSON_Z_95) -> tuple[float, float]:
-    """Wilson score interval; stays sensible for the small samples a golden set has."""
+    """Wilson score interval; (0, 1) when nothing was observed, as that proves nothing."""
     if total == 0:
-        return (0.0, 0.0)
+        return (0.0, 1.0)
     proportion = successes / total
     denominator = 1 + z**2 / total
     centre = (proportion + z**2 / (2 * total)) / denominator

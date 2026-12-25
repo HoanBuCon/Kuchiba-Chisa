@@ -14,6 +14,7 @@ from evals.agentic.cli import add_parser as add_agentic_parser
 from evals.agentic.cli import run_command as run_agentic_command
 from evals.dataset import Category, GoldenCase, GoldenSet, Split, load_golden_set
 from evals.entity_link import cli as entity_link_cli
+from evals.gates import exit_code_for
 from evals.memory import cli as memory_cli
 from evals.report import write_report
 from evals.runner import run_golden_set
@@ -25,6 +26,7 @@ DEFAULT_OUTPUT = Path("reports/eval")
 # Agentic or slow providers can take tens of seconds per turn.
 HTTP_TIMEOUT_SECONDS = 120.0
 EXIT_RERANKER_BILLING = 2
+EXIT_NO_CASE = 2
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -90,6 +92,9 @@ def select_cases(golden: GoldenSet, args: argparse.Namespace) -> list[GoldenCase
 
 async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
     cases = select_cases(golden, args)
+    if not cases:
+        print("No case matches the filters", file=sys.stderr)
+        return EXIT_NO_CASE
     # Imported here: app settings need the runtime env, which `validate` must not require.
     from app.config.settings import settings
     from evals.reranker_preflight import RerankerBillingError, preflight_reranker
@@ -106,7 +111,7 @@ async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
     stem = f"{golden.dataset_version}-{target.name}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
     json_path, markdown_path = write_report(report, args.output, stem)
     print(f"Report: {markdown_path} ({json_path.name})")
-    return 0
+    return exit_code_for(report.gates)
 
 
 def main(argv: list[str] | None = None) -> int:

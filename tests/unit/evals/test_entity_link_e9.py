@@ -250,7 +250,7 @@ def test_gates_need_a_clean_run_and_a_gain_to_approve_the_flag() -> None:
 
 def test_a_small_sample_reports_but_does_not_block() -> None:
     assert evaluate_entity_link_gates(10, 0)[0].blocking is False
-    assert evaluate_entity_link_gates(0, 0)[0].passed is None
+    assert evaluate_entity_link_gates(0, 0)[0].passed is False
 
 
 class FakeStore:

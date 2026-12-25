@@ -13,6 +13,7 @@ import httpx
 
 from evals.emotion import cost, dryrun, gateway
 from evals.emotion.cost import BudgetExceededError, BudgetTracker
+from evals.gates import exit_code_for
 from evals.memory import plan as planning
 from evals.memory.backend import DryRunBackend, HttpMemoryBackend, MemoryBackend
 from evals.memory.cli import select_scenarios
@@ -102,7 +103,7 @@ async def _play(
     stem = f"{dataset.dataset_version}-{target}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
     json_path, markdown_path = write_report(report, args.output, stem)
     _say(f"Report: {markdown_path} ({json_path.name})")
-    return EXIT_OVER_BUDGET if report.halted else 0
+    return EXIT_OVER_BUDGET if report.halted else exit_code_for(report.gates)
 
 
 def execute(args: argparse.Namespace) -> int:
