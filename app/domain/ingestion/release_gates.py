@@ -71,6 +71,17 @@ def _change_checks(
     return checks
 
 
+def _knowledge_checks(
+    manifest: Mapping[str, Any], previous: Mapping[str, Any], limit: float
+) -> list[GateCheck]:
+    current = manifest["counts"].get("knowledge")
+    before = previous["counts"].get("knowledge")
+    # Nothing to compare means the change was not measured, which must not pass by default.
+    if not current or not before:
+        return [GateCheck("knowledge_change", False, "knowledge counts missing")]
+    return _change_checks("knowledge_change", current, before, limit)
+
+
 def evaluate_data_gate(
     manifest: Mapping[str, Any],
     previous: Mapping[str, Any] | None = None,
@@ -106,14 +117,7 @@ def evaluate_data_gate(
                 policy.max_chunk_change_ratio,
             )
         )
-        checks.extend(
-            _change_checks(
-                "knowledge_change",
-                counts.get("knowledge", {}),
-                previous["counts"].get("knowledge", {}),
-                policy.max_knowledge_change_ratio,
-            )
-        )
+        checks.extend(_knowledge_checks(manifest, previous, policy.max_knowledge_change_ratio))
     return GateReport(tuple(checks))
 
 
