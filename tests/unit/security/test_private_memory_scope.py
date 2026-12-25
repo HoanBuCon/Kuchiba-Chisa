@@ -80,7 +80,7 @@ def test_a_private_channel_has_its_own_thread() -> None:
 
 
 def test_quota_stays_on_the_guild_and_the_user_in_a_private_channel() -> None:
-    limits = ChatQuotaLimits(10, 10, 10, 10, 10, 10, 10)
+    limits = ChatQuotaLimits(10, 10, 10, 10, 10, 10, 10, 10)
     control = ChatAdmissionControl(store=None, limits=limits, enabled=True, account_exists=None)
 
     assert control.counters(PRIVATE, None, 0) == control.counters(SEMI, None, 0)

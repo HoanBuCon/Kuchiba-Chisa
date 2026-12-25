@@ -91,13 +91,14 @@ export class CoreRagClient {
     return new URL(pathname, this.baseUrl).toString();
   }
 
-  createWorkloadToken({ subjectId, tenantId = null, channelId = null, displayName = null, scopes }) {
+  createWorkloadToken({ subjectId, tenantId = null, channelId = null, memoryScope = null, displayName = null, scopes }) {
     const now = Math.floor(Date.now() / 1000);
     const header = encodeJwtPart({ alg: 'HS256', typ: 'JWT' });
     const payload = encodeJwtPart({
       sub: subjectId,
       tenant_id: tenantId,
       channel_id: channelId,
+      ...(memoryScope ? { memory_scope: memoryScope } : {}),
       display_name: displayName,
       scopes,
       source: 'discord',
@@ -112,6 +113,16 @@ export class CoreRagClient {
       .update(`${header}.${payload}`)
       .digest('base64url');
     return `${header}.${payload}.${signature}`;
+  }
+
+  // Every Core call but the guild-admin ones passes here, so each signs exactly the identity it was given.
+  async callCore(url, { method, body, ...identity }) {
+    const workloadToken = this.createWorkloadToken(identity);
+    return this.requestJson(url, {
+      method,
+      headers: { authorization: `Bearer ${workloadToken}` },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
   }
 
   async requestJson(url, options, { retries = this.retryCount } = {}) {
@@ -178,25 +189,23 @@ export class CoreRagClient {
 
   // The workload subject is the Discord-verified user id, so Core resolves a linked account by it (IAM-009).
   // `community` carries the channel transcript of a community-mode channel; Core takes ids from the token (CONV-005).
-  async askV2({ discordUserId, guildId = null, channelId = null, message, username, messageId = null, images = [], isEphemeralReference = false, community = null, reference = null }) {
-    const workloadToken = this.createWorkloadToken({
+  async askV2({ discordUserId, guildId = null, channelId = null, memoryScope = null, message, username, messageId = null, images = [], isEphemeralReference = false, community = null, reference = null }) {
+    const payload = await this.callCore(this.buildUrl(this.chatV2Path), {
+      method: 'POST',
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
+      memoryScope,
       displayName: username,
       scopes: community ? ['chat:write', 'community:write'] : ['chat:write'],
-    });
-    const payload = await this.requestJson(this.buildUrl(this.chatV2Path), {
-      method: 'POST',
-      headers: { authorization: `Bearer ${workloadToken}` },
-      body: JSON.stringify({
+      body: {
         message,
         turn_id: discordTurnId(messageId),
         // Core rejects more than its image quota, so extra attachments are dropped here.
         ...(images.length > 0 ? { images: images.slice(0, MAX_V2_IMAGES), is_ephemeral_reference: isEphemeralReference } : {}),
         ...(community ? { community: toCommunityBody(community) } : {}),
         ...(reference?.author ? { reference: toReferenceBody(reference) } : {}),
-      }),
+      },
     });
     const events = parseTurnEvents(payload.raw ?? '');
     const failed = events.find((item) => item.event === 'turn.failed');
@@ -217,26 +226,23 @@ export class CoreRagClient {
     };
   }
 
-  async ask({ discordUserId, guildId = null, channelId = null, message, username, channelName, guildName, images = [], isEphemeralReference = false, messageId = null, reference = null } = {}) {
+  async ask({ discordUserId, guildId = null, channelId = null, memoryScope = null, message, username, channelName, guildName, images = [], isEphemeralReference = false, messageId = null, reference = null } = {}) {
     if (this.usesChatV2()) {
-      return this.askV2({ discordUserId, guildId, channelId, message, username, messageId, images, isEphemeralReference, reference });
+      return this.askV2({ discordUserId, guildId, channelId, memoryScope, message, username, messageId, images, isEphemeralReference, reference });
     }
-    const url = this.buildUrl(this.chatPath);
-    const workloadToken = this.createWorkloadToken({
+    const payload = await this.callCore(this.buildUrl(this.chatPath), {
+      method: 'POST',
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
+      memoryScope,
       displayName: username,
       scopes: ['chat:write'],
-    });
-    const payload = await this.requestJson(url, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${workloadToken}` },
-      body: JSON.stringify({
+      body: {
         message: withReferencePrefix(message, reference),
         images,
         is_ephemeral_reference: isEphemeralReference,
-      }),
+      },
     });
 
     return {
@@ -278,23 +284,19 @@ export class CoreRagClient {
         community: { channelName, guildName, recentMessages },
       });
     }
-    const url = this.buildUrl('/api/v1/community/chat');
-    const workloadToken = this.createWorkloadToken({
+    const payload = await this.callCore(this.buildUrl('/api/v1/community/chat'), {
+      method: 'POST',
       subjectId: coreUserId,
       tenantId: guildId,
       channelId,
       displayName: username,
       scopes: ['community:write'],
-    });
-    const payload = await this.requestJson(url, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${workloadToken}` },
-      body: JSON.stringify({
+      body: {
         message: withReferencePrefix(message, reference),
         recent_messages: recentMessages,
         images,
         is_ephemeral_reference: isEphemeralReference,
-      }),
+      },
     });
 
     return {
@@ -309,15 +311,12 @@ export class CoreRagClient {
 
   // The workload subject must be the Discord user id: Core links it to an account only through OAuth (IAM-009).
   async getDiscordLinkStatus({ discordUserId, guildId = null, channelId = null }) {
-    const workloadToken = this.createWorkloadToken({
+    const payload = await this.callCore(this.buildUrl('/api/v2/me/discord-link'), {
+      method: 'GET',
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
       scopes: ['chat:write'],
-    });
-    const payload = await this.requestJson(this.buildUrl('/api/v2/me/discord-link'), {
-      method: 'GET',
-      headers: { authorization: `Bearer ${workloadToken}` },
     });
     if (typeof payload.linked !== 'boolean') {
       throw new Error('Core returned an unexpected link status');
@@ -326,96 +325,82 @@ export class CoreRagClient {
   }
 
   // Core checks the permission itself, so the bot only reports what Core allows (MODE-009).
-  async setChannelMode({ discordUserId, guildId = null, channelId = null, mode }) {
-    const workloadToken = this.createWorkloadToken({
+  async setChannelMode({ discordUserId, guildId = null, channelId = null, memoryScope = null, mode }) {
+    const payload = await this.callCore(this.buildUrl('/api/v2/me/channel-mode'), {
+      method: 'PUT',
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
+      memoryScope,
       scopes: ['chat:write'],
-    });
-    const payload = await this.requestJson(this.buildUrl('/api/v2/me/channel-mode'), {
-      method: 'PUT',
-      headers: { authorization: `Bearer ${workloadToken}` },
-      body: JSON.stringify({ mode }),
+      body: { mode },
     });
     return { mode: payload.mode };
   }
 
   // Only /mode ceiling requests this scope, and only after a Discord ManageGuild check (MODE-009).
   async setChannelCeiling({ discordUserId, guildId, channelId, ceiling }) {
-    const workloadToken = this.createWorkloadToken({
+    const payload = await this.callCore(this.buildUrl('/api/v2/channels/mode-ceiling'), {
+      method: 'PUT',
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
       scopes: ['channel:mode:admin'],
-    });
-    const payload = await this.requestJson(this.buildUrl('/api/v2/channels/mode-ceiling'), {
-      method: 'PUT',
-      headers: { authorization: `Bearer ${workloadToken}` },
-      body: JSON.stringify({ ceiling }),
+      body: { ceiling },
     });
     return { ceiling: payload.ceiling };
   }
 
-  // Core keys the consent by memory_subject, derived from this token's guild: it applies to that guild only (MEM-008).
-  async getMemoryConsent({ discordUserId, guildId = null, channelId = null }) {
-    return this.requestMemoryConsent({ discordUserId, guildId, channelId, method: 'GET' });
+  // Core keys the consent by memory_subject, so it applies to this token's guild or Private channel only (MEM-008).
+  async getMemoryConsent({ discordUserId, guildId = null, channelId = null, memoryScope = null }) {
+    return this.requestMemoryConsent({ discordUserId, guildId, channelId, memoryScope, method: 'GET' });
   }
 
-  async setMemoryConsent({ discordUserId, guildId = null, channelId = null, enabled, retentionDays }) {
+  async setMemoryConsent({ discordUserId, guildId = null, channelId = null, memoryScope = null, enabled, retentionDays }) {
     const flag = this.chatV2Enabled ? 'memory_enabled' : 'enabled';
     const body = enabled ? { [flag]: true, retention_days: retentionDays } : { [flag]: false };
-    return this.requestMemoryConsent({ discordUserId, guildId, channelId, method: 'PUT', body });
+    return this.requestMemoryConsent({ discordUserId, guildId, channelId, memoryScope, method: 'PUT', body });
   }
 
-  async requestMemoryConsent({ discordUserId, guildId, channelId, method, body }) {
-    const workloadToken = this.createWorkloadToken({
+  async requestMemoryConsent({ discordUserId, guildId, channelId, memoryScope, method, body }) {
+    const path = this.chatV2Enabled ? '/api/v2/me/preferences' : '/api/v1/chat/me/memory-consent';
+    const payload = await this.callCore(this.buildUrl(path), {
+      method,
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
+      memoryScope,
       scopes: ['chat:write'],
-    });
-    const path = this.chatV2Enabled ? '/api/v2/me/preferences' : '/api/v1/chat/me/memory-consent';
-    const payload = await this.requestJson(this.buildUrl(path), {
-      method,
-      headers: { authorization: `Bearer ${workloadToken}` },
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      body,
     });
     const enabled = this.chatV2Enabled ? payload.memory_enabled : payload.enabled;
     return { enabled: enabled === true, retentionDays: payload.retention_days ?? null };
   }
 
-  async clearMemory(discordUserId, { guildId = null, channelId = null, scopes = ['chat:clear'] } = {}) {
+  async clearMemory(discordUserId, { guildId = null, channelId = null, memoryScope = null, scopes = ['chat:clear'] } = {}) {
     const path = this.clearPathTemplate.replace('{user_id}', encodeURIComponent(discordUserId));
-    const url = this.buildUrl(path);
-    const workloadToken = this.createWorkloadToken({
+    return this.callCore(this.buildUrl(path), {
+      method: 'DELETE',
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
+      memoryScope,
       scopes,
     });
-    const payload = await this.requestJson(url, {
-      method: 'DELETE',
-      headers: { authorization: `Bearer ${workloadToken}` },
-    });
-
-    return payload;
   }
 
-  // With chat v2 a self `/clear` erases this guild's (or DM's) memory for the user; v1 wipes all of it.
-  async clearSelfMemory(discordUserId, { guildId = null, channelId = null } = {}) {
+  // With chat v2 a self `/clear` erases this guild's, DM's or Private channel's memory; v1 wipes all of it.
+  async clearSelfMemory(discordUserId, { guildId = null, channelId = null, memoryScope = null } = {}) {
     if (!this.chatV2Enabled) {
-      return this.clearMemory(discordUserId, { guildId, channelId });
+      return this.clearMemory(discordUserId, { guildId, channelId, memoryScope });
     }
-    const workloadToken = this.createWorkloadToken({
+    return this.callCore(this.buildUrl(this.channelMemoryPath), {
+      method: 'DELETE',
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
+      memoryScope,
       scopes: ['chat:write'],
-    });
-    return this.requestJson(this.buildUrl(this.channelMemoryPath), {
-      method: 'DELETE',
-      headers: { authorization: `Bearer ${workloadToken}` },
     });
   }
 
@@ -425,33 +410,28 @@ export class CoreRagClient {
     return this.chatV2Enabled;
   }
 
-  guildAdminHeaders(guildId, mode) {
+  guildAdminIdentity(guildId, mode) {
     const scopes = {
       community: ['community:clear:any'],
       private: ['chat:clear:any'],
       all: ['community:clear:any', 'chat:clear:any'],
     }[mode];
     if (!scopes) throw new Error(`Unsupported guild clear mode: ${mode}`);
-    const workloadToken = this.createWorkloadToken({
-      subjectId: 'discord-guild-admin',
-      tenantId: guildId,
-      scopes,
-    });
-    return { authorization: `Bearer ${workloadToken}` };
+    return { subjectId: 'discord-guild-admin', tenantId: guildId, scopes };
   }
 
   // Core queues the erasure as a durable job (or returns the one already running) and answers 202 at once.
   async startGuildClear({ guildId, mode }) {
-    return this.requestJson(`${this.buildUrl(this.guildMemoryPath)}?mode=${mode}`, {
+    return this.callCore(`${this.buildUrl(this.guildMemoryPath)}?mode=${mode}`, {
       method: 'DELETE',
-      headers: this.guildAdminHeaders(guildId, mode),
+      ...this.guildAdminIdentity(guildId, mode),
     });
   }
 
   async getGuildClearJob({ guildId, mode, jobId }) {
-    return this.requestJson(`${this.buildUrl(this.guildMemoryPath)}/jobs/${encodeURIComponent(jobId)}`, {
+    return this.callCore(`${this.buildUrl(this.guildMemoryPath)}/jobs/${encodeURIComponent(jobId)}`, {
       method: 'GET',
-      headers: this.guildAdminHeaders(guildId, mode),
+      ...this.guildAdminIdentity(guildId, mode),
     });
   }
 
@@ -480,15 +460,12 @@ export class CoreRagClient {
   }
 
   async clearOwnCommunityMemory({ discordUserId, guildId, channelId }) {
-    const workloadToken = this.createWorkloadToken({
+    return this.callCore(this.buildUrl(this.communityMemoryPath), {
+      method: 'DELETE',
       subjectId: discordUserId,
       tenantId: guildId,
       channelId,
       scopes: ['community:clear:self'],
-    });
-    return this.requestJson(this.buildUrl(this.communityMemoryPath), {
-      method: 'DELETE',
-      headers: { authorization: `Bearer ${workloadToken}` },
     });
   }
 
@@ -501,18 +478,12 @@ export class CoreRagClient {
     let queryParams = `scope=${encodeURIComponent(scope)}`;
     if (channelId) queryParams += `&channel_id=${encodeURIComponent(channelId)}`;
     if (coreUserId) queryParams += `&user_id=${encodeURIComponent(coreUserId)}`;
-    const url = this.buildUrl(`/api/v1/community/clear/${encodeURIComponent(guildId)}?${queryParams}`);
-    const workloadToken = this.createWorkloadToken({
+    return this.callCore(this.buildUrl(`/api/v1/community/clear/${encodeURIComponent(guildId)}?${queryParams}`), {
+      method: 'DELETE',
       subjectId: coreUserId ?? 'discord-guild-admin',
       tenantId: guildId,
       channelId: channelId ?? null,
       scopes: [scope === 'all' ? 'community:clear:any' : 'community:clear:self'],
     });
-    const payload = await this.requestJson(url, {
-      method: 'DELETE',
-      headers: { authorization: `Bearer ${workloadToken}` },
-    });
-
-    return payload;
   }
 }

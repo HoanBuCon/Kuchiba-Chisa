@@ -1,4 +1,5 @@
 import { SlashCommandBuilder, InteractionContextType } from 'discord.js';
+import { resolveMemoryScope } from '../services/memoryScope.js';
 
 // MODE-009: /mode sets the thread mode here; a guild admin may cap the channel, which only ever narrows.
 export const data = new SlashCommandBuilder()
@@ -68,10 +69,13 @@ export function buildModeErrorReply(error) {
   return MODE_FAILED;
 }
 
-async function setThreadMode({ coreRagClient, interaction }) {
+async function setThreadMode({ client, coreRagClient, interaction }) {
+  // The thread belongs to the memory owner, so /mode must name the same one as chat.
+  const { tenantId, memoryScope } = resolveMemoryScope(client, interaction);
   const { mode } = await coreRagClient.setChannelMode({
     discordUserId: interaction.user.id,
-    guildId: interaction.guildId ?? null,
+    guildId: tenantId,
+    memoryScope,
     channelId: interaction.channelId ?? null,
     mode: interaction.options.getString('mode', true),
   });
@@ -115,7 +119,7 @@ export async function execute(client, interaction) {
   await interaction.deferReply({ ephemeral: true });
   try {
     const run = subcommand === 'ceiling' ? setChannelCeiling : setThreadMode;
-    await interaction.editReply({ content: await run({ coreRagClient, interaction }) });
+    await interaction.editReply({ content: await run({ client, coreRagClient, interaction }) });
   } catch (error) {
     logger.error({ err: error }, 'Discord /mode failed');
     await interaction.editReply({ content: buildModeErrorReply(error) });

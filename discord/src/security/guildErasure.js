@@ -6,6 +6,8 @@
 // or `pending_retry` keeps the mapping (and interaction records) so the command can
 // be safely re-run; nothing is reported as fully cleared when it was not.
 
+import { guildKeyPrefix, memoryScopeOfGuildKey } from '../services/memoryScope.js';
+
 const COMPLETED_STATUSES = new Set(['ok', 'success', 'completed']);
 
 export function isCoreErasureCompleted(payload) {
@@ -13,6 +15,18 @@ export function isCoreErasureCompleted(payload) {
 }
 
 const IN_PROGRESS_STATUS = 'in_progress';
+
+// Core memory is per (guild, user) and per Private channel; every mapped member has the guild copy too.
+function memoryOwners(rows, guildId) {
+  const owners = new Map();
+  for (const row of rows) {
+    for (const memoryScope of [null, memoryScopeOfGuildKey(row.discord_guild_id, guildId)]) {
+      const discordUserId = row.discord_user_id;
+      owners.set(`${discordUserId}/${memoryScope}`, { discordUserId, memoryScope });
+    }
+  }
+  return [...owners.values()];
+}
 
 async function runStep(step, logger, logContext, failures) {
   try {
@@ -48,8 +62,8 @@ export async function eraseGuildMembers({
 
   // Core reads the member list from the same mapping table, so it must still exist when the call is made.
   const res = await repositories.users.pool.query(
-    'SELECT core_user_id, discord_user_id FROM discord_users WHERE discord_guild_id = $1',
-    [guildId],
+    'SELECT core_user_id, discord_user_id, discord_guild_id FROM discord_users WHERE discord_guild_id = $1 OR starts_with(discord_guild_id, $2)',
+    [guildId, guildKeyPrefix(guildId)],
   );
   const coreUserIds = res.rows.map((row) => row.core_user_id);
 
@@ -74,12 +88,11 @@ export async function eraseGuildMembers({
         failures,
       );
     }
-    // Core memory is keyed per (guild, Discord user), so this guild's copy is erased for every mapped member.
-    for (const row of res.rows) {
+    for (const { discordUserId, memoryScope } of memoryOwners(res.rows, guildId)) {
       await runStep(
-        () => coreRagClient.clearMemory(row.discord_user_id, { guildId, scopes: ['chat:clear:any'] }),
+        () => coreRagClient.clearMemory(discordUserId, { guildId, memoryScope, scopes: ['chat:clear:any'] }),
         logger,
-        { guildId, discordUserId: row.discord_user_id, step: 'user' },
+        { guildId, discordUserId, step: 'user' },
         failures,
       );
     }
@@ -94,8 +107,8 @@ export async function eraseGuildMembers({
     // Only the mappings whose Core memory was erased above; a member mapped while
     // this ran keeps its mapping (and thus its retry handle).
     await repositories.users.pool.query(
-      'DELETE FROM discord_users WHERE discord_guild_id = $1 AND core_user_id = ANY($2::uuid[])',
-      [guildId, coreUserIds],
+      'DELETE FROM discord_users WHERE core_user_id = ANY($1::uuid[])',
+      [coreUserIds],
     );
   } else {
     logger.warn(

@@ -201,4 +201,5 @@ test('v1 guild erasure clears the guild and each Private channel scope, then dro
   assert.deepEqual(select.params, [GUILD_ID, `${GUILD_ID}:ch:`]);
   const dropped = queries.find((query) => query.sql.startsWith('DELETE FROM discord_users'));
   assert.deepEqual(dropped.params, [['c1', 'c2', 'c3']]);
+  assert.doesNotMatch(dropped.sql, /discord_guild_id/);
 });
