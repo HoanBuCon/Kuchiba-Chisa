@@ -53,7 +53,7 @@ Quyết định gốc của chủ dự án (SRS, "Quyết định đã chốt"):
                │
                ├─ /api/v1  ── ChatPipeline 12 stage (v1, đang phục vụ người dùng)
                │                 + auth, community, admin ingestion
-               └─ /api/v2  ── AdvancedTurnService (v2, sau cờ)
+               └─ /api/v2  ── ChatTurnService (v2, sau cờ)
                                 ├─ triage: lane_router (tất định)
                                 ├─ làn companion ─► GroundedComposer.compose_companion
                                 └─ làn advanced ─► AdvancedRetrieval ─► Composer + grounding
@@ -86,7 +86,8 @@ Quy tắc lớp (SRS 3.5.3, import-linter kiểm trong CI): `domain` không impo
 |---|---|
 | `app/main.py` | Tạo FastAPI, gắn middleware và router |
 | `app/application/dependencies.py` | Composition root: dựng mọi service, gồm runtime v1 (`ChatPipeline`) và v2 (`_build_chat_turn_runtime`) |
-| `app/application/chat_turns.py` | Một lượt chat v2: chế độ, guard, triage, truy hồi, Composer, guard an toàn, lưu, sự kiện |
+| `app/application/chat_turns.py` | `ChatTurnService`: điều phối một lượt chat v2 (chế độ, guard, triage, truy hồi, Composer, guard an toàn, lưu, sự kiện) |
+| `app/application/turns/` | Các bước của lượt chat: `contracts`, `events`, `history`, `planning`, `gathering`, `preparation`, `answers`, `composing`, `delivery` (commit nguyên tử lượt + cảm xúc), `conversation`, `agentic` |
 | `app/domain/services/knowledge/` | v2: `lore_search`, `advanced_retrieval`, `question_router`, `structured_tools`, `composer`, `lane_router` |
 | `app/domain/services/chat_pipeline/` | v1: 12 stage (khởi tạo, intent, cache, tool routing, RAG, dựng context, che PII, gọi LLM, cảm xúc, lưu, cập nhật cache, job nền) |
 | `app/domain/services/guardrails/` | Injection guard, che PII, claim/citation guard, lắp câu trả lời có căn cứ, guard ranh giới an toàn |
@@ -101,7 +102,7 @@ Quy tắc lớp (SRS 3.5.3, import-linter kiểm trong CI): `domain` không impo
 
 ## 6. Một lượt chat v2 đi như thế nào
 
-`POST /api/v2/chat/turns` (body: `message`, `turn_id`, `thread_id?`, `mode_override?`) → `app/interface/api/routes/chat_v2.py`:
+`POST /api/v2/chat/turns` (body: `message`, `turn_id`, `thread_id?`, `mode_override?`) → `app/interface/api/routes/v2/turns.py` (các route v2 khác ở `routes/v2/`):
 
 1. **Ingress:** `require_scope("chat:write")`, `admit_chat` (quota theo người và theo IP cho khách), `RateLimitMiddleware` (phủ cả `/api/v2`). Bot không gửi thread id: route suy ra một thread cố định cho mỗi người mỗi kênh (`channel_thread_id`, uuid5).
 2. **Idempotent:** cùng `turn_id` trong thread thì phát lại kết quả đã lưu, không gọi LLM lần nữa (CH-004). Bot suy `turn_id` từ id tin nhắn Discord.

@@ -96,3 +96,7 @@ Tương thích app trước (STD-OPS-002) ở mọi bước trừ bước contra
 | B. Nâng `messages` thành bảng theo thread (đề xuất ban đầu của R6 G10): thêm `thread_id`, `turn_id`, cột cấp lượt; hai dòng mỗi lượt, `UNIQUE(thread_id, turn_id, role)`; backfill từ `thread_turns` rồi bỏ `thread_turns` | Phải dual-write, backfill idempotent và chuyển đọc, trong khi dữ liệu cần giữ chỉ là thread v2. Dòng assistant mang toàn bộ dữ liệu cấp lượt còn dòng user thì rỗng; REL-003 và REL-007 phải viết lại thành hai dòng. `user_id`/`conversation_id` phải nới nullable rồi bỏ. Lợi ích duy nhất là danh sách tin phẳng, dựng được lúc đọc |
 | C. Bảng mới (ví dụ `thread_messages`) rồi bỏ cả hai | Thêm một migration dữ liệu từ `thread_turns`, đổi tên mọi truy vấn, không có lợi ích nào hơn A |
 | D. Giữ cả hai bảng, chỉ xoá `conversations` | Còn hai kho nội dung, `messages.user_id` vẫn không chứa được vãng lai; trái CONV-006 |
+
+## Ghi chú thay đổi
+
+- 2026-12-25: refactor (PR #177) tách `routes/chat_v2.py` thành `app/interface/api/routes/v2/` (`turns`, `threads`, `preferences`, `memory`, `channels`, `images`). Quyết định không đổi; các nhắc tới `chat_v2.py` ở trên nay ứng với các module đó.

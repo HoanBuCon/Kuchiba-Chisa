@@ -6,9 +6,9 @@
 // - The account refresh secret is an HttpOnly cookie the page cannot read.
 // - Every cookie-bearing auth call sends X-Chisa-Client (CSRF guard enforced by the API).
 
+import { API_V1_BASE as BASE } from './config.js';
 import { HUMAN_CHECK_MESSAGE, isHumanCheckFailure, turnstileHeaders } from './turnstile.js';
 
-const BASE = import.meta.env?.VITE_API_BASE_URL ?? '/api/v1';
 const ANON_STORAGE_KEY = 'chisa_web_session_v1';
 const CLIENT_HEADERS = { 'X-Chisa-Client': 'web' };
 const REFRESH_MARGIN_MS = 60_000;
