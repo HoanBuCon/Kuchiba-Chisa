@@ -1,0 +1,10 @@
+{
+  "app/application/chat_turns.py": 1697,
+  "app/application/dependencies.py": 1187,
+  "app/application/llm_gateway.py": 878,
+  "app/infrastructure/ingestion/silver/html_cleaner.py": 808,
+  "app/infrastructure/vector/qdrant/qdrant_service.py": 1372,
+  "app/interface/api/routes/chat_v2.py": 831,
+  "scripts/dev_stack.py": 1271,
+  "scripts/sync_env.py": 862
+}
