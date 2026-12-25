@@ -26,6 +26,7 @@ CHAIN_LOCK_KEY = 7_304_100_007
 TARGET_PREFIX = "account:"
 EXPORT_ACTION = "audit.export"
 EXPORT_TARGET = "audit:export"
+ACCOUNT_ERASE_ACTION = "account.erase"
 
 
 class PostgresRoleAuditSink(IRoleAuditSink):
@@ -79,6 +80,22 @@ class PostgresAdminAuditLog(IAdminAuditLog):
             created_at=at,
             detail=detail,
         )
+
+
+async def record_account_erasure(
+    session: AsyncSession, *, actor: str, account_id: Any, reason: str, at: datetime
+) -> None:
+    """Operator erasure from the server shell, in the caller's transaction (SEC-ADM-007)."""
+    await _append(
+        session,
+        actor=actor,
+        action=ACCOUNT_ERASE_ACTION,
+        target=f"{TARGET_PREFIX}{account_id}",
+        reason=reason,
+        request_id=None,
+        created_at=at,
+        detail={},
+    )
 
 
 def _filtered(query: AuditQuery) -> Any:

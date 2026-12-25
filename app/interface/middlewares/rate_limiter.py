@@ -62,6 +62,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/password/forgot",
             "/api/v1/auth/password/reset",
             "/api/v1/auth/password/change",
+            "/api/v1/auth/deletion/cancel",
         }
     )
     # LLM-backed routes get a tighter per-minute bucket than reads (history, etc.).

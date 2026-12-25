@@ -59,10 +59,6 @@ class IPersonalDataPurge(Protocol):
         """Returns the deleted thread ids, so state kept outside Postgres can follow."""
         ...
 
-    async def forget_source_references(self, owner: str) -> None:
-        """Anonymises the person in the ingestion source registry, which keeps its rows."""
-        ...
-
 
 class ICoreMemoryStore(Protocol):
     async def get(self, owner: str) -> dict[str, Any] | None: ...

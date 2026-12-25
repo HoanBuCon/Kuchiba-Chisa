@@ -89,6 +89,18 @@ class ExternalIdentityRejectedError(Exception):
     """External identity cannot be used (unverified e-mail or conflicting link)."""
 
 
+class AccountPendingDeletionError(Exception):
+    """A proven sign-in for an account awaiting deletion: it may only cancel.
+
+    Both fields are None once erasure has started and cancelling is no longer possible.
+    """
+
+    def __init__(self, cancel_token: str | None, erase_after: datetime | None) -> None:
+        super().__init__("account deletion is pending")
+        self.cancel_token = cancel_token
+        self.erase_after = erase_after
+
+
 class LastLoginMethodError(Exception):
     """Unlinking would leave the account with no way to sign in (IAM-006)."""
 
@@ -106,6 +118,7 @@ def _login_method_count(account: Account) -> int:
 # E-mailed secrets use the same one-way hash as refresh secrets.
 hash_account_token = hash_refresh_token
 _MAX_TOKEN_CHARS = 256
+DELETION_CANCEL_TTL = timedelta(minutes=10)
 
 
 class AccountAuthService:
@@ -131,6 +144,7 @@ class AccountAuthService:
         self._token_ttl: dict[AccountTokenPurpose, timedelta] = {
             "verify_email": verification_ttl,
             "password_reset": reset_ttl,
+            "deletion_cancel": DELETION_CANCEL_TTL,
         }
         self._email_cooldown = email_cooldown
         self._email_daily_limit = email_daily_limit
@@ -168,7 +182,9 @@ class AccountAuthService:
 
     async def login(self, session: IDbSession, email: str, password: str) -> IssuedAccountSession:
         account = await self.authenticate_password(session, email, password)
-        return await self._issue(self._repo_factory(session), account, "password")
+        repo = self._repo_factory(session)
+        await self._refuse_pending_deletion(repo, account)
+        return await self._issue(repo, account, "password")
 
     async def authenticate_password(
         self, session: IDbSession, email: str, password: str
@@ -256,7 +272,7 @@ class AccountAuthService:
         if (
             credentials is None
             or credentials.password_hash is None
-            or not credentials.account.is_active
+            or not credentials.account.can_sign_in
         ):
             await self._burn_hash_time(current_password)
             raise InvalidCredentialsError
@@ -319,7 +335,29 @@ class AccountAuthService:
 
     async def get_account(self, session: IDbSession, account_id: uuid.UUID) -> Account | None:
         account = await self._repo_factory(session).get_by_id(account_id)
-        return account if account is not None and account.is_active else None
+        return account if account is not None and account.can_sign_in else None
+
+    async def cancel_deletion(
+        self, session: IDbSession, cancel_token: str
+    ) -> IssuedAccountSession:
+        """Restores the account and signs it in; the queued erasure job then finds nothing."""
+        repo = self._repo_factory(session)
+        account_id = await self._consume_token(repo, "deletion_cancel", cancel_token)
+        await repo.lock_account(account_id)
+        account = await repo.get_by_id(account_id)
+        if account is None or not account.is_active or account.deletion_requested_at is None:
+            raise AccountTokenInvalidError
+        if await repo.unstarted_erasure_at(account_id) is None:
+            raise AccountTokenInvalidError
+        await repo.cancel_deletion(account_id)
+        await repo.invalidate_account_tokens(account_id, "deletion_cancel", self._clock())
+        restored = await repo.get_by_id(account_id)
+        if restored is None:  # pragma: no cover - locked row cannot vanish
+            raise AccountTokenInvalidError
+        method: AuthMethod = (
+            "password" if restored.has_password else restored.linked_providers[0]
+        )
+        return await self._issue(repo, restored, method)
 
     # ── External identity (Google, Discord) ────────────────────────────────────
     async def sign_in_with_external_identity(
@@ -334,7 +372,7 @@ class AccountAuthService:
 
         if link_to_account_id is not None:
             target = await repo.get_by_id(link_to_account_id)
-            if target is None or not target.is_active:
+            if target is None or not target.can_sign_in:
                 raise SessionInvalidError
             if existing is not None:
                 if existing.id != target.id:
@@ -351,6 +389,7 @@ class AccountAuthService:
         if existing is not None:
             if not existing.is_active:
                 raise ExternalIdentityRejectedError("account is disabled")
+            await self._refuse_pending_deletion(repo, existing)
             return await self._issue(repo, existing, identity.provider)
 
         return await self._sign_up_with_external_identity(repo, identity)
@@ -362,7 +401,7 @@ class AccountAuthService:
         repo = self._repo_factory(session)
         await repo.lock_account(account_id)
         account = await repo.get_by_id(account_id)
-        if account is None or not account.is_active:
+        if account is None or not account.can_sign_in:
             raise SessionInvalidError
         if provider not in account.linked_providers:
             raise ExternalIdentityRejectedError("provider is not linked")
@@ -418,9 +457,27 @@ class AccountAuthService:
         if record is None or record.revoked_at is not None or record.expires_at <= now:
             raise SessionInvalidError
         account = await repo.get_by_id(record.account_id)
-        if account is None or not account.is_active:
+        if account is None or not account.can_sign_in:
             raise SessionInvalidError
         return record, account
+
+    async def _refuse_pending_deletion(
+        self, repo: IAccountRepository, account: Account
+    ) -> None:
+        """Call only after the sign-in is proven; it mints the only way to cancel."""
+        if account.deletion_requested_at is None:
+            return
+        erase_after = await repo.unstarted_erasure_at(account.id)
+        if erase_after is None:
+            raise AccountPendingDeletionError(None, None)
+        now = self._clock()
+        await repo.invalidate_account_tokens(account.id, "deletion_cancel", now)
+        token = secrets.token_urlsafe(32)
+        expires_at = now + self._token_ttl["deletion_cancel"]
+        await repo.create_account_token(
+            account.id, "deletion_cancel", hash_account_token(token), expires_at, now
+        )
+        raise AccountPendingDeletionError(token, erase_after)
 
     async def _issue(
         self, repo: IAccountRepository, account: Account, method: AuthMethod

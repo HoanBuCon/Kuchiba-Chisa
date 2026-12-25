@@ -14,6 +14,54 @@
         "title": "AcceptedResponse",
         "type": "object"
       },
+      "AccountDeletionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": "delete my account",
+            "title": "Confirm",
+            "type": "string"
+          },
+          "current_password": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "AccountDeletionRequest",
+        "type": "object"
+      },
+      "AccountDeletionScheduled": {
+        "properties": {
+          "erase_after": {
+            "format": "date-time",
+            "title": "Erase After",
+            "type": "string"
+          },
+          "status": {
+            "const": "scheduled",
+            "default": "scheduled",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "erase_after"
+        ],
+        "title": "AccountDeletionScheduled",
+        "type": "object"
+      },
       "AccountSessionResponse": {
         "properties": {
           "access_token": {
@@ -360,6 +408,11 @@
       },
       "AuthCapabilitiesResponse": {
         "properties": {
+          "account_deletion": {
+            "default": false,
+            "title": "Account Deletion",
+            "type": "boolean"
+          },
           "discord": {
             "default": false,
             "title": "Discord",
@@ -741,6 +794,22 @@
           "size_bytes"
         ],
         "title": "DataExportView",
+        "type": "object"
+      },
+      "DeletionCancelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cancel_token": {
+            "maxLength": 256,
+            "minLength": 16,
+            "title": "Cancel Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cancel_token"
+        ],
+        "title": "DeletionCancelRequest",
         "type": "object"
       },
       "DiscordLinkStatus": {
@@ -1990,6 +2059,48 @@
         ]
       }
     },
+    "/api/v1/auth/deletion/cancel": {
+      "post": {
+        "description": "Redeem the token from a 409 sign-in: restores the account and opens a session.",
+        "operationId": "cancel_account_deletion_api_v1_auth_deletion_cancel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionCancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Account Deletion",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/discord/start": {
       "post": {
         "description": "Return Discord's authorization URL (scopes ``identify email``, PKCE, state).",
@@ -2186,6 +2297,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "account_pending_deletion"
           },
           "422": {
             "content": {
@@ -3354,6 +3468,54 @@
         "summary": "Get Entity Image",
         "tags": [
           "Chat v2"
+        ]
+      }
+    },
+    "/api/v2/me/account/deletion": {
+      "post": {
+        "description": "Locks the account at once and erases it after the grace period.",
+        "operationId": "request_account_deletion_api_v2_me_account_deletion_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionScheduled"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "reauth_required or no session"
+          },
+          "409": {
+            "description": "admin_role_active or deletion_pending"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Account Deletion",
+        "tags": [
+          "Account"
         ]
       }
     },

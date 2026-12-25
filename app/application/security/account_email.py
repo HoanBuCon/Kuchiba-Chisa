@@ -27,6 +27,8 @@ _SUBJECTS = {
     "password_reset": "Chisa — Đặt lại mật khẩu",
     "existing_account": "Chisa — Email này đã có tài khoản",
     "claim_account": "Chisa — Xác nhận quyền sở hữu email",
+    "deletion_scheduled": "Chisa — Tài khoản đã được lên lịch xoá",
+    "deletion_completed": "Chisa — Tài khoản đã được xoá",
 }
 
 _BODIES = {
@@ -51,6 +53,11 @@ _BODIES = {
         "bằng liên kết dưới đây. Việc này xác minh email, thay mật khẩu cũ và đăng "
         "xuất mọi phiên:\n\n{link}\n\nNếu bạn không yêu cầu, hãy bỏ qua email này."
     ),
+    "deletion_scheduled": (
+        "Chào bạn,\n\nTài khoản Chisa dùng email này đã bị khoá và sẽ bị xoá hẳn sau "
+        "{date}.\n\nĐể huỷ, hãy đăng nhập lại trước thời điểm đó và chọn huỷ xoá."
+    ),
+    "deletion_completed": "Chào bạn,\n\nTài khoản Chisa dùng email này đã được xoá.",
 }
 
 _FRAGMENTS = {
@@ -59,6 +66,8 @@ _FRAGMENTS = {
     "existing_account": "reset-password",
     "claim_account": "reset-password",
 }
+
+_DATE_FORMAT = "%H:%M ngày %d/%m/%Y (UTC)"
 
 DailyCounter = Callable[[str, int], Awaitable[int]]
 
@@ -92,8 +101,19 @@ class AccountEmailDispatcher:
         return self._sender.enabled
 
     def compose(self, outbound: OutboundAccountEmail) -> tuple[str, str]:
-        link = account_email_link(self._public_app_url, outbound)
-        body = _BODIES[outbound.kind].format(link=link, hours=self._hours, minutes=self._minutes)
+        link = (
+            account_email_link(self._public_app_url, outbound)
+            if outbound.kind in _FRAGMENTS
+            else ""
+        )
+        date = (
+            outbound.scheduled_for.astimezone(UTC).strftime(_DATE_FORMAT)
+            if outbound.scheduled_for
+            else ""
+        )
+        body = _BODIES[outbound.kind].format(
+            link=link, hours=self._hours, minutes=self._minutes, date=date
+        )
         return _SUBJECTS[outbound.kind], body
 
     async def deliver(self, outbound: OutboundAccountEmail) -> bool:

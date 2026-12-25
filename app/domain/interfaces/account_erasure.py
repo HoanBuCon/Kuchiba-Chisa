@@ -13,6 +13,10 @@ class AdminAccountErasureError(RuntimeError):
 class IAccountErasure(Protocol):
     async def holds_admin_role(self, account_id: UUID) -> bool: ...
 
+    async def export_ids(self, account_id: UUID) -> list[UUID]:
+        """Data exports of this account, each naming a file kept outside Postgres."""
+        ...
+
     async def erase_records(self, account_id: UUID, owner: str) -> None:
         """Runs in the caller's transaction and deletes the account row last (SEC-DATA-002)."""
         ...

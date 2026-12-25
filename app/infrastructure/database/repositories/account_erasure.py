@@ -8,9 +8,11 @@ from uuid import UUID
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.models.background_job import BackgroundJobType
 from app.domain.models.ingestion_source import ERASED_SUBJECT
 from app.domain.models.rbac import Role
 from app.infrastructure.database.models.account import AccountModel
+from app.infrastructure.database.models.background_job import DurableBackgroundJobModel
 from app.infrastructure.database.models.ingestion import ChunkStateModel
 from app.infrastructure.database.models.lore_parent import LoreParentModel
 from app.infrastructure.database.models.role_assignment import RoleAssignmentModel
@@ -28,6 +30,15 @@ class SqlAlchemyAccountErasure:
             return False
         now = datetime.now(UTC)
         return any(a.role is Role.ADMIN and a.is_active(now) for a in state.assignments)
+
+    async def export_ids(self, account_id: UUID) -> list[UUID]:
+        ids = await self._session.scalars(
+            select(DurableBackgroundJobModel.id).where(
+                DurableBackgroundJobModel.job_type == BackgroundJobType.DATA_EXPORT.value,
+                DurableBackgroundJobModel.principal_id == account_id,
+            )
+        )
+        return list(ids)
 
     async def erase_records(self, account_id: UUID, owner: str) -> None:
         await self._delete_private_lore(owner)

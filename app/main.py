@@ -173,6 +173,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router, tags=["System"])
     app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(v2.account.auth_router, prefix="/api/v1")
 
     if V1_CHAT_ROUTES_MOUNTED:
         app.include_router(chat.router, prefix="/api/v1", tags=["Chat"])
