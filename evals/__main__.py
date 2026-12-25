@@ -13,6 +13,8 @@ import httpx
 from evals.agentic.cli import add_parser as add_agentic_parser
 from evals.agentic.cli import run_command as run_agentic_command
 from evals.dataset import Category, GoldenCase, GoldenSet, Split, load_golden_set
+from evals.entity_link import cli as entity_link_cli
+from evals.memory import cli as memory_cli
 from evals.report import write_report
 from evals.runner import run_golden_set
 from evals.targets import HttpChatTarget, HttpChatV2Target
@@ -52,6 +54,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     add_agentic_parser(commands)
+    memory_cli.register(commands)
+    entity_link_cli.register(commands)
     return parser
 
 
@@ -107,8 +111,12 @@ async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    handler = getattr(args, "handler", None)
+    if handler is not None:
+        return int(handler(args))
     if args.command == "validate":
-        return max(_validate(load_golden_set(path)) for path in _validated_paths(args))
+        golden_status = max(_validate(load_golden_set(path)) for path in _validated_paths(args))
+        return golden_status or memory_cli.describe() or entity_link_cli.describe()
     if args.command == "agentic":
         golden = load_golden_set(args.dataset or AGENTIC_DATASET)
         return asyncio.run(run_agentic_command(golden, select_cases(golden, args), args))

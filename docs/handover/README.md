@@ -29,6 +29,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 |---|---|---|
 | 2026-12-25 | Refactor | [Tổng kết refactor: release v2.0.0 và 3 đợt theo khảo sát (STD-PY-011, STD-PY-013)](2026-12-25_refactor_tong-ket-refactor.md) |
 | 2026-12-11 | Đánh giá | [Harness đo cổng R4 Agentic: QUAL-007, COST-002, AGT-008 (bộ agentic-v1, `python -m evals agentic`)](2026-12-11_eval-agentic-harness.md) |
+| 2026-12-11 | Đánh giá | [Bộ đo QUAL-008 (trí nhớ nhiều phiên) và E9 (entity linking có/không Hán-Việt) (QUAL-008, KNW-009)](2026-12-11_eval-memory-e9.md) |
 | 2026-12-11 | Đánh giá | [Bộ B: checkpoint "đã hồi phục" thay cho danh sách họ, một định nghĩa với chỉ số hồi phục (EMO-002, ADR-0010)](2026-12-11_emotion-eval-recovered.md) |
 | 2026-12-11 | Bàn giao | [Bàn giao phiên 11/12: đã merge, nhánh dở, việc chờ duyệt, nợ mới](2026-12-11_session-handover.md) |
 | 2026-12-11 | RESONA | [Gán nhãn trước khi trả lời: prompt thấy tác động của chính tin nhắn (EMO-002, EMO-009, PERF-002)](2026-12-11_resona-appraise-first.md) |
