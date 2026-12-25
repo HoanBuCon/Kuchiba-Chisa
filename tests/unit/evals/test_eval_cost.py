@@ -8,6 +8,7 @@ import pytest
 
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMResponse
+from evals import cost
 from evals.agentic import cost as agentic_cost
 from evals.emotion import cost as emotion_cost
 from evals.emotion import gateway
@@ -123,3 +124,31 @@ def test_judge_model_override_reaches_the_adapter_and_leaves_settings_alone(
     adapters = {candidate.adapter for candidate in built._providers}
     assert [adapter._model for adapter in adapters] == [model]
     assert settings.DEEPSEEK_MODEL == "deepseek-v4-flash"
+
+
+@pytest.mark.parametrize(
+    ("model", "price"),
+    [
+        ("deepseek-v4-flash", cost.FLASH_PRICE),
+        ("deepseek-v4-flash-vision-exp", cost.FLASH_PRICE),
+        ("DeepSeek-V4-Pro", cost.PRO_PRICE),
+    ],
+)
+def test_price_table(model: str, price: cost.Price) -> None:
+    assert cost.price_for(model) == price
+
+
+def test_a_model_without_a_price_is_refused() -> None:
+    with pytest.raises(cost.UnknownModelError, match="deepseek-v9"):
+        cost.price_for("deepseek-v9")
+
+
+def test_reserve_charges_up_front_and_refuses_a_reached_cap() -> None:
+    cap = cost.SpendCap(0.01)
+
+    cap.reserve(0.01)
+
+    assert cap.spent_usd == pytest.approx(0.01)
+    with pytest.raises(cost.BudgetExceededError):
+        cap.reserve(0.01)
+    assert cap.spent_usd == pytest.approx(0.01)

@@ -25,13 +25,13 @@ from evals.agentic.dryrun import DryRunGateway, DryRunTarget
 from evals.agentic.report import write_agentic_report
 from evals.agentic.runner import AgenticReport, JudgeResults, load_baseline, run_agentic
 from evals.agentic.usage import MeteredTarget, PostgresUsageSource
+from evals.cost import BudgetExceededError
 from evals.dataset import Category, GoldenCase, GoldenSet, Split
-from evals.emotion.cost import BudgetExceededError
 from evals.scoring import CaseResult
 from evals.targets import EvalTarget, HttpChatV2Target
 
 if TYPE_CHECKING:
-    from evals.emotion.gateway import Generator
+    from evals.gateway import Generator
 
 DEFAULT_OUTPUT = Path("reports/eval/agentic")
 DEFAULT_TOKEN_ENV = "EVAL_AGENTIC_TOKEN"
@@ -199,7 +199,7 @@ async def _run_live(
             advanced = MeteredTarget(advanced, source) if advanced else None
         judge = None
         if args.judge:
-            from evals.emotion.gateway import JUDGE_MODEL, build_gateway
+            from evals.gateway import JUDGE_MODEL, build_gateway
 
             llm_http = await stack.enter_async_context(
                 httpx.AsyncClient(timeout=HTTP_TIMEOUT_SECONDS)

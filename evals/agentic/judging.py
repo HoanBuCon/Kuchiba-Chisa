@@ -8,15 +8,15 @@ from dataclasses import asdict
 from app.domain.interfaces.llm_provider import LLMError, StructuredPrompt
 from evals.agentic.cost import JUDGE_CASE_USD, SpendCap
 from evals.agentic.metrics import Grounding
-from evals.emotion.cost import price_for, prompt_tokens, usage_cost_usd, worst_case_usd
-from evals.emotion.gateway import JUDGE_MODEL, Generator
+from evals.cost import estimate, price_for, prompt_tokens, usage_cost_usd
+from evals.gateway import JUDGE_MODEL, Generator
 from evals.judge import MAX_TOKENS, Verdict, judge_prompt, judgeable, parse_verdict, summarize
 from evals.scoring import CaseResult
 
 
 def _reserve_usd(prompt: StructuredPrompt, model: str) -> float:
     """Long quotes can pass the flat per-case estimate, so size the call from its own prompt."""
-    sized = worst_case_usd(price_for(model), 1, prompt_tokens(prompt), MAX_TOKENS)
+    sized = estimate(price_for(model), 1, prompt_tokens(prompt), MAX_TOKENS)
     return max(JUDGE_CASE_USD, sized)
 
 

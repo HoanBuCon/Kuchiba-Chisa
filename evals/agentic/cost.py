@@ -1,12 +1,13 @@
-"""Worst-case estimate and spend cap for an Agentic run; estimating calls no LLM (COST-002)."""
+"""Worst-case estimate of an Agentic run; estimating calls no LLM (COST-002)."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from evals.cost import FLASH_PRICE, SpendCap, estimate
+from evals.cost import require_within_cap as require_usd_within_cap
 from evals.dataset import GoldenCase
-from evals.emotion.cost import FLASH_PRICE, BudgetExceededError, worst_case_usd
 from evals.gates import AGENTIC_TURN_COST_CEILING_USD
 
 DEFAULT_MAX_USD = 1.0
@@ -14,7 +15,7 @@ DEFAULT_MAX_USD = 1.0
 JUDGE_INPUT_TOKENS = 8000
 # Equals evals.judge.MAX_TOKENS; a test keeps them equal, so estimating never imports app settings.
 JUDGE_OUTPUT_TOKENS = 1500
-JUDGE_CASE_USD = worst_case_usd(FLASH_PRICE, 1, JUDGE_INPUT_TOKENS, JUDGE_OUTPUT_TOKENS)
+JUDGE_CASE_USD = estimate(FLASH_PRICE, 1, JUDGE_INPUT_TOKENS, JUDGE_OUTPUT_TOKENS)
 
 
 @dataclass(frozen=True)
@@ -48,22 +49,19 @@ def estimate_run(cases: Sequence[GoldenCase], *, baseline: bool, judge: bool) ->
     )
 
 
-def require_within_cap(estimate: RunEstimate, max_usd: float) -> None:
-    if estimate.worst_case_usd > max_usd:
-        raise BudgetExceededError(
-            f"worst-case cost {estimate.worst_case_usd:.4f} USD is above the cap {max_usd:.4f} USD"
-        )
+def require_within_cap(run: RunEstimate, max_usd: float) -> None:
+    require_usd_within_cap(run.worst_case_usd, max_usd, label="worst-case cost", decimals=4)
 
 
-class SpendCap:
-    """Adds up real spend; a turn whose price is unknown is charged its worst case."""
-
-    def __init__(self, max_usd: float) -> None:
-        self.max_usd = max_usd
-        self.spent_usd = 0.0
-
-    def charge(self, cost_usd: float | None, worst_case: float) -> None:
-        self.spent_usd += worst_case if cost_usd is None else cost_usd
-
-    def allows(self, next_worst_case: float) -> bool:
-        return self.spent_usd + next_worst_case <= self.max_usd
+__all__ = [
+    "DEFAULT_MAX_USD",
+    "JUDGE_CASE_USD",
+    "JUDGE_INPUT_TOKENS",
+    "JUDGE_OUTPUT_TOKENS",
+    "RunEstimate",
+    "SpendCap",
+    "case_worst_usd",
+    "estimate_run",
+    "require_within_cap",
+    "turns_in",
+]
