@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.8.4 |
+| Phiên bản | 2.8.5 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -50,6 +50,7 @@
 | 2.8.2 | 2026-12-25 | Chủ dự án | ING-006, SEC-RAG-001: corpus safety gate quét cả **văn bản cuối cùng được lưu và embed** (chunk đã ghép, tiêu đề, tên trang, infobox, quest) lúc assemble, không chỉ từng mảnh đã làm sạch; trang không an toàn bị giữ lại và chặn release; đổi luật quét hoặc danh sách ngoại lệ thì quét lại; bước load từ chối corpus quét bằng luật khác |
 | 2.8.3 | 2026-12-25 | Chủ dự án | Kênh Discord **Private** có phạm vi ký ức riêng: workload JWT thêm claim tuỳ chọn `memory_scope` (ID kênh, chỉ ở chế độ Private), tenant vẫn là guild (IAM-009); thread và owner ký ức riêng cho kênh Private (CONV-001); consent theo phạm vi, kênh Private chưa chọn thì kế thừa lựa chọn ở guild (MEM-001, MEM-008); xoá theo guild bao phủ cả owner của kênh Private (SEC-DATA-002) |
 | 2.8.4 | 2026-12-25 | Chủ dự án | Theo khảo sát lần 2 (`docs/reviews/2026-12-25_second-survey-evals-ingestion-db-auth.md`): claim `sub`/`tenant_id` của workload phải là ID Discord dạng số, lệnh admin cả guild ký `sub=0` (IAM-009); member là mọi principal không phải khách vãng lai web, người dùng Discord quản lý được trí nhớ qua API v2; xoá cài đặt ở guild thì mọi phạm vi về mặc định bật (MEM-001, MEM-007, MEM-008); thao tác gửi email từ chối khi kho giới hạn tần suất lỗi (IAM-004); quét an toàn báo đủ mọi luật, ngoại lệ chỉ miễn đúng luật của nó (ING-006, SEC-RAG-001); đọc artifact kiểm checksum và `schema_version` (ING-007); thiếu số đếm knowledge thì cổng dữ liệu không đạt (ING-008) |
+| 2.8.5 | 2026-12-25 | Chủ dự án | Bỏ vòng đời corpus release (chưa từng nối vào v2, chặn việc xoá bảng v1; ADR-0002 có ghi chú): runtime chọn và lùi phiên bản bằng `KNOWLEDGE_CORPUS_VERSION` sau khi cổng đạt, không còn tự publish/`HELD`/tự rollback; gỡ các route admin release (ING-008, ADM-005, REL-006, SEC-ADM-006, SEC-ADM-009, STD-OPS-003, phụ lục A) |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -103,7 +104,7 @@
 | **Composer** | Thành phần duy nhất sinh lời Chisa (persona + cảm xúc + trí nhớ + bằng chứng) |
 | **Core memory** | Hồ sơ ngắn có cấu trúc về người dùng, luôn có trong prompt |
 | **Đơn vị quota (CU)** | Đơn vị chi phí; mỗi làn tiêu thụ số CU khác nhau |
-| **Corpus release** | Phiên bản tri thức bất biến, publish bằng alias, rollback được |
+| **Corpus release** | Phiên bản tri thức bất biến (`corpus_version`), runtime chọn bằng `KNOWLEDGE_CORPUS_VERSION`; lùi được bằng một thao tác |
 | **Step-up** | Xác thực lại bằng MFA ngay trước một thao tác nhạy cảm |
 
 ## 1.4 Tài liệu tham chiếu
@@ -136,7 +137,7 @@ Chisa là dự án cá nhân, một chủ dự án kiêm Admin duy nhất ở gi
 3. Điều tra chuyên sâu nhiều bước ở chế độ **Agentic RAG** (Chía-con, Admin).
 4. Quản lý tài khoản, liên kết Google/Discord, quyền riêng tư và xoá dữ liệu.
 5. Quản trị: cấp/thu hồi Chía-con, khoá tài khoản, quản lý corpus, quota, audit.
-6. Ingestion có quản trị: crawl wiki → làm sạch → chunk → index → publish theo release.
+6. Ingestion có quản trị: crawl wiki → làm sạch → chunk → index → nạp theo phiên bản corpus (`KNOWLEDGE_CORPUS_VERSION`).
 
 ## 2.4 Môi trường vận hành
 - VPS 4 vCPU / 8 GB, Docker Compose, Caddy (TLS), Postgres 16, Redis 7, **Qdrant 1.20.x**, dịch vụ suy luận embedding/rerank, API (FastAPI), worker, bot Discord (Node), web (static).
@@ -219,7 +220,7 @@ flowchart TB
 
 | Kho | Dữ liệu |
 |---|---|
-| Postgres | accounts, identities, **roles/role_assignments**, **mfa_factors**, sessions, **admin_audit_events**, threads, messages, preferences, emotion_state, **core_memory**, **facts (temporal)**, entities/aliases/quests/glossary, corpus releases, outbox/jobs, **LangGraph checkpoints** |
+| Postgres | accounts, identities, **roles/role_assignments**, **mfa_factors**, sessions, **admin_audit_events**, threads, messages, preferences, emotion_state, **core_memory**, **facts (temporal)**, entities/aliases/quests/glossary, outbox/jobs, **LangGraph checkpoints** |
 | Qdrant 1.20 | `lore_canon`, `lore_dialogue`, `memories`, `guild_memories`, `image_memories` (versioned + alias) |
 | Redis | Quota, khoá theo thread, cache (gồm cache bước hiểu câu hỏi), **authz version**, Redis Streams sự kiện của làn Agentic |
 | Đĩa VPS | Ảnh người dùng (có TTL/consent); artifact ingestion `data/ingestion/` (bronze theo `(page_id, revid, render_hash)`, silver, gold, cache vector, báo cáo); **ảnh thực thể từ wiki** (bản gốc theo SHA-256 + bản hiển thị sinh tại chỗ, ING-019) |
@@ -750,7 +751,7 @@ flowchart LR
   subgraph CP["Control plane - giữ"]
     SR["source registry đã duyệt"]
     JOB["pipeline job + events"]
-    REL["corpus release<br/>staged, validated, published, rolled back"]
+    REL["corpus version<br/>staged, gated, loaded"]
     SR --> JOB
   end
   JOB --> S0["S0 Discover<br/>category + subpage + curated<br/>định tuyến kèm lý do"]
@@ -819,8 +820,8 @@ erDiagram
   THREADS ||--o{ MESSAGES : contains
   MESSAGES ||--o{ OUTBOX_JOBS : triggers
   ADMIN_SESSIONS ||--o{ ADMIN_AUDIT_EVENTS : records
-  CORPUS_RELEASES ||--o{ ENTITIES : versions
-  CORPUS_RELEASES ||--o{ QUESTS : versions
+  CORPUS_VERSIONS ||--o{ ENTITIES : versions
+  CORPUS_VERSIONS ||--o{ QUESTS : versions
   ENTITIES ||--o{ ALIASES : has
   ACCOUNTS {
     uuid id PK
@@ -1001,9 +1002,9 @@ Vãng lai luôn `advanced`, không lưu gì.
 |---|---|---|
 | KNW-001 | Công cụ là **hàm có kiểu** dùng chung cho cả hai chế độ (Advanced gọi theo chương trình, Agentic gọi qua planner) | Một hiện thực duy nhất cho mỗi công cụ |
 | KNW-002 | ACL, privacy và tenant PHẢI được kiểm tra **trong công cụ**, không dựa vào planner | Test cross-tenant qua planner bị prompt-inject |
-| KNW-003 | `lore_canon` và `lore_dialogue` là collection riêng; mỗi điểm có `corpus_version`, `source_kind`, `entities[]`, `entity_type`, `page_type`, `nation`, `game_version`, `section_path`, offset | Kiểm tra schema khi publish |
+| KNW-003 | `lore_canon` và `lore_dialogue` là collection riêng; mỗi điểm có `corpus_version`, `source_kind`, `entities[]`, `entity_type`, `page_type`, `nation`, `game_version`, `section_path`, offset | Kiểm tra schema khi load |
 | KNW-004 | Kho có cấu trúc trong Postgres: `entities` (infobox chuẩn hoá từ `pageprops.infoboxes`), `aliases` (redirect, Other Languages, alias suy luận có bằng chứng, alias curated), `locations` (đồ thị từ category `<Vùng> Locations`), `quests` (type, chapter, địa điểm, nhân vật, quest trước/sau), `glossary` (từ tooltip, có xử lý xung đột) | Truy vấn quest theo "Honami" (alias suy luận → `Chronorift Metropolis`; wiki không có trang "Honami City") trả đúng danh sách đối chiếu tay một lần |
-| KNW-005 | Embedding PHẢI dùng đúng giao thức của model (ví dụ `passage:`/`query:` cho họ e5); model, version, prefix, tokenizer ghi vào corpus release | Startup từ chối nếu dimension/model không khớp release active |
+| KNW-005 | Embedding PHẢI dùng đúng giao thức của model (ví dụ `passage:`/`query:` cho họ e5); model, version, prefix, tokenizer ghi vào corpus release | Startup từ chối nếu dimension/model không khớp corpus đang chọn |
 | KNW-006 | Model embedding PHẢI được chọn ở R1 bằng đánh giá trên golden v2 trong giới hạn RAM đo thật của inference service (ứng viên: multilingual-e5-small làm baseline, bge-m3 và model đa ngữ nhỏ khác). Đổi model là release đồng thời cho lore **và** trí nhớ (embed lại từ văn bản gốc, MEM-011) | Báo cáo chọn model có số liệu RSS và chất lượng |
 | KNW-007 | Dịch vụ suy luận dùng chung PHẢI phục vụ embedding và rerank local cho API và worker; API process **không** tự nạp model | RAM api giảm; test kết nối và timeout |
 | KNW-008 | `web_search` có ở Agentic và ở Advanced theo chính sách của ADV-013 (áp dụng cho cả câu lore), theo domain policy theo tầng, SSRF-safe; nội dung web là dữ liệu không tin cậy (không thực thi chỉ dẫn trong đó) và luôn mang tầng web trong trích dẫn, không bao giờ mang tầng canon (giữ `v1:FR-RAG-010`) | Test chặn private IP, redirect; test nguồn web mang tầng web trong `citations[]` |
@@ -1018,7 +1019,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 | GRD-002 | Server PHẢI áp dụng cùng lớp kiểm tra cho bằng chứng từ **mọi bước** của sổ bằng chứng và cho nguồn web: `[n]` không trỏ tới nguồn nào bị bỏ; nguồn của mọi `[n]` còn lại nằm trong `citations[]` | Test bằng chứng từ bước 3 của Agentic được trích dẫn đúng; test `[n]` lạ bị bỏ |
 | GRD-003 | **Chống bịa nhẹ.** Câu có tên riêng hoặc con số không xuất hiện trong nguồn nào (kể cả câu hỏi và hội thoại hiện có) bị **bỏ**, phần còn lại giữ nguyên. Không còn câu nào thì abstain bằng giọng Chisa. Chỉ abstain khi cả kho lẫn web đều không có nguồn dùng được; kho rỗng mà web có kết quả thì trả lời từ web. Không trích claim từng câu, không khung trích nguyên văn, không hợp đồng claim hai ngôn ngữ | Test câu có tên hoặc số lạ bị bỏ; test chỉ còn web vẫn trả lời; test abstain chỉ khi hết nguồn |
 | GRD-004 | Không được dùng chỉ dẫn "trả lời như tự biết" để che nguồn hay độ bất định | Rà prompt |
-| GRD-005 | Message PHẢI lưu **ảnh chụp trích dẫn** (evidence_id, quote, url, revid, corpus_version) để lịch sử vẫn hiển thị đúng sau khi corpus đổi release; trích dẫn wiki ghi nguồn CC BY-SA (ING-018) | Test hiển thị lịch sử sau publish release mới |
+| GRD-005 | Message PHẢI lưu **ảnh chụp trích dẫn** (evidence_id, quote, url, revid, corpus_version) để lịch sử vẫn hiển thị đúng sau khi đổi phiên bản corpus; trích dẫn wiki ghi nguồn CC BY-SA (ING-018) | Test hiển thị lịch sử sau publish release mới |
 | GRD-006 | **Trích dẫn đánh số theo thứ tự xuất hiện.** Chisa ghi `[n]` theo số nguồn trong prompt; server bỏ số không có nguồn và **đánh số lại** theo thứ tự xuất hiện đầu tiên trong câu trả lời (liên tục từ 1, cùng nguồn dùng lại số), áp dụng chung cho nguồn kho và nguồn web. `citations[]` mang `index`, tiêu đề, link, mục, trích đoạn, **tầng tin cậy** (canon, cấu trúc, thoại, web chính thức, wiki, cộng đồng, web) và ảnh thực thể nếu có; nguồn web không được trích trong câu vẫn nằm trong `citations[]`, đánh số tiếp sau các nguồn đã trích. Kênh web và Discord PHẢI hiển thị nguồn theo tầng, nguồn web và cộng đồng có nhãn "không phải tư liệu gốc" | Property test: mọi `[n]` trong `response` có trong `citations` và liên tục từ 1 theo thứ tự xuất hiện; test Discord embed nguồn |
 
 ## 4.8 Nhân cách và Composer (PER)
@@ -1073,10 +1074,10 @@ Control plane giữ nguyên tinh thần `v1:FR-ING-001/005/007/008/010` (source 
 | ING-003 | Làm sạch HTML thành block có kiểu (prose, quote, infobox, table, dialogue theo lượt, list), gồm: tách infobox trước khi duyệt heading; tooltip → glossary; bỏ biến thể `.hidden`/`.mobile-only` bị lặp; bỏ audio/URL, card, tab, navbox, section do DPL sinh (giữ thành quan hệ); có nhật ký loại bỏ kèm lý do | Rác markup = 0 trên toàn corpus (khảo sát còn 51 chỗ do lỗi template của wiki, cần luật riêng) |
 | ING-004 | Chunk theo **token thật** của model embedding, ≤ giới hạn model trừ biên an toàn (ví dụ ≤ 450 với model 512), overlap theo câu/lượt; dialogue chia theo **cảnh** rồi theo lượt; bảng lặp header; unit nguyên tử không overlap; bất biến bao phủ (không hở, không đổi chữ). **Chống chunk vụn**: unit kề nhau cùng section path, cùng collection và ngôn ngữ được gộp tới mục tiêu ~250–400 token; chunk dưới ngưỡng tối thiểu (~120 token, cấu hình) chỉ được phép khi section chỉ có chừng đó nội dung; infobox thành **một thẻ hồ sơ** mỗi trang, không mỗi trường một chunk | 100% chunk ≤ giới hạn; test bao phủ; cổng dữ liệu báo tỷ lệ chunk < 60 token và số thân chunk trùng nhau |
 | ING-005 | Sinh **thẻ quest**, **hồ sơ thực thể**, alias, glossary vào kho có cấu trúc; registry thực thể version theo release | Kiểm tra số lượng so với inventory |
-| ING-006 | Lỗi mức trang thì **quarantine** và dùng **last-known-good** của trang đó; sụt token > 40% so với LKG thì giữ LKG tới khi thay đổi ổn định qua 2 lần chạy. Lỗi mức release theo ngưỡng cấu hình có version (`app/config/ingestion/gates.yaml`) thì **chặn publish**. Văn bản cuối cùng được lưu và embed (chunk đã ghép, tiêu đề, tên trang, infobox, quest) qua corpus safety gate lúc assemble; trang không an toàn bị **giữ lại cả trang** và chặn release; báo cáo liệt kê mọi luật khớp và ngoại lệ chỉ miễn đúng luật của nó, trừ phần khớp nằm trọn trong mảnh có ngoại lệ đã duyệt của cùng trang và cùng luật. Đổi luật quét hoặc danh sách ngoại lệ thì quét lại mọi trang; bước load từ chối corpus quét bằng luật khác | Test từng ngưỡng; trang lỗi không biến mất khỏi release; test câu tấn công chia hai khối, tiêu đề độc hại, ngoại lệ đã duyệt vẫn qua, đổi luật thì quét lại |
+| ING-006 | Lỗi mức trang thì **quarantine** và dùng **last-known-good** của trang đó; sụt token > 40% so với LKG thì giữ LKG tới khi thay đổi ổn định qua 2 lần chạy. Lỗi mức release theo ngưỡng cấu hình có version (`app/config/ingestion/gates.yaml`) thì **chặn load**. Văn bản cuối cùng được lưu và embed (chunk đã ghép, tiêu đề, tên trang, infobox, quest) qua corpus safety gate lúc assemble; trang không an toàn bị **giữ lại cả trang** và chặn release; báo cáo liệt kê mọi luật khớp và ngoại lệ chỉ miễn đúng luật của nó, trừ phần khớp nằm trọn trong mảnh có ngoại lệ đã duyệt của cùng trang và cùng luật. Đổi luật quét hoặc danh sách ngoại lệ thì quét lại mọi trang; bước load từ chối corpus quét bằng luật khác | Test từng ngưỡng; trang lỗi không biến mất khỏi release; test câu tấn công chia hai khối, tiêu đề độc hại, ngoại lệ đã duyệt vẫn qua, đổi luật thì quét lại |
 | ING-007 | Mỗi stage ghi artifact có version, checksum, cache theo `(input, config, code version)`, chạy lại được từ một stage. Artifact và manifest **chỉ dùng đường dẫn tương đối** so với gốc `data/ingestion/`; trạng thái chạy lưu ở Postgres (hoặc SQLite khi chạy offline), log tiến độ JSONL append-only, không ghi đè file trạng thái lớn theo từng item; xác minh lúc chạy theo `(size, mtime, sha256 đã lưu)`; mỗi lần đọc chunk và knowledge của gold **kiểm checksum** của file được đọc, artifact bronze/silver/gold mang `schema_version` được kiểm, sai hoặc thiếu thì từ chối; `chisa ingest verify` băm lại toàn bộ | `chisa ingest run --from chunk` không tải lại wiki; test không có đường dẫn tuyệt đối trong artifact |
-| ING-008 | Cổng release ba lớp: **dữ liệu** (tất định), **truy hồi** (golden v2 mức truy hồi + canary, không gọi LLM), **sinh câu trả lời** (chỉ khi đổi runtime/prompt/model hoặc vượt phong bì). **Tự publish** khi hai lớp đầu đạt và thay đổi trong phong bì thường lệ; ngược lại release ở `HELD`. Khi đã có release đang hoạt động để so, thiếu số đếm knowledge thì lớp dữ liệu không đạt. **Tự rollback** khi kiểm tra sau publish (MON-070, canary) tụt | Test publish/hold/rollback theo từng nhánh |
-| ING-009 | Dữ liệu lore cũ (`data/raw_wiki`, `clean_wiki`, `canonical.jsonl`, `chunks.jsonl`, `ingestion.sqlite`, collection lore cũ) **không được migrate**; xoá sau khi release đầu tiên của hệ mới được publish | Checklist dọn dẹp |
+| ING-008 | Cổng corpus ba lớp: **dữ liệu** (tất định), **truy hồi** (golden v2 mức truy hồi + canary, không gọi LLM), **sinh câu trả lời** (chỉ khi đổi runtime/prompt/model). Phiên bản mới chỉ được dùng khi chủ dự án đặt `KNOWLEDGE_CORPUS_VERSION` sau khi cổng đạt; lùi bằng cách đặt lại phiên bản trước. Khi đã có phiên bản đang dùng để so, thiếu số đếm knowledge thì lớp dữ liệu không đạt | Test cổng theo từng nhánh |
+| ING-009 | Dữ liệu lore cũ (`data/raw_wiki`, `clean_wiki`, `canonical.jsonl`, `chunks.jsonl`, `ingestion.sqlite`, collection lore cũ) **không được migrate**; xoá sau khi corpus đầu tiên của hệ mới được đưa vào dùng | Checklist dọn dẹp |
 | ING-010 | Code ingestion legacy (khoảng 7.700 dòng) xoá sau khi lấy lại các luật cần thiết | Không còn import |
 | ING-011 | **Khử trùng xuyên trang theo trang sở hữu**: trang cụ thể > trang tổng hợp; trang quest > `/Story`; trang báo cáo > trang vùng; Backstory > trang chính (Official Introduction). Trang không sở hữu giữ tham chiếu `duplicate_of` (E2) | 0 khối trùng khớp chính xác giữa các điểm trong cùng corpus release |
 | ING-012 | **Chuẩn hoá văn bản** (NFC, bỏ ký tự zero-width, chuẩn hoá placeholder người chơi về `Rover`) áp dụng giống nhau cho index và query (E3) | Test: query "Rover" khớp đoạn có placeholder |
@@ -1084,7 +1085,7 @@ Control plane giữ nguyên tinh thần `v1:FR-ING-001/005/007/008/010` (source 
 | ING-014 | Kênh có cấu trúc lấy từ `pageprops.infoboxes` (khoá `source`), category, redirect, Other Languages; phủ **toàn wiki**, độc lập với tier văn bản | Độ phủ entity theo họ trang trong báo cáo |
 | ING-015 | Evidence ID **định địa chỉ theo nội dung** (`wiki:<page_id>:<hash văn bản unit>`), ổn định qua release khi chữ không đổi; point ID = uuid5(evidence_id) | Test: chèn đoạn không làm đổi ID các unit khác |
 | ING-016 | Lịch chạy bằng timer của host: hằng tuần, tự chuyển **chế độ ra bản** (hằng ngày trong 7 ngày) khi phát hiện đợt trang mới; ngân sách trang mỗi lần chạy; khoá chạy đơn (advisory lock); heartbeat sau mỗi lần thành công | Hai lần chạy chồng nhau thì lần sau thoát; test chuyển chế độ |
-| ING-017 | **Corpus Explorer**: báo cáo HTML tĩnh mỗi lần chạy (cổng, diff, quarantine, inspector trang, eval); bản tóm tắt gửi kênh Discord của Admin sau mỗi publish | Báo cáo sinh được không cần server |
+| ING-017 | **Corpus Explorer**: báo cáo HTML tĩnh mỗi lần chạy (cổng, diff, quarantine, inspector trang, eval); bản tóm tắt gửi kênh Discord của Admin sau mỗi lần load | Báo cáo sinh được không cần server |
 | ING-018 | Mọi trang lưu `url`, `revid`, giấy phép CC BY-SA; trích dẫn wiki hiển thị nguồn | Test payload và hiển thị |
 | ING-019 | **Ảnh thực thể từ wiki**: chỉ ảnh infobox (card, chân dung, ảnh định danh) của thực thể trong kho có cấu trúc. Liên kết ảnh–thực thể lấy từ mục `image` của `pageprops.infoboxes`, thẻ `characters=` trong wikitext trang file và category `<Thực thể> Images`; không gắn theo section. Tải **bản gốc** qua `imageinfo` (`url`, `sha1`, `size`, `mime`), lưu theo SHA-256, kiểm bằng Pillow (chặn decompression bomb, giới hạn 25 MB / 60 megapixel, MIME khớp định dạng thật); bỏ qua tải lại khi `sha1` không đổi. Mỗi ảnh lưu `file_page_url`, `revid`, `license=fair_use`, nguồn. Luồng ảnh **tách khỏi luồng text** (lỗi ảnh không làm hỏng trang text), có cổng riêng (tỷ lệ lỗi, ảnh mồ côi). Ảnh không cần nằm trong backup vì tải lại được từ wiki | Test liên kết ảnh–thực thể trên fixture; test ảnh độc hại bị chặn; ảnh lỗi không làm đổi trạng thái text |
 
@@ -1106,7 +1107,7 @@ Control plane giữ nguyên tinh thần `v1:FR-ING-001/005/007/008/010` (source 
 | ADM-002 | Tra cứu tài khoản theo **ID** (và theo email chính xác cho hỗ trợ): xem metadata (trạng thái, vai trò, ngày tạo, danh tính liên kết, quota đã dùng). **Không** hiển thị nội dung tin nhắn hay memory | Test phạm vi dữ liệu trả về |
 | ADM-003 | Cấp/thu hồi Chía-con theo ROLE-001…007 | Test |
 | ADM-004 | Khoá/mở khoá tài khoản (`suspended`) có lý do + step-up; thu hồi mọi phiên khi khoá | Test |
-| ADM-005 | Quản lý corpus: xem release, quality report, Corpus Explorer; publish thủ công **release `HELD`**, rollback (quy trình ING-02) với step-up. Tự publish/rollback (ING-008) ghi audit với actor `service:ingestion-autopublish` | Test |
+| ADM-005 | Quản lý corpus: xem báo cáo cổng và Corpus Explorer; chọn và lùi phiên bản bằng cấu hình triển khai (`KNOWLEDGE_CORPUS_VERSION`, ING-008) | Test |
 | ADM-006 | Điều chỉnh quota toàn cục hoặc theo tài khoản có thời hạn, có lý do | Test |
 | ADM-007 | Xem audit log (lọc theo actor, hành động, đối tượng, thời gian); xuất CSV | Test |
 | ADM-008 | Thao tác hàng loạt (cấp vai trò cho nhiều tài khoản) **không** được hỗ trợ ở v2 | Không có endpoint |
@@ -1142,10 +1143,10 @@ Ranh giới: client (Web/Discord) ↔ Ingress; Runtime ↔ LLM provider; Runtime
 | SEC-ADM-003 | **Phiên Admin tách biệt** với phiên chat: `session_type=admin`, chỉ tạo sau MFA, TTL tuyệt đối 8 giờ, idle 30 phút, gắn với thiết bị (cookie `HttpOnly; Secure; SameSite=Strict`), CSRF token cho thao tác ghi | Test hết hạn, CSRF |
 | SEC-ADM-004 | Phiên chat của tài khoản Admin **không** mang quyền quản trị; quyền quản trị chỉ có trong phiên Admin | Token chat gọi Admin API nhận 403 |
 | SEC-ADM-005 | Admin API chỉ phục vụ qua đường dẫn riêng; NÊN giới hạn nguồn truy cập (allowlist IP hoặc mạng riêng như Tailscale/WireGuard) ở Caddy; rate limit riêng | Cấu hình Caddy kiểm thử được |
-| SEC-ADM-006 | **Step-up MFA** (hiệu lực ≤ 5 phút) PHẢI có cho: cấp/thu hồi Chía-con, khoá tài khoản, publish/rollback corpus, đổi quota, xuất audit, xem dữ liệu nhạy cảm | Thiếu step-up trả 401 `step_up_required` |
+| SEC-ADM-006 | **Step-up MFA** (hiệu lực ≤ 5 phút) PHẢI có cho: cấp/thu hồi Chía-con, khoá tài khoản, đổi quota, xuất audit, xem dữ liệu nhạy cảm | Thiếu step-up trả 401 `step_up_required` |
 | SEC-ADM-007 | **Audit append-only**: bảng `admin_audit_events` có hash chain (`prev_hash`, `hash`); user DB của ứng dụng chỉ có quyền `INSERT/SELECT`, không `UPDATE/DELETE`; xuất bản sao hằng ngày vào backup | Test: UPDATE bị DB từ chối; xác minh chuỗi hash |
 | SEC-ADM-008 | Mỗi audit event gồm: actor, session, hành động, đối tượng, **lý do bắt buộc**, trạng thái trước/sau, thời điểm, hash IP và user-agent. Không chứa secret hay PII thô | Test schema |
-| SEC-ADM-009 | **Cảnh báo**: email cho Admin khi đăng nhập Admin từ thiết bị mới, khi MFA sai nhiều lần, khi cấp/thu hồi vai trò, khi publish/rollback | Test gửi |
+| SEC-ADM-009 | **Cảnh báo**: email cho Admin khi đăng nhập Admin từ thiết bị mới, khi MFA sai nhiều lần, khi cấp/thu hồi vai trò | Test gửi |
 | SEC-ADM-010 | Khoá tạm sau 5 lần MFA sai (15 phút, tăng dần); không tiết lộ tài khoản có tồn tại hay không | Test |
 | SEC-ADM-011 | **Tối thiểu hoá quyền dữ liệu**: Admin Console không đọc nội dung hội thoại, memory, ảnh của người dùng. Truy cập dữ liệu chỉ qua luồng xuất/xoá do chính người dùng yêu cầu. Truy cập DB trực tiếp (break-glass) là thao tác vận hành, ghi nhật ký bằng CLI | Rà API |
 | SEC-ADM-012 | Admin không thể tự nâng quyền cho chính mình qua API (không có API nào thay đổi vai trò Admin) | Test |
@@ -1218,7 +1219,7 @@ Ranh giới: client (Web/Discord) ↔ Ingress; Runtime ↔ LLM provider; Runtime
 | REL-003 | Idempotency theo `turn_id`: gửi lại cùng lượt không tạo message, memory hay cảm xúc mới |
 | REL-004 | Side effect qua outbox (giữ job queue có lease, retry, dead-letter) |
 | REL-005 | Inference service hoặc reranker lỗi: fallback có metric; truy hồi dense-only được phép nhưng phải gắn cờ degraded |
-| REL-006 | Corpus publish/rollback nguyên tử bằng alias; rollback ≤ 1 thao tác |
+| REL-006 | Đổi phiên bản corpus là một thao tác cấu hình (`KNOWLEDGE_CORPUS_VERSION`); lùi ≤ 1 thao tác |
 | REL-007 | Lưu lượt, cập nhật cảm xúc và ghi outbox trong **một giao dịch**; mỗi thread chỉ chạy một lượt tại một thời điểm; lượt lỗi PHẢI hoàn quota đã trừ |
 
 ## 6.4 Chi phí
@@ -1246,7 +1247,7 @@ Ranh giới: client (Web/Discord) ↔ Ingress; Runtime ↔ LLM provider; Runtime
 
 Đánh giá PHẢI có version evaluator, cỡ mẫu, khoảng tin cậy, và kiểm tra thủ công một phần; không dựa duy nhất vào một LLM judge (giữ tinh thần `v1:NFR-RAG`).
 
-**Cỡ mẫu tối thiểu của golden v2** trước khi dùng làm cổng tự publish: ≥ 100 câu lore một bước, ≥ 50 câu mỗi nhóm còn lại; mỗi câu gắn ảnh chụp nguồn (`source_snapshot`). Nhóm chưa đủ cỡ mẫu chỉ báo cáo, không chặn hay mở cổng. Groundedness và rubric persona (QUAL-001, QUAL-005) có giao thức chấm viết thành văn bản có version trước R2.
+**Cỡ mẫu tối thiểu của golden v2** trước khi dùng làm cổng chặn: ≥ 100 câu lore một bước, ≥ 50 câu mỗi nhóm còn lại; mỗi câu gắn ảnh chụp nguồn (`source_snapshot`). Nhóm chưa đủ cỡ mẫu chỉ báo cáo, không chặn hay mở cổng. Groundedness và rubric persona (QUAL-001, QUAL-005) có giao thức chấm viết thành văn bản có version trước R2.
 
 ## 6.6 Quan sát và vận hành
 
@@ -1781,7 +1782,7 @@ Chính sách: khi đốt quá 50% error budget trong 7 ngày, chủ dự án ưu
 | STD-DATA-004 | Cột chứa dữ liệu cá nhân PHẢI được đánh dấu trong model và nằm trong workflow xoá; thêm cột PII thì cập nhật erasure + test | Test erasure |
 | STD-DATA-005 | Qdrant: collection `<logical>__<corpus_version>` (ví dụ `lore_canon__v20261101`), alias `<logical>__active`; payload có `schema_version`; payload index khai báo trong code; ingestion **không bao giờ** ghi vào alias active | Test + review |
 | STD-DATA-006 | Redis key `chisa:<miền>:<thực thể>:<id>[:<phụ>]`; **mọi key có TTL** trừ khi được ghi nhận rõ; không để PII trong key (băm ID) | Test + review |
-| STD-DATA-007 | Version: `corpus_version` = `vYYYYMMDD[.n]`; `persona.vN`, `prompt.<id>.vN`; `schema_version` số nguyên; ghi id + revision của model embedding | Kiểm khi publish |
+| STD-DATA-007 | Version: `corpus_version` = `vYYYYMMDD[.n]`; `persona.vN`, `prompt.<id>.vN`; `schema_version` số nguyên; ghi id + revision của model embedding | Kiểm khi load |
 | STD-DATA-008 | Không có dữ liệu người dùng thật trong repo, test, fixture | gitleaks + review |
 | STD-DATA-009 | Kho lưu trữ mới PHẢI được thêm vào runbook backup/restore | Review |
 
@@ -1841,7 +1842,7 @@ Chính sách: khi đốt quá 50% error budget trong 7 ngày, chủ dự án ưu
 | Loại thay đổi | Kiểm tra bắt buộc |
 |---|---|
 | Prompt / persona | `test_persona_contract` + rubric persona + golden subset |
-| Truy hồi / ingestion / chunking / model | Golden v2 + ablation so với release active |
+| Truy hồi / ingestion / chunking / model | Golden v2 + ablation so với corpus đang chọn |
 | Công cụ / agent | Eval Agentic subset + test injection gián tiếp + test ngân sách |
 | Auth / RBAC / Admin | Ma trận RBAC + bộ bảo mật Admin |
 | Schema DB | Test migration up/down + `alembic check` + test erasure nếu có PII |
@@ -1880,7 +1881,7 @@ Chính sách: khi đốt quá 50% error budget trong 7 ngày, chủ dự án ưu
 |---|---|---|
 | STD-OPS-001 | Deploy chỉ qua CD từ image có tag; không sửa tay trong container | Quy trình |
 | STD-OPS-002 | Migration chạy như job riêng trước khi rollout app; tương thích ngược với app trước | CD |
-| STD-OPS-003 | Mỗi phát hành có kế hoạch rollback; corpus rollback bằng alias | PR template |
+| STD-OPS-003 | Mỗi phát hành có kế hoạch rollback; corpus lùi bằng `KNOWLEDGE_CORPUS_VERSION` | PR template |
 | STD-OPS-004 | Mẫu compose/env có trong repo (không chứa secret); thay đổi cấu hình được theo dõi | Review |
 | STD-OPS-005 | Mọi container khai báo giới hạn tài nguyên; thay đổi thì cập nhật §3.4 | Script kiểm RAM |
 | STD-OPS-006 | Backup hằng ngày; diễn tập khôi phục hằng tháng | Heartbeat + runbook |
@@ -1941,7 +1942,6 @@ Nguồn: khảo sát toàn bộ 2.395 trang đã crawl ([WuWa_Wiki_Source_Survey
 | `account:read_metadata` | | | | ✓ |
 | `role:chia_con:grant/revoke` | | | | ✓ + step-up |
 | `account:suspend` | | | | ✓ + step-up |
-| `corpus:publish/rollback` | | | | ✓ + step-up |
 | `quota:override` | | | | ✓ + step-up |
 | `audit:read/export` | | | | ✓ (export cần step-up) |
 | `role:admin:grant/revoke` | | | | **chỉ CLI máy chủ** |
