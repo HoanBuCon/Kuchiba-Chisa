@@ -17,7 +17,6 @@ from app.domain.services.guardrails.injection_guard import (
     ContentSource,
     CorpusSafetyDecision,
     CorpusSafetyGate,
-    CorpusSafetyViolationError,
     GuardAction,
     InjectionAssessment,
     InjectionGuard,
@@ -29,7 +28,6 @@ from app.domain.services.guardrails.pii_redaction import PiiRedactionResult, Pii
 __all__ = [
     "CorpusSafetyDecision",
     "CorpusSafetyGate",
-    "CorpusSafetyViolationError",
     "ContentSource",
     "GuardAction",
     "InjectionAssessment",
