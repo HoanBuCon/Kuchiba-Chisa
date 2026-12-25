@@ -309,14 +309,14 @@ async def test_redis_lock_acquisition_failure_is_fail_closed(monkeypatch) -> Non
 # ── Discord workload trust boundary ─────────────────────────────────────
 
 
-def _workload_token(scopes: list[str], subject: str = "discord-subject") -> str:
+def _workload_token(scopes: list[str], subject: str = "3001") -> str:
     now = int(time.time())
     claims = {
         "sub": subject,
         "scopes": scopes,
         "token_use": "workload",
         "source": "discord",
-        "tenant_id": "guild-1",
+        "tenant_id": "1001",
         "channel_id": "channel-1",
         "iss": settings.DISCORD_WORKLOAD_JWT_ISSUER,
         "aud": settings.JWT_AUDIENCE,

@@ -6,6 +6,8 @@ const MAX_V2_IMAGES = 4;
 // Core rejects longer references, so the bot trims them before sending.
 const MAX_REFERENCE_AUTHOR_CHARS = 64;
 const MAX_REFERENCE_CONTENT_CHARS = 500;
+// Guild-wide calls act for no member; Core wants a numeric subject and Discord never issues 0.
+const GUILD_ADMIN_SUBJECT_ID = '0';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const encodeJwtPart = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -262,7 +264,6 @@ export class CoreRagClient {
     guildId,
     channelName,
     guildName,
-    coreUserId,
     username,
     message,
     recentMessages = [],
@@ -286,7 +287,7 @@ export class CoreRagClient {
     }
     const payload = await this.callCore(this.buildUrl('/api/v1/community/chat'), {
       method: 'POST',
-      subjectId: coreUserId,
+      subjectId: discordUserId,
       tenantId: guildId,
       channelId,
       displayName: username,
@@ -417,7 +418,7 @@ export class CoreRagClient {
       all: ['community:clear:any', 'chat:clear:any'],
     }[mode];
     if (!scopes) throw new Error(`Unsupported guild clear mode: ${mode}`);
-    return { subjectId: 'discord-guild-admin', tenantId: guildId, scopes };
+    return { subjectId: GUILD_ADMIN_SUBJECT_ID, tenantId: guildId, scopes };
   }
 
   // Core queues the erasure as a durable job (or returns the one already running) and answers 202 at once.
@@ -480,7 +481,7 @@ export class CoreRagClient {
     if (coreUserId) queryParams += `&user_id=${encodeURIComponent(coreUserId)}`;
     return this.callCore(this.buildUrl(`/api/v1/community/clear/${encodeURIComponent(guildId)}?${queryParams}`), {
       method: 'DELETE',
-      subjectId: coreUserId ?? 'discord-guild-admin',
+      subjectId: discordUserId ?? GUILD_ADMIN_SUBJECT_ID,
       tenantId: guildId,
       channelId: channelId ?? null,
       scopes: [scope === 'all' ? 'community:clear:any' : 'community:clear:self'],

@@ -116,7 +116,7 @@ async def test_anonymous_session_rejects_invalid_or_workload_credential(
         headers={
             "Authorization": (
                 "Bearer "
-                f"{_token(subject_id='worker', scopes=['chat:write'], token_use='workload')}"
+                f"{_token(subject_id='3001', scopes=['chat:write'], token_use='workload')}"
             )
         },
     )
@@ -436,7 +436,7 @@ async def test_anonymous_session_minting_has_bounded_pre_auth_fallback(
 def _workload_token(*, issued_offset: int, lifetime: int) -> str:
     now = int(time.time()) + issued_offset
     claims = {
-        "sub": "discord-user-1",
+        "sub": "3001",
         "scopes": ["chat:write"],
         "token_use": "workload",
         "source": "discord",

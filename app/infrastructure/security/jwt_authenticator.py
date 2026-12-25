@@ -18,7 +18,7 @@ from app.domain.value_objects.principal import PrincipalAuthentication, Principa
 # The bot mints 120 s tokens; the margin keeps a leaked secret from forging long-lived ones.
 WORKLOAD_MAX_LIFETIME_SECONDS = 300
 WORKLOAD_CLOCK_SKEW_SECONDS = 60
-# The claim becomes part of a storage key, so it may only be a snowflake-shaped id.
+# Workload id claims become part of a storage key, so they may only be snowflake-shaped.
 DISCORD_ID_PATTERN = re.compile(r"[0-9]{1,20}")
 
 
@@ -172,8 +172,8 @@ class JwtAuthenticator(IAccountTokenIssuer):
         scopes = JwtAuthenticator._scopes(claims.get("scopes"))
         if not scopes:
             raise AuthenticationError("credential scopes are missing")
-        if token_use == "workload" and not scopes <= JwtAuthenticator._WORKLOAD_ALLOWED_SCOPES:
-            raise AuthenticationError("workload credential carries a scope it may not hold")
+        if token_use == "workload":
+            JwtAuthenticator._require_workload_claims(claims, scopes)
 
         tenant_id = JwtAuthenticator._optional_string(claims.get("tenant_id"))
         channel_id = JwtAuthenticator._optional_string(claims.get("channel_id"))
@@ -194,6 +194,22 @@ class JwtAuthenticator(IAccountTokenIssuer):
         )
 
     @staticmethod
+    def _require_workload_claims(claims: dict[str, Any], scopes: set[str]) -> None:
+        """The bot signs its own tokens, so Core limits their authority and ids (IAM-009)."""
+        if not scopes <= JwtAuthenticator._WORKLOAD_ALLOWED_SCOPES:
+            raise AuthenticationError("workload credential carries a scope it may not hold")
+        JwtAuthenticator._discord_id(claims.get("sub"), "subject")
+        # A direct message has no tenant.
+        if claims.get("tenant_id") is not None:
+            JwtAuthenticator._discord_id(claims["tenant_id"], "tenant")
+
+    @staticmethod
+    def _discord_id(value: object, claim: str) -> str:
+        if not isinstance(value, str) or not DISCORD_ID_PATTERN.fullmatch(value):
+            raise AuthenticationError(f"credential {claim} is invalid")
+        return value
+
+    @staticmethod
     def _memory_scope(claims: dict[str, Any], token_use: str, tenant_id: str | None) -> str | None:
         """Only the bot, inside a guild, may narrow the memory owner to one channel."""
         value = claims.get("memory_scope")
@@ -201,9 +217,7 @@ class JwtAuthenticator(IAccountTokenIssuer):
             return None
         if token_use != "workload" or tenant_id is None:
             raise AuthenticationError("credential may not carry a memory scope")
-        if not isinstance(value, str) or not DISCORD_ID_PATTERN.fullmatch(value):
-            raise AuthenticationError("credential memory scope is invalid")
-        return value
+        return JwtAuthenticator._discord_id(value, "memory scope")
 
     @staticmethod
     def _authentication(
