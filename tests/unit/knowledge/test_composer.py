@@ -2,7 +2,7 @@
 
 from uuid import uuid4
 
-from app.application.chat_turns import _with_web_sources
+from app.application.turns.answers import with_web_sources
 from app.config.settings import settings
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMPurpose, LLMResponse
@@ -169,7 +169,7 @@ async def test_a_markerless_answer_leaves_web_cards_to_the_application() -> None
     )
 
     assert [c.source_kind for c in result.citations] == ["canon"]
-    shown = _with_web_sources(result, [FORUM], structured=True)
+    shown = with_web_sources(result, [FORUM], structured=True)
     assert [(c.index, c.source_kind) for c in shown.citations] == [(1, "canon"), (2, "web")]
 
 

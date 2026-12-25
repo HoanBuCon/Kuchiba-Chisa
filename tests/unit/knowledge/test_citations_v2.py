@@ -9,7 +9,8 @@ from typing import Any, cast
 
 import pytest
 
-from app.application.chat_turns import STATUS_BOUNDARY_REFUSED, _with_web_sources
+from app.application.chat_turns import STATUS_BOUNDARY_REFUSED
+from app.application.turns.answers import with_web_sources
 from app.domain.interfaces.web_search import WebSearchHit
 from app.domain.models.evidence import (
     Evidence,
@@ -123,7 +124,7 @@ SOURCES = (
 
 
 def test_structured_web_sources_continue_the_numbering_and_leave_the_text_alone() -> None:
-    result = _with_web_sources(_answer(), SOURCES, structured=True)
+    result = with_web_sources(_answer(), SOURCES, structured=True)
 
     assert result.text == "Câu trả lời [1]."
     assert WEB_SOURCES_LEAD not in result.text
@@ -141,7 +142,7 @@ def test_a_web_source_the_answer_cited_keeps_its_number_and_is_not_listed_twice(
     cited = web_citation(SOURCES[1], 2)
     answer = replace(_answer(), citations=(*_answer().citations, cited))
 
-    result = _with_web_sources(answer, SOURCES, structured=True)
+    result = with_web_sources(answer, SOURCES, structured=True)
 
     assert [(c.index, c.tier) for c in result.citations] == [
         (1, None),
@@ -151,7 +152,7 @@ def test_a_web_source_the_answer_cited_keeps_its_number_and_is_not_listed_twice(
 
 
 def test_web_sources_keep_the_text_block_without_the_flag() -> None:
-    result = _with_web_sources(_answer(), SOURCES)
+    result = with_web_sources(_answer(), SOURCES)
 
     assert WEB_SOURCES_LEAD in result.text
     assert len(result.citations) == 1
@@ -161,7 +162,7 @@ def test_web_sources_keep_the_text_block_without_the_flag() -> None:
     "answer", [_answer(abstained=True), _answer(status=STATUS_BOUNDARY_REFUSED)]
 )
 def test_no_web_citations_for_abstained_or_refused_answers(answer: ComposedAnswer) -> None:
-    assert _with_web_sources(answer, SOURCES, structured=True) == answer
+    assert with_web_sources(answer, SOURCES, structured=True) == answer
 
 
 class Search:
@@ -257,7 +258,7 @@ def test_only_entity_collection_sources_get_an_image() -> None:
     )
     cited = tuple(CitationSnapshot(e.evidence_id, "t", "wiki", None, "q") for e in (entity, canon))
 
-    result = service._with_citation_images(ComposedAnswer("x", False, cited), found)
+    result = service._illustrator.with_citation_images(ComposedAnswer("x", False, cited), found)
 
     assert [c.image for c in result.citations] == [{"url": "/api/v2/images/Chisa"}, None]
     assert images.asked == ["Chisa"]
