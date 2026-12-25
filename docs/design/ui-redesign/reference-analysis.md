@@ -1,0 +1,250 @@
+# Phân tích website tham chiếu: Arknights: Endfield
+
+Ngày: 2026-12-26. Người viết: agent thiết kế (Opus), giai đoạn 1 của đợt làm lại giao diện web.
+Đối tượng: https://endfield.gryphline.com (bản tiếng Việt và en-us).
+
+Tài liệu này mô tả **cách website vận hành**, để học ngôn ngữ thiết kế. Nó không phải bản vẽ để sao chép. Mọi asset
+của Gryphline/Hypergryph (logo, artwork, ảnh nhân vật, model 3D, font độc quyền, âm thanh, mã nguồn) chỉ được quan sát,
+không được đưa vào repo. Vì vậy tài liệu **không nhúng ảnh chụp**: các tham chiếu khung hình trỏ tới bộ khung trích từ
+video khảo sát của Sếp, lưu ngoài repo.
+
+## 0. Nguồn và cách khảo sát
+
+| Nguồn | Nội dung | Cách dùng |
+|---|---|---|
+| Video khảo sát của Sếp | 2560×1440, 124 giây, cuộn hết trang chủ bản tiếng Việt | Trích khung, xem toàn bộ |
+| `every2s/t_001…t_062` | 1 khung mỗi 2 giây | Bố cục từng khu |
+| `scenes/s_001…s_035` | Khung đổi cảnh | Ranh giới các khu |
+| `motion/m_001…m_063` | Lưới 4×2, 8 khung cách 0,25 giây, mỗi tấm phủ 2 giây | Suy ra chuyển động và easing |
+| Trình duyệt tích hợp | Mở trực tiếp trang, desktop 1024×768 và mobile 375×812 | Đọc DOM, CSS, tài nguyên đã tải, kiểm script |
+
+Không đăng nhập, không bấm "OK" ở banner cookie (banner chỉ có một nút đồng ý, nên để nguyên), không tải file nào.
+
+Ký hiệu trong tài liệu: `t_006` là khung 2 giây thứ 6 (khoảng giây 10–12); `m_017` là tấm chuyển động thứ 17 (giây 32–34).
+
+## 1. Cấu trúc trang và mô hình điều hướng
+
+Trang chủ là **một trang dài duy nhất** (Next.js App Router, `/[lang]`), chia thành các khu có `id` để neo:
+`#home`, `#operator`, `#lore`, `#information`, `#calendar`, `#gameplay`, `#aic`, `#notice`, rồi footer.
+
+| Khu | Nền | Nội dung | Khung |
+|---|---|---|---|
+| `#home` | Artwork sự kiện tràn màn hình | Logo sự kiện, khối "Tải xuống" (store, PS5, nhãn 18+) góc dưới phải | `t_001`, `t_004` |
+| `#operator` (Cán viên) | Trắng, khối vàng lớn | Chân dung nhân vật, tên trong ngoặc `[ Kay ]`, cặp nhãn–giá trị (Phe, Chủng tộc, CV), trích dẫn, mô tả; cột avatar dọc để chọn | `t_006`–`t_020` |
+| `#lore` (Truyền sử) | Xanh than tối, vệt phát sáng mờ góc trên phải | Model 3D dạng đám mây điểm trong vòng tròn HUD, tên lớn, carousel 6 mục có bộ đếm `1/6` | `t_021`–`t_037` |
+| `#information` (Truyền thông) | Đen, ảnh video nền | Carousel video, bộ đếm, nút "Thêm video", modal YouTube | `t_038`–`t_046` |
+| `#calendar` | Banner cam của sự kiện | Dòng thời gian bản cập nhật dạng Gantt | `t_047`, `m_046`–`m_048` |
+| `#gameplay`, `#aic` | Trắng | Chữ `// ENDFIELD` khổng lồ chạy ngang, ảnh lớn có nhãn dọc, carousel ảnh | `t_048`–`t_053` |
+| `#notice` (Tin tức) | Trắng, dải vàng dọc | Carousel tin, nút "Thông tin khác" | `t_054`–`t_059` |
+| Footer | Gần đen | Chọn ngôn ngữ (dropdown), logo, pháp lý, nhãn tuổi | `t_056`, `t_057` |
+
+**Điều hướng:**
+
+- **Thanh rail dọc bên trái** (khoảng 28 px ở 1280 px rộng), cố định suốt trang: logo, 7 icon khu, rồi nhóm tiện ích
+  (tài khoản, nạp, người tạo, âm thanh) ở đáy. Icon khu hiện tại được tô đậm.
+- Rê chuột vào rail thì nó **mở rộng thành ngăn kéo có nhãn chữ** (`m_002`, `m_061`, `t_058`–`t_061`), không đẩy nội dung.
+- Bấm một mục: trang **nhảy cuộn** tới khu đó và hash URL đổi (`#lore`).
+- Mobile (375 px): rail biến mất, thay bằng **thanh trên cùng** gồm logo, nút âm thanh, nút "Go to Game" và nút menu.
+- Không có scroll-snap (`scroll-snap-type: none`). Phần cuộn nằm trong một `contentWrapper` riêng, không phải `body`.
+
+**Bài học cho Chisa:** rail icon mở rộng khi rê chuột là cách tốt để giữ chỗ cho nội dung chính mà vẫn có nhãn khi cần.
+Ta dùng ý này cho danh sách cuộc trò chuyện trên desktop hẹp, nhưng **phải có nhãn khi dùng bàn phím** và không phụ
+thuộc hover (mobile không có hover).
+
+## 2. Lưới và bố cục
+
+- **Đơn vị rem co giãn theo viewport.** `html { font-size }` là 6,4 px ở viewport 1024 px (1024/160) và 5,56 px ở
+  375 px dọc. Mọi kích thước viết bằng rem, nên **toàn trang co giãn tỉ lệ như một poster**. Media query chủ yếu theo
+  `orientation` (363 quy tắc portrait, 116 landscape) chứ không theo breakpoint rộng.
+- Bố cục desktop dựa trên **bất đối xứng**: khối chữ trái khoảng 35–40 % rộng, hình ảnh/3D chiếm phần còn lại và tràn
+  mép phải (`t_006`, `t_022`).
+- Chữ nền khổng lồ (`ENDFIELD` xám rất nhạt ở khu Cán viên, `// ENDFIELD` đen ở Gameplay) đóng vai trò **lớp cấu trúc**,
+  nằm dưới nhân vật và trên nền.
+- Khối màu đặc hình chữ nhật (khối vàng) đặt lệch lưới, cắt qua chữ nền, tạo chiều sâu bằng phẳng.
+- Nhãn dọc xoay 90° (`GAMEPLAY`, `AIC`, `ENDFIELD`) gắn ở cạnh ảnh như gáy sách.
+
+**Bài học cho Chisa:** bố cục bất đối xứng và khối màu phẳng là học được. Rem co giãn theo viewport **không hợp với app
+chat**: người dùng cần chữ đọc ổn định và zoom 200 % phải hoạt động (WCAG 1.4.4). Ta dùng rem cố định theo cỡ chữ người
+dùng và lưới cột.
+
+## 3. Hệ chữ
+
+Font đã tải (đọc từ `document.fonts` và tài nguyên):
+
+| Font | Vai trò quan sát | Bản quyền |
+|---|---|---|
+| Novecento Sans Wide (Medium, DemiBold, Bold) | Tiêu đề rộng, tên khu, `DIJIANG` | Thương mại (Synthview), không dùng |
+| Gilroy (Light, Medium, ExtraBold) | Thân bài, nhãn | Thương mại (Radomir Tinkov), không dùng |
+| Space Grotesk | Số, nhãn kỹ thuật | OFL, nhưng là dấu hiệu nhận dạng của trang này, ta tránh |
+| HarmonyOS Sans (4 độ đậm) | Tiếng Việt/CJK fallback | Giấy phép Huawei, không dùng |
+
+Quan sát:
+
+- **Hai giọng chữ rõ rệt:** một sans rộng, đậm, giãn chữ cho tiêu đề; một sans hình học nhẹ cho thân.
+- Tên trong ngoặc vuông `[ Camille ]`, mã nhỏ kiểu `REC`, `1/6` cạnh carousel.
+- Novecento không có dấu tiếng Việt, nên chữ Việt rơi về HarmonyOS: dấu và chữ tiêu đề lệch nhau (`t_021`,
+  "TRUYỀN SỬ"). Đây là **lỗi của trang tham chiếu mà Chisa phải tránh**: font của ta phải có đủ dấu chồng.
+
+## 4. Hệ màu
+
+Màu đếm được từ CSS của trang (số lần xuất hiện trong quy tắc):
+
+| Màu | Số lần | Vai trò |
+|---|---|---|
+| `rgb(25,25,25)` | 82 | Mực chính |
+| `rgb(255,255,255)` | 69 | Nền sáng |
+| `rgb(255,250,0)` (#FFFA00) | 42 | Màu nhận diện: khối vàng, thanh tiến độ, nút carousel đang chọn |
+| Thang xám D9, 99, E5, F2, B3, CC, 33… | > 100 | Bề mặt và đường kẻ |
+| `rgb(255,240,0)` | 4 | Biến thể vàng |
+
+- Trang **luân phiên sáng/tối theo khu**: Cán viên trắng, Truyền sử xanh than, Truyền thông đen, Gameplay trắng.
+  Chuyển khu vì vậy cũng là chuyển "không khí".
+- Một màu nhận diện duy nhất (vàng chanh) và gần như không có màu khác ngoài artwork.
+- Một **thanh màu nhỏ nhiều sắc** (`color-bar.png`: hồng, xanh ngọc, vàng) dùng như dấu nhận dạng dưới tên nhân vật.
+
+**Bài học cho Chisa:** luân phiên sáng/tối theo vai trò màn hình là học được. Vàng chanh trên trắng/đen là **chữ ký của
+Endfield**; dùng lại sẽ thành bản sao. Theo hướng dẫn chống slop, cặp "nền tối + một màu chói" chỉ hợp lệ khi màu mang
+nghĩa. Chisa cần một màu riêng có lý do riêng (xem `spec.md` mục 2).
+
+## 5. Icon và nhãn kỹ thuật (HUD)
+
+- Icon rail: nét đơn, đặc, cỡ nhỏ, cùng lưới.
+- **Vòng tròn HUD** quanh model 3D (`t_022`–`t_037`): một vòng mảnh, hai cung dày xoay chậm, vạch chia độ như mặt
+  đồng hồ. Vòng là ảnh `ring.png` cộng phần xoay bằng CSS.
+- **Bộ đếm carousel** `1/6`, `01/010 LAST`, `NEXT 02/010`: nhãn kỹ thuật mang thông tin thật (vị trí).
+- **Cặp khoá–giá trị** dạng chip đen chữ trắng: `Phe | Rhodes Island`, `Chủng tộc | Perro`.
+- Nhãn khu dạng hai tầng: chữ nhỏ tiếng Anh `LORE` trên chữ lớn tiếng Việt `TRUYỀN SỬ`, kèm một icon vuông.
+- Dải "tape" vàng chéo kiểu băng cảnh báo công trường ở chân khu Cán viên (`t_006`, `ARKNIGHTS: ENDFIELD / LORE`).
+
+**Bài học cho Chisa:** HUD ở đây phần lớn **mang dữ liệu** (vị trí, phân loại). Đó là ranh giới ta giữ: mã kỹ thuật
+chỉ xuất hiện khi chứa dữ liệu thật của Chisa (bậc nguồn, số bước truy xuất, thời gian, chỉ số cảm xúc).
+
+## 6. 3D / WebGL
+
+### 6.1 Ở đâu
+
+Chỉ **một canvas WebGL2** trên toàn trang, nằm trong `#lore` (`__03-Lore_canvasContainer`). Kích thước bộ đệm 1801×1080
+ở desktop, khung hiển thị vuông 375×375 ở mobile (bộ đệm 937×1080). Các khu khác không có WebGL: nhân vật là ảnh PNG
+nền trong suốt cộng video, hiệu ứng là CSS, Lottie và video.
+
+### 6.2 Kỹ thuật (suy luận từ tài nguyên và script đã tải)
+
+- **Thư viện:** three.js, nạp lười trong các chunk riêng (`89e1c093…js` 208 kB và `a8f12803…js` 314 kB chưa nén, có
+  `THREE`, `ShaderMaterial`, `Points`, `gl_PointSize`). Không thấy react-three-fiber.
+- **Dữ liệu model:** không dùng glTF. Mỗi model là một tệp nhị phân riêng: `spaceship.bin` 676 kB, `factory.bin` 531 kB,
+  `anchor.bin` 88 kB… Đây gần như chắc chắn là **mảng toạ độ điểm đã lấy mẫu sẵn** (Float32/Int16), nạp bằng `fetch`
+  khi khu Truyền sử sắp vào màn hình.
+- **Kết xuất:** `THREE.Points` với `ShaderMaterial` tự viết. Điểm trắng, cỡ nhỏ, một số điểm vàng rải rác (cùng màu
+  nhận diện), cộng các **vệt dọc dài** như mưa ánh sáng.
+- **Chuyển giữa hai model** (`m_023`, `m_026`, `m_029`, `m_034`, `m_036`): điểm của model cũ rơi/tan xuống đáy, rồi
+  các điểm của model mới **rơi từ trên xuống thành vệt dọc** và hội tụ vào hình. Đây là nội suy vị trí trên GPU giữa hai
+  bộ toạ độ, có độ trễ khác nhau cho từng điểm (theo chiều cao), và vệt dọc là điểm bị kéo dài theo vận tốc. Thời gian
+  khoảng 1,5–2 giây.
+- **Khi đứng yên:** model xoay chậm quanh trục đứng (quỹ đạo camera), khoảng 20–30 giây một vòng (`m_024`, `m_027`).
+- **Liên kết cuộn:** khi cuộn qua khu (`m_021`, `m_022`, `m_037`), canvas cố định trong khung, góc camera đổi theo
+  vị trí cuộn.
+- Nền: gradient xanh than cộng ảnh `points-bg.png` (lưới điểm mịn) và một vệt sáng đa sắc mờ góc trên phải.
+
+### 6.3 Mobile
+
+Cùng canvas, khung vuông trên đầu, chữ xếp dưới. Hiệu năng giữ bằng cách giảm kích thước khung.
+
+**Bài học cho Chisa:**
+
+- Một canvas, một chỗ, có lý do. Không rải 3D khắp nơi.
+- **Lấy mẫu điểm offline** (mesh → tệp `.bin` toạ độ) giúp runtime không cần trình nạp glTF và có thể dùng WebGL2 thuần
+  hoặc một thư viện rất nhỏ.
+- Đám mây điểm là cách rẻ trên GPU yếu (một draw call) và có thể làm thủ tục (procedural) mà không cần model.
+- **Không** sao chép: hiệu ứng "mưa điểm rơi rồi hội tụ" là chữ ký của trang này. Chisa dùng một hành vi chuyển động
+  riêng, gắn với ý niệm "sợi chỉ" (xem `spec.md` mục 7).
+
+## 7. Ngôn ngữ chuyển động
+
+### 7.1 Số liệu từ CSS
+
+| Thời lượng | Số lần | | Easing | Số lần |
+|---|---|---|---|---|
+| 0,3 s | 97 | | `ease-in-out` | 32 |
+| 0,2 s | 59 | | `ease-out` | 20 |
+| 0,4 s | 8 | | `linear` | 11 |
+| 1 s, 1,4–2 s | 11 | | `cubic-bezier(1, 0, 0.7, 1)` | 2 |
+
+Phần lớn tương tác nhỏ (hover, đổi trạng thái) là 0,2–0,3 s. Các chuyển cảnh lớn (khối màu, 3D) dài 1–2 s và có vẻ chạy
+bằng JS (framer-motion, Lottie, `requestAnimationFrame`). `cubic-bezier(1,0,0.7,1)` là đường "nén rồi bung", dùng cho
+khối màu quét.
+
+### 7.2 Mẫu chuyển động quan sát được
+
+| Mẫu | Mô tả | Khung |
+|---|---|---|
+| **Quét khối màu** | Một khối vàng đặc quét ngang lấp kín màn hình, rồi rút đi để lộ nội dung (sau loader); khi đổi nhân vật, khối vàng nhỏ "chớp" lại vị trí | `m_002`–`m_003`, `m_005` |
+| **Đổi nhân vật** | Chữ cũ mờ dần cùng một vệt nhiễu ngang; ảnh nhân vật mới hiện bằng opacity + phóng nhẹ; một số nhân vật có video intro (dơi bay, cánh mở) trước khi đứng yên | `m_006`–`m_018` |
+| **Carousel ảnh "ngưỡng vàng"** | Ảnh mới hiện ra trước dưới dạng **ảnh 1-bit vàng/đen** (posterize), rồi màu thật quét vào từ trái | `m_052`, `m_053` |
+| **Carousel video** | Ảnh nền mờ về đen, rồi hiện ảnh mới có tách kênh RGB nhẹ (chromatic aberration) | `m_038`–`m_042` |
+| **Đổi model 3D** | Điểm rơi thành vệt rồi hội tụ; chữ tên cũ mờ, tên mới hiện | `m_023`–`m_036` |
+| **Vòng HUD** | Hai cung dày xoay liên tục, chậm | `t_022`–`t_037` |
+| **Dải chữ khổng lồ** | `// ENDFIELD` chạy ngang theo cuộn (parallax ngang) | `m_048`–`m_050` |
+| **Thanh vàng dọc** | Ở khu Tin tức, dải vàng mọc từ dưới lên khi khu vào màn hình | `m_053` |
+| **Rail mở rộng** | Ngăn kéo trượt ra khi rê chuột, khoảng 0,3 s | `m_002`, `m_061` |
+| **Modal video** | Lớp phủ mờ, khung đen hiện tức thì, nút đóng vàng | `m_043`–`m_045` |
+
+### 7.3 Nhận xét
+
+- Trang có **nhiều** chuyển động tự chạy (vòng xoay, nhân vật thở, 3D xoay, dải chữ). Với trang marketing của game thì
+  hợp; với app chat dùng hằng ngày thì gây mệt và vi phạm hướng dẫn chống slop (M3, A1).
+- Chuyển động có **chủ đề chung**: khối phẳng cắt nhanh, ngưỡng màu, vệt quét. Nó nhất quán vì dùng ít mẫu, lặp lại.
+- Kiểm `prefers-reduced-motion`: chỉ thấy **một** truy vấn trong chunk JS (`5578-…js`). Phần lớn hiệu ứng không tôn
+  trọng tuỳ chọn này. Chisa phải làm tốt hơn.
+
+## 8. Loader và chuỗi mở đầu
+
+`m_002`–`m_004`, khoảng 3–4 giây:
+
+1. Màn đen (xám rất đậm), logo nhỏ ở giữa, dòng tagline nhỏ bên dưới.
+2. **Thanh tiến độ dọc** màu vàng chạy dọc mép trái, kèm **số phần trăm** lớn dần (4 % → 38 % → 68 % → 97 % → 100 %).
+   Phần trăm có vẻ gắn với tài nguyên đã tải thật.
+3. Ở 100 %: khối vàng quét từ trái sang, phủ kín màn hình (khoảng 0,5 s).
+4. Khối vàng rút đi kèm hiệu ứng nhoè, lộ artwork hero (khoảng 0,5 s).
+5. Nhạc nền (`bgm.mp3`, 2,8 MB) được nạp nhưng chỉ phát khi người dùng bật.
+
+**Bài học cho Chisa:** loader có số phần trăm thật là FUI có nghĩa. Nhưng app chat **không được bắt người dùng chờ
+3–4 giây**. Chisa chỉ có một "khoảnh khắc mở đầu" ngắn (≤ 900 ms tổng, không chặn tương tác) ở lần vào đầu tiên của
+phiên, và bỏ hẳn khi `prefers-reduced-motion`.
+
+## 9. Responsive
+
+- Desktop: rail trái + nội dung bất đối xứng. Ngang hẹp (≤ 1440, ≤ 1024, ≤ 480 px hoặc cao ≤ 769/480/380 px) có các
+  bậc thu nhỏ.
+- Mobile dọc: thanh trên, menu hamburger, khu xếp một cột, canvas 3D vuông, ảnh nhân vật cắt khung hẹp.
+- `(any-hover: hover)` (26 quy tắc) tách hiệu ứng hover khỏi thiết bị cảm ứng. Đây là chi tiết đáng học.
+- `(scripting: none)` có quy tắc riêng: trang có phương án khi tắt JS (ít nhất cho phần chữ).
+
+## 10. Mẹo hiệu năng quan sát được và chi phí thật
+
+| Quan sát | Đánh giá |
+|---|---|
+| three.js tách chunk, chỉ nạp khi gần khu Truyền sử | Tốt, học |
+| Model là `.bin` điểm, 88–676 kB, `fetch` khi cần | Tốt, học |
+| Một canvas duy nhất, khung nhỏ trên mobile | Tốt, học |
+| `(any-hover: hover)` cho hover | Tốt, học |
+| Ảnh lớn: nhiều PNG 1–2 MB, một JPG nền 4,9 MB, `kv_v1d7.jpg` 4,96 MB | Nặng |
+| Tổng tải khi cuộn tới khu Truyền sử: **167 request, khoảng 44 MB** | Quá nặng cho Chisa |
+| `layout-…js` 1,24 MB chưa nén | Quá nặng |
+| Nhạc nền 2,8 MB nạp sớm | Không cần cho Chisa |
+| SDK tài khoản và analytics bên thứ ba nạp ở mọi trang | Không áp dụng (Chisa tự host, không analytics bên thứ ba) |
+
+**Kết luận cho Chisa:** học cách tổ chức (tách chunk 3D, dữ liệu điểm nhị phân, một canvas, hover có điều kiện), không
+học khối lượng. App của ta chạy trên VPS 4 vCPU và phục vụ máy yếu; ngân sách nằm ở `tech.md` mục 3.
+
+## 11. Tóm tắt: học gì, tránh gì
+
+| Học (cấu trúc) | Tránh (chữ ký hoặc chi phí) |
+|---|---|
+| Rail icon mở rộng có nhãn | Vàng chanh #FFFA00 và cặp vàng/đen |
+| Luân phiên bề mặt sáng/tối theo vai trò | Chữ nền khổng lồ tên thương hiệu |
+| Nhãn kỹ thuật mang dữ liệu thật (bộ đếm, khoá–giá trị) | Ngoặc `[ Tên ]` và `//` làm trang trí |
+| Một canvas 3D, dữ liệu điểm offline, nạp lười | Hiệu ứng "mưa điểm rơi rồi hội tụ" |
+| Hover chỉ khi `any-hover` | Loader 3–4 giây, nhạc nền |
+| Chuyển cảnh bằng khối phẳng cắt nhanh, ít mẫu lặp lại | Vòng HUD xoay vô hạn, nhân vật "thở" liên tục |
+| Hai giọng chữ tương phản rõ | Font thiếu dấu tiếng Việt |
+| | Ảnh 1–5 MB, 44 MB một lượt xem |

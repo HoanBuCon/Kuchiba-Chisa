@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chisa: prototype màn chat (giai đoạn 1)</title>
+<!-- Prototype only: the real build self-hosts these OFL fonts via @fontsource (tech.md 2.7). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600&family=Chakra+Petch:wght@600&display=swap&subset=vietnamese" rel="stylesheet">
+<style>
+@layer reset, tokens, base, components;
+
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; margin: 0; }
+  button, input, textarea { font: inherit; color: inherit; }
+  ul, ol { list-style: none; padding: 0; }
+}
+
+@layer tokens {
+  :root {
+    --surface-0: #E6E8E6; --surface-1: #F5F6F4; --surface-2: #D8DCDA;
+    --ink: #16191C; --ink-muted: #4A5258; --line: #6E777E; --line-subtle: #C3C8C6;
+    --thread: #B0102C; --on-thread: #FFFFFF; --thread-tint: #F3D9DD;
+    --ok: #19664C; --warn: #7A5200; --focus: #16191C;
+    --font-display: "Chakra Petch", system-ui, sans-serif;
+    --font-body: "Be Vietnam Pro", system-ui, sans-serif;
+    --text-xs: 0.75rem; --lh-xs: 1rem;
+    --text-sm: 0.875rem; --lh-sm: 1.375rem;
+    --text-md: 1rem; --lh-md: 1.625rem;
+    --text-lg: 1.25rem; --lh-lg: 1.875rem;
+    --space-1: .25rem; --space-2: .5rem; --space-3: .75rem; --space-4: 1rem;
+    --space-5: 1.5rem; --space-6: 2rem; --space-7: 3rem;
+    --radius-control: 2px; --chamfer-sm: 8px; --chamfer-lg: 12px;
+    --elev-1: 0 1px 0 rgb(22 25 28 / .12);
+    --dur-1: 100ms; --dur-2: 200ms; --dur-3: 320ms;
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-cut: cubic-bezier(.9,0,.3,1);
+  }
+  [data-theme="dark"] {
+    --surface-0: #1B2026; --surface-1: #242B33; --surface-2: #141920;
+    --ink: #E8ECEA; --ink-muted: #A2ACB4; --line: #6F7B86; --line-subtle: #323B45;
+    --thread: #FF5A6E; --on-thread: #1B0A0E; --thread-tint: #3A1F27;
+    --ok: #52C9A0; --warn: #E6B04A; --focus: #E8ECEA;
+    --elev-1: 0 1px 0 rgb(0 0 0 / .4);
+  }
+}
+
+@layer base {
+  html { font-family: var(--font-body); font-size: 100%; color: var(--ink); background: var(--surface-0); }
+  body { min-block-size: 100dvh; font-size: var(--text-md); line-height: var(--lh-md); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .u-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .u-num { font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0ms !important; animation: none !important; } }
+}
+
+@layer components {
+  .skip { position: absolute; inset-inline-start: var(--space-4); inset-block-start: -100px; background: var(--ink); color: var(--surface-1); padding: var(--space-2) var(--space-3); }
+  .skip:focus { inset-block-start: var(--space-2); }
+
+  .shell { display: grid; grid-template-columns: 288px minmax(0, 1fr) 320px; block-size: 100dvh; }
+
+  /* conversation list */
+  .list { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-5) var(--space-4); border-inline-end: 1px solid var(--line-subtle); }
+  .wordmark { font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); line-height: var(--lh-lg); letter-spacing: .01em; display: flex; align-items: center; gap: var(--space-3); }
+  .wordmark img, .avatar { inline-size: 32px; block-size: 32px; border-radius: 50%; background: var(--surface-2); flex: none; }
+  .btn { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: 40px; padding: 0 var(--space-4); border-radius: var(--radius-control); border: 1px solid var(--line); background: transparent; cursor: pointer; font-size: var(--text-sm); font-weight: 600; transition: background var(--dur-1) var(--ease-out); }
+  @media (any-hover: hover) { .btn:hover { background: var(--surface-2); } }
+  .btn--primary { background: var(--thread); border-color: var(--thread); color: var(--on-thread); }
+  .list h2 { font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--ink-muted); }
+  .conv { display: flex; flex-direction: column; gap: var(--space-1); }
+  .conv li { display: grid; grid-template-columns: 1fr auto; align-items: center; position: relative; }
+  .conv .open { text-align: start; padding: var(--space-2) var(--space-3); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; font-size: var(--text-sm); line-height: var(--lh-sm); }
+  .conv .open small { display: block; color: var(--ink-muted); font-size: var(--text-xs); line-height: var(--lh-xs); }
+  .conv [aria-current="true"] .open { background: var(--surface-1); font-weight: 600; }
+  .conv [aria-current="true"]::before { content: ""; position: absolute; inset-block: 6px; inset-inline-start: calc(-1 * var(--space-4)); inline-size: 2px; background: var(--thread); }
+  .icon-btn { inline-size: 32px; block-size: 32px; display: grid; place-items: center; border: 0; background: none; border-radius: var(--radius-control); color: var(--ink-muted); cursor: pointer; }
+  @media (any-hover: hover) { .icon-btn:hover { background: var(--surface-2); color: var(--ink); } }
+  .list footer { margin-block-start: auto; display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); }
+  .list footer a { color: var(--ink); }
+
+  /* chat column */
+  .chat { display: grid; grid-template-rows: auto 1fr auto; min-block-size: 0; }
+  .chat header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-block-end: 1px solid var(--line-subtle); }
+  .chat h1 { font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); line-height: var(--lh-lg); }
+  .chat header .meta { margin-inline-start: auto; font-size: var(--text-xs); color: var(--ink-muted); }
+
+  .log { overflow-y: auto; padding: var(--space-6) var(--space-6) var(--space-7); }
+  .turns { position: relative; max-inline-size: 760px; padding-inline-start: 40px; display: flex; flex-direction: column; gap: var(--space-6); }
+  /* the signal thread */
+  .turns::before { content: ""; position: absolute; inset-block: 0 var(--space-7); inset-inline-start: 11px; inline-size: 2px; background: var(--thread); }
+  .turns .live-tail { position: absolute; inset-inline-start: 11px; inline-size: 2px; block-size: 48px; inset-block-end: 0; background: linear-gradient(var(--thread), transparent); }
+
+  .msg-user { align-self: flex-end; max-inline-size: 68ch; background: var(--surface-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); }
+
+  .turn { position: relative; display: flex; flex-direction: column; gap: var(--space-2); }
+  .stitch { position: absolute; inset-inline-start: -36px; inset-block-start: 2px; inline-size: 16px; block-size: 16px; background: var(--thread); clip-path: polygon(30% 0, 100% 0, 100% 70%, 70% 100%, 0 100%, 0 30%); }
+  .stitch--open { background: var(--surface-0); box-shadow: inset 0 0 0 2px var(--thread); clip-path: none; transform: rotate(45deg) scale(.8); }
+  .stamp { font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--ink-muted); display: flex; gap: var(--space-3); }
+
+  .msg-chisa { position: relative; max-inline-size: 68ch; background: var(--surface-1); padding: var(--space-4) var(--space-5); box-shadow: var(--elev-1);
+    clip-path: polygon(var(--chamfer-sm) 0, 100% 0, 100% calc(100% - var(--chamfer-sm)), calc(100% - var(--chamfer-sm)) 100%, 0 100%, 0 var(--chamfer-sm)); }
+  .msg-chisa p + p { margin-block-start: var(--space-3); }
+  .steps { display: flex; align-items: center; gap: var(--space-2); margin-block-end: var(--space-3); padding: 0; border: 0; background: none; font-size: var(--text-sm); color: var(--ink-muted); cursor: pointer; }
+  .pill { display: inline-grid; place-items: center; min-inline-size: 24px; block-size: 24px; padding: 0 var(--space-1); margin-inline: 2px; vertical-align: 1px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-0); font-size: var(--text-xs); font-weight: 600; line-height: 1; cursor: pointer; }
+  .pill:hover, .pill:focus-visible { border-color: var(--thread); color: var(--thread); }
+  .sources { margin-block-start: var(--space-4); border-block-start: 1px solid var(--line-subtle); padding-block-start: var(--space-3); font-size: var(--text-sm); line-height: var(--lh-sm); }
+  .sources h3 { font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--ink-muted); margin-block: var(--space-2) var(--space-1); }
+  .sources li { display: grid; grid-template-columns: 28px 1fr auto; gap: var(--space-2); padding-block: var(--space-1); }
+  .sources .n { font-weight: 600; }
+  .sources .host { color: var(--ink-muted); font-size: var(--text-xs); }
+  .tier-note { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--warn); font-size: var(--text-xs); }
+
+  .live p { color: var(--ink); }
+  .live .step-list { display: flex; flex-direction: column; gap: var(--space-1); margin-block-end: var(--space-3); font-size: var(--text-sm); color: var(--ink-muted); }
+  .live .step-list li { display: flex; gap: var(--space-2); align-items: center; }
+  .live .step-list .run { color: var(--thread); font-weight: 600; }
+  .spin { animation: spin 1.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .system-line { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink-muted); }
+
+  /* composer */
+  .composer { padding: var(--space-3) var(--space-6) var(--space-4); border-block-start: 1px solid var(--line-subtle); background: var(--surface-0); }
+  .composer form { max-inline-size: 800px; display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); }
+  .composer textarea { resize: none; min-block-size: 48px; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-1); line-height: var(--lh-md); }
+  .composer textarea::placeholder { color: var(--ink-muted); }
+  .send { inline-size: 48px; block-size: 48px; display: grid; place-items: center; border: 0; border-radius: var(--radius-control); background: var(--thread); color: var(--on-thread); cursor: pointer; }
+  .send[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-muted); cursor: not-allowed; }
+  .hint { max-inline-size: 800px; margin-block-start: var(--space-2); font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--ink-muted); }
+  .hint a { color: inherit; }
+  kbd { font: inherit; font-weight: 600; color: var(--ink); }
+
+  /* context panel */
+  .context { border-inline-start: 1px solid var(--line-subtle); padding: var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); overflow-y: auto; }
+  .context h2 { font-family: var(--font-display); font-weight: 600; font-size: var(--text-md); line-height: var(--lh-md); }
+  .scene { aspect-ratio: 6 / 5; background: var(--surface-2); display: grid; place-items: center; }
+  .scene svg { inline-size: 86%; block-size: auto; }
+  .caption { border-inline-start: 2px solid var(--thread); padding-inline-start: var(--space-3); font-size: var(--text-sm); line-height: var(--lh-sm); }
+  .meter { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--lh-sm); }
+  .meter li { display: grid; grid-template-columns: 16px 88px 1fr 32px; align-items: center; gap: var(--space-2); }
+  .meter svg.i { color: var(--ink-muted); }
+  .bar { position: relative; block-size: 6px; background: var(--surface-2); }
+  .bar span { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--ink); transition: inline-size var(--dur-3) var(--ease-out); }
+  .bar i { position: absolute; inset-block: -3px; inline-size: 2px; background: var(--thread); }
+  .meter .v { text-align: end; font-weight: 600; }
+  .meter meter { position: absolute; opacity: 0; pointer-events: none; }
+  .note { font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--ink-muted); }
+
+  .theme-toggle { position: fixed; inset-block-end: var(--space-4); inset-inline-end: var(--space-4); }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#composer-input">Bỏ qua tới ô nhắn</a>
+<div class="shell">
+
+  <nav class="list" aria-label="Cuộc trò chuyện">
+    <div class="wordmark"><span class="avatar" aria-hidden="true"></span>Chisa</div>
+    <button class="btn" type="button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Cuộc trò chuyện mới
+    </button>
+    <div>
+      <h2>Gần đây</h2>
+      <ul class="conv">
+        <li aria-current="true"><button class="open" type="button">Hỏi về Rover<small>14:02</small></button>
+          <button class="icon-btn" type="button" aria-label="Xoá cuộc trò chuyện Hỏi về Rover"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button></li>
+        <li><button class="open" type="button">Trà chiều ở Jinzhou<small>Hôm qua</small></button>
+          <button class="icon-btn" type="button" aria-label="Xoá cuộc trò chuyện Trà chiều ở Jinzhou"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button></li>
+        <li><button class="open" type="button">Ấp ậm, ỗ ổ, Thượng Đức ữ<small>22/12/2026</small></button>
+          <button class="icon-btn" type="button" aria-label="Xoá cuộc trò chuyện Ấp ậm, ỗ ổ, Thượng Đức ữ"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button></li>
+      </ul>
+    </div>
+    <footer>
+      <button class="btn" type="button">Tài khoản</button>
+      <a href="#">Quyền riêng tư</a>
+    </footer>
+  </nav>
+
+  <main class="chat">
+    <header>
+      <h1>Hỏi về Rover</h1>
+      <span class="meta u-num">3 lượt</span>
+    </header>
+
+    <div class="log" role="log" aria-live="polite" aria-relevant="additions">
+      <ol class="turns">
+        <li class="turn">
+          <span class="stitch" aria-hidden="true"></span>
+          <div class="msg-chisa"><p>Chào Senpai~ Em là Chisa đây ♡  Hôm nay Senpai có gì muốn tâm sự với em không?</p></div>
+        </li>
+
+        <li class="msg-user">Rover là ai vậy em?</li>
+
+        <li class="turn">
+          <span class="stitch" aria-hidden="true"></span>
+          <div class="stamp u-num"><span>3,2 s</span><span>4 nguồn</span></div>
+          <div class="msg-chisa">
+            <button class="steps" type="button" aria-expanded="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              Đã tra 4 nguồn · 3,2 s
+            </button>
+            <p>(Nội dung mẫu của prototype.) Rover là người tỉnh dậy ở Đất Câm Lặng và không nhớ gì về quá khứ <button class="pill u-num" type="button" aria-label="Nguồn 1">1</button>. Trong hồ sơ, Rover cộng hưởng được với nhiều loại tần số khác nhau <button class="pill u-num" type="button" aria-label="Nguồn 2">2</button><button class="pill u-num" type="button" aria-label="Nguồn 3">3</button>.</p>
+            <p>Em chỉ kể phần có trong tư liệu thôi, Senpai.</p>
+            <div class="sources">
+              <h3>Tư liệu gốc</h3>
+              <ul>
+                <li><span class="n u-num">1</span><span>Hồ sơ nhân vật: Rover</span><span class="host">tư liệu nội bộ</span></li>
+                <li><span class="n u-num">2</span><span>Lời thoại chương 1</span><span class="host">tư liệu nội bộ</span></li>
+              </ul>
+              <h3>Wiki trực tuyến <span class="tier-note"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>không phải tư liệu gốc</span></h3>
+              <ul>
+                <li><span class="n u-num">3</span><span>Rover: tiểu sử</span><span class="host">wiki.example</span></li>
+                <li><span class="n u-num">4</span><span>Danh sách tần số</span><span class="host">wiki.example</span></li>
+              </ul>
+            </div>
+          </div>
+        </li>
+
+        <li class="msg-user">Còn Chisa thì sao?</li>
+
+        <li class="turn live" aria-busy="true">
+          <span class="stitch stitch--open" aria-hidden="true"></span>
+          <div class="stamp"><span>Chisa đang trả lời</span></div>
+          <div class="msg-chisa">
+            <ul class="step-list">
+              <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Tìm trong tư liệu gốc · 2 kết quả</li>
+              <li class="run"><svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>Đọc hồ sơ nhân vật</li>
+            </ul>
+            <p>(Nội dung mẫu.) Em à… em</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+
+    <div class="composer">
+      <form onsubmit="return false">
+        <label class="u-hidden" for="composer-input">Nhắn cho Chisa</label>
+        <textarea id="composer-input" rows="1" placeholder="Nhắn cho Chisa…"></textarea>
+        <button class="send" type="submit" aria-disabled="true" aria-label="Đang trả lời, chưa gửi được">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+        </button>
+      </form>
+      <p class="hint"><kbd>Enter</kbd> để gửi · <kbd>Shift+Enter</kbd> xuống dòng · <kbd>/clear</kbd> để xoá ký ức · <a href="#">Quyền riêng tư</a></p>
+    </div>
+  </main>
+
+  <aside class="context" aria-labelledby="ctx-title">
+    <h2 id="ctx-title">Cảm xúc của Chisa</h2>
+    <div class="scene" aria-hidden="true">
+      <svg id="resonance" viewBox="-100 -100 200 200"></svg>
+    </div>
+    <p class="caption">Chisa đang say sưa cùng Senpai khám phá cấu trúc thế giới trong sự bình yên thanh thản.</p>
+    <ul class="meter" id="meter"></ul>
+    <p class="note">Bản 2D của cảnh cộng hưởng: hiện khi thiết bị không chạy 3D hoặc bật giảm chuyển động.</p>
+  </aside>
+</div>
+
+<button class="btn theme-toggle" type="button" id="theme">Đổi sáng/tối</button>
+
+<script>
+// Fixture values for the prototype only; previous marks the value before the latest turn.
+const DIMS = [
+  ['Tin tưởng', .62, .58, 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z'],
+  ['Gắn bó', .41, .41, 'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z'],
+  ['Ngại ngùng', .22, .22, 'M12 3v18M3 12h18'],
+  ['Hiếu kỳ', .68, .55, 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.3-4.3'],
+  ['Bình yên', .74, .74, 'M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z'],
+  ['Vui vẻ', .35, .35, 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM8 14s1.5 2 4 2 4-2 4-2'],
+  ['Buồn bã', .05, .05, 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM16 16s-1.5-2-4-2-4 2-4 2'],
+  ['Khó chịu', .03, .03, 'M13 2 3 14h9l-1 8 10-12h-9l1-8Z'],
+];
+const meter = document.getElementById('meter');
+for (const [label, v, prev, d] of DIMS) {
+  const pct = Math.round(v * 100);
+  const li = document.createElement('li');
+  li.innerHTML = `<svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${d}"/></svg>
+    <span>${label}</span>
+    <span class="bar" aria-hidden="true"><span style="inline-size:${pct}%"></span>${prev !== v ? `<i style="inset-inline-start:${Math.round(prev * 100)}%"></i>` : ''}</span>
+    <span class="v u-num" aria-hidden="true">${pct}</span>
+    <meter min="0" max="100" value="${pct}" aria-label="${label} ${pct} phần trăm"></meter>`;
+  meter.append(li);
+}
+// 2D fallback of the resonance spool: 8 concentric arcs, sweep and weight follow each value.
+const svg = document.getElementById('resonance');
+const ns = 'http://www.w3.org/2000/svg';
+DIMS.forEach(([label, v, prev], i) => {
+  const r = 26 + i * 9;
+  const sweep = 30 + v * 300;
+  const a0 = -90 * Math.PI / 180, a1 = (sweep - 90) * Math.PI / 180;
+  const track = document.createElementNS(ns, 'circle');
+  Object.entries({ r, fill: 'none', stroke: 'var(--line-subtle)', 'stroke-width': 1 }).forEach(([k, val]) => track.setAttribute(k, val));
+  svg.append(track);
+  const p = document.createElementNS(ns, 'path');
+  const large = sweep > 180 ? 1 : 0;
+  p.setAttribute('d', `M ${r * Math.cos(a0)} ${r * Math.sin(a0)} A ${r} ${r} 0 ${large} 1 ${r * Math.cos(a1)} ${r * Math.sin(a1)}`);
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke', prev !== v ? 'var(--thread)' : 'var(--ink)');
+  p.setAttribute('stroke-width', 1.5 + v * 3);
+  p.setAttribute('stroke-linecap', 'butt');
+  svg.append(p);
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+</script>
+</body>
+</html>
