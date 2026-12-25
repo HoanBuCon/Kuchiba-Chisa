@@ -49,6 +49,13 @@ class AccountModel(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Random handle the erasure job carries, so its payload never names the account.
+    deletion_ticket: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True, unique=True
+    )
     # Bumped whenever roles or status change, which invalidates older tokens (IAM-003).
     authz_ver: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
@@ -105,11 +112,13 @@ class AuthSessionModel(Base):
 
 
 class AccountTokenModel(Base):
-    """Single-use e-mail verification / password-reset secrets (SHA-256 only)."""
+    """Single-use verification, password-reset and deletion-cancel secrets (SHA-256 only)."""
 
     __tablename__ = "account_tokens"
     __table_args__ = (
-        CheckConstraint("purpose IN ('verify_email', 'password_reset')", name="purpose"),
+        CheckConstraint(
+            "purpose IN ('verify_email', 'password_reset', 'deletion_cancel')", name="purpose"
+        ),
         Index("ix_account_tokens_account_purpose", "account_id", "purpose", "created_at"),
     )
 

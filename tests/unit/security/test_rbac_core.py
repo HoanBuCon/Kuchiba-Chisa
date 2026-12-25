@@ -19,6 +19,7 @@ from app.application.security.authz_service import (
 )
 from app.config.settings import settings
 from app.domain.models.rbac import (
+    ADMIN_ONLY_PERMISSIONS,
     ROLE_PERMISSIONS,
     AccountStatus,
     AuthzSnapshot,
@@ -84,6 +85,15 @@ def test_only_admin_holds_role_management_and_console() -> None:
     }
     assert admin_only <= ROLE_PERMISSIONS[Role.ADMIN]
     assert not admin_only & ROLE_PERMISSIONS[Role.CHIA_CON]
+
+
+def test_self_service_data_rights_start_at_member() -> None:
+    data_rights = {Permission.DATA_EXPORT_SELF, Permission.DATA_ERASE_SELF}
+
+    for role in (Role.MEMBER, Role.CHIA_CON, Role.ADMIN):
+        assert data_rights <= ROLE_PERMISSIONS[role]
+    assert not data_rights & ROLE_PERMISSIONS[Role.GUEST]
+    assert not data_rights & ADMIN_ONLY_PERMISSIONS
 
 
 @pytest.mark.parametrize("status", [AccountStatus.SUSPENDED, AccountStatus.DELETED])
