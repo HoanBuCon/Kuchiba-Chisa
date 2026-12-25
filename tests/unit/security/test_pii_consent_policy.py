@@ -202,7 +202,7 @@ async def test_image_is_ephemeral_when_no_memory_consent(
     conversation_repo.get_recent_history = AsyncMock(return_value=[])
     conversation_repo.get_latest_summary = AsyncMock(return_value=None)
     privacy_repo = MagicMock()
-    privacy_repo.get_memory_policy = AsyncMock(return_value=MemoryPrivacyPolicy())
+    privacy_repo.get_stored_policy = AsyncMock(return_value=MemoryPrivacyPolicy())
     session = MagicMock()
     session.commit = AsyncMock()
     context = ChatContext(

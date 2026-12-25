@@ -1,15 +1,19 @@
 from __future__ import annotations
+
+import uuid
 from typing import TYPE_CHECKING
-from sqlalchemy import String, Boolean
+
+from sqlalchemy import Boolean, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from app.infrastructure.database.models.base import Base, UUIDMixin, TimestampMixin
+
+from app.infrastructure.database.models.base import Base, TimestampMixin, UUIDMixin
 
 if TYPE_CHECKING:
     from app.infrastructure.database.models.conversation import Conversation
     from app.infrastructure.database.models.emotion_state import EmotionState
-    from app.infrastructure.database.models.user_stats import UserStats
     from app.infrastructure.database.models.memory_metadata import MemoryMetadata
     from app.infrastructure.database.models.message import Message
+    from app.infrastructure.database.models.user_stats import UserStats
 
 
 class User(Base, UUIDMixin, TimestampMixin):
@@ -22,6 +26,9 @@ class User(Base, UUIDMixin, TimestampMixin):
     discord_id: Mapped[str | None] = mapped_column(String, unique=True, index=True, nullable=True)
     username: Mapped[str] = mapped_column(String, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # The owner whose memory consent applies while this one has none of its own (MEM-008). No
+    # foreign key: that owner may never have stored anything.
+    consent_parent_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     
     # ── Relationships ─────────────────────────────────────────────────────────
     conversations: Mapped[list["Conversation"]] = relationship(

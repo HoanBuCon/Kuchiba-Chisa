@@ -7,6 +7,7 @@ from typing import Any
 
 from app.domain.interfaces.explicit_memory import RememberOutcome
 from app.domain.services.memory_extractor import MemoryExtractor
+from app.domain.services.memory_policy_resolution import resolve_memory_policy
 from app.infrastructure.database.repositories.privacy_preference import (
     SqlAlchemyPrivacyPreferenceRepository,
 )
@@ -22,8 +23,8 @@ class PostgresExplicitMemoryWriter:
         self, owner: str, conversation_id: str, content: str, idempotency_key: str
     ) -> RememberOutcome:
         async with self._sessions() as session:
-            policy = await SqlAlchemyPrivacyPreferenceRepository(session).get_memory_policy(
-                normalize_user_id(owner)
+            policy = await resolve_memory_policy(
+                SqlAlchemyPrivacyPreferenceRepository(session), normalize_user_id(owner)
             )
         if not policy.allows_long_term_memory:
             return RememberOutcome.NO_CONSENT

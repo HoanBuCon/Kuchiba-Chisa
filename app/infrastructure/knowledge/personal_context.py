@@ -116,7 +116,9 @@ class PostgresPersonalContext:
     async def recall(self, owner: str, query: str) -> tuple[RecalledMemory, ...]:
         user_id = normalize_user_id(owner)
         async with self._sessions() as session:
-            policy = await SqlAlchemyPrivacyPreferenceRepository(session).get_memory_policy(user_id)
+            policy = await resolve_memory_policy(
+                SqlAlchemyPrivacyPreferenceRepository(session), user_id
+            )
         if not policy.allows_long_term_memory:
             return ()
         try:

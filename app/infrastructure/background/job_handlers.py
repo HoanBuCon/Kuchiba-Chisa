@@ -20,6 +20,7 @@ from app.domain.models.community_state import CommunityTurn
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
 from app.domain.services.memory_extractor import MemoryExtractor
+from app.domain.services.memory_policy_resolution import resolve_memory_policy
 from app.domain.services.user_state_cache import USER_STATE_CACHE_TTL, UserStateCache
 from app.domain.services.visual_memory_ingestion import VisualMemoryIngestionWorker
 from app.infrastructure.database.models.conversation import Conversation
@@ -122,8 +123,8 @@ class BackgroundTurnSourceReader:
             user = await session.scalar(select(User).where(User.id == principal_id))
             if user is None:
                 raise DurableJobPayloadError("background principal does not exist")
-            policy = await SqlAlchemyPrivacyPreferenceRepository(session).get_memory_policy(
-                principal_id
+            policy = await resolve_memory_policy(
+                SqlAlchemyPrivacyPreferenceRepository(session), principal_id
             )
             if not policy.allows_long_term_memory:
                 raise DurableJobPayloadError("long-term memory consent is not active")
