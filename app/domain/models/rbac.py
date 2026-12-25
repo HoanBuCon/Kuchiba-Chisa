@@ -20,6 +20,8 @@ class Permission(StrEnum):
     CHAT_AGENTIC = "chat:agentic"
     THREAD_MANAGE = "thread:manage"
     MEMORY_LONG_TERM = "memory:long_term"
+    DATA_EXPORT_SELF = "data:export_self"
+    DATA_ERASE_SELF = "data:erase_self"
     ROLE_CHIA_CON_GRANT = "role:chia_con:grant"
     ROLE_CHIA_CON_REVOKE = "role:chia_con:revoke"
     ACCOUNT_READ_METADATA = "account:read_metadata"
@@ -35,12 +37,17 @@ class AccountStatus(StrEnum):
 
 
 # Bump when the role-permission matrix changes so cached snapshots are discarded.
-PERMISSIONS_VERSION = 2
+PERMISSIONS_VERSION = 3
 # Revocation must take effect within 60 s (IAM-003); a cached snapshot may not outlive half of that.
 SNAPSHOT_TTL_SECONDS = 30
 
 _GUEST = frozenset({Permission.CHAT_WRITE})
-_MEMBER = _GUEST | {Permission.THREAD_MANAGE, Permission.MEMORY_LONG_TERM}
+_MEMBER = _GUEST | {
+    Permission.THREAD_MANAGE,
+    Permission.MEMORY_LONG_TERM,
+    Permission.DATA_EXPORT_SELF,
+    Permission.DATA_ERASE_SELF,
+}
 _CHIA_CON = _MEMBER | {Permission.CHAT_AGENTIC}
 _ADMIN = _CHIA_CON | {
     Permission.ROLE_CHIA_CON_GRANT,

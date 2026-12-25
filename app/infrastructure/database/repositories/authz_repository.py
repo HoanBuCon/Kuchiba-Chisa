@@ -119,7 +119,9 @@ class SqlAlchemyAuthzRepository(IAuthzRepository):
 
 
 def _status_of(account: AccountModel) -> AccountStatus:
-    # Until a status column exists, a deactivated account is the suspended state (IAM-010).
+    # No status column: a pending deletion outranks deactivation (IAM-010).
+    if account.deletion_requested_at is not None:
+        return AccountStatus.DELETED
     return AccountStatus.ACTIVE if account.is_active else AccountStatus.SUSPENDED
 
 
