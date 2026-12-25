@@ -26,7 +26,9 @@ class LoreParentModel(Base, UUIDMixin, TimestampMixin):
         index=True,
     )
     access_scope: Mapped[str] = mapped_column(nullable=False, default="public", index=True)
-    access_subject_id: Mapped[str | None] = mapped_column(nullable=True, index=True)
+    access_subject_id: Mapped[str | None] = mapped_column(
+        nullable=True, index=True, info={"pii": True}
+    )
     access_tenant_id: Mapped[str | None] = mapped_column(nullable=True, index=True)
     access_channel_id: Mapped[str | None] = mapped_column(nullable=True, index=True)
     section_id: Mapped[str] = mapped_column(nullable=True, index=True)

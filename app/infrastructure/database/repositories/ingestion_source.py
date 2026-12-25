@@ -39,6 +39,17 @@ class IngestionSourceRepository:
         await self._session.merge(self._from_domain(source))
         await self._session.flush()
 
+    async def disable_for_subject(self, subject_id: str) -> None:
+        """Retire the sources only this person could read; a disabled one carries no approval."""
+        await self._session.execute(
+            update(IngestionSourceModel)
+            .where(
+                IngestionSourceModel.access_scope == "user",
+                IngestionSourceModel.subject_id == subject_id,
+            )
+            .values(status=SourceStatus.DISABLED.value, approved_by=None, approved_at=None)
+        )
+
     async def forget_subject(self, subject_id: str) -> None:
         """Overwrite one person's references; the registered sources stay (SEC-DATA-002)."""
         for column in (

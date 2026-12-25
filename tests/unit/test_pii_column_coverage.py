@@ -8,17 +8,22 @@ A row that must survive counts when UPDATEs overwrite every personal column it h
 from __future__ import annotations
 
 import re
+import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.dml import Delete, Update
 
-from app.application.security.memory_subject import memory_subject
+from app.application.security.memory_subject import memory_subject, memory_subject_uuid
 from app.application.usecases.clear_user_memory import ClearUserMemoryUseCase
+from app.application.usecases.erase_account import EraseAccountUseCase
 from app.domain.models.ingestion_source import ERASED_SUBJECT
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.models import Base
+from app.infrastructure.database.repositories.account_erasure import SqlAlchemyAccountErasure
 from app.infrastructure.database.repositories.conversation_repository import (
     SqlAlchemyConversationRepository,
 )
@@ -49,19 +54,6 @@ RETAINED = {
     "admin_audit_events": "append-only hash chain (SEC-ADM-007, SEC-DATA-003)",
     "erasure_jobs": "pseudonymous evidence that an erasure ran",
     "ingestion_source_audit_events": "append-only source governance audit",
-}
-
-_NO_ACCOUNT_ERASURE = "S2-037: no workflow deletes an account, so nothing cascades to this table"
-KNOWN_GAPS = {
-    "accounts": _NO_ACCOUNT_ERASURE,
-    "account_identities": _NO_ACCOUNT_ERASURE,
-    "account_tokens": _NO_ACCOUNT_ERASURE,
-    "auth_sessions": _NO_ACCOUNT_ERASURE,
-    "admin_mfa_factors": _NO_ACCOUNT_ERASURE,
-    "admin_recovery_codes": _NO_ACCOUNT_ERASURE,
-    "admin_sessions": _NO_ACCOUNT_ERASURE,
-    "role_assignments": _NO_ACCOUNT_ERASURE,
-    "ingestion_sources": "moves to account deletion (P-1, WP-3)",
 }
 
 NOT_EXPORTED = {
@@ -98,14 +90,20 @@ def _member_owner() -> str:
     )
 
 
-async def _core_writes(owner: str) -> list[Delete | Update]:
-    """Runs user erasure over the real repositories and records what it writes."""
-    result = MagicMock()
-    result.scalars.return_value = []
-    session = AsyncMock()
-    session.add = Mock()
-    session.execute.return_value = result
-    use_case = ClearUserMemoryUseCase(
+def _web_principal(account_id: uuid.UUID) -> PrincipalContext:
+    return PrincipalContext(
+        subject_id=str(account_id),
+        tenant_id=None,
+        channel_id=None,
+        source="web",
+        kind="user",
+        scopes=frozenset(),
+        authentication="session",
+    )
+
+
+def _clear_user_memory() -> ClearUserMemoryUseCase:
+    return ClearUserMemoryUseCase(
         uow_factory=lambda _: _UnitOfWork(),
         user_repo_factory=SqlAlchemyUserRepository,
         emotion_repo_factory=SqlAlchemyEmotionRepository,
@@ -114,10 +112,41 @@ async def _core_writes(owner: str) -> list[Delete | Update]:
         vector_store=AsyncMock(),
         personal_data_factory=SqlAlchemyPersonalDataPurge,
     )
-    outcome = await use_case.execute(session, owner)
+
+
+async def _recorded_writes(
+    run: Callable[[AsyncSession], Awaitable[dict]],
+) -> list[Delete | Update]:
+    """Runs one erasure over the real repositories and records what it writes."""
+    result = MagicMock()
+    result.scalars.return_value = []
+    session = AsyncMock()
+    session.add = Mock()
+    session.get.return_value = None
+    session.execute.return_value = result
+    outcome = await run(session)
     assert outcome["status"] == "completed"
     statements = [call.args[0] for call in session.execute.await_args_list]
     return [statement for statement in statements if isinstance(statement, Delete | Update)]
+
+
+async def _member_writes(owner: str) -> list[Delete | Update]:
+    return await _recorded_writes(lambda session: _clear_user_memory().execute(session, owner))
+
+
+async def _account_writes(account_id: uuid.UUID) -> list[Delete | Update]:
+    use_case = EraseAccountUseCase(
+        uow_factory=lambda _: _UnitOfWork(),
+        clear_user_memory=_clear_user_memory(),
+        account_erasure_factory=SqlAlchemyAccountErasure,
+        erasure_repo_factory=ErasureJobRepository,
+        vector_store=AsyncMock(),
+    )
+    return await _recorded_writes(lambda session: use_case.execute(session, account_id))
+
+
+def _bound(statement: Delete | Update) -> set[str]:
+    return {str(value) for value in statement.compile().params.values() if value}
 
 
 def _core_cleared_columns(statements: list[Delete | Update]) -> set[str]:
@@ -158,35 +187,42 @@ def _with_cascades(deleted: set[str]) -> set[str]:
         erased |= cascaded
 
 
-def _with_gap_marks(tables: list[str]) -> list:
-    return [
-        pytest.param(table, marks=pytest.mark.xfail(strict=True, reason=KNOWN_GAPS[table]))
-        if table in KNOWN_GAPS
-        else table
-        for table in tables
-    ]
-
-
 def test_exemptions_name_marked_columns() -> None:
-    assert set(KNOWN_GAPS) | set(RETAINED) <= set(PII_TABLES)
+    assert set(RETAINED) <= set(PII_TABLES)
     assert set(NOT_EXPORTED) <= PII_COLUMNS
 
 
 @pytest.mark.asyncio
 async def test_core_user_erasure_is_scoped_to_the_member() -> None:
     owner = _member_owner()
-    statements = await _core_writes(owner)
+    statements = await _member_writes(owner)
     assert statements
     for statement in statements:
-        bound = {str(value) for value in statement.compile().params.values() if value}
+        bound = _bound(statement)
         allowed = {owner, ERASED_SUBJECT} if isinstance(statement, Update) else {owner}
         assert owner in bound <= allowed, statement.table.name
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("table", _with_gap_marks(PII_TABLES))
+async def test_account_erasure_is_scoped_to_the_account() -> None:
+    account_id = uuid.uuid4()
+    principal = _web_principal(account_id)
+    keys = {str(account_id), memory_subject(principal), str(memory_subject_uuid(principal))}
+    # Fixed column states the private-lore and source statements name; they identify nobody.
+    states = {"user", "disabled"}
+    statements = await _account_writes(account_id)
+    assert statements
+    for statement in statements:
+        bound = _bound(statement)
+        assert bound & keys, statement.table.name
+        assert bound <= keys | states | {ERASED_SUBJECT}, statement.table.name
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("table", PII_TABLES)
 async def test_user_erasure_covers_pii_table(table: str) -> None:
-    statements = await _core_writes(_member_owner())
+    statements = await _member_writes(_member_owner())
+    statements += await _account_writes(uuid.uuid4())
     deleted = {statement.table.name for statement in statements if isinstance(statement, Delete)}
     cleared = _core_cleared_columns(statements)
     for source in ADAPTER_SELF_ERASURE:
