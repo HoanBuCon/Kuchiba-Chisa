@@ -57,14 +57,10 @@ class StoredPersonal:
 
     def __init__(self, stored: EmotionState) -> None:
         self.stored = stored
-        self.sentiments: list[Any] = []
 
     async def load(self, owner, *, is_guest, question):
         shown = read_state(ENGINE, self.stored, FLAGS)
         return PersonalContext(shown, stored_emotion=self.stored)
-
-    async def apply_sentiment(self, owner, sentiment, message=None):
-        self.sentiments.append(sentiment)
 
     async def current_emotion(self, owner):
         return self.stored

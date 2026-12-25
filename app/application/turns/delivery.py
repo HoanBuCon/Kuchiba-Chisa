@@ -137,13 +137,8 @@ class TurnDelivery:
                 remember=worth_remembering(request, record),
                 summary_version=self._summary_version(request, record, conversation),
             )
-        stored = await self._threads.save_turn(record)
-        # Only the retry that stored the turn may move emotion, so it moves once (EMO-003).
-        if stored is not False and answer.sentiment and self._personal is not None:
-            await self._personal.apply_sentiment(
-                request.owner, answer.sentiment, message=record.question
-            )
-        return stored is not False
+        # Emotion moves only inside the atomic commit, so a bare save stores the turn (EMO-003).
+        return await self._threads.save_turn(record) is not False
 
     async def _emotion_before(
         self, request: TurnRequest, answer: ComposedAnswer

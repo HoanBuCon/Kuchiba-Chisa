@@ -111,7 +111,7 @@ class TurnBody(BaseModel):
     mode_override: ChatMode | None = None
     # HTTP(S) URLs or base64 images; read for this turn only and never stored (CH-001).
     images: list[str] | None = Field(default=None, max_length=settings.VISION_MAX_IMAGES)
-    # True when the images come from a message the user replied to; kept for v1 parity.
+    # Sent by v1-style clients for images of a replied-to message; accepted, not read by v2.
     is_ephemeral_reference: bool = False
 
     @field_validator("images")
@@ -237,7 +237,6 @@ async def create_turn(
         is_guest=principal.authentication == ANONYMOUS_AUTHENTICATION,
         channel_thread_id=bot_thread(principal),
         images=tuple(body.images or ()),
-        is_ephemeral_reference=body.is_ephemeral_reference,
         community=community,
         reference=ReplyReference(body.reference.author, body.reference.content)
         if body.reference

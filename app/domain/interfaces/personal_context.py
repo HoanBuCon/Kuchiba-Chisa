@@ -38,12 +38,6 @@ class IPersonalContext(Protocol):
         """Guests get emotion only: they have no long-term memory (MEM-007)."""
         ...
 
-    async def apply_sentiment(
-        self, owner: str, sentiment: Mapping[str, Any], message: str | None = None
-    ) -> None:
-        """Update RESONA once for a stored turn (EMO-002, EMO-003)."""
-        ...
-
     async def current_emotion(self, owner: str) -> EmotionState | None:
         """None when it cannot be read: the answer is already stored and must still arrive."""
         ...
