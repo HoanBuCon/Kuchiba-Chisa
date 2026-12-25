@@ -23,6 +23,7 @@ from app.application.usecases.request_guild_clear import (
     RequestGuildClearUseCase,
     guild_clear_principal,
 )
+from app.config.settings import settings
 from app.domain.interfaces.guild_clear_jobs import GuildClearJobState, GuildClearJobView
 from app.domain.models.background_job import BackgroundJobType, ClaimedBackgroundJob
 from app.domain.value_objects.principal import PrincipalContext
@@ -152,7 +153,7 @@ class FakeRequests:
 
 
 def _client(world: World, principal: PrincipalContext, monkeypatch):
-    monkeypatch.setattr(guild_memory_v2.settings, "CHAT_V2_ENABLED", True)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     app = FastAPI()
     app.include_router(guild_memory_v2.router, prefix="/api/v2")
     overrides = app.dependency_overrides
@@ -247,7 +248,7 @@ def test_an_unknown_mode_is_rejected(monkeypatch) -> None:
 
 def test_the_route_is_hidden_while_chat_v2_is_off(monkeypatch) -> None:
     client = _client(World(), _bot(ADMIN_COMMUNITY, ADMIN_PRIVATE), monkeypatch)
-    monkeypatch.setattr(guild_memory_v2.settings, "CHAT_V2_ENABLED", False)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", False)
 
     assert _delete(client, "all").status_code == 404
 

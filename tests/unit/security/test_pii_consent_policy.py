@@ -226,7 +226,7 @@ async def test_image_is_ephemeral_when_no_memory_consent(
     assert result.is_ephemeral_reference is True
 
 
-# TODO(MEM-006): v2 queues memory through the chat_v2 commit hook; port the job-bounds checks
+# TODO(MEM-006): v2 queues memory through the v2 turn commit hook; port the job-bounds checks
 # there when the v1 BackgroundTaskStage is removed.
 @pytest.mark.asyncio
 async def test_consented_policy_spawns_bounded_memory_extraction(

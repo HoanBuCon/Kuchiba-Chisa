@@ -13,6 +13,7 @@ from app.domain.services.attachment_manifest import AttachmentManifest
 from app.interface.api.schemas.attachments import signed_attachment_manifests
 from app.shared.security.network_destinations import NetworkDestinationError, is_forbidden_ip
 from app.shared.security.vision_security import SecureImageFetcher, SSRFViolationError
+from tests.unit.v2_router_support import mount_v2
 
 PUBLIC_IP = "93.184.216.34"
 CDN_URL = "https://cdn.discordapp.com/attachments/1/2/pic.png"
@@ -173,11 +174,10 @@ def upload_client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
     from app.application.dependencies import get_uploaded_image_service
-    from app.interface.api.routes import chat_v2
 
     (tmp_path / "2026").mkdir()
     (tmp_path / "2026" / f"{IMAGE_ID}.webp").write_bytes(b"webp")
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", True)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     service = UploadedImageService(
         tmp_path,
         ImageUrlSigner(SECRET, 900, domain_tag=UPLOAD_DOMAIN_TAG),
@@ -185,7 +185,7 @@ def upload_client(tmp_path, monkeypatch):
         "/api/v2/uploads",
     )
     app = FastAPI()
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    mount_v2(app)
     app.dependency_overrides[get_uploaded_image_service] = lambda: service
     return TestClient(app), service
 

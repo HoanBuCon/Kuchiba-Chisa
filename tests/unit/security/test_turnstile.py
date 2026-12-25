@@ -42,7 +42,9 @@ from app.interface.api.dependencies.security import (
     get_current_principal,
     get_effective_permissions,
 )
-from app.interface.api.routes import auth, chat_v2
+from app.interface.api.routes import auth
+from app.interface.api.routes.v2 import turns as turns_router
+from tests.unit.v2_router_support import mount_v2, use_runtime
 
 SECRET = "0x-turnstile-secret-for-tests-only"
 TOKEN = "widget-token-1234"
@@ -323,12 +325,12 @@ def chat(monkeypatch):
     async def no_ceiling(runtime, principal):
         return None
 
-    monkeypatch.setattr(chat_v2, "get_chat_turn_runtime", runtime)
-    monkeypatch.setattr(chat_v2, "admit_chat", admitted)
-    monkeypatch.setattr(chat_v2, "_channel_ceiling", no_ceiling)
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", True)
+    use_runtime(monkeypatch, runtime)
+    monkeypatch.setattr(turns_router, "admit_chat", admitted)
+    monkeypatch.setattr(turns_router, "channel_ceiling", no_ceiling)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     app = FastAPI()
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    mount_v2(app)
     app.dependency_overrides[get_current_principal] = lambda: GUEST
     app.dependency_overrides[get_effective_permissions] = guest_permissions
     check = FakeCheck(accept=False)

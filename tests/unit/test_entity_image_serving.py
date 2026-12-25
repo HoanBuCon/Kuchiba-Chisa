@@ -18,9 +18,10 @@ from app.application.entity_images import (
     InvalidImageLinkError,
 )
 from app.application.security.signed_image_url import ImageUrlSigner
+from app.config.settings import settings
 from app.domain.ingestion.entity_images import ImagePolicy, ImageRecord
 from app.infrastructure.ingestion.entity_image_store import FileImageVault, PillowImageInspector
-from app.interface.api.routes import chat_v2
+from tests.unit.v2_router_support import mount_v2
 
 SHA = "a" * 64
 FILE_PAGE = "https://wutheringwaves.fandom.com/wiki/File:Chisa.png"
@@ -192,9 +193,9 @@ def test_the_vault_refuses_paths_outside_its_root(tmp_path) -> None:
 
 @pytest.fixture
 def client(service, monkeypatch) -> TestClient:
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", True)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     app = FastAPI()
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    mount_v2(app)
     app.dependency_overrides[get_entity_image_service] = lambda: service
     return TestClient(app)
 

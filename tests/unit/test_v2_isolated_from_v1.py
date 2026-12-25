@@ -10,7 +10,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 V2_ENTRYPOINTS = (
     "app.application.chat_turns",
-    "app.interface.api.routes.chat_v2",
+    "app.interface.api.routes.v2.turns",
+    "app.interface.api.routes.v2.channels",
+    "app.interface.api.routes.v2.images",
+    "app.interface.api.routes.v2.threads",
+    "app.interface.api.routes.v2.preferences",
+    "app.interface.api.routes.v2.memory",
     "app.domain.services.agent_runtime",
     "app.domain.services.knowledge.composer",
 )

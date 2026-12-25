@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     APP_ENV: Literal["development", "production", "test"] = "development"
     APP_PORT: int = Field(default=8000, ge=1, le=65535)
     APP_HOST: str = "0.0.0.0"
+    # Browser origins of the local web apps; CORS stays closed outside development.
+    CORS_DEV_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+    ]
     WEB_CONCURRENCY: int = Field(default=2, ge=1, le=16)
     SECRET_KEY: str = Field(min_length=32)
     # Entity image links (KNW-010) are signed with SECRET_KEY and stop working after this.

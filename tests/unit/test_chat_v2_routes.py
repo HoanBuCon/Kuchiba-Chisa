@@ -17,8 +17,13 @@ from app.application.chat_turns import (
     ThreadBusyError,
     TurnEvent,
 )
-from app.application.dependencies import get_chat_admission_control
+from app.application.dependencies import (
+    get_chat_admission_control,
+    get_clear_user_memory_use_case,
+    get_entity_image_service,
+)
 from app.application.security.memory_subject import memory_subject
+from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError
 from app.domain.models.rbac import ROLE_PERMISSIONS, Role, guest_permissions
 from app.domain.models.thread import ChatMode, Thread, TurnRecord, channel_thread_id
@@ -30,8 +35,9 @@ from app.interface.api.dependencies.security import (
     get_current_principal,
     get_effective_permissions,
 )
-from app.interface.api.routes import chat_v2
+from app.interface.api.routes.v2 import turns as turns_router
 from app.shared.utils.user_identity import normalize_user_id_str
+from tests.unit.v2_router_support import mount_v2, use_runtime
 
 PRINCIPAL = PrincipalContext(
     subject_id="user-1",
@@ -82,13 +88,13 @@ def client(monkeypatch) -> TestClient:
     async def admitted(admission, principal, http_request=None):
         return None
 
-    monkeypatch.setattr(chat_v2, "get_chat_turn_runtime", runtime)
-    monkeypatch.setattr(chat_v2, "admit_chat", admitted)
+    use_runtime(monkeypatch, runtime)
+    monkeypatch.setattr(turns_router, "admit_chat", admitted)
     app = FastAPI()
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    mount_v2(app)
     app.dependency_overrides[get_current_principal] = lambda: PRINCIPAL
     app.dependency_overrides[get_effective_permissions] = guest_permissions
-    app.dependency_overrides[chat_v2.get_entity_image_service] = FreshImages
+    app.dependency_overrides[get_entity_image_service] = FreshImages
     # The workload boundary check would otherwise look accounts up in a real database.
     app.dependency_overrides[get_chat_admission_control] = AllowedTargets
     app.dependency_overrides[get_db_session] = lambda: None
@@ -96,7 +102,7 @@ def client(monkeypatch) -> TestClient:
 
 
 def _enable(monkeypatch, enabled: bool) -> None:
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", enabled)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", enabled)
 
 
 def _turn(**extra) -> dict:
@@ -136,7 +142,7 @@ def test_unknown_fields_are_rejected(client, monkeypatch) -> None:
 
 def test_admission_is_applied_to_turns() -> None:
     assert admit_chat is not None
-    assert "admit_chat" in chat_v2.create_turn.__code__.co_names
+    assert "admit_chat" in turns_router.create_turn.__code__.co_names
 
 
 def test_guests_cannot_manage_core_memory(client, monkeypatch) -> None:
@@ -377,7 +383,7 @@ def _refunds_after(client, monkeypatch, outcome) -> tuple[list, str]:
     async def reserved(admission_control, principal, http_request=None):
         return "reservation"
 
-    monkeypatch.setattr(chat_v2, "admit_chat", reserved)
+    monkeypatch.setattr(turns_router, "admit_chat", reserved)
     monkeypatch.setattr(Runtime, "turns", ScriptedTurns(outcome))
     client.app.dependency_overrides[get_chat_admission_control] = lambda: admission
     response = client.post("/api/v2/chat/turns", json=_turn())
@@ -433,10 +439,10 @@ async def _open_stream(monkeypatch, turns):
     async def runtime():
         return SimpleNamespace(threads=Threads(), turns=turns)
 
-    monkeypatch.setattr(chat_v2, "admit_chat", reserved)
-    monkeypatch.setattr(chat_v2, "get_chat_turn_runtime", runtime)
-    body = chat_v2.TurnBody(message="Chisa là ai?", turn_id=uuid4())
-    response = await chat_v2.create_turn(
+    monkeypatch.setattr(turns_router, "admit_chat", reserved)
+    use_runtime(monkeypatch, runtime)
+    body = turns_router.TurnBody(message="Chisa là ai?", turn_id=uuid4())
+    response = await turns_router.create_turn(
         body, SimpleNamespace(scope={}), PRINCIPAL, admission, guest_permissions()
     )
     return response.body_iterator, admission
@@ -519,7 +525,7 @@ def test_an_account_without_chat_permission_is_refused(client, monkeypatch) -> N
 
 def test_images_over_the_quota_are_rejected(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
-    count = chat_v2.settings.VISION_MAX_IMAGES + 1
+    count = settings.VISION_MAX_IMAGES + 1
     urls = [f"https://cdn.discordapp.com/a/{n}.png" for n in range(count)]
 
     assert client.post("/api/v2/chat/turns", json=_turn(images=urls)).status_code == 422
@@ -529,7 +535,7 @@ def test_malformed_image_payload_is_rejected(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
 
     assert client.post("/api/v2/chat/turns", json=_turn(images=["not base64!"])).status_code == 422
-    too_long = "https://cdn.discordapp.com/" + "a" * chat_v2.settings.VISION_MAX_IMAGE_URL_CHARS
+    too_long = "https://cdn.discordapp.com/" + "a" * settings.VISION_MAX_IMAGE_URL_CHARS
     assert client.post("/api/v2/chat/turns", json=_turn(images=[too_long])).status_code == 422
 
 
@@ -586,7 +592,7 @@ def _clear_client(client, monkeypatch, store, principal) -> AllowedTargets:
     overrides = client.app.dependency_overrides
     overrides[get_current_principal] = lambda: principal
     overrides[get_chat_admission_control] = lambda: admission
-    overrides[chat_v2.get_clear_user_memory_use_case] = lambda: store
+    overrides[get_clear_user_memory_use_case] = lambda: store
     overrides[get_db_session] = lambda: None
     return admission
 
@@ -660,8 +666,8 @@ def test_reply_reference_reaches_the_turn_request(client, monkeypatch) -> None:
     "reference",
     [
         {"author": "", "content": "x"},
-        {"author": "a" * (chat_v2.MAX_REFERENCE_AUTHOR_CHARS + 1), "content": "x"},
-        {"author": "a", "content": "x" * (chat_v2.MAX_REFERENCE_CONTENT_CHARS + 1)},
+        {"author": "a" * (turns_router.MAX_REFERENCE_AUTHOR_CHARS + 1), "content": "x"},
+        {"author": "a", "content": "x" * (turns_router.MAX_REFERENCE_CONTENT_CHARS + 1)},
         {"author": "a", "content": "x", "extra": 1},
     ],
 )
@@ -675,8 +681,8 @@ def test_reply_reference_at_the_limits_is_accepted(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
     monkeypatch.setattr(Runtime, "turns", FailingTurns())
     reference = {
-        "author": "a" * chat_v2.MAX_REFERENCE_AUTHOR_CHARS,
-        "content": "x" * chat_v2.MAX_REFERENCE_CONTENT_CHARS,
+        "author": "a" * turns_router.MAX_REFERENCE_AUTHOR_CHARS,
+        "content": "x" * turns_router.MAX_REFERENCE_CONTENT_CHARS,
     }
 
     assert client.post("/api/v2/chat/turns", json=_turn(reference=reference)).status_code == 200
