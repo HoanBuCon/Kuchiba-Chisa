@@ -1,6 +1,5 @@
 {
-  "app/application/llm_gateway.py::LLMGateway.execute": 13,
-  "app/application/llm_gateway.py::LLMGateway.stream": 23,
+  "app/application/llm_gateway.py::LLMGateway.stream": 19,
   "app/application/llm_gateway.py::classify_llm_failure": 12,
   "app/application/security/input_limits.py::InputLimitPolicy.validate_images": 13,
   "app/config/settings.py::Settings.validate_request_admission_limits": 19,
@@ -34,7 +33,6 @@
   "app/infrastructure/llm/gateway_factory.py::validate_llm_configuration": 16,
   "app/infrastructure/rag/api_cross_encoder_reranker.py::ApiCrossEncoderReranker.rerank": 11,
   "app/infrastructure/security/google_oidc.py::GoogleOidcProvider.verify_id_token": 13,
-  "app/infrastructure/vector/qdrant/qdrant_service.py::QdrantService.ensure_payload_indexes": 16,
   "app/interface/api/routes/chat.py::chat_stream_endpoint": 18,
   "app/interface/middlewares/observability.py::ObservabilityMiddleware.__call__": 13,
   "app/interface/middlewares/request_body_limit.py::RequestBodyLimitMiddleware.__call__": 12,
