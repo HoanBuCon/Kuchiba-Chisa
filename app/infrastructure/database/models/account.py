@@ -34,9 +34,13 @@ class AccountModel(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     # Normalized (lower-case) e-mail; unique among accounts that have one.
-    email: Mapped[str | None] = mapped_column(String(254), nullable=True, unique=True)
+    email: Mapped[str | None] = mapped_column(
+        String(254), nullable=True, unique=True, info={"pii": True}
+    )
     email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    password_hash: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, info={"pii": True}
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -63,9 +67,11 @@ class AccountIdentityModel(Base):
         UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False
     )
     provider: Mapped[str] = mapped_column(String(32), nullable=False)
-    provider_subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    provider_subject: Mapped[str] = mapped_column(String(255), nullable=False, info={"pii": True})
     # E-mail asserted by the provider when linked; informational only.
-    provider_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    provider_email: Mapped[str | None] = mapped_column(
+        String(254), nullable=True, info={"pii": True}
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -86,7 +92,9 @@ class AuthSessionModel(Base):
         UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False
     )
     # SHA-256 of the refresh secret; the secret itself is never stored.
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    token_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False, unique=True, info={"pii": True}
+    )
     auth_method: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -110,7 +118,9 @@ class AccountTokenModel(Base):
         UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False
     )
     purpose: Mapped[str] = mapped_column(String(32), nullable=False)
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    token_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False, unique=True, info={"pii": True}
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -23,8 +23,10 @@ class User(Base, UUIDMixin, TimestampMixin):
     """
     __tablename__ = "users"
 
-    discord_id: Mapped[str | None] = mapped_column(String, unique=True, index=True, nullable=True)
-    username: Mapped[str] = mapped_column(String, nullable=False)
+    discord_id: Mapped[str | None] = mapped_column(
+        String, unique=True, index=True, nullable=True, info={"pii": True}
+    )
+    username: Mapped[str] = mapped_column(String, nullable=False, info={"pii": True})
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # The owner whose memory consent applies while this one has none of its own (MEM-008). No
     # foreign key: that owner may never have stored anything.

@@ -17,7 +17,9 @@ class ErasureJobModel(Base, UUIDMixin):
 
     __tablename__ = "erasure_jobs"
 
-    subject_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    subject_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False, index=True, info={"pii": True}
+    )
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     store_results: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     error_code: Mapped[str | None] = mapped_column(String(96), nullable=True)

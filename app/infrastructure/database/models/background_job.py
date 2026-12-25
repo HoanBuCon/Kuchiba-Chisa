@@ -33,7 +33,7 @@ class DurableBackgroundJobModel(Base):
     job_type: Mapped[str] = mapped_column(String(64), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
     payload_version: Mapped[int] = mapped_column(Integer, nullable=False)
-    payload: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
+    payload: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, info={"pii": True})
     principal_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -55,7 +55,9 @@ class DurableBackgroundJobModel(Base):
     terminal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     replay_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    last_replayed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    last_replayed_by: Mapped[str | None] = mapped_column(
+        String(128), nullable=True, info={"pii": True}
+    )
     last_replayed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
