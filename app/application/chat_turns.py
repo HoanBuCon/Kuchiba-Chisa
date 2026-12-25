@@ -20,11 +20,8 @@ from app.application.entity_images import EntityImageService
 from app.application.turn_appraisal import TurnAppraisal, TurnLabelling
 from app.application.turn_steps import (
     COMPOSE,
-    CORRECTIVE,
-    RETRIEVE,
     UNDERSTAND,
     VERIFY,
-    WEB,
     AdvancedSteps,
 )
 from app.application.turns.contracts import (
@@ -55,7 +52,9 @@ from app.application.turns.events import (
     started_event,
     step_event,
 )
+from app.application.turns.gathering import EvidenceGatherer, Gathered
 from app.application.turns.history import chat_history
+from app.application.turns.planning import TurnPlanner
 from app.domain.entities.emotion import EmotionState
 from app.domain.ingestion.entity_linking import EntityLinker
 from app.domain.interfaces.agent_runtime import (
@@ -138,35 +137,19 @@ from app.domain.services.knowledge.composer import (
     web_evidence_id,
 )
 from app.domain.services.knowledge.context_packer import ContextPacker, PackInput
-from app.domain.services.knowledge.cues import (
-    asks_acquisition,
-    asks_current,
-    asks_for_theory,
-    search_ready,
-    theory_web_query,
-)
-from app.domain.services.knowledge.lane_router import CHISA, Lane, choose_lane
+from app.domain.services.knowledge.lane_router import Lane, choose_lane
 from app.domain.services.knowledge.turn_budget import (
     Extension,
-    narrow_to_companion,
     new_advanced_budget,
     request_extension,
 )
 from app.domain.services.knowledge.understanding import (
     IQuestionUnderstander,
-    PriorTurn,
-    QuestionType,
-    Understanding,
-    UnderstandingError,
-    WebNeed,
-    with_current_rule,
-    with_theory_rule,
 )
 from app.domain.services.knowledge.web_context import (
     TIER_WEB_OTHER,
     WebContext,
     WebFindings,
-    WebReason,
     WebSource,
 )
 from app.domain.services.remember_intent import remember_request
@@ -201,18 +184,14 @@ PREPARE_STEP = register_step("prepare", StepKind.PREPARE)
 LOAD_CONVERSATION_STEP = register_step("load_conversation", StepKind.PREPARE)
 LOAD_PERSONAL_STEP = register_step("load_personal", StepKind.RETRIEVE)
 UNDERSTAND_STEP = register_step("understand", StepKind.ROUTE)
-RETRIEVE_STEP = register_step("retrieve", StepKind.RETRIEVE)
 COMPOSE_STEP = register_step("compose", StepKind.GENERATE)
 CONTEXT_PACK_STEP = register_step("context_pack", StepKind.PREPARE)
-WEB_SEARCH_STEP = register_step("web_search", StepKind.RETRIEVE)
 PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 ADVANCED_DEADLINE_SECONDS = 30.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
-UNDERSTANDING_TURNS = 2
-DEGRADED_UNDERSTANDING = "understanding_failed"
 IMAGE_UNREADABLE_NOTE = "The user attached an image, but it could not be read; say so honestly."
 _STOP_BUDGET_KIND = {
     AgentStopReason.BUDGET_LLM_CALLS: BudgetKind.CALLS,
@@ -275,62 +254,6 @@ class _ComposeContext:
     reference: str | None
 
 
-@dataclass(frozen=True)
-class _TurnPlan:
-    lane: Lane
-    english: str | None = None
-    degraded: tuple[str, ...] = ()
-    subqueries: tuple[str, ...] = ()
-    understanding: Understanding | None = None
-    # Empty unless the plan allows web; a maybe-need gives way once the corpus answers alone.
-    web_query: str = ""
-    web_required: bool = False
-    # Theory questions search wider, because community posts and wiki pages share the budget.
-    web_theory: bool = False
-    # A canon question that only might need the web waits for the corpus verdict before searching.
-    web_deferred: bool = False
-
-
-def _web_query(understood: Understanding) -> str:
-    """Theory always searches; canon and the rest only on a stated need; personal never."""
-    kind = understood.question_type
-    if kind is None or kind is QuestionType.PERSONAL:
-        return ""
-    if kind is not QuestionType.LORE_THEORY and understood.web_need is WebNeed.NONE:
-        return ""
-    query = understood.web_query or understood.query
-    if kind is QuestionType.LORE_THEORY:
-        return theory_web_query(query)
-    return search_ready(query)
-
-
-def _defers_web(understood: Understanding) -> bool:
-    """A maybe-need on a canon question is decided by the corpus, so no search starts blindly."""
-    return (
-        understood.question_type is QuestionType.LORE_CANON
-        and understood.web_need is WebNeed.MAYBE
-    )
-
-
-def _corpus_is_strong(found: AdvancedEvidence) -> bool:
-    return bool(found.listed) or (bool(found.evidence) and not found.abstain)
-
-
-def _speculative_reason(plan: _TurnPlan) -> WebReason:
-    if plan.web_theory:
-        return WebReason.THEORY
-    return WebReason.REQUIRED if plan.web_required else WebReason.MAYBE
-
-
-def _late_web_query(plan: _TurnPlan, found: AdvancedEvidence) -> str:
-    """The search to run once retrieval is done: Refine's choice, else a deferred maybe-need."""
-    if found.web_query:
-        return found.web_query
-    if plan.web_deferred and not _corpus_is_strong(found):
-        return plan.web_query
-    return ""
-
-
 def _with_web_sources(
     answer: ComposedAnswer, sources: Sequence[WebSource], *, structured: bool = False
 ) -> ComposedAnswer:
@@ -356,34 +279,9 @@ def _agent_web_source(item: Evidence) -> WebSource:
     return WebSource(item.provenance.source_title or url, url, TIER_WEB_OTHER)
 
 
-def _asks_world(understood: Understanding, message: str) -> bool:
-    """A theory, news or acquisition wording is never small talk, whatever the LLM guessed."""
-    return (
-        understood.question_type in (QuestionType.LORE_THEORY, QuestionType.META_CURRENT)
-        or asks_acquisition(message)
-    )
-
-
-def _only_chisa(entities: Sequence[str]) -> bool:
-    return all(entity == CHISA for entity in entities)
-
-
 MEMORY_KIND = "memory"
 # Personal and web text reach the Composer as context, never as lore, so neither is checkpointed.
 CONTEXT_KINDS = frozenset({MEMORY_KIND, WEB_KIND})
-
-
-@dataclass(frozen=True)
-class _Gathered:
-    found: AdvancedEvidence
-    web: WebFindings
-
-
-def _web_outcome(steps: AdvancedSteps, web: WebFindings) -> dict[str, Any]:
-    """A search that left no source, cancelled or empty, reads as skipped rather than done."""
-    if web.sources:
-        return steps.done(WEB, count=len(web.sources))
-    return steps.skipped(WEB)
 
 
 def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
@@ -438,9 +336,7 @@ class AdvancedTurnService:
         self._ambient_blend_weights = ambient_blend_weights
         self._ambient_stimulus_gain = ambient_stimulus_gain
         self._citations_v2 = citations_v2
-        self._web = web
         self._context_packer = context_packer
-        self._corrective = corrective
         self._image_describer = image_describer
         self._community = community_context
         self._community_builder = community_builder or CommunityContextBuilder()
@@ -451,14 +347,12 @@ class AdvancedTurnService:
         self._checkpoints = agent_checkpoints
         self._interrupt_ttl = interrupt_ttl_seconds
         self._threads = threads
-        self._flow = flow
         self._composer = composer
         self._injection_guard = injection_guard or InjectionGuard()
         self._pii = pii or PiiRedactor()
         self._personal = personal
         self._linker = linker
         self._images = images
-        self._understander = understander
         self._commit = commit
         self._lock = lock
         if summaries is not None:
@@ -469,6 +363,8 @@ class AdvancedTurnService:
         self._count_tokens: Callable[[str], int] = count_tokens
         self._prices = prices or TokenPrices()
         self._telemetry = telemetry or NoopOperationalTelemetry()
+        self._planner = TurnPlanner(linker, understander, self._telemetry)
+        self._gatherer = EvidenceGatherer(flow, web, corrective, self._telemetry)
 
     async def run(self, request: TurnRequest) -> AsyncIterator[TurnEvent]:
         """Runs the turn in its own task, which holds the `chat.turn` span as current."""
@@ -696,7 +592,7 @@ class AdvancedTurnService:
         steps = AdvancedSteps()
         planning_started = monotonic()
         with self._telemetry.step(UNDERSTAND_STEP):
-            plan = await self._plan(request, conversation.history, budget)
+            plan = await self._planner.plan(request, conversation.history, budget)
         planning_seconds = monotonic() - planning_started
         yield started_event(request, thread, decision, plan.lane)
         if plan.lane is Lane.COMPANION:
@@ -706,13 +602,14 @@ class AdvancedTurnService:
                 yield event
             return
         yield advanced_step(steps.done_after(UNDERSTAND, planning_seconds))
-        gathered: _Gathered | None = None
-        async for item in self._gather(request, plan, budget, steps):
-            if isinstance(item, _Gathered):
+        gathered: Gathered | None = None
+        async for item in self._gatherer.gather(request, plan, budget, steps):
+            if isinstance(item, Gathered):
                 gathered = item
             else:
                 yield item
-        assert gathered is not None
+        if gathered is None:
+            raise RuntimeError("gathering ended without its result")
         found, web = gathered.found, gathered.web
         degraded = (*plan.degraded, *found.degraded, *web.degraded)
         for event in evidence_events(found.evidence):
@@ -730,49 +627,6 @@ class AdvancedTurnService:
         image = self._entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, budget, image):
             yield event
-
-    async def _gather(
-        self,
-        request: TurnRequest,
-        plan: _TurnPlan,
-        budget: LLMCallBudget,
-        steps: AdvancedSteps,
-    ) -> AsyncIterator[TurnEvent | _Gathered]:
-        """Retrieves lore beside the speculative web search, announcing each step as it goes."""
-        web_task = self._start_web(request, plan)
-        try:
-            yield advanced_step(steps.started(RETRIEVE))
-            if web_task is not None:
-                yield advanced_step(steps.started(WEB))
-            found = await self._retrieve(request, plan, budget)
-            yield advanced_step(steps.done(RETRIEVE, count=len(found.evidence)))
-            if found.expanded:
-                yield advanced_step(steps.done(CORRECTIVE))
-            late_query = _late_web_query(plan, found)
-            late_web = web_task is None and self._web is not None and bool(late_query)
-            if late_web:
-                yield advanced_step(steps.started(WEB))
-            web = await self._join_web(web_task, request, plan, late_query, found, budget)
-            if web_task is not None or late_web:
-                yield advanced_step(_web_outcome(steps, web))
-            yield _Gathered(found, web)
-        finally:
-            if web_task is not None and not web_task.done():
-                web_task.cancel()
-
-    async def _retrieve(
-        self, request: TurnRequest, plan: _TurnPlan, budget: LLMCallBudget
-    ) -> AdvancedEvidence:
-        with self._telemetry.step(RETRIEVE_STEP):
-            # The plan goes along only under the flag, so a flag-off call is unchanged.
-            extra = {"plan": plan.understanding} if self._corrective else {}
-            return await self._flow.retrieve(
-                request.message,
-                budget,
-                english=plan.english,
-                subqueries=plan.subqueries,
-                **extra,
-            )
 
     async def _compose_grounded(
         self,
@@ -793,67 +647,6 @@ class AdvancedTurnService:
             web=web.texts,
             web_sources=web.sources,
         )
-
-    def _start_web(self, request: TurnRequest, plan: _TurnPlan) -> asyncio.Task[WebFindings] | None:
-        if self._web is None or not plan.web_query or plan.web_deferred:
-            return None
-        search = self._search_web(
-            self._web,
-            request,
-            plan.web_query,
-            _speculative_reason(plan),
-            wide=plan.web_theory,
-            patient=plan.web_required,
-        )
-        return asyncio.create_task(search)
-
-    async def _search_web(
-        self,
-        web: WebContext,
-        request: TurnRequest,
-        query: str,
-        reason: WebReason,
-        *,
-        wide: bool = False,
-        patient: bool = False,
-    ) -> WebFindings:
-        with self._telemetry.step(WEB_SEARCH_STEP) as span:
-            findings = await web.find(
-                query,
-                wide=wide,
-                patient=patient,
-                reason=reason,
-            )
-            span.set_web_search(len(findings.sources), findings.timed_out)
-            if findings.degraded:
-                span.set_status("degraded")
-            return findings
-
-    async def _join_web(
-        self,
-        task: asyncio.Task[WebFindings] | None,
-        request: TurnRequest,
-        plan: _TurnPlan,
-        late_query: str,
-        found: AdvancedEvidence,
-        budget: LLMCallBudget,
-    ) -> WebFindings:
-        if task is None:
-            # Refine (ADV-012) or a deferred maybe-need sends the question to the web late.
-            if self._web is None or not late_query:
-                return WebFindings()
-            reason = WebReason.REFINE if found.web_query else WebReason.DEFERRED
-            findings = await self._search_web(
-                self._web, request, late_query, reason, wide=plan.web_theory
-            )
-        elif not plan.web_required and _corpus_is_strong(found):
-            task.cancel()
-            return WebFindings()
-        else:
-            findings = await task
-        if findings.texts:
-            request_extension(budget, Extension.WEB)
-        return findings
 
     async def _companion_turn(
         self,
@@ -1245,77 +1038,6 @@ class AdvancedTurnService:
                     StateManager.get_emotion_summary_caption(emotion) if emotion else None
                 ),
             },
-        )
-
-    async def _plan(
-        self, request: TurnRequest, history: list[TurnRecord], budget: LLMCallBudget
-    ) -> _TurnPlan:
-        entities = self._linker.link(request.message) if self._linker is not None else ()
-        lane = choose_lane(request.message, entities)
-        # Rules that are sure of the lane leave nothing for the understander to decide (ADV-003).
-        if lane is Lane.COMPANION or self._understander is None:
-            if lane is Lane.COMPANION:
-                self._count_understanding("skipped_rules")
-                narrow_to_companion(budget)
-            return self._rule_plan(lane, request.message, entities=entities)
-        recent = history[-UNDERSTANDING_TURNS:]
-        previous = [PriorTurn(turn.question, turn.answer) for turn in recent]
-        try:
-            understood = await self._understander.understand(request.message, previous, budget)
-        except UnderstandingError:
-            # The message itself is the query, so retrieval does not spend a second call.
-            return self._rule_plan(
-                lane, request.message, (DEGRADED_UNDERSTANDING,), entities
-            )
-        understood = with_current_rule(
-            with_theory_rule(understood, request.message, entities), request.message
-        )
-        if (
-            understood.lane is Lane.COMPANION
-            and _only_chisa(entities)
-            and not _asks_world(understood, request.message)
-        ):
-            return _TurnPlan(Lane.COMPANION)
-        # A lore question sent to companion would be answered from nothing, so it stays grounded.
-        if understood.lane is Lane.COMPANION:
-            self._count_understanding("overridden")
-        return _TurnPlan(
-            Lane.ADVANCED,
-            understood.query or request.message,
-            subqueries=understood.subqueries,
-            understanding=understood,
-            web_query=_web_query(understood),
-            # A theory is searched whatever the corpus holds, so a strong corpus never cancels it.
-            web_required=understood.web_need is WebNeed.REQUIRED
-            or understood.question_type is QuestionType.LORE_THEORY,
-            web_theory=understood.question_type is QuestionType.LORE_THEORY,
-            web_deferred=_defers_web(understood),
-        )
-
-    @staticmethod
-    def _rule_plan(
-        lane: Lane,
-        message: str,
-        degraded: tuple[str, ...] = (),
-        entities: Sequence[str] = (),
-    ) -> _TurnPlan:
-        """Without an understanding, theory wording alone still sends the message to the web."""
-        anchored = any(entity != CHISA for entity in entities)
-        theory = lane is Lane.ADVANCED and asks_for_theory(message, has_entity=anchored)
-        current = lane is Lane.ADVANCED and not theory and asks_current(message)
-        web_query = search_ready(message)
-        return _TurnPlan(
-            lane,
-            message if degraded else None,
-            degraded,
-            web_query=web_query if theory or current else "",
-            web_required=theory or current,
-            web_theory=theory,
-        )
-
-    def _count_understanding(self, outcome: str) -> None:
-        self._telemetry.count(
-            CounterSignal.QUESTION_UNDERSTANDING, TelemetryDimensions(outcome=outcome)
         )
 
     async def _companion(
