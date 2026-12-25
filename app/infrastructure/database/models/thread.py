@@ -35,7 +35,9 @@ class ThreadModel(Base, UUIDMixin):
     owner_principal: Mapped[str] = mapped_column(String(OWNER_LENGTH), nullable=False)
     channel: Mapped[str] = mapped_column(String(LABEL_LENGTH), nullable=False)
     mode: Mapped[str] = mapped_column(String(LABEL_LENGTH), nullable=False)
-    title: Mapped[str | None] = mapped_column(String(OWNER_LENGTH), nullable=True)
+    title: Mapped[str | None] = mapped_column(
+        String(OWNER_LENGTH), nullable=True, info={"pii": True}
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -58,8 +60,8 @@ class ThreadTurnModel(Base, UUIDMixin):
         ForeignKey("threads.id", ondelete="CASCADE"), nullable=False
     )
     turn_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
-    question: Mapped[str] = mapped_column(Text, nullable=False)
-    answer: Mapped[str] = mapped_column(Text, nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False, info={"pii": True})
+    answer: Mapped[str] = mapped_column(Text, nullable=False, info={"pii": True})
     mode_requested: Mapped[str] = mapped_column(String(LABEL_LENGTH), nullable=False)
     mode_effective: Mapped[str] = mapped_column(String(LABEL_LENGTH), nullable=False)
     lane: Mapped[str] = mapped_column(String(LABEL_LENGTH), nullable=False)
@@ -93,7 +95,7 @@ class CoreMemoryConsolidationModel(Base):
 
     owner_principal: Mapped[str] = mapped_column(String(OWNER_LENGTH), primary_key=True)
     consolidated_through: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
-    job_owned: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    job_owned: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, info={"pii": True})
     boundary_ids: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
@@ -108,7 +110,7 @@ class ThreadSummaryModel(Base):
     thread_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("threads.id", ondelete="CASCADE"), primary_key=True
     )
-    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False, info={"pii": True})
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     covered_turn_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -121,7 +123,7 @@ class CoreMemoryModel(Base):
 
     owner_principal: Mapped[str] = mapped_column(String(OWNER_LENGTH), primary_key=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    content: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    content: Mapped[dict] = mapped_column(JSONB, nullable=False, info={"pii": True})
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

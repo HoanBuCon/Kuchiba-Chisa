@@ -28,8 +28,12 @@ class AdminSessionModel(Base):
     account_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False
     )
-    token_hash: Mapped[str] = mapped_column(String(DIGEST_LENGTH), nullable=False, unique=True)
-    csrf_hash: Mapped[str] = mapped_column(String(DIGEST_LENGTH), nullable=False)
+    token_hash: Mapped[str] = mapped_column(
+        String(DIGEST_LENGTH), nullable=False, unique=True, info={"pii": True}
+    )
+    csrf_hash: Mapped[str] = mapped_column(
+        String(DIGEST_LENGTH), nullable=False, info={"pii": True}
+    )
     authz_ver: Mapped[int] = mapped_column(Integer, nullable=False)
     enrollment_only: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")

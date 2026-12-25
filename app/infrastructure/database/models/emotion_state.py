@@ -23,14 +23,20 @@ class EmotionState(Base):
     )
     
     # Core Emotion Spectrum
-    joy: Mapped[float] = mapped_column(Float, default=0.15, nullable=False)
-    sadness: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
-    trust: Mapped[float] = mapped_column(Float, default=0.50, nullable=False)
-    attachment: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
-    irritation: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
-    shyness: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
-    curiosity: Mapped[float] = mapped_column(Float, default=0.10, nullable=False)
-    comfort: Mapped[float] = mapped_column(Float, default=0.50, nullable=False)
+    joy: Mapped[float] = mapped_column(Float, default=0.15, nullable=False, info={"pii": True})
+    sadness: Mapped[float] = mapped_column(Float, default=0.00, nullable=False, info={"pii": True})
+    trust: Mapped[float] = mapped_column(Float, default=0.50, nullable=False, info={"pii": True})
+    attachment: Mapped[float] = mapped_column(
+        Float, default=0.00, nullable=False, info={"pii": True}
+    )
+    irritation: Mapped[float] = mapped_column(
+        Float, default=0.00, nullable=False, info={"pii": True}
+    )
+    shyness: Mapped[float] = mapped_column(Float, default=0.00, nullable=False, info={"pii": True})
+    curiosity: Mapped[float] = mapped_column(
+        Float, default=0.10, nullable=False, info={"pii": True}
+    )
+    comfort: Mapped[float] = mapped_column(Float, default=0.50, nullable=False, info={"pii": True})
     
     # Unix timestamp for decay calculation
     updated_at: Mapped[int] = mapped_column(
@@ -40,12 +46,20 @@ class EmotionState(Base):
     )
 
     # RESONA v2 relationship pace and mood (EMO-008)
-    trust_peak: Mapped[float] = mapped_column(Float, default=0.50, nullable=False)
-    attachment_peak: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
+    trust_peak: Mapped[float] = mapped_column(
+        Float, default=0.50, nullable=False, info={"pii": True}
+    )
+    attachment_peak: Mapped[float] = mapped_column(
+        Float, default=0.00, nullable=False, info={"pii": True}
+    )
     bond_bucket_trust: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
     bond_bucket_attachment: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
-    negative_ratio: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
-    mood_valence: Mapped[float] = mapped_column(Float, default=0.00, nullable=False)
+    negative_ratio: Mapped[float] = mapped_column(
+        Float, default=0.00, nullable=False, info={"pii": True}
+    )
+    mood_valence: Mapped[float] = mapped_column(
+        Float, default=0.00, nullable=False, info={"pii": True}
+    )
     last_directive: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     # Reunion sitting (B4): the absence that opened it and the user messages sent since.

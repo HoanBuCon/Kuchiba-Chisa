@@ -48,7 +48,7 @@ class MemoryMetadata(Base, UUIDMixin, TimestampMixin):
     memory_type: Mapped[MemoryType] = mapped_column(SQLEnum(MemoryType, name="memory_type_enum", create_type=False), nullable=False, index=True)
     
     # MEM-011: Postgres owns the text; Qdrant is an index rebuilt from these columns.
-    content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True, info={"pii": True})
     conversation_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     expires_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 

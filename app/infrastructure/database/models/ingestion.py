@@ -23,17 +23,19 @@ class IngestionSourceModel(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     uri: Mapped[str] = mapped_column(String(2048), nullable=False)
-    owner_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, index=True, info={"pii": True}
+    )
     license_identifier: Mapped[str] = mapped_column(String(128), nullable=False)
     access_scope: Mapped[str] = mapped_column(String(16), nullable=False)
-    subject_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    subject_id: Mapped[str | None] = mapped_column(String(128), nullable=True, info={"pii": True})
     tenant_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     channel_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     trust_tier: Mapped[str] = mapped_column(String(16), nullable=False)
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     crawl_schedule: Mapped[str] = mapped_column(String(256), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
-    approved_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    approved_by: Mapped[str | None] = mapped_column(String(128), nullable=True, info={"pii": True})
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -50,7 +52,9 @@ class IngestionSourceAuditEventModel(Base):
     source_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("ingestion_sources.id"), nullable=False, index=True
     )
-    actor_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    actor_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, index=True, info={"pii": True}
+    )
     action: Mapped[str] = mapped_column(String(32), nullable=False)
     old_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     new_status: Mapped[str] = mapped_column(String(16), nullable=False)

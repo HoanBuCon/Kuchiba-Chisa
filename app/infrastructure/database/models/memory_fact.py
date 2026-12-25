@@ -18,9 +18,9 @@ class MemoryFactModel(Base, UUIDMixin):
     __tablename__ = "memory_facts"
 
     owner_principal: Mapped[str] = mapped_column(String(OWNER_LENGTH), nullable=False)
-    subject: Mapped[str] = mapped_column(String(CLAIM_LENGTH), nullable=False)
-    predicate: Mapped[str] = mapped_column(String(CLAIM_LENGTH), nullable=False)
-    object: Mapped[str] = mapped_column(Text, nullable=False)
+    subject: Mapped[str] = mapped_column(String(CLAIM_LENGTH), nullable=False, info={"pii": True})
+    predicate: Mapped[str] = mapped_column(String(CLAIM_LENGTH), nullable=False, info={"pii": True})
+    object: Mapped[str] = mapped_column(Text, nullable=False, info={"pii": True})
     valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Deferred so the old fact can be closed pointing at a row inserted right after it.
