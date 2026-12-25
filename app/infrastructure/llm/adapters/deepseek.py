@@ -100,11 +100,11 @@ class DeepSeekAdapter(BaseLLMAdapter):
     DeepSeek API adapter using direct httpx calls to avoid OpenAI-HTTPX proxies conflicts.
     """
 
-    def __init__(self, http_client: httpx.AsyncClient) -> None:
+    def __init__(self, http_client: httpx.AsyncClient, model: str | None = None) -> None:
         self._http_client = http_client
         self._api_key = settings.DEEPSEEK_API_KEY
         self._base_url = settings.DEEPSEEK_BASE_URL.rstrip('/')
-        self._model = settings.DEEPSEEK_MODEL
+        self._model = model or settings.DEEPSEEK_MODEL
         self._max_tokens = settings.DEEPSEEK_MAX_TOKENS
         self._temperature = settings.DEEPSEEK_TEMPERATURE
 
