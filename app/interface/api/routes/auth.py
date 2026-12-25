@@ -83,6 +83,7 @@ from app.infrastructure.security.oauth_transaction import (
     decode_oauth_transaction,
     encode_oauth_transaction,
 )
+from app.interface.api.dependencies.errors import require_client_header
 from app.interface.api.dependencies.human_check import require_human
 from app.interface.api.dependencies.security import CurrentPrincipal
 from app.interface.api.schemas.auth import (
@@ -113,7 +114,6 @@ REFRESH_COOKIE = "chisa_refresh"
 REFRESH_COOKIE_PATH = "/api/v1/auth"
 OAUTH_COOKIE = "chisa_oauth"
 OAUTH_COOKIE_PATH_ROOT = "/api/v1/auth"
-CLIENT_HEADER = "x-chisa-client"
 _INVALID_CREDENTIALS = "Email hoặc mật khẩu không đúng."
 _EMAIL_NOT_VERIFIED = (
     "Email chưa được xác minh. Hãy mở liên kết trong email, hoặc gửi lại email xác minh."
@@ -127,11 +127,6 @@ AccountService = Annotated[AccountAuthService, Depends(get_account_auth_service)
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 EmailDispatcher = Annotated[AccountEmailDispatcher, Depends(get_account_email_dispatcher)]
 GuestTransfer = Annotated[GuestThreadTransferService, Depends(get_guest_thread_transfer_service)]
-
-
-def _require_client_header(request: Request) -> None:
-    if request.headers.get(CLIENT_HEADER) != "web":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
 
 def _bearer_principal(request: Request) -> PrincipalContext | None:
@@ -298,7 +293,7 @@ async def transfer_guest_threads(
     identity is read from the token, never from a client-supplied ID, so another person's
     thread cannot be named. The browser calls this only after the person agreed.
     """
-    _require_client_header(request)
+    require_client_header(request)
     account_principal = _account_principal(request)
     await throttle_identity("auth-guest-transfer", account_principal.subject_id)
     account = await accounts.get_account(session, uuid.UUID(account_principal.subject_id))
@@ -340,7 +335,7 @@ async def register(
     dispatcher: EmailDispatcher,
 ) -> JSONResponse:
     """Create an unverified account (or e-mail the existing owner). Never signs in."""
-    _require_client_header(request)
+    require_client_header(request)
     _require_email_delivery(dispatcher)
     await _throttle_login_email(body.email, "register")
     try:
@@ -356,7 +351,7 @@ async def register(
 async def verify_email(
     body: AccountTokenRequest, request: Request, session: DbSession, service: AccountService
 ) -> JSONResponse:
-    _require_client_header(request)
+    require_client_header(request)
     try:
         await service.verify_email(session, body.token)
     except AccountTokenInvalidError as error:
@@ -382,7 +377,7 @@ async def resend_verification(
     service: AccountService,
     dispatcher: EmailDispatcher,
 ) -> JSONResponse:
-    _require_client_header(request)
+    require_client_header(request)
     _require_email_delivery(dispatcher)
     await _throttle_login_email(body.email, "resend")
     outbound = await service.resend_verification(session, body.email)
@@ -404,7 +399,7 @@ async def forgot_password(
     service: AccountService,
     dispatcher: EmailDispatcher,
 ) -> JSONResponse:
-    _require_client_header(request)
+    require_client_header(request)
     _require_email_delivery(dispatcher)
     await _throttle_login_email(body.email, "forgot")
     outbound = await service.request_password_reset(session, body.email)
@@ -418,7 +413,7 @@ async def reset_password(
     body: ResetPasswordRequest, request: Request, session: DbSession, service: AccountService
 ) -> JSONResponse:
     """Redeem a single-use reset link. All refresh sessions are revoked; sign in again."""
-    _require_client_header(request)
+    require_client_header(request)
     try:
         await service.reset_password(session, body.token, body.new_password)
     except AccountPolicyError as error:
@@ -438,7 +433,7 @@ async def change_password(
     body: ChangePasswordRequest, request: Request, session: DbSession, service: AccountService
 ) -> JSONResponse:
     """Authenticated change: every other session is revoked; this browser gets a new one."""
-    _require_client_header(request)
+    require_client_header(request)
     principal = _account_principal(request)
     await throttle_identity("auth-password-change", principal.subject_id)
     try:
@@ -463,7 +458,7 @@ async def login(
     session: DbSession,
     service: AccountService,
 ) -> JSONResponse:
-    _require_client_header(request)
+    require_client_header(request)
     await _throttle_login_email(body.email)
     try:
         issued = await service.login(session, body.email, body.password)
@@ -484,7 +479,7 @@ async def login(
 
 @router.post("/refresh", response_model=AccountSessionResponse)
 async def refresh(request: Request, session: DbSession, service: AccountService) -> JSONResponse:
-    _require_client_header(request)
+    require_client_header(request)
     try:
         issued = await service.refresh(session, request.cookies.get(REFRESH_COOKIE, ""))
     except SessionInvalidError:
@@ -500,7 +495,7 @@ async def refresh(request: Request, session: DbSession, service: AccountService)
 
 @router.post("/logout", status_code=204)
 async def logout(request: Request, session: DbSession, service: AccountService) -> Response:
-    _require_client_header(request)
+    require_client_header(request)
     await service.logout(session, request.cookies.get(REFRESH_COOKIE))
     await session.commit()
     log.info("Account logout")
@@ -552,7 +547,7 @@ async def _start_oauth(
     Linking requires a verified *account* access token; the account to link is
     taken from that token, never from request parameters.
     """
-    _require_client_header(request)
+    require_client_header(request)
     if provider is None:
         raise HTTPException(status_code=503, detail=f"{provider_name} sign-in is not configured")
     link_account_id = None
@@ -735,7 +730,7 @@ async def unlink_identity(
     service: AccountService,
 ) -> JSONResponse:
     """Unlink a provider from the signed-in account; the last sign-in method is protected."""
-    _require_client_header(request)
+    require_client_header(request)
     principal = _account_principal(request)
     try:
         account = await service.unlink_external_identity(
