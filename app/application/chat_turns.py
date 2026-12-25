@@ -10,7 +10,7 @@ from contextlib import aclosing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from time import monotonic
-from typing import Any, Protocol
+from typing import Any
 from uuid import UUID, uuid4
 
 import structlog
@@ -27,10 +27,38 @@ from app.application.turn_steps import (
     WEB,
     AdvancedSteps,
 )
+from app.application.turns.contracts import (
+    IAnswerComposer,
+    IEvidenceFlow,
+    ReplyReference,
+    ThreadBusyError,
+    ThreadNotFoundError,
+    TurnEvent,
+    TurnRequest,
+)
+from app.application.turns.events import (
+    EVENT_COMPLETED,
+    EVENT_EVIDENCE,
+    EVENT_FAILED,
+    EVENT_INTERRUPT,
+    EVENT_STARTED,
+    EVENT_STEP,
+    EVENT_TOKEN,
+    STATUS_BOUNDARY_REFUSED,
+    STATUS_INPUT_BLOCKED,
+    STATUS_INTERRUPTED,
+    STATUS_MEMORY_CONSENT_REQUIRED,
+    TurnStream,
+    advanced_step,
+    annotate_turn,
+    evidence_events,
+    started_event,
+    step_event,
+)
+from app.application.turns.history import chat_history
 from app.domain.entities.emotion import EmotionState
 from app.domain.ingestion.entity_linking import EntityLinker
 from app.domain.interfaces.agent_runtime import (
-    PLANNER_STEP,
     AgentCheckpoint,
     AgentProgress,
     AgentRun,
@@ -48,7 +76,6 @@ from app.domain.interfaces.observability import (
     HistogramSignal,
     IOperationalTelemetry,
     NoopOperationalTelemetry,
-    SpanHandle,
     TelemetryDimensions,
     TraceOperation,
 )
@@ -62,7 +89,6 @@ from app.domain.interfaces.threads import (
 from app.domain.models.community_context import (
     ChannelState,
     CommunityPrompt,
-    CommunityRequest,
 )
 from app.domain.models.evidence import Evidence
 from app.domain.models.thread import (
@@ -78,14 +104,6 @@ from app.domain.observability.steps import StepKind, register_step
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_tools.tool_context import TurnScope, bind_turn_scope
 from app.domain.services.chisa_voice import (
-    AGENT_DEFAULT_LABEL,
-    AGENT_PLANNING_LABEL,
-    AGENT_TOOL_LABELS,
-    AGENTIC_BUSY_NOTICE,
-    AGENTIC_CHANNEL_CAPPED_NOTICE,
-    AGENTIC_NOT_ENTITLED_NOTICE,
-    AGENTIC_ROLE_REVOKED_NOTICE,
-    EVIDENCE_UNTITLED,
     INPUT_BLOCKED,
     MEMORY_CONSENT_REQUIRED,
     WEB_SOURCES_LEAD,
@@ -119,7 +137,7 @@ from app.domain.services.knowledge.composer import (
     web_citation,
     web_evidence_id,
 )
-from app.domain.services.knowledge.context_packer import ContextPacker, PackInput, tier_of
+from app.domain.services.knowledge.context_packer import ContextPacker, PackInput
 from app.domain.services.knowledge.cues import (
     asks_acquisition,
     asks_current,
@@ -156,6 +174,29 @@ from app.domain.services.state_manager import StateManager
 from app.domain.services.token_cost import TokenPrices, estimate_cost_usd
 from app.shared.utils.token_estimator import TokenEstimator
 
+__all__ = [
+    "ENTITY_COLLECTION",
+    "EVENT_COMPLETED",
+    "EVENT_EVIDENCE",
+    "EVENT_FAILED",
+    "EVENT_INTERRUPT",
+    "EVENT_STARTED",
+    "EVENT_STEP",
+    "EVENT_TOKEN",
+    "STATUS_BOUNDARY_REFUSED",
+    "STATUS_INPUT_BLOCKED",
+    "STATUS_INTERRUPTED",
+    "STATUS_MEMORY_CONSENT_REQUIRED",
+    "AdvancedTurnService",
+    "IAnswerComposer",
+    "IEvidenceFlow",
+    "ReplyReference",
+    "ThreadBusyError",
+    "ThreadNotFoundError",
+    "TurnEvent",
+    "TurnRequest",
+]
+
 PREPARE_STEP = register_step("prepare", StepKind.PREPARE)
 LOAD_CONVERSATION_STEP = register_step("load_conversation", StepKind.PREPARE)
 LOAD_PERSONAL_STEP = register_step("load_personal", StepKind.RETRIEVE)
@@ -188,28 +229,7 @@ _CLEAN_STOPS = frozenset(
 OUTCOME_RESUMED = "resumed"
 OUTCOME_CANCELLED = "cancelled"
 DEFAULT_INTERRUPT_TTL_SECONDS = 600
-_DOWNGRADE_NOTICES = {
-    DowngradeReason.NOT_ENTITLED: AGENTIC_NOT_ENTITLED_NOTICE,
-    DowngradeReason.ROLE_REVOKED: AGENTIC_ROLE_REVOKED_NOTICE,
-    DowngradeReason.CHANNEL_CEILING: AGENTIC_CHANNEL_CAPPED_NOTICE,
-    DowngradeReason.AGENTIC_BUSY: AGENTIC_BUSY_NOTICE,
-}
-EVENT_STARTED = "turn.started"
-EVENT_STEP = "agent.step"
-EVENT_INTERRUPT = "interrupt"
-EVENT_EVIDENCE = "evidence.added"
-EVENT_TOKEN = "token"
-EVENT_COMPLETED = "turn.completed"
-EVENT_FAILED = "turn.failed"
 ENTITY_COLLECTION = "kb_entities"
-STATUS_INPUT_BLOCKED = "input_blocked"
-STATUS_BOUNDARY_REFUSED = "boundary_refused"
-STATUS_INTERRUPTED = "interrupted"
-STATUS_MEMORY_CONSENT_REQUIRED = "memory_consent_required"
-# A refusal completes the turn without an error, so its span is degraded, not a bare "ok".
-_REFUSAL_STATUSES = frozenset(
-    {STATUS_INPUT_BLOCKED, STATUS_MEMORY_CONSENT_REQUIRED, STATUS_BOUNDARY_REFUSED}
-)
 # Keeps the whitespace, so the deltas of a turn join back into its exact text.
 _SENTENCE = re.compile(r"(?<=[.!?]\s)")
 
@@ -221,130 +241,8 @@ def _agent_span_status(reason: AgentStopReason) -> str:
     return "ok" if reason in _CLEAN_STOPS else "degraded"
 
 
-class _TurnStream:
-    """Hands events from the turn task to the generator one at a time, like a plain yield."""
-
-    def __init__(self) -> None:
-        self._events: asyncio.Queue[TurnEvent | None] = asyncio.Queue()
-
-    async def emit(self, event: TurnEvent) -> None:
-        self._events.put_nowait(event)
-        # Resumes only once the client took the event, so a slow client still paces the turn.
-        await self._events.join()
-
-    def close(self) -> None:
-        self._events.put_nowait(None)
-
-    async def drain(self) -> AsyncIterator[TurnEvent]:
-        while (event := await self._events.get()) is not None:
-            try:
-                yield event
-            finally:
-                self._events.task_done()
-
-
-class ThreadBusyError(RuntimeError):
-    """Another turn is still running in this thread (MODE-005)."""
-
-
-class ThreadNotFoundError(LookupError):
-    """The thread is missing or belongs to someone else; the two are not told apart."""
-
-
-@dataclass(frozen=True)
-class ReplyReference:
-    """Another person's message the user replied to; transient, so never stored (SEC-DATA-002)."""
-
-    author: str
-    content: str = ""
-
-
-@dataclass(frozen=True)
-class TurnRequest:
-    owner: str
-    channel: str
-    message: str
-    turn_id: UUID
-    thread_id: UUID | None = None
-    mode_override: ChatMode | None = None
-    can_use_agentic: bool = False
-    # Set by a guild admin for the channel; it can only lower the mode (MODE-009).
-    channel_ceiling: ChatMode | None = None
-    is_guest: bool = True
-    # Set for bots, which keep no thread id: the same channel always means the same thread.
-    channel_thread_id: UUID | None = None
-    # Untrusted attachments live for this turn only; nothing below stores them (MON-013).
-    images: tuple[str, ...] = ()
-    # Accepted for v1 parity: v2 never persists an image, so a reference is always transient.
-    is_ephemeral_reference: bool = False
-    # Fenced description of the images; kept out of `message`, so it is never stored or remembered.
-    attachment_notes: tuple[str, ...] = ()
-    # The replied-to message and its masked form for the Composer; neither is ever stored.
-    reference: ReplyReference | None = None
-    reference_note: str | None = None
-    # Set only for a guild channel in community mode, from a verified workload (CONV-005).
-    community: CommunityRequest | None = None
-
-
-@dataclass(frozen=True)
-class TurnEvent:
-    type: str
-    data: dict[str, Any]
-
-
-class IEvidenceFlow(Protocol):
-    async def retrieve(
-        self,
-        question: str,
-        budget: LLMCallBudget | None = None,
-        *,
-        english: str | None = None,
-        subqueries: Sequence[str] = (),
-    ) -> AdvancedEvidence: ...
-
-
-class IAnswerComposer(Protocol):
-    async def compose_companion(
-        self,
-        question: str,
-        *,
-        emotion: EmotionState,
-        history: list[dict[str, str]],
-        memories: list[str],
-        summary: str | None,
-        budget: LLMCallBudget,
-        web: Sequence[str] = (),
-        attachments: Sequence[str] = (),
-        reference: str | None = None,
-        community: CommunityPrompt | None = None,
-    ) -> ComposedAnswer: ...
-
-    def compose_list(self, listed: Sequence[Evidence]) -> ComposedAnswer: ...
-
-    async def compose(
-        self,
-        question: str,
-        evidence: Sequence[Evidence],
-        *,
-        emotion: EmotionState,
-        history: list[dict[str, str]],
-        memories: list[str],
-        summary: str | None,
-        budget: LLMCallBudget,
-        web: Sequence[str] = (),
-        web_sources: Sequence[WebSource] = (),
-        attachments: Sequence[str] = (),
-        reference: str | None = None,
-        community: CommunityPrompt | None = None,
-    ) -> ComposedAnswer: ...
-
-
-def _history(turns: list[TurnRecord]) -> list[dict[str, str]]:
-    messages: list[dict[str, str]] = []
-    for turn in turns:
-        messages.append({"role": "user", "content": turn.question})
-        messages.append({"role": "assistant", "content": turn.answer})
-    return messages
+def _exchanges(turns: list[TurnRecord]) -> Iterator[tuple[str, str]]:
+    return ((turn.question, turn.answer) for turn in turns)
 
 
 def _worth_remembering(request: TurnRequest, record: TurnRecord) -> bool:
@@ -470,51 +368,9 @@ def _only_chisa(entities: Sequence[str]) -> bool:
     return all(entity == CHISA for entity in entities)
 
 
-LORE_KIND = "lore"
 MEMORY_KIND = "memory"
 # Personal and web text reach the Composer as context, never as lore, so neither is checkpointed.
 CONTEXT_KINDS = frozenset({MEMORY_KIND, WEB_KIND})
-
-
-def _evidence_events(items: Sequence[Evidence]) -> Iterator[TurnEvent]:
-    """Only lore is announced: memory and web items never leave as a title (STD-SEC-002)."""
-    return (_evidence_event(item) for item in items if item.kind == LORE_KIND)
-
-
-def _evidence_event(item: Evidence) -> TurnEvent:
-    provenance = item.provenance
-    url = provenance.source_id if _is_http_url(provenance.source_id) else None
-    return TurnEvent(
-        EVENT_EVIDENCE,
-        {
-            "evidence_id": item.evidence_id,
-            "source_kind": provenance.source_type,
-            "title": provenance.source_title or EVIDENCE_UNTITLED,
-            "url": url,
-            "tier": tier_of(item).name.lower(),
-        },
-    )
-
-
-def _is_http_url(value: str) -> bool:
-    return value.startswith(("http://", "https://"))
-
-
-def _step_event(step: AgentProgress) -> TurnEvent:
-    """Only the step, a registry tool name and a fixed label leave; no prompt or arguments."""
-    label = (
-        AGENT_PLANNING_LABEL
-        if step.tool == PLANNER_STEP
-        else AGENT_TOOL_LABELS.get(step.tool, AGENT_DEFAULT_LABEL)
-    )
-    return TurnEvent(
-        EVENT_STEP,
-        {"step": step.step, "tool": step.tool, "status": step.status, "message": label},
-    )
-
-
-def _advanced_step(payload: dict[str, Any]) -> TurnEvent:
-    return TurnEvent(EVENT_STEP, payload)
 
 
 @dataclass(frozen=True)
@@ -617,7 +473,7 @@ class AdvancedTurnService:
     async def run(self, request: TurnRequest) -> AsyncIterator[TurnEvent]:
         """Runs the turn in its own task, which holds the `chat.turn` span as current."""
         # A span attached across a `yield` detaches in whichever context resumes the generator.
-        stream = _TurnStream()
+        stream = TurnStream()
         task = asyncio.create_task(self._traced_turn(request, stream))
         task.add_done_callback(lambda _: stream.close())
         try:
@@ -629,28 +485,18 @@ class AdvancedTurnService:
             # Awaited so the span ends and the lock is released before the client is gone.
             await asyncio.gather(task, return_exceptions=True)
 
-    async def _traced_turn(self, request: TurnRequest, stream: _TurnStream) -> None:
+    async def _traced_turn(self, request: TurnRequest, stream: TurnStream) -> None:
         structlog.contextvars.bind_contextvars(turn_id=str(request.turn_id))
         with self._telemetry.span(TraceOperation.CHAT_TURN, TelemetryDimensions()) as span:
             span.set_turn(request.turn_id)
             try:
                 async with aclosing(self._turn_events(request)) as events:
                     async for event in events:
-                        self._annotate_turn(span, event)
+                        annotate_turn(span, event)
                         await stream.emit(event)
             except asyncio.CancelledError:
                 span.set_status("cancelled", "client_cancelled")
                 raise
-
-    @staticmethod
-    def _annotate_turn(span: SpanHandle, event: TurnEvent) -> None:
-        """Mode and lane are known once the turn starts; the outcome once it completes."""
-        if event.type == EVENT_STARTED:
-            span.set_dimensions(
-                TelemetryDimensions(mode=event.data["mode_effective"], lane=event.data["lane"])
-            )
-        elif event.type == EVENT_COMPLETED:
-            span.set_status("degraded" if event.data["status"] in _REFUSAL_STATUSES else "ok")
 
     async def _turn_events(self, request: TurnRequest) -> AsyncGenerator[TurnEvent, None]:
         thread = await self._thread(request)
@@ -743,7 +589,8 @@ class AdvancedTurnService:
     ) -> TurnLabelling | None:
         if self._appraisal is None or self._personal is None:
             return None
-        return self._appraisal.begin(request.message, _history(conversation.history), budget)
+        history = chat_history(_exchanges(conversation.history))
+        return self._appraisal.begin(request.message, history, budget)
 
     async def _prepare(
         self, request: TurnRequest, thread: Thread, budget: LLMCallBudget
@@ -801,7 +648,7 @@ class AdvancedTurnService:
         budget: LLMCallBudget,
         answer: ComposedAnswer,
     ) -> AsyncIterator[TurnEvent]:
-        yield self._started(request, thread, decision, Lane.ADVANCED)
+        yield started_event(request, thread, decision, Lane.ADVANCED)
         record = self._record(request, thread, decision, answer, (), budget, Lane.ADVANCED)
         with self._telemetry.step(PERSIST_STEP):
             await self._threads.save_turn(record)
@@ -851,14 +698,14 @@ class AdvancedTurnService:
         with self._telemetry.step(UNDERSTAND_STEP):
             plan = await self._plan(request, conversation.history, budget)
         planning_seconds = monotonic() - planning_started
-        yield self._started(request, thread, decision, plan.lane)
+        yield started_event(request, thread, decision, plan.lane)
         if plan.lane is Lane.COMPANION:
             async for event in self._companion_turn(
                 request, thread, decision, budget, conversation, personal
             ):
                 yield event
             return
-        yield _advanced_step(steps.done_after(UNDERSTAND, planning_seconds))
+        yield advanced_step(steps.done_after(UNDERSTAND, planning_seconds))
         gathered: _Gathered | None = None
         async for item in self._gather(request, plan, budget, steps):
             if isinstance(item, _Gathered):
@@ -868,9 +715,9 @@ class AdvancedTurnService:
         assert gathered is not None
         found, web = gathered.found, gathered.web
         degraded = (*plan.degraded, *found.degraded, *web.degraded)
-        for event in _evidence_events(found.evidence):
+        for event in evidence_events(found.evidence):
             yield event
-        yield _advanced_step(steps.started(COMPOSE))
+        yield advanced_step(steps.started(COMPOSE))
         composed = await self._compose_grounded(
             request, conversation, found, web, personal, budget
         )
@@ -878,7 +725,7 @@ class AdvancedTurnService:
             _bounded(request.message, composed), web.sources, structured=self._citations_v2
         )
         answer = self._with_citation_images(answer, found)
-        yield _advanced_step(steps.done(VERIFY))
+        yield advanced_step(steps.done(VERIFY))
         record = self._record(request, thread, decision, answer, degraded, budget, Lane.ADVANCED)
         image = self._entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, budget, image):
@@ -894,20 +741,20 @@ class AdvancedTurnService:
         """Retrieves lore beside the speculative web search, announcing each step as it goes."""
         web_task = self._start_web(request, plan)
         try:
-            yield _advanced_step(steps.started(RETRIEVE))
+            yield advanced_step(steps.started(RETRIEVE))
             if web_task is not None:
-                yield _advanced_step(steps.started(WEB))
+                yield advanced_step(steps.started(WEB))
             found = await self._retrieve(request, plan, budget)
-            yield _advanced_step(steps.done(RETRIEVE, count=len(found.evidence)))
+            yield advanced_step(steps.done(RETRIEVE, count=len(found.evidence)))
             if found.expanded:
-                yield _advanced_step(steps.done(CORRECTIVE))
+                yield advanced_step(steps.done(CORRECTIVE))
             late_query = _late_web_query(plan, found)
             late_web = web_task is None and self._web is not None and bool(late_query)
             if late_web:
-                yield _advanced_step(steps.started(WEB))
+                yield advanced_step(steps.started(WEB))
             web = await self._join_web(web_task, request, plan, late_query, found, budget)
             if web_task is not None or late_web:
-                yield _advanced_step(_web_outcome(steps, web))
+                yield advanced_step(_web_outcome(steps, web))
             yield _Gathered(found, web)
         finally:
             if web_task is not None and not web_task.done():
@@ -1038,13 +885,13 @@ class AdvancedTurnService:
         # The mode is a ceiling: conversation never enters the tool loop (MODE-008). A reply to a
         # question the loop asked ("có") looks like conversation, so it skips this check.
         if resume is None and choose_lane(request.message, entities) is Lane.COMPANION:
-            yield self._started(request, thread, decision, Lane.COMPANION)
+            yield started_event(request, thread, decision, Lane.COMPANION)
             async for event in self._companion_turn(
                 request, thread, decision, budget, conversation, personal
             ):
                 yield event
             return
-        yield self._started(request, thread, decision, Lane.AGENTIC)
+        yield started_event(request, thread, decision, Lane.AGENTIC)
         started = monotonic()
         progress: asyncio.Queue[AgentProgress | None] = asyncio.Queue()
         # The task copies the context here, so tools see the owner, never a planner argument.
@@ -1063,7 +910,7 @@ class AdvancedTurnService:
         task.add_done_callback(lambda _: progress.put_nowait(None))
         try:
             while (step := await progress.get()) is not None:
-                yield _step_event(step)
+                yield step_event(step)
             run = task.result()
         finally:
             task.cancel()
@@ -1092,7 +939,7 @@ class AdvancedTurnService:
         lore = tuple(item for item in run.evidence if item.kind not in CONTEXT_KINDS)
         recalled = tuple(item.text for item in run.evidence if item.kind == MEMORY_KIND)
         found_web = tuple(item for item in run.evidence if item.kind == WEB_KIND)
-        for event in _evidence_events(lore):
+        for event in evidence_events(lore):
             yield event
         # Recalled memory is personal context, so it neither grounds nor abstains the lore answer.
         found = AdvancedEvidence(lore, request.message, not lore, False, ())
@@ -1486,7 +1333,7 @@ class AdvancedTurnService:
             return await self._composer.compose_companion(
                 request.message,
                 emotion=emotion,
-                history=_history(conversation.history),
+                history=chat_history(_exchanges(conversation.history)),
                 memories=[*loaded.memories, *recalled],
                 summary=conversation.summary.summary if conversation.summary else None,
                 budget=budget,
@@ -1514,23 +1361,6 @@ class AdvancedTurnService:
             raise ThreadNotFoundError(str(request.thread_id))
         return thread
 
-    @staticmethod
-    def _started(
-        request: TurnRequest, thread: Thread, decision: ModeDecision, lane: Lane
-    ) -> TurnEvent:
-        reason = decision.downgrade_reason
-        return TurnEvent(
-            EVENT_STARTED,
-            {
-                "turn_id": str(request.turn_id),
-                "thread_id": str(thread.id),
-                "mode_effective": decision.effective.value,
-                "lane": lane.value,
-                "downgrade_reason": reason.value if reason else None,
-                "notice": _DOWNGRADE_NOTICES.get(reason) if reason else None,
-            },
-        )
-
     async def _compose(
         self,
         request: TurnRequest,
@@ -1548,7 +1378,7 @@ class AdvancedTurnService:
         community, emotion = await self._community_prompt(request, loaded.emotion)
         context = _ComposeContext(
             evidence=() if found.abstain else found.evidence,
-            history=_history(conversation.history),
+            history=chat_history(_exchanges(conversation.history)),
             memories=[*loaded.memories, *recalled],
             summary=conversation.summary.summary if conversation.summary else None,
             web=web,
