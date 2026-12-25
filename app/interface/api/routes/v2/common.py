@@ -18,7 +18,12 @@ from app.domain.models.thread import ChatMode, Thread, channel_thread_id
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.chat_admission import Admission, deny_workload_account_target
-from app.interface.api.dependencies.security import require_permission, require_scope
+from app.interface.api.dependencies.security import (
+    AuthzServiceDep,
+    require_current_account,
+    require_permission,
+    require_scope,
+)
 
 TAG = "Chat v2"
 Chatter = Annotated[frozenset[Permission], Depends(require_permission(Permission.CHAT_WRITE))]
@@ -60,8 +65,10 @@ async def owner_principal(
     # Function scope closes the session before a stream starts, so no connection is held open.
     session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],
     memory_policy: Annotated[MemoryPolicyService, Depends(get_memory_policy_service)],
+    authz: AuthzServiceDep,
 ) -> PrincipalContext:
-    """A Discord workload credential never acts for a registered web account (IAM-009)."""
+    """Rejects revoked account tokens and bot credentials aimed at web accounts (IAM-009)."""
+    await require_current_account(principal, authz, session)
     await deny_workload_account_target(admission, session, principal, principal.subject_id)
     await record_consent_parent(principal, session, memory_policy)
     return principal

@@ -285,7 +285,7 @@ GUEST = PrincipalContext(
     scopes=frozenset({"chat:write"}),
 )
 MEMBER = PrincipalContext(
-    subject_id="member-1",
+    subject_id="00000000-0000-4000-8000-000000000001",
     tenant_id=None,
     channel_id=None,
     source="web",

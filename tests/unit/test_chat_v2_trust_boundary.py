@@ -76,6 +76,9 @@ class HumanCheckDenied:
         return False
 
 
+ACCOUNT_SUBJECT = "00000000-0000-4000-8000-000000000001"
+
+
 def _principal(subject, *, workload, anonymous=False) -> PrincipalContext:
     return PrincipalContext(
         subject_id=subject,
@@ -205,7 +208,7 @@ def test_unexpected_stream_error_emits_a_fixed_code_and_refunds(monkeypatch, cap
     secret = "postgres password=hunter2"
     harness = Harness(
         monkeypatch,
-        _principal("user-1", workload=False),
+        _principal(ACCOUNT_SUBJECT, workload=False),
         turns=Turns(RuntimeError(secret)),
     )
 
@@ -221,7 +224,7 @@ def test_unexpected_stream_error_emits_a_fixed_code_and_refunds(monkeypatch, cap
 def test_unexpected_stream_error_logs_only_the_class_name(monkeypatch, capsys) -> None:
     secret = "postgres password=hunter2"
     harness = Harness(
-        monkeypatch, _principal("user-1", workload=False), turns=Turns(RuntimeError(secret))
+        monkeypatch, _principal(ACCOUNT_SUBJECT, workload=False), turns=Turns(RuntimeError(secret))
     )
 
     harness.client.post("/api/v2/chat/turns", json=_turn())
@@ -231,7 +234,8 @@ def test_unexpected_stream_error_logs_only_the_class_name(monkeypatch, capsys) -
 
 
 def test_a_foreign_thread_id_costs_no_quota(monkeypatch) -> None:
-    harness = Harness(monkeypatch, _principal("user-1", workload=False), threads=StubThreads())
+    member = _principal(ACCOUNT_SUBJECT, workload=False)
+    harness = Harness(monkeypatch, member, threads=StubThreads())
 
     response = harness.client.post("/api/v2/chat/turns", json=_turn(thread_id=str(uuid4())))
 

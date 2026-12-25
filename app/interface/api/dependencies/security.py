@@ -33,6 +33,14 @@ from app.infrastructure.security.jwt_authenticator import AuthenticationError, j
 from app.interface.api.dependencies.errors import CLIENT_HEADER, coded_error
 
 
+def _unauthenticated() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 def get_current_principal(request: Request) -> PrincipalContext:
     principal = getattr(request.state, "principal", None)
     if isinstance(principal, PrincipalContext):
@@ -40,11 +48,7 @@ def get_current_principal(request: Request) -> PrincipalContext:
     try:
         principal = jwt_authenticator.authenticate_bearer(request.headers.get("Authorization"))
     except AuthenticationError as error:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from error
+        raise _unauthenticated() from error
     request.state.principal = principal
     return principal
 
@@ -65,11 +69,18 @@ async def _permissions_from_database(
             session, UUID(principal.subject_id), principal.authz_ver
         )
     except (StaleAuthzVersionError, AccountNotFoundError) as error:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from error
+        raise _unauthenticated() from error
+
+
+async def require_current_account(
+    principal: PrincipalContext, service: AuthzService, session: AsyncSession
+) -> None:
+    """For routes that need no permission: revocation must still reach them (IAM-003)."""
+    if principal.authentication != "account":
+        return
+    # Only an account that is deleted or suspended holds no permission at all (IAM-010).
+    if not await _permissions_from_database(principal, service, session):
+        raise _unauthenticated()
 
 
 async def get_effective_permissions(

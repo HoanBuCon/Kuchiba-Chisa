@@ -41,7 +41,7 @@ from tests.support.fakes import NoCeilings, RecordingTurns, StubThreads
 from tests.unit.v2_router_support import mount_v2, use_runtime
 
 PRINCIPAL = PrincipalContext(
-    subject_id="user-1",
+    subject_id="00000000-0000-4000-8000-000000000001",
     tenant_id=None,
     channel_id=None,
     source="web",
@@ -210,7 +210,7 @@ class OwnedThreads(StubThreads):
 
 def _as_member(client) -> None:
     member = PrincipalContext(
-        subject_id="user-1",
+        subject_id="00000000-0000-4000-8000-000000000001",
         tenant_id=None,
         channel_id=None,
         source="web",
@@ -223,7 +223,7 @@ def _as_member(client) -> None:
 
 def test_thread_turns_read_back_with_their_citations(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
-    threads = OwnedThreads(normalize_user_id_str("user-1"))
+    threads = OwnedThreads(normalize_user_id_str("00000000-0000-4000-8000-000000000001"))
     monkeypatch.setattr(Runtime, "threads", threads)
 
     response = client.get(f"/api/v2/threads/{threads.thread.id}/turns")
@@ -242,7 +242,7 @@ class FreshImages:
 
 def test_stored_citation_images_are_signed_again_on_read(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
-    threads = OwnedThreads(normalize_user_id_str("user-1"))
+    threads = OwnedThreads(normalize_user_id_str("00000000-0000-4000-8000-000000000001"))
     stale = {"evidence_id": "kb:1", "title_or_url": "Chisa", "image": {"url": "/old?expires=1"}}
     threads.turn = replace(threads.turn, citations=(stale, {"evidence_id": "wiki:1:a"}))
     monkeypatch.setattr(Runtime, "threads", threads)
@@ -318,7 +318,7 @@ def test_stream_disables_proxy_buffering(client, monkeypatch) -> None:
 
 def _bot(**changes) -> PrincipalContext:
     values = {
-        "subject_id": "user-1",
+        "subject_id": "00000000-0000-4000-8000-000000000001",
         "tenant_id": "guild-1",
         "channel_id": "channel-1",
         "source": "discord",
@@ -617,7 +617,7 @@ def test_discord_clear_erases_only_this_guilds_memory(client, monkeypatch) -> No
     assert response.status_code == 204
     assert store.executed == [memory_subject(here)]
     assert set(store.memory) == {memory_subject(other_guild), memory_subject(dm)}
-    assert admission.targets == ["user-1"]
+    assert admission.targets == ["00000000-0000-4000-8000-000000000001"]
 
 
 def test_dm_clear_keeps_every_guild_memory(client, monkeypatch) -> None:

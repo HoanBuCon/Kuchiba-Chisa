@@ -35,7 +35,7 @@ from tests.unit.security.admission_fakes import AllowAllAdmission
 from tests.unit.v2_router_support import mount_v2
 
 MEMBER = PrincipalContext(
-    subject_id="user-1",
+    subject_id="00000000-0000-4000-8000-000000000001",
     tenant_id=None,
     channel_id=None,
     source="web",

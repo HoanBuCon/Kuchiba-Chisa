@@ -259,7 +259,7 @@ def client(monkeypatch) -> TestClient:
 
 def _principal(**changes) -> PrincipalContext:
     values = {
-        "subject_id": "user-1",
+        "subject_id": "00000000-0000-4000-8000-000000000001",
         "tenant_id": "guild-1",
         "channel_id": "channel-1",
         "source": "discord",
@@ -304,7 +304,7 @@ def test_a_body_cannot_name_its_own_guild_or_speaker(client) -> None:
 
 def test_web_users_cannot_inject_community_context(client) -> None:
     web = PrincipalContext(
-        subject_id="u",
+        subject_id="00000000-0000-4000-8000-000000000001",
         tenant_id=None,
         channel_id=None,
         source="web",
