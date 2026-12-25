@@ -17,6 +17,7 @@ from evals.gates import (
     evaluate_entity_link_gates,
     evaluate_gates,
     evaluate_memory_gates,
+    exit_code_for,
 )
 from evals.memory import execute as memory_execute
 from evals.memory.scoring import Outcome, ProbeRecord
@@ -130,6 +131,12 @@ def test_an_unmeasured_retrieval_fails_and_blocks_with_enough_questions() -> Non
 @pytest.mark.parametrize("controls", [0, 10])
 def test_the_flag_is_never_approved_on_missing_or_advisory_data(controls: int) -> None:
     assert verdict_for(evaluate_entity_link_gates(controls, 0), 0.5)[0] == KEEP_OFF
+
+
+def test_only_a_failed_blocking_gate_changes_the_exit_code() -> None:
+    assert exit_code_for(evaluate_entity_link_gates(MIN_BLOCKING_SAMPLE, 0)) == 0
+    assert exit_code_for(evaluate_entity_link_gates(10, 1)) == 0
+    assert exit_code_for(evaluate_entity_link_gates(MIN_BLOCKING_SAMPLE, 1)) == 6
 
 
 def test_an_empty_interval_claims_no_certainty() -> None:

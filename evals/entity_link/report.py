@@ -30,13 +30,18 @@ class EntityLinkReport:
     notes: list[str] = field(default_factory=list)
 
 
+def _objection(gate: GateResult) -> str | None:
+    """Why this gate cannot support approval; an advisory sample never reads as a pass."""
+    if not gate.passed:
+        return f"gate failed: {gate.metric} ({cell(gate.value, '.3f')})"
+    if not gate.blocking:
+        return f"gate sample too small to approve: {gate.metric} (n={gate.n_scored})"
+    return None
+
+
 def verdict_for(gates: list[GateResult], variant_gain: float | None) -> tuple[str, list[str]]:
     """Approve the flag only with no new confusion and a real gain on the names people write."""
-    reasons = [
-        f"gate failed: {g.metric} ({g.value:.3f})"
-        for g in gates
-        if g.passed is False and g.value is not None
-    ]
+    reasons = [reason for reason in map(_objection, gates) if reason]
     if variant_gain is None or variant_gain <= 0:
         reasons.append("the flag adds no link hits on Han-Viet questions")
     return (KEEP_OFF if reasons else APPROVE), reasons
