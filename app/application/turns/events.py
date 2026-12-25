@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator, Sequence
+from datetime import datetime
 from typing import Any
 
 from app.application.turns.contracts import TurnEvent, TurnRequest
@@ -109,6 +110,13 @@ def step_event(step: AgentProgress) -> TurnEvent:
 
 def advanced_step(payload: dict[str, Any]) -> TurnEvent:
     return TurnEvent(EVENT_STEP, payload)
+
+
+def interrupt_event(prompt: str, expires_at: datetime) -> TurnEvent:
+    return TurnEvent(
+        EVENT_INTERRUPT,
+        {"prompt": prompt, "options": [], "expires_at": expires_at.isoformat()},
+    )
 
 
 def annotate_turn(span: SpanHandle, event: TurnEvent) -> None:
