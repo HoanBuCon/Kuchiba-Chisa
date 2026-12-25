@@ -31,6 +31,7 @@ from app.infrastructure.background.memory_reflection_handler import (
     reflection_job,
 )
 from app.infrastructure.database.engine import get_db_session
+from app.infrastructure.database.models.privacy import UserPrivacyPreferenceModel
 from app.infrastructure.database.models.user import User
 from app.infrastructure.database.repositories.user_repository import SqlAlchemyUserRepository
 from app.interface.api.dependencies.security import get_current_principal
@@ -137,6 +138,22 @@ def test_private_follows_the_guild_back_on(world) -> None:
     world.choose(GUILD, True)
 
     assert world.enabled(PRIVATE) is True
+
+
+def test_private_returns_to_the_default_once_the_guild_setting_is_erased(world) -> None:
+    world.choose(GUILD, False)
+    assert world.enabled(PRIVATE) is False
+
+    # Erasing the guild owner drops its preference row; the parent link stays behind.
+    del world.store.choices[memory_subject_uuid(GUILD)]
+
+    assert world.enabled(PRIVATE) is True
+    assert world.enabled(GUILD) is True
+
+
+def test_a_preference_row_is_erased_with_its_owner() -> None:
+    (owner_key,) = UserPrivacyPreferenceModel.__table__.c.user_id.foreign_keys
+    assert owner_key.ondelete == "CASCADE"
 
 
 def test_a_private_opt_in_wins_over_the_guild_opt_out(world) -> None:

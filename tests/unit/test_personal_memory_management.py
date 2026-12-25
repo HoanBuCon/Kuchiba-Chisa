@@ -12,7 +12,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.application.dependencies import get_manage_personal_memory_use_case
+from app.application.dependencies import (
+    get_chat_admission_control,
+    get_manage_personal_memory_use_case,
+)
 from app.application.security.memory_subject import memory_subject
 from app.application.usecases.manage_personal_memory import ManagePersonalMemoryUseCase
 from app.config.settings import settings
@@ -28,6 +31,7 @@ from app.interface.api.dependencies.security import (
     get_current_principal,
     get_effective_permissions,
 )
+from tests.unit.security.admission_fakes import AllowAllAdmission
 from tests.unit.v2_router_support import mount_v2
 
 MEMBER = PrincipalContext(
@@ -40,6 +44,15 @@ MEMBER = PrincipalContext(
     authentication="account",
 )
 GUEST = replace(MEMBER, authentication="anonymous")
+BOT_USER = PrincipalContext(
+    subject_id="3001",
+    tenant_id="1001",
+    channel_id="2002",
+    source="discord",
+    kind="workload",
+    scopes=frozenset({"chat:write"}),
+    authentication="workload",
+)
 MINE = memory_subject(MEMBER)
 OTHER_OWNER = memory_subject(replace(MEMBER, subject_id="user-2"))
 NOW = datetime(2026, 12, 3, tzinfo=UTC)
@@ -149,6 +162,7 @@ def _client(harness: Harness, principal: PrincipalContext, monkeypatch) -> TestC
     app.dependency_overrides[get_effective_permissions] = guest_permissions
     app.dependency_overrides[get_manage_personal_memory_use_case] = lambda: harness.use_case
     app.dependency_overrides[get_db_session] = lambda: SimpleNamespace()
+    app.dependency_overrides[get_chat_admission_control] = AllowAllAdmission
     return TestClient(app)
 
 
@@ -280,6 +294,51 @@ def test_guests_get_empty_lists_and_404_on_items(monkeypatch) -> None:
     assert client.delete(f"{BASE}/items").status_code == 204
     assert len(harness.text.rows) == 1
     harness.vectors.delete_by_user.assert_not_awaited()
+
+
+def test_a_bot_user_manages_their_own_memory(monkeypatch) -> None:
+    """Every non-guest is a member, so a Discord user manages memory like an account (MEM-008)."""
+    owner = memory_subject(BOT_USER)
+    memory, fact = _memory(owner), _fact(owner, "job")
+    harness = Harness([memory], [fact])
+    client = _client(harness, BOT_USER, monkeypatch)
+    url = f"{BASE}/items/{memory.memory_id}"
+
+    listed = client.get(f"{BASE}/items").json()["items"]
+    assert [item["id"] for item in listed] == [memory.memory_id]
+    assert [item["id"] for item in client.get(f"{BASE}/facts").json()] == [str(fact.fact_id)]
+    assert client.patch(url, json={"content": "mới"}).status_code == 200
+    assert client.delete(url).status_code == 204
+    assert client.delete(f"{BASE}/facts/{fact.fact_id}").status_code == 204
+    assert harness.text.rows == {}
+    assert harness.facts.facts == {}
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        replace(BOT_USER, subject_id="3002"),
+        replace(BOT_USER, tenant_id="1002"),
+        replace(BOT_USER, memory_scope="2001"),
+        replace(BOT_USER, tenant_id=None),
+    ],
+    ids=["another-user", "another-guild", "own-private-channel", "own-direct-message"],
+)
+def test_a_bot_user_cannot_reach_another_owners_memory(monkeypatch, other) -> None:
+    foreign_owner = memory_subject(other)
+    memory, fact = _memory(foreign_owner), _fact(foreign_owner, "job")
+    harness = Harness([memory], [fact])
+    client = _client(harness, BOT_USER, monkeypatch)
+    url = f"{BASE}/items/{memory.memory_id}"
+
+    assert client.get(f"{BASE}/items").json()["items"] == []
+    assert client.get(f"{BASE}/facts").json() == []
+    assert client.patch(url, json={"content": "hack"}).status_code == 404
+    assert client.delete(url).status_code == 404
+    assert client.delete(f"{BASE}/facts/{fact.fact_id}").status_code == 404
+    assert client.delete(f"{BASE}/items").status_code == 204
+    assert harness.text.rows == {memory.memory_id: memory}
+    assert harness.facts.facts == {fact.fact_id: fact}
 
 
 def test_flag_off_hides_the_routes(monkeypatch) -> None:

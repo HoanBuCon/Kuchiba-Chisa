@@ -6,22 +6,24 @@ from types import SimpleNamespace
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.application.dependencies import get_memory_policy_service
+from app.application.dependencies import get_chat_admission_control, get_memory_policy_service
 from app.config.settings import settings
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.security import get_current_principal
 from tests.support.fakes import CountingSession
+from tests.unit.security.admission_fakes import AllowAllAdmission
 from tests.unit.v2_router_support import mount_v2
 
 
 def _principal(authentication: str) -> PrincipalContext:
+    workload = authentication == "workload"
     return PrincipalContext(
-        subject_id="user-1",
+        subject_id="3001" if workload else "user-1",
         tenant_id=None,
         channel_id=None,
-        source="web",
-        kind="user",
+        source="discord" if workload else "web",
+        kind="workload" if workload else "user",
         scopes=frozenset({"chat:write"}),
         authentication=authentication,
     )
@@ -55,6 +57,7 @@ def _client(monkeypatch, authentication: str, policy: Policy) -> tuple[TestClien
     app.dependency_overrides[get_current_principal] = lambda: _principal(authentication)
     app.dependency_overrides[get_db_session] = lambda: session
     app.dependency_overrides[get_memory_policy_service] = lambda: policy
+    app.dependency_overrides[get_chat_admission_control] = AllowAllAdmission
     return TestClient(app), session
 
 
@@ -101,6 +104,16 @@ def test_enabling_defaults_the_retention(monkeypatch) -> None:
 
     client.put("/api/v2/me/preferences", json={"memory_enabled": True})
 
+    assert policy.updates == [{"enabled": True, "retention_days": 365}]
+
+
+def test_a_bot_user_turns_memory_back_on(monkeypatch) -> None:
+    policy = Policy(False)
+    client, _ = _client(monkeypatch, "workload", policy)
+
+    response = client.put("/api/v2/me/preferences", json={"memory_enabled": True})
+
+    assert response.status_code == 200
     assert policy.updates == [{"enabled": True, "retention_days": 365}]
 
 
