@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionState
 from app.domain.services.emotion_engine import VALID_ARCHETYPES, VALID_STANCES, EmotionEngine
+from app.domain.services.resona.turn_update import build_mutation, hold_for_read, pick_directive
 
 NOW_MS = 1_800_000_000_000
 USER = UUID(int=7)
@@ -93,6 +94,57 @@ def test_same_input_gives_same_output(state, sentiment, gap_ms) -> None:
     delta_b = engine.update(second, sentiment_analysis=dict(sentiment), now_ms=NOW_MS + gap_ms)
     assert astuple(first) == astuple(second)
     assert delta_a == delta_b
+
+
+flag_sets = st.fixed_dictionaries(
+    {
+        name: st.booleans()
+        for name in (
+            "is_positive",
+            "is_negative",
+            "is_rude",
+            "is_neutral",
+            "chisa_sad",
+            "chisa_happy",
+            "chisa_annoyed",
+            "chisa_flustered",
+        )
+    }
+)
+
+
+@settings(max_examples=200, deadline=None)
+@given(state=states, flags=flag_sets, gap_ms=gaps_ms)
+def test_legacy_flags_also_keep_values_in_the_unit_interval(state, flags, gap_ms) -> None:
+    EmotionEngine().update(state, now_ms=NOW_MS + gap_ms, **flags)
+    assert all(0.0 <= value <= 1.0 for value in _values(state))
+
+
+@settings(max_examples=100, deadline=None)
+@given(state_a=states, state_b=states, sentiment=sentiments, gap_ms=gaps_ms)
+def test_updating_one_owner_never_changes_another(state_a, state_b, sentiment, gap_ms) -> None:
+    engine, now_ms = EmotionEngine(), NOW_MS + gap_ms
+    state_b = replace(state_b, user_id=UUID(int=8))
+    untouched, alone = replace(state_b), replace(state_b)
+    alone_delta = engine.update(alone, sentiment_analysis=dict(sentiment), now_ms=now_ms)
+
+    engine.update(state_a, sentiment_analysis=dict(sentiment), now_ms=now_ms)
+    build_mutation(engine, state_a, sentiment, relationship_on=True, mood_on=True, now_ms=now_ms)
+
+    assert astuple(state_b) == astuple(untouched)
+    after_delta = engine.update(state_b, sentiment_analysis=dict(sentiment), now_ms=now_ms)
+    assert after_delta == alone_delta
+    assert astuple(state_b) == astuple(alone)
+
+
+@settings(max_examples=200, deadline=None)
+@given(state=states, mood_value=st.floats(-1.0, 1.0), ratio=unit)
+def test_directive_selection_is_deterministic(state, mood_value, ratio) -> None:
+    state = replace(state, mood_valence=mood_value, negative_ratio=ratio)
+    twin = replace(state)
+    assert pick_directive(state) == pick_directive(twin)
+    assert hold_for_read(state) == hold_for_read(twin)
+    assert astuple(state) == astuple(twin)
 
 
 def test_nan_intensity_never_becomes_full_strength() -> None:

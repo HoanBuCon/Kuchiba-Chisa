@@ -77,6 +77,46 @@ def test_every_directive_the_state_manager_can_pick_has_a_distinct_short_key() -
     assert len(set(keys)) == len(keys)
 
 
+# `emotion_state.last_directive` rows hold these values, so none may change.
+STORED_DIRECTIVE_KEYS = {
+    "SWEET_GAP_MOE": "dyad:sweet_gap_moe",
+    "VULNERABLE_CONFIDING": "dyad:vulnerable_confiding",
+    "AFFECTIONATE_POUT": "dyad:affectionate_pout",
+    "FLUSTERED_SWEETNESS": "dyad:flustered_sweetness",
+    "RELAXED_WONDER": "dyad:relaxed_wonder",
+    "PEAK": "peak:g_n_b_tr_n_v_n_a5_t5",
+    "EXTREME_FURY": "def:extreme_fury_cold_boundary_s",
+    "SEVERE_INDIGNATION": "def:severe_indignation_cold_repr",
+    "POUTING_FRUSTRATION": "emo:pouting_frustration",
+    "DISTANT_DISPLEASURE": "def:distant_displeasure",
+    "MILD_PLAYFUL_POUT": "emo:mild_playful_pout",
+    "MILD_ANNOYANCE": "emo:mild_annoyance",
+    "GUARDED_SUSPICION": "def:guarded_suspicion_t1",
+    "DEEP_SORROW": "emo:deep_sorrow_heartbreak",
+    "PENSIVE_MELANCHOLY": "emo:pensive_melancholy",
+    "OVERWHELMED_TENSE": "emo:overwhelmed_tense_s1",
+    "JOYFUL_BLUSH": "emo:joyful_blush_sweet_fondness",
+    "CHEERFUL_BRIGHT": "emo:cheerful_bright",
+    "SHY_BLUSH": "emo:shy_blush_logic_masking_b3",
+    "HYPER_EXCITED": "emo:hyper_excited_intellectual_e",
+    "CURIOUS_INTEREST": "emo:curious_intellectual_interes",
+    "SANCTUARY_ZEN": "emo:absolute_havoc_sanctuary_zen",
+    "COZY_WARMTH": "emo:cozy_warmth_s3",
+    "CLASSIC_KUUDERE": "base:classic_kuudere",
+    "HURT_WITHDRAWAL": "def:hurt_withdrawal",
+    "TENDER_CONCERN": "emo:tender_concern",
+    "STEADY_PRESENCE": "emo:steady_presence",
+}
+
+
+def test_the_stored_directive_keys_are_unchanged() -> None:
+    keys = {
+        rung.name: mood.directive_key(StateManager._render(Posture(Family.BASELINE, rung), True))
+        for rung in Rung
+    }
+    assert keys == STORED_DIRECTIVE_KEYS
+
+
 def test_directive_key_ignores_the_circadian_and_absence_blocks() -> None:
     state = _state(irritation=0.25, trust=0.6)
     text = StateManager.get_unified_directive(state, 0.9, elapsed_hours=100.0)
