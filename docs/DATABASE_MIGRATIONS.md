@@ -30,8 +30,8 @@ they differ.
 
 The Discord bot is deployed separately from the schema, so a column it writes is retired in
 two releases: the expand release stops writing it and relaxes constraints (`b4d6f8a0c2e5` made
-`discord_interactions.user_message` nullable), and a later contract release drops it. Never drop
-the column in the same release that stops writing it.
+`discord_interactions.user_message` nullable), and a later contract release drops it
+(`2034836386be`). Never drop the column in the same release that stops writing it.
 
 ## Database roles
 

@@ -153,9 +153,6 @@ discord_interactions = Table(
     Column("discord_channel_name", Text, nullable=True),
     Column("discord_message_id", Text, nullable=True),
     Column("command_name", Text, nullable=False),
-    # Legacy column: no longer written (ADR-0006, MEM-007); dropped in a later contract release.
-    Column("user_message", Text, nullable=True),
-    Column("assistant_message", Text, nullable=True),
     Column("status", Text, server_default=text("'pending'::text"), nullable=False),
     Column("error_message", Text, nullable=True),
     Column("core_request_at", DateTime(timezone=True), nullable=True),
@@ -167,5 +164,6 @@ discord_interactions = Table(
 Index("idx_discord_interactions_user_id", discord_interactions.c.discord_user_id)
 Index("idx_discord_interactions_core_user_id", discord_interactions.c.core_user_id)
 Index("idx_discord_interactions_channel_id", discord_interactions.c.discord_channel_id)
+Index("idx_discord_interactions_guild_id", discord_interactions.c.discord_guild_id)
 Index("idx_discord_interactions_created_at", discord_interactions.c.created_at.desc())
 

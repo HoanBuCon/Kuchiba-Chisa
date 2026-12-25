@@ -223,7 +223,24 @@ def test_user_message_expand_step_keeps_the_column_but_allows_null(
     assert recorder.statements == [
         "ALTER TABLE discord_interactions ALTER COLUMN user_message DROP NOT NULL"
     ]
-    assert discord_interactions.c.user_message.nullable is True
+
+
+def test_message_columns_contract_step_drops_them_and_indexes_the_guild(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    migration = _load("2034836386be")
+    recorder = MagicMock()
+    monkeypatch.setattr(migration, "op", recorder)
+
+    migration.upgrade()
+
+    assert [step[0] for step in recorder.mock_calls] == [
+        "create_index",
+        "drop_column",
+        "drop_column",
+    ]
+    assert not {"user_message", "assistant_message"} & set(discord_interactions.c.keys())
+    assert "idx_discord_interactions_guild_id" in {i.name for i in discord_interactions.indexes}
 
 
 def test_compose_runs_the_bot_as_chisa_bot_with_its_own_secret() -> None:
