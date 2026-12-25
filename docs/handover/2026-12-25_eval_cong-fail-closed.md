@@ -36,7 +36,7 @@ Cổng golden, trí nhớ và entity-link dùng chung `bounded_gate` với bộ 
 
 ## Chưa kiểm tra
 
-Không chạy lượt đo trả phí hay lượt nối dev stack. `entity-link run` chỉ được kiểm bằng test với kho giả.
+Không chạy lượt đo trả phí hay lượt nối dev stack. `entity-link run` offline trên kho gold thật (không `--retrieval`): trước thoát 0, sau thoát 6; verdict vẫn `KEEP_OFF` vì cổng "không thêm link sai" đạt 0,963 so với sàn 1,00.
 
 ## Việc còn lại
 
