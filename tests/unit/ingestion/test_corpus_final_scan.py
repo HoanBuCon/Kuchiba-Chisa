@@ -4,6 +4,7 @@ import re
 from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
+from typing import Any
 
 import pytest
 
@@ -226,10 +227,9 @@ async def test_load_refuses_a_corpus_scanned_with_other_rules(tmp_path) -> None:
         "2026.11.02-1", [], {}, KnowledgeBase((), (), (), (), ()), {"components": {}}
     )
 
-    class Embedder:
-        model_id = "model"
-
-    stage = VectorStage(FileGoldStore(tmp_path), Embedder(), None, None, None, VectorSettings())
+    # The refusal must come before any collaborator is touched.
+    unused: Any = None
+    stage = VectorStage(FileGoldStore(tmp_path), unused, unused, unused, unused, VectorSettings())
 
     with pytest.raises(StagingError, match="safety rules"):
         await stage.load("2026.11.02-1")

@@ -65,6 +65,17 @@ class _Assembly:
     chunked: list[Chunk]
 
 
+@dataclass(frozen=True)
+class _Screened:
+    """The inputs that passed the stored-text scan and what was assembled from them."""
+
+    documents: list[CanonicalDocument]
+    states: dict[int, PageState]
+    structured: dict[int, StructuredPage]
+    assembly: _Assembly
+    withheld: dict[int, tuple[str, ...]]
+
+
 def corpus_fingerprint(chunks: Sequence[Chunk]) -> str:
     """Equal for two runs with the same content, whatever their dates, so a no-op is visible."""
     digest = hashlib.sha256()
@@ -159,12 +170,12 @@ class GoldStage:
         entries = await self._ledger.load()
         verdicts = [entries[pid] for pid, s in states.items() if s.in_text_scope and pid in entries]
         wiki_wide = self._structured.load() if self._structured else {}
-        documents, safe_states, wiki_wide, assembly, withheld = self._screen(
-            documents, states, wiki_wide
-        )
+        screened = self._screen(documents, states, wiki_wide)
+        documents, wiki_wide = screened.documents, screened.structured
+        assembly, withheld = screened.assembly, screened.withheld
         units, deduped_units, chunked = assembly.units, assembly.kept_units, assembly.chunked
         uncovered = uncovered_units(deduped_units, chunked)
-        knowledge = build_knowledge(documents, safe_states, wiki_wide)
+        knowledge = build_knowledge(documents, screened.states, wiki_wide)
         chunks = with_attribution(
             enrich_chunks(drop_duplicate_bodies(chunked, self._settings.owner_policy), knowledge),
             documents,
@@ -207,13 +218,7 @@ class GoldStage:
         documents: Sequence[CanonicalDocument],
         states: Mapping[int, PageState],
         wiki_wide: Mapping[int, StructuredPage],
-    ) -> tuple[
-        list[CanonicalDocument],
-        dict[int, PageState],
-        dict[int, StructuredPage],
-        _Assembly,
-        dict[int, tuple[str, ...]],
-    ]:
+    ) -> _Screened:
         """Reassemble without unsafe pages until none is left, so shared text finds a new owner."""
         withheld: dict[int, tuple[str, ...]] = {}
         while True:
@@ -223,7 +228,7 @@ class GoldStage:
             assembly = self._assemble(kept)
             found = unsafe_pages(self._safety, kept, safe_states, outside, assembly.chunked)
             if not found:
-                return kept, safe_states, outside, assembly, withheld
+                return _Screened(kept, safe_states, outside, assembly, withheld)
             withheld.update(found)
 
     def _assemble(self, documents: Sequence[CanonicalDocument]) -> _Assembly:
