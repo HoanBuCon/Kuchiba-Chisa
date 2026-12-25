@@ -36,6 +36,7 @@ from app.interface.api.dependencies.security import (
     get_effective_permissions,
     require_permission,
 )
+from tests.support.fakes import MemoryTextCache
 
 NOW = datetime(2026, 11, 17, 12, 0, tzinfo=UTC)
 ACCOUNT_ID = uuid.uuid4()
@@ -229,30 +230,9 @@ async def test_grant_with_a_past_expiry_is_rejected() -> None:
         )
 
 
-class FakeRedis:
-    def __init__(self) -> None:
-        self.values: dict[str, str] = {}
-        self.ttls: dict[str, int | None] = {}
-        self.broken = False
-
-    async def get(self, key):
-        if self.broken:
-            raise ConnectionError
-        return self.values.get(key)
-
-    async def set(self, key, value, ttl=None):
-        if self.broken:
-            raise ConnectionError
-        self.values[key] = value
-        self.ttls[key] = ttl
-
-    async def delete(self, key):
-        self.values.pop(key, None)
-
-
 @pytest.mark.asyncio
 async def test_redis_snapshot_round_trips_with_a_ttl_under_the_revocation_bound() -> None:
-    redis = FakeRedis()
+    redis = MemoryTextCache()
     cache = RedisAuthzSnapshotCache(redis)
     snapshot = AuthzSnapshot(4, ROLE_PERMISSIONS[Role.CHIA_CON])
 
@@ -266,7 +246,7 @@ async def test_redis_snapshot_round_trips_with_a_ttl_under_the_revocation_bound(
 
 @pytest.mark.asyncio
 async def test_redis_failure_and_garbage_read_as_a_miss() -> None:
-    redis = FakeRedis()
+    redis = MemoryTextCache()
     cache = RedisAuthzSnapshotCache(redis)
     redis.values[f"authz:snapshot:{ACCOUNT_ID}"] = "not json"
     assert await cache.get(ACCOUNT_ID) is None

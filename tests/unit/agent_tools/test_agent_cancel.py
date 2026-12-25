@@ -3,8 +3,9 @@
 import asyncio
 from uuid import uuid4
 
-from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.chat_turns import TurnRequest
 from app.domain.models.thread import ChatMode
+from tests.support.fakes import turn_service
 from tests.unit.test_chat_turns import Composer, Flow, Threads
 
 
@@ -28,7 +29,7 @@ class SlowToStop:
 
 async def test_a_cancelled_consumer_waits_for_the_agent_task_to_stop() -> None:
     agent = SlowToStop()
-    service = AdvancedTurnService(Threads(), Flow(), Composer(), agent=agent)
+    service = turn_service(Threads(), Flow(), Composer(), agent=agent)
     request = TurnRequest(
         owner="user-1",
         channel="web",

@@ -25,6 +25,7 @@ from app.domain.ingestion.units import Collection, Unit, document_units
 from app.domain.interfaces.silver import SilverEntry
 from app.infrastructure.ingestion.gold.config import load_gold_settings
 from app.infrastructure.ingestion.gold.gold_store import FileGoldStore
+from tests.support.fakes import StatesInventory
 
 NOW = datetime(2026, 11, 2, 8, tzinfo=UTC)
 EMPTY_KNOWLEDGE = KnowledgeBase((), (), (), (), ())
@@ -45,14 +46,6 @@ def _count(text: str) -> int:
 def _doc(page_id: int, text: str, family: str = "lore") -> CanonicalDocument:
     blocks = (Block(BlockKind.PROSE, ("S",), text),)
     return CanonicalDocument(page_id, f"P{page_id}", 7, family, "silver-x", blocks)
-
-
-class FakeInventory:
-    def __init__(self, *states) -> None:
-        self.states = {s.page_id: s for s in states}
-
-    async def load(self):
-        return dict(self.states)
 
 
 class FakeLedger:
@@ -81,7 +74,7 @@ def _entry(page_id: int, lkg: str | None, verdict=Verdict.ACCEPT) -> SilverEntry
 
 def _stage(tmp_path, states, entries, documents) -> GoldStage:
     return GoldStage(
-        FakeInventory(*states),
+        StatesInventory.of(*states),
         FakeSilver(documents),
         FakeLedger(*entries),
         FileGoldStore(tmp_path),

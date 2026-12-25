@@ -11,14 +11,12 @@ from app.application.chat_turns import (
     EVENT_EVIDENCE,
     EVENT_STARTED,
     EVENT_STEP,
-    AdvancedTurnService,
 )
 from app.domain.interfaces.agent_runtime import AgentRun, AgentStopReason
 from app.domain.interfaces.observability import (
     CounterSignal,
     GaugeSignal,
     HistogramSignal,
-    NoopOperationalTelemetry,
 )
 from app.domain.models.thread import ChatMode
 from app.domain.services.agent_runtime.limits import AgentLimits
@@ -28,6 +26,7 @@ from app.domain.services.chisa_voice import (
     AGENTIC_BUSY_NOTICE,
 )
 from app.domain.services.token_cost import TokenPrices
+from tests.support.fakes import RecordingTelemetry, turn_service
 from tests.unit.agent_tools.test_agent_runtime import (
     _call,
     _events,
@@ -43,22 +42,6 @@ from tests.unit.test_chat_turns import Composer, Flow, Threads
 PRICEY = TokenPrices(input_per_million=1_000.0)
 CALL_TOKENS = 4_000
 AGENTIC = {"mode_override": ChatMode.AGENTIC, "can_use_agentic": True}
-
-
-class RecordingTelemetry(NoopOperationalTelemetry):
-    def __init__(self) -> None:
-        self.counts: list = []
-        self.observed: list = []
-        self.gauges: list = []
-
-    def count(self, signal, dimensions, amount=1):
-        self.counts.append((signal, dimensions.outcome, amount))
-
-    def observe(self, signal, value_seconds, dimensions):
-        self.observed.append((signal, dimensions.outcome))
-
-    def set_gauge(self, signal, value, dimensions):
-        self.gauges.append((signal, value))
 
 
 async def test_cost_cap_stops_the_planner_before_the_next_call_would_pass_it() -> None:
@@ -98,7 +81,7 @@ async def test_cost_stop_still_reaches_the_composer_and_is_recorded() -> None:
         [[_rag("a")]], link=lambda q: ("Nobody",), limits=limits, tokens=CALL_TOKENS
     )
     threads, composer = Threads(), Composer()
-    service = AdvancedTurnService(threads, Flow(), composer, agent=runtime, agent_limits=limits)
+    service = turn_service(threads, Flow(), composer, agent=runtime, agent_limits=limits)
 
     await _events(service, _request(**AGENTIC))
 
@@ -109,7 +92,7 @@ async def test_cost_stop_still_reaches_the_composer_and_is_recorded() -> None:
 async def test_progress_events_carry_fixed_labels_and_nothing_from_the_prompt() -> None:
     registry, _ = _registry()
     runtime, llm, limits = _runtime([[_rag("ARGUMENT-CANARY")]], registry=registry)
-    service = AdvancedTurnService(Threads(), Flow(), Composer(), agent=runtime, agent_limits=limits)
+    service = turn_service(Threads(), Flow(), Composer(), agent=runtime, agent_limits=limits)
 
     events = await _events(service, _request(message="Tacet Field là gì? PROMPT-CANARY", **AGENTIC))
 
@@ -147,7 +130,7 @@ class _GatedRuntime:
 async def test_full_bulkhead_sends_the_turn_to_advanced_with_a_notice() -> None:
     gated = _GatedRuntime()
     telemetry = RecordingTelemetry()
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(), Flow(), Composer(), agent=gated,
         agent_bulkhead=AgentBulkhead(1, telemetry), telemetry=telemetry,
     )
@@ -162,7 +145,7 @@ async def test_full_bulkhead_sends_the_turn_to_advanced_with_a_notice() -> None:
     assert started["downgrade_reason"] == "agentic_busy"
     assert started["notice"] == AGENTIC_BUSY_NOTICE
     assert gated.runs == 1
-    assert (CounterSignal.AGENT_BULKHEAD_REJECTIONS, None, 1) in telemetry.counts
+    assert (CounterSignal.AGENT_BULKHEAD_REJECTIONS, None, 1) in telemetry.outcome_counts()
     gated.release.set()
     await first
 
@@ -170,7 +153,7 @@ async def test_full_bulkhead_sends_the_turn_to_advanced_with_a_notice() -> None:
 async def test_slot_is_released_when_the_turn_ends() -> None:
     bulkhead = AgentBulkhead(1)
     runtime, llm, limits = _runtime([[_rag()]])
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(), Flow(), Composer(), agent=runtime, agent_limits=limits, agent_bulkhead=bulkhead
     )
 
@@ -184,7 +167,7 @@ async def test_slot_is_released_when_the_turn_ends() -> None:
 async def test_advanced_turns_never_touch_the_bulkhead() -> None:
     bulkhead = AgentBulkhead(1)
     assert bulkhead.try_acquire()
-    service = AdvancedTurnService(Threads(), Flow(), Composer(), agent_bulkhead=bulkhead)
+    service = turn_service(Threads(), Flow(), Composer(), agent_bulkhead=bulkhead)
 
     events = await _events(service, _request())
 
@@ -198,8 +181,8 @@ def test_bulkhead_counts_slots_and_publishes_the_gauge() -> None:
     assert [bulkhead.try_acquire() for _ in range(3)] == [True, True, False]
     bulkhead.release()
 
-    assert [value for _, value in telemetry.gauges] == [1, 2, 1]
-    assert all(signal is GaugeSignal.AGENT_BULKHEAD_IN_USE for signal, _ in telemetry.gauges)
+    assert [value for _, value, _ in telemetry.gauges] == [1, 2, 1]
+    assert all(signal is GaugeSignal.AGENT_BULKHEAD_IN_USE for signal, _, _ in telemetry.gauges)
     with pytest.raises(ValueError):
         AgentBulkhead(0)
 
@@ -212,17 +195,19 @@ async def test_agent_metrics_use_the_stop_reason_as_their_only_label() -> None:
         limits=limits,
     )
     telemetry = RecordingTelemetry()
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(), Flow(), Composer(), agent=runtime, agent_limits=limits, telemetry=telemetry
     )
 
     await _events(service, _request(**AGENTIC))
 
     reason = AgentStopReason.BUDGET_LLM_CALLS.value
-    assert (CounterSignal.AGENT_TURNS, reason, 1) in telemetry.counts
-    assert (CounterSignal.AGENT_PLANNER_CALLS, reason, 2) in telemetry.counts
-    assert (CounterSignal.AGENT_TOOL_CALLS, reason, 2) in telemetry.counts
-    assert (HistogramSignal.AGENT_TURN_DURATION, reason) in telemetry.observed
+    assert (CounterSignal.AGENT_TURNS, reason, 1) in telemetry.outcome_counts()
+    assert (CounterSignal.AGENT_PLANNER_CALLS, reason, 2) in telemetry.outcome_counts()
+    assert (CounterSignal.AGENT_TOOL_CALLS, reason, 2) in telemetry.outcome_counts()
+    assert (HistogramSignal.AGENT_TURN_DURATION, reason) in [
+        (signal, dimensions.outcome) for signal, _, dimensions in telemetry.observed
+    ]
 
 
 async def test_forced_finish_is_counted_when_the_last_planner_call_could_only_finish() -> None:
@@ -231,11 +216,11 @@ async def test_forced_finish_is_counted_when_the_last_planner_call_could_only_fi
         [[_rag("a")], [_call("finish", {})]], link=lambda q: ("Nobody",), limits=limits
     )
     telemetry = RecordingTelemetry()
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(), Flow(), Composer(), agent=runtime, agent_limits=limits, telemetry=telemetry
     )
 
     await _events(service, _request(**AGENTIC))
 
     forced = (CounterSignal.AGENT_FORCED_FINISH, AgentStopReason.FINISHED.value, 1)
-    assert forced in telemetry.counts
+    assert forced in telemetry.outcome_counts()

@@ -30,7 +30,8 @@ from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.emotion_labeller import EmotionLabeller
 from app.domain.services.knowledge.composer import STATUS_ANSWERED, ComposedAnswer
 from app.domain.services.resona.turn_update import ResonaFlags, pick_directive, read_state
-from tests.unit.test_chat_turns import Commit, Composer, Flow, Lock, Threads
+from tests.support.fakes import RecordingCommit, turn_service
+from tests.unit.test_chat_turns import Composer, Flow, Lock, Threads
 
 FLAGS = ResonaFlags(decay_on_read=True, relationship_on=True, mood_on=True)
 ENGINE = EmotionEngine()
@@ -120,12 +121,12 @@ def _service(
     stored: EmotionState,
     *,
     wait: float = 1.0,
-    commit: Commit | None = None,
+    commit: RecordingCommit | None = None,
     **options: Any,
 ):
     appraisal = TurnAppraisal(EmotionLabeller(llm, timeout_seconds=60), ENGINE, FLAGS, wait)
     personal = StoredPersonal(stored)
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(),
         Flow(),
         composer,
@@ -157,7 +158,7 @@ async def _run(service: AdvancedTurnService, request: TurnRequest) -> list:
 
 async def test_the_label_is_merged_before_the_reply_on_the_companion_lane() -> None:
     stored = _stored()
-    llm, composer, commit = LabelLLM(), SeeingComposer(), Commit()
+    llm, composer, commit = LabelLLM(), SeeingComposer(), RecordingCommit()
     service, _ = _service(llm, composer, stored, commit=commit)
 
     await _run(service, _request(COMPANION_MESSAGE))
@@ -180,7 +181,7 @@ async def test_the_label_is_merged_before_the_reply_on_the_advanced_lane() -> No
 
 
 async def test_the_label_commits_once_with_its_source() -> None:
-    commit = Commit()
+    commit = RecordingCommit()
     service, _ = _service(LabelLLM(), SeeingComposer(), _stored(), commit=commit)
 
     await _run(service, _request(COMPANION_MESSAGE))
@@ -202,7 +203,7 @@ async def test_the_reply_and_the_label_both_keep_a_call_slot_on_the_companion_la
 
 async def test_a_label_past_the_deadline_leaves_the_prompt_on_the_stored_state() -> None:
     stored = _stored()
-    llm, composer, commit = LabelLLM(delay=30), SeeingComposer(), Commit()
+    llm, composer, commit = LabelLLM(delay=30), SeeingComposer(), RecordingCommit()
     service, _ = _service(llm, composer, stored, wait=0.05, commit=commit)
 
     await _run(service, _request(COMPANION_MESSAGE))
@@ -214,7 +215,7 @@ async def test_a_label_past_the_deadline_leaves_the_prompt_on_the_stored_state()
 
 async def test_a_label_that_arrives_late_is_still_committed_once() -> None:
     stored = _stored()
-    llm, composer, commit = LabelLLM(delay=0.1), SeeingComposer(pause=0.4), Commit()
+    llm, composer, commit = LabelLLM(delay=0.1), SeeingComposer(pause=0.4), RecordingCommit()
     service, _ = _service(llm, composer, stored, wait=0.01, commit=commit)
 
     await _run(service, _request(COMPANION_MESSAGE))
@@ -227,7 +228,7 @@ async def test_a_label_that_arrives_late_is_still_committed_once() -> None:
 async def test_a_failed_label_changes_nothing_and_the_turn_still_answers() -> None:
     stored = _stored()
     llm = LabelLLM(LLMInvalidResponseError("bad json"))
-    composer, commit = SeeingComposer(), Commit()
+    composer, commit = SeeingComposer(), RecordingCommit()
     service, _ = _service(llm, composer, stored, commit=commit)
 
     events = await _run(service, _request(COMPANION_MESSAGE))
@@ -354,8 +355,8 @@ async def test_the_real_composer_turn_carries_the_label_to_the_commit() -> None:
         LabelledGroundedContextBuilder(),
         companion_builder=LabelledCompanionContextBuilder(),
     )
-    commit = Commit()
-    service = AdvancedTurnService(
+    commit = RecordingCommit()
+    service = turn_service(
         Threads(),
         Flow(),
         composer,

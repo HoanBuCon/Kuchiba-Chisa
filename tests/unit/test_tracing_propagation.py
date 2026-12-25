@@ -6,7 +6,6 @@ import asyncio
 import uuid
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -23,33 +22,11 @@ from app.domain.models.thread import ChatMode, TurnRecord
 from app.infrastructure.database.repositories.turn_commit import PostgresTurnCommit
 from app.infrastructure.logging.logger import _add_trace_context
 from app.shared.utils.user_identity import normalize_user_id_str
+from tests.support.fakes import RecordingQueue, RowcountSession
 from tests.support.otel_capture import OtelCapture
 
 OWNER = normalize_user_id_str("trace-owner")
 VALID = "00-" + "ab" * 16 + "-" + "cd" * 8 + "-01"
-
-
-class _Session:
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc) -> None:
-        return None
-
-    async def execute(self, statement):
-        return SimpleNamespace(rowcount=1)
-
-    async def commit(self) -> None:
-        return None
-
-
-class _Queue:
-    def __init__(self) -> None:
-        self.jobs = []
-
-    async def enqueue(self, session, submission) -> uuid.UUID:
-        self.jobs.append(submission)
-        return uuid.uuid4()
 
 
 def _record() -> TurnRecord:
@@ -94,8 +71,8 @@ def _worker(capture: OtelCapture, handler) -> DurableBackgroundWorker:
 
 
 async def test_jobs_queued_in_a_turn_span_carry_its_traceparent() -> None:
-    capture, queue = OtelCapture(), _Queue()
-    commit = PostgresTurnCommit(lambda: _Session(), queue=queue, telemetry=capture.telemetry)
+    capture, queue = OtelCapture(), RecordingQueue()
+    commit = PostgresTurnCommit(lambda: RowcountSession(), queue=queue, telemetry=capture.telemetry)
 
     with capture.telemetry.span(TraceOperation.CHAT_TURN, TelemetryDimensions()):
         await commit.commit(_record(), OWNER, {}, remember=True, summary_version=1)
@@ -109,9 +86,9 @@ async def test_jobs_queued_in_a_turn_span_carry_its_traceparent() -> None:
 
 
 async def test_no_active_span_leaves_the_payload_untouched() -> None:
-    queue = _Queue()
+    queue = RecordingQueue()
 
-    await PostgresTurnCommit(lambda: _Session(), queue=queue).commit(
+    await PostgresTurnCommit(lambda: RowcountSession(), queue=queue).commit(
         _record(), OWNER, {}, summary_version=1
     )
 

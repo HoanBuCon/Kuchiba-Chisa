@@ -10,7 +10,8 @@ from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionState
 from app.domain.interfaces.personal_context import PersonalContext
 from app.domain.services.core_memory import MAX_ITEMS, CoreMemory, render_core_memory
 from app.domain.services.knowledge.composer import ComposedAnswer
-from tests.unit.test_chat_turns import Commit, Composer, Flow, Threads, _events, _request
+from tests.support.fakes import SavingCommit, turn_service
+from tests.unit.test_chat_turns import Composer, Flow, Threads, _events, _request
 
 
 class Personal:
@@ -26,21 +27,6 @@ class Personal:
         return EmotionState(user_id=uuid4(), joy=0.7)
 
 
-class SavingCommit(Commit):
-    """Stores the turn and keeps the emotion it moved, as the Postgres commit does (EMO-003)."""
-
-    def __init__(self, threads: Threads) -> None:
-        super().__init__()
-        self.threads = threads
-        self.sentiments = []
-
-    async def commit(self, record, owner, sentiment, **options):
-        stored = await self.threads.save_turn(record) is not False
-        if stored and sentiment:
-            self.sentiments.append((owner, sentiment))
-        return stored
-
-
 class FeelingComposer(Composer):
     async def compose(self, question, evidence, **context):
         await super().compose(question, evidence, **context)
@@ -48,12 +34,10 @@ class FeelingComposer(Composer):
 
 
 def _service(personal, composer=None):
-    from app.application.chat_turns import AdvancedTurnService
-
     threads = Threads()
     composer = composer or FeelingComposer()
     commit = SavingCommit(threads)
-    service = AdvancedTurnService(threads, Flow(), composer, personal=personal, commit=commit)
+    service = turn_service(threads, Flow(), composer, personal=personal, commit=commit)
     return service, commit, composer
 
 

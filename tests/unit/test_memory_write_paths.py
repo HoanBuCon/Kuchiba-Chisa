@@ -10,27 +10,18 @@ import pytest
 from app.application.chat_turns import (
     EVENT_COMPLETED,
     STATUS_MEMORY_CONSENT_REQUIRED,
-    AdvancedTurnService,
 )
 from app.domain.interfaces.explicit_memory import RememberOutcome
-from app.domain.interfaces.llm_provider import LLMResponse
 from app.domain.services.chisa_voice import MEMORY_CONSENT_REQUIRED
 from app.domain.services.fact_ledger import FactLedger
 from app.domain.services.memory_extractor import MemoryExtractor
 from app.domain.services.remember_intent import MAX_REMEMBER_CHARS, remember_request
+from tests.support.fakes import ResponseLlm, turn_service
 from tests.unit.test_chat_turns import Composer, Flow, Threads, _request
 from tests.unit.test_memory_facts import _InMemoryFacts
 
 USER = str(uuid4())
 MESSAGE_ID = uuid4()
-
-
-class _Llm:
-    def __init__(self, facts: list[dict]) -> None:
-        self._facts = facts
-
-    async def generate(self, prompt):
-        return LLMResponse(raw_content="{}", parsed={"facts": self._facts})
 
 
 class _Embedder:
@@ -87,7 +78,11 @@ def _item(**changes) -> dict:
 
 def _extractor(facts, recorder=None, texts=None, vectors=None) -> MemoryExtractor:
     return MemoryExtractor(
-        _Llm(facts), _Embedder(), vectors or _Vectors(), text_store=texts, fact_recorder=recorder
+        ResponseLlm({"facts": facts}),
+        _Embedder(),
+        vectors or _Vectors(),
+        text_store=texts,
+        fact_recorder=recorder,
     )
 
 
@@ -260,7 +255,7 @@ class _CompanionComposer(Composer):
 
 def _turn(writer, **changes):
     threads = Threads()
-    service = AdvancedTurnService(
+    service = turn_service(
         threads, Flow(), _CompanionComposer(), explicit_memory=writer
     )
     request = replace(_request(message="em nhớ giúp anh là anh dị ứng tôm"), is_guest=False)

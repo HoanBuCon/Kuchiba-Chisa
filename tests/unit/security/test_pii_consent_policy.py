@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.chat_turns import TurnRequest
 from app.application.privacy import MemoryPolicyService
 from app.domain.entities.emotion import EmotionState
 from app.domain.entities.user import UserStats
@@ -22,7 +22,6 @@ from app.domain.models.evidence import (
     EvidenceScore,
 )
 from app.domain.models.privacy import MemoryPrivacyPolicy
-from app.domain.models.thread import Thread
 from app.domain.services.chat_pipeline.context import ChatContext
 from app.domain.services.chat_pipeline.stages.background_task_stage import BackgroundTaskStage
 from app.domain.services.chat_pipeline.stages.initialization_stage import InitializationStage
@@ -38,6 +37,7 @@ from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.knowledge.personal_context import PostgresPersonalContext
 from app.interface.api.routes import chat
 from app.interface.api.schemas.chat import MemoryConsentRequest
+from tests.support.fakes import StatelessThreads, turn_service
 
 
 def _evidence(text: str) -> Evidence:
@@ -373,25 +373,6 @@ async def test_revoking_consent_removes_core_memory() -> None:
 
 
 async def test_v2_turn_masks_pii_before_it_reaches_retrieval_and_the_composer() -> None:
-    class _Threads:
-        def __init__(self) -> None:
-            self.turns: list = []
-
-        async def create(self, owner, channel, mode, *, is_guest=False):
-            return Thread(uuid4(), owner, channel, mode, None, datetime.now(UTC))
-
-        async def get_or_create(self, thread_id, owner, channel, mode, *, is_guest=False):
-            return Thread(thread_id, owner, channel, mode, None, datetime.now(UTC))
-
-        async def find_turn(self, *_):
-            return None
-
-        async def save_turn(self, record) -> None:
-            self.turns.append(record)
-
-        async def recent_turns(self, *_, **__):
-            return []
-
     class _Flow:
         def __init__(self) -> None:
             self.questions: list[str] = []
@@ -404,8 +385,8 @@ async def test_v2_turn_masks_pii_before_it_reaches_retrieval_and_the_composer() 
     composer.compose = AsyncMock(
         return_value=ComposedAnswer("Em chưa rõ nữa Senpai.", abstained=True, status="no_evidence")
     )
-    threads, flow = _Threads(), _Flow()
-    service = AdvancedTurnService(threads, flow, composer)
+    threads, flow = StatelessThreads(), _Flow()
+    service = turn_service(threads, flow, composer)
     request = TurnRequest(
         owner="verified-user",
         channel="web",

@@ -21,6 +21,7 @@ from app.application.security.signed_image_url import ImageUrlSigner
 from app.config.settings import settings
 from app.domain.ingestion.entity_images import ImagePolicy, ImageRecord
 from app.infrastructure.ingestion.entity_image_store import FileImageVault, PillowImageInspector
+from tests.support.fakes import turn_service
 from tests.unit.v2_router_support import mount_v2
 
 SHA = "a" * 64
@@ -223,7 +224,7 @@ def _evidence(source_id: str, collection: str = ENTITY_COLLECTION):
 
 def _turn_service(service) -> AdvancedTurnService:
     parts = (SimpleNamespace(), SimpleNamespace(), SimpleNamespace())
-    return AdvancedTurnService(*parts, images=service)
+    return turn_service(*parts, images=service)
 
 
 def _found(*evidence, abstain=False, listed=()):

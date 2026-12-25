@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -6,12 +5,10 @@ import pytest
 from app.application.chat_turns import (
     EVENT_COMPLETED,
     EVENT_TOKEN,
-    AdvancedTurnService,
     TurnRequest,
 )
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMResponse, StructuredPrompt
-from app.domain.models.thread import Thread
 from app.domain.services.chisa_voice import INPUT_BLOCKED, TURN_FAILED
 from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.guardrails.injection_guard import (
@@ -22,26 +19,7 @@ from app.domain.services.guardrails.injection_guard import (
     PromptLeakageGuard,
 )
 from app.domain.services.knowledge.composer import GroundedComposer
-
-
-class _Threads:
-    def __init__(self) -> None:
-        self.turns: list = []
-
-    async def create(self, owner, channel, mode, *, is_guest=False):
-        return Thread(uuid4(), owner, channel, mode, None, datetime.now(UTC))
-
-    async def get_or_create(self, thread_id, owner, channel, mode, *, is_guest=False):
-        return Thread(thread_id, owner, channel, mode, None, datetime.now(UTC))
-
-    async def find_turn(self, *_):
-        return None
-
-    async def save_turn(self, record) -> None:
-        self.turns.append(record)
-
-    async def recent_turns(self, *_, **__):
-        return []
+from tests.support.fakes import StatelessThreads, turn_service
 
 
 class _UnreachableFlow:
@@ -61,7 +39,7 @@ class _UnreachableComposer:
 
 
 async def test_direct_prompt_override_is_blocked_before_intent_or_embedding() -> None:
-    service = AdvancedTurnService(_Threads(), _UnreachableFlow(), _UnreachableComposer())
+    service = turn_service(StatelessThreads(), _UnreachableFlow(), _UnreachableComposer())
     request = TurnRequest(
         owner="verified-user",
         channel="web",

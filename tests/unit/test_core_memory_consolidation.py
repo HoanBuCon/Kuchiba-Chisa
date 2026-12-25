@@ -22,6 +22,7 @@ from app.infrastructure.background.core_memory_consolidation_handler import (
 )
 from app.infrastructure.background.job_handlers import DurableJobPayloadError
 from app.infrastructure.background.thread_memory_handler import ThreadMemoryExtractionJobHandler
+from tests.support.fakes import NoopSession, ParsedLlm
 
 USER = uuid.uuid4()
 
@@ -72,20 +73,9 @@ class Source:
         return sorted(matching, key=lambda m: (m.created_at, m.id))[:limit]
 
 
-class Llm:
+class Llm(ParsedLlm):
     def __init__(self, parsed=None, error=None, during=None) -> None:
-        self.parsed = parsed or {}
-        self.error = error
-        self.during = during
-        self.prompts = []
-
-    async def generate(self, prompt):
-        self.prompts.append(prompt)
-        if self.during:
-            self.during()
-        if self.error:
-            raise self.error
-        return SimpleNamespace(parsed=self.parsed)
+        super().__init__(parsed or {}, error, during)
 
 
 def _memories(*texts, start=100):
@@ -347,17 +337,6 @@ class Queue:
         return self.jobs.setdefault(submission.idempotency_key, submission)
 
 
-class Session:
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *error):
-        return False
-
-    async def commit(self):
-        return None
-
-
 class Extractor:
     def __init__(self, stored) -> None:
         self.stored = stored
@@ -368,10 +347,10 @@ class Extractor:
 
 def _extraction_handler(stored, queue):
     handler = ThreadMemoryExtractionJobHandler(
-        Session,
+        NoopSession,
         Consent(),
         Extractor(stored),
-        ConsolidationJobScheduler(Session, queue, Store()),
+        ConsolidationJobScheduler(NoopSession, queue, Store()),
     )
     turn = SimpleNamespace(question="q", answer="a")
 
@@ -400,7 +379,7 @@ def _extraction_job():
 async def test_a_memory_after_the_job_advanced_the_watermark_queues_a_new_job() -> None:
     queue = Queue()
     store = Store()
-    scheduler = ConsolidationJobScheduler(Session, queue, store)
+    scheduler = ConsolidationJobScheduler(NoopSession, queue, store)
 
     await scheduler.schedule(USER)
     await scheduler.schedule(USER)

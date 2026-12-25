@@ -23,6 +23,7 @@ from app.infrastructure.ingestion.entity_image_store import (
     PillowImageInspector,
     load_image_policy,
 )
+from tests.support.fakes import StatesInventory
 
 HOST = "static.wikia.nocookie.net"
 POLICY = ImagePolicy(allowed_hosts=(HOST,), excluded_files=("Site-logo.png",), max_pixels=10_000)
@@ -61,6 +62,14 @@ class FakeSource:
         return self.content
 
 
+class PageBronze:
+    def __init__(self, properties: dict) -> None:
+        self.properties = properties
+
+    def load(self, key):
+        return SimpleNamespace(properties=self.properties[key])
+
+
 def _stage(tmp_path, source, pages=(("Chisa", _box("A.png")),), policy=POLICY) -> ImageStage:
     states = {
         index: SimpleNamespace(title=title, in_text_scope=True, bronze_key=title, family=None)
@@ -68,17 +77,9 @@ def _stage(tmp_path, source, pages=(("Chisa", _box("A.png")),), policy=POLICY) -
     }
     properties = dict(pages)
 
-    class Inventory:
-        async def load(self):
-            return states
-
-    class Bronze:
-        def load(self, key):
-            return SimpleNamespace(properties=properties[key])
-
     return ImageStage(
-        Inventory(),
-        Bronze(),
+        StatesInventory(states),
+        PageBronze(properties),
         source,
         PillowImageInspector(policy),
         FileImageVault(tmp_path),
@@ -281,19 +282,13 @@ async def test_stage_stores_infobox_rank_and_skips_excluded_families(tmp_path) -
     }
     properties = {"Npc": _box("Wide.png", "Portrait.png"), "Place": _box("Map.png")}
 
-    class Inventory:
-        async def load(self):
-            return states
-
-    class Bronze:
-        def load(self, key):
-            return SimpleNamespace(properties=properties[key])
-
     policy = replace(POLICY, excluded_families=("location",))
     source = FakeSource(_info("Wide.png"), _info("Portrait.png"), _info("Map.png"))
     vault = FileImageVault(tmp_path)
     stage = ImageStage(
-        Inventory(), Bronze(), source, PillowImageInspector(policy), vault, policy
+        StatesInventory(states),
+        PageBronze(properties),
+        source, PillowImageInspector(policy), vault, policy
     )
 
     report = await stage.run()
