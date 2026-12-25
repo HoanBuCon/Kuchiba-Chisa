@@ -9,30 +9,20 @@ import pytest
 
 from app.domain.interfaces.observability import (
     CounterSignal,
-    NoopOperationalTelemetry,
     TelemetryDimensions,
 )
 from app.domain.services.sentiment_telemetry import record_sentiment_labels
 from app.infrastructure.database.repositories import turn_commit as turn_commit_module
 from app.infrastructure.database.repositories.turn_commit import PostgresTurnCommit
 from app.infrastructure.observability.otel import _DimensionLimiter
+from tests.support.fakes import RecordingTelemetry
 
 _LABEL = CounterSignal.RESONA_SENTIMENT_LABEL
 _INVALID = CounterSignal.RESONA_SENTIMENT_INVALID
 
 
-class _RecordingTelemetry(NoopOperationalTelemetry):
-    def __init__(self) -> None:
-        self.counted: list[tuple[CounterSignal, TelemetryDimensions]] = []
-
-    def count(
-        self, signal: CounterSignal, dimensions: TelemetryDimensions, amount: int = 1
-    ) -> None:
-        self.counted.append((signal, dimensions))
-
-
 def _record(sentiment: dict[str, Any]) -> list[tuple[CounterSignal, TelemetryDimensions]]:
-    telemetry = _RecordingTelemetry()
+    telemetry = RecordingTelemetry()
     record_sentiment_labels(telemetry, sentiment)
     return telemetry.counted
 
@@ -89,7 +79,7 @@ def test_invalid_numeric_fields_keep_their_name_when_exported() -> None:
 async def test_commit_counts_labels_once_for_a_stored_turn_and_not_for_a_lost_race(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    telemetry = _RecordingTelemetry()
+    telemetry = RecordingTelemetry()
     results = iter([SimpleNamespace(rowcount=1), SimpleNamespace(rowcount=0)])
 
     class _Session:

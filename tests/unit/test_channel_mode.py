@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.chat_turns import TurnRequest
 from app.application.dependencies import get_chat_admission_control
 from app.config.settings import settings
 from app.domain.models.rbac import ROLE_PERMISSIONS, Role
@@ -21,6 +21,7 @@ from app.interface.api.dependencies.security import (
     get_effective_permissions,
 )
 from app.interface.api.routes.v2 import channels
+from tests.support.fakes import NoAccounts, turn_service
 from tests.unit.v2_router_support import mount_v2, use_runtime
 
 GUILD = "guild-1"
@@ -80,13 +81,6 @@ class Runtime:
         self.channel_ceilings = ceilings
 
 
-class _NoAccounts:
-    """No web account exists, so the workload boundary lets every Discord owner through."""
-
-    async def ensure_workload_target_allowed(self, *_args):
-        return None
-
-
 def _client(monkeypatch, principal, permissions, runtime) -> TestClient:
     async def get_runtime():
         return runtime
@@ -97,7 +91,7 @@ def _client(monkeypatch, principal, permissions, runtime) -> TestClient:
     mount_v2(app)
     app.dependency_overrides[get_current_principal] = lambda: principal
     app.dependency_overrides[get_effective_permissions] = lambda: permissions
-    app.dependency_overrides[get_chat_admission_control] = _NoAccounts
+    app.dependency_overrides[get_chat_admission_control] = NoAccounts
     app.dependency_overrides[get_db_session] = lambda: None
     return TestClient(app)
 
@@ -259,7 +253,7 @@ class _TurnThreads(Threads):
 
 async def test_turn_in_a_capped_channel_runs_advanced_with_a_notice() -> None:
     # A blocked input stops before any provider, yet the mode is already resolved.
-    service = AdvancedTurnService(_TurnThreads(), flow=None, composer=None)
+    service = turn_service(_TurnThreads(), flow=None, composer=None)
     request = TurnRequest(
         owner="owner-1",
         channel="discord",

@@ -24,7 +24,6 @@ from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.observability import (
     CounterSignal,
     HistogramSignal,
-    NoopOperationalTelemetry,
 )
 from app.domain.interfaces.personal_context import PersonalContext
 from app.domain.models.evidence import (
@@ -54,6 +53,7 @@ from app.domain.services.knowledge.understanding import (
     UnderstandingError,
 )
 from app.domain.services.token_cost import TokenPrices
+from tests.support.fakes import RecordingCommit, RecordingTelemetry, turn_service
 from tests.support.otel_capture import OtelCapture
 
 OWNER = "user-1"
@@ -141,7 +141,7 @@ def _service(flow=None, composer=None, threads=None):
     threads = threads or Threads()
     flow = flow or Flow()
     composer = composer or Composer()
-    return AdvancedTurnService(threads, flow, composer), threads, flow, composer
+    return turn_service(threads, flow, composer), threads, flow, composer
 
 
 async def _events(service, request):
@@ -396,22 +396,9 @@ class Lock:
         self.released.append((thread_id, token))
 
 
-class Commit:
-    def __init__(self) -> None:
-        self.calls = []
-        self.remembered = []
-        self.summarized = []
-
-    async def commit(self, record, owner, sentiment, *, remember=False, summary_version=None):
-        self.calls.append((record, owner, sentiment))
-        self.remembered.append(remember)
-        self.summarized.append(summary_version)
-        return True
-
-
 def _locked_service(lock, composer=None, commit=None):
     threads = Threads()
-    service = AdvancedTurnService(threads, Flow(), composer or Composer(), lock=lock, commit=commit)
+    service = turn_service(threads, Flow(), composer or Composer(), lock=lock, commit=commit)
     return service, threads
 
 
@@ -448,7 +435,7 @@ async def test_turn_and_sentiment_go_through_one_commit() -> None:
         async def compose(self, question, evidence, **context):
             return ComposedAnswer("Câu.", False, sentiment={"reaction": "calm_warmth"})
 
-    commit = Commit()
+    commit = RecordingCommit()
     service, threads = _locked_service(Lock(), composer=Feeling(), commit=commit)
 
     await _events(service, _request())
@@ -470,7 +457,7 @@ async def test_turn_and_sentiment_go_through_one_commit() -> None:
 async def test_only_a_members_conversation_is_queued_for_memory(
     message, is_guest, remembered
 ) -> None:
-    commit = Commit()
+    commit = RecordingCommit()
     service, _ = _locked_service(Lock(), composer=CompanionComposer(), commit=commit)
 
     await _events(service, _request(message=message, is_guest=is_guest))
@@ -502,7 +489,7 @@ class Linker:
 def _understood_service(understander, composer=None, linker=None):
     threads = Threads()
     flow = Flow()
-    service = AdvancedTurnService(
+    service = turn_service(
         threads, flow, composer or CompanionComposer(), understander=understander, linker=linker
     )
     return service, threads, flow
@@ -658,7 +645,7 @@ def _stored(thread_id):
 
 
 def _windowed_service(threads, composer, **settings):
-    return AdvancedTurnService(threads, Flow(), composer, count_tokens=len, **settings)
+    return turn_service(threads, Flow(), composer, count_tokens=len, **settings)
 
 
 async def test_history_is_cut_by_tokens_and_keeps_the_newest_turns() -> None:
@@ -718,7 +705,7 @@ async def test_a_thread_without_a_summary_passes_none() -> None:
 
 
 async def test_summary_job_is_requested_only_above_the_token_threshold() -> None:
-    threads, commit = Threads(), Commit()
+    threads, commit = Threads(), RecordingCommit()
     thread = await _thread_with_turns(threads, 3)
     stored = len("cũ 0") + len("đáp 0") + 8
     latest = len("Tacet Field là gì?") + len("Câu một. Câu hai.") + 8
@@ -733,7 +720,7 @@ async def test_summary_job_is_requested_only_above_the_token_threshold() -> None
 
 
 def _windowed_service_with_commit(threads, commit, trigger):
-    return AdvancedTurnService(
+    return turn_service(
         threads,
         Flow(),
         Composer(),
@@ -745,10 +732,10 @@ def _windowed_service_with_commit(threads, commit, trigger):
 
 
 async def test_summary_job_counts_only_turns_after_the_covered_one() -> None:
-    threads, commit = Threads(), Commit()
+    threads, commit = Threads(), RecordingCommit()
     thread = await _thread_with_turns(threads, 6)
     summaries = Summaries(ThreadSummary("Tóm tắt.", 1, threads.turns[-1].turn_id))
-    service = AdvancedTurnService(
+    service = turn_service(
         threads,
         Flow(),
         Composer(),
@@ -764,10 +751,10 @@ async def test_summary_job_counts_only_turns_after_the_covered_one() -> None:
 
 
 async def test_the_job_is_requested_for_the_version_of_the_stored_summary() -> None:
-    threads, commit = Threads(), Commit()
+    threads, commit = Threads(), RecordingCommit()
     thread = await _thread_with_turns(threads, 6)
     summaries = Summaries(ThreadSummary("Tóm tắt.", 5, threads.turns[0].turn_id))
-    service = AdvancedTurnService(
+    service = turn_service(
         threads,
         Flow(),
         Composer(),
@@ -783,7 +770,7 @@ async def test_the_job_is_requested_for_the_version_of_the_stored_summary() -> N
 
 
 async def test_guests_get_no_summary_job_because_they_have_no_user_row() -> None:
-    threads, commit = Threads(), Commit()
+    threads, commit = Threads(), RecordingCommit()
     thread = await _thread_with_turns(threads, 3)
     service = _windowed_service_with_commit(threads, commit, trigger=1)
 
@@ -794,9 +781,9 @@ async def test_guests_get_no_summary_job_because_they_have_no_user_row() -> None
 
 
 async def test_no_summary_store_means_no_summary_job() -> None:
-    threads, commit = Threads(), Commit()
+    threads, commit = Threads(), RecordingCommit()
     thread = await _thread_with_turns(threads, 3)
-    service = AdvancedTurnService(
+    service = turn_service(
         threads, Flow(), Composer(), commit=commit, count_tokens=len, summary_trigger_tokens=1
     )
 
@@ -805,9 +792,15 @@ async def test_no_summary_store_means_no_summary_job() -> None:
     assert commit.summarized == [None]
 
 
+def test_a_turn_service_cannot_be_built_without_the_atomic_commit() -> None:
+    # Emotion, memory and summary jobs move only inside that commit (EMO-003).
+    with pytest.raises(TypeError, match="commit"):
+        AdvancedTurnService(Threads(), Flow(), Composer())
+
+
 def test_a_trigger_not_below_the_window_is_refused_when_summaries_are_on() -> None:
     with pytest.raises(ValueError):
-        AdvancedTurnService(
+        turn_service(
             Threads(),
             Flow(),
             Composer(),
@@ -858,7 +851,7 @@ async def test_personal_context_loads_while_retrieval_runs() -> None:
     personal = OverlapPersonal()
     flow = RetrievalSeesLoad(personal)
     composer = Composer()
-    service = AdvancedTurnService(Threads(), flow, composer, personal=personal)
+    service = turn_service(Threads(), flow, composer, personal=personal)
 
     await _events(service, _request())
 
@@ -873,7 +866,7 @@ async def test_failed_retrieval_cancels_the_pending_load() -> None:
             raise RuntimeError("retrieval down")
 
     personal = OverlapPersonal()
-    service = AdvancedTurnService(Threads(), BrokenFlow(), Composer(), personal=personal)
+    service = turn_service(Threads(), BrokenFlow(), Composer(), personal=personal)
 
     with pytest.raises(RuntimeError, match="retrieval down"):
         await _events(service, _request())
@@ -886,7 +879,7 @@ async def test_failed_load_surfaces_where_the_context_is_needed() -> None:
         async def load(self, owner, *, is_guest, question):
             raise RuntimeError("memory down")
 
-    service = AdvancedTurnService(Threads(), Flow(), Composer(), personal=BrokenPersonal())
+    service = turn_service(Threads(), Flow(), Composer(), personal=BrokenPersonal())
 
     with pytest.raises(RuntimeError, match="memory down"):
         await _events(service, _request())
@@ -903,7 +896,7 @@ async def test_turn_stores_tokens_and_estimated_cost_but_does_not_stream_them() 
         input_per_million=1.0, cached_input_per_million=0.1, output_per_million=2.0
     )
     threads = Threads()
-    service = AdvancedTurnService(threads, Flow(), SpendingComposer(), prices=prices)
+    service = turn_service(threads, Flow(), SpendingComposer(), prices=prices)
 
     events = await _events(service, _request())
 
@@ -924,20 +917,9 @@ async def test_a_refused_turn_costs_nothing() -> None:
     assert threads.turns[0].cost_usd == 0.0
 
 
-class RecordingTelemetry(NoopOperationalTelemetry):
-    def __init__(self) -> None:
-        self.counts = []
-
-    def count(self, signal, dimensions, amount=1):
-        self.counts.append((signal, dimensions, amount))
-
-    def outcomes(self):
-        return [dimensions.outcome for _, dimensions, _ in self.counts]
-
-
 async def _understanding_outcomes(understander, linker, message="Tacet Field là gì?"):
     telemetry = RecordingTelemetry()
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(),
         Flow(),
         CompanionComposer(),
@@ -952,7 +934,7 @@ async def _understanding_outcomes(understander, linker, message="Tacet Field là
 async def test_understood_subqueries_reach_the_retrieval_flow() -> None:
     flow = Flow()
     understood = Understanding(Lane.ADVANCED, "Compare A and B", subqueries=("A", "B"))
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(),
         flow,
         Composer(),
@@ -1033,7 +1015,7 @@ class ChattyComposer(Composer):
 def _image_service(describer):
     threads = Threads()
     composer = ChattyComposer()
-    service = AdvancedTurnService(threads, Flow(), composer, image_describer=describer)
+    service = turn_service(threads, Flow(), composer, image_describer=describer)
     return service, threads, composer
 
 
@@ -1084,7 +1066,7 @@ async def test_turn_without_images_never_calls_the_describer() -> None:
 def _reference_service():
     threads = Threads()
     composer = ChattyComposer()
-    return AdvancedTurnService(threads, Flow(), composer), threads, composer
+    return turn_service(threads, Flow(), composer), threads, composer
 
 
 async def test_reply_reference_is_fenced_context_and_never_stored() -> None:
@@ -1139,7 +1121,7 @@ async def test_reply_reference_reaches_the_grounded_composer_too() -> None:
 
 def _traced_service(capture):
     threads, flow, composer = Threads(), Flow(), Composer()
-    service = AdvancedTurnService(threads, flow, composer, telemetry=capture.telemetry)
+    service = turn_service(threads, flow, composer, telemetry=capture.telemetry)
     return service
 
 
@@ -1196,21 +1178,13 @@ async def test_closing_the_stream_early_ends_the_turn_span() -> None:
     assert root.end_time is not None
 
 
-class TtftTelemetry(NoopOperationalTelemetry):
-    def __init__(self) -> None:
-        self.observed = []
-
-    def observe(self, signal, value_seconds, dimensions):
-        self.observed.append((signal, value_seconds, dimensions))
-
-
 def _ttft_dimensions(telemetry):
     return [d for s, _, d in telemetry.observed if s is HistogramSignal.CHAT_TURN_TTFT]
 
 
 async def test_normal_turn_ttft_is_labelled_not_extended() -> None:
-    telemetry = TtftTelemetry()
-    service = AdvancedTurnService(Threads(), Flow(), Composer(), telemetry=telemetry)
+    telemetry = RecordingTelemetry()
+    service = turn_service(Threads(), Flow(), Composer(), telemetry=telemetry)
 
     await _events(service, _request())
 
@@ -1219,8 +1193,8 @@ async def test_normal_turn_ttft_is_labelled_not_extended() -> None:
 
 
 async def test_image_turn_ttft_is_labelled_extended() -> None:
-    telemetry = TtftTelemetry()
-    service = AdvancedTurnService(
+    telemetry = RecordingTelemetry()
+    service = turn_service(
         Threads(), Flow(), ChattyComposer(), image_describer=Describer(), telemetry=telemetry
     )
 
@@ -1232,7 +1206,7 @@ async def test_image_turn_ttft_is_labelled_extended() -> None:
 
 async def test_image_turn_budget_adds_one_vision_call_and_companion_keeps_one() -> None:
     composer = ChattyComposer()
-    service = AdvancedTurnService(Threads(), Flow(), composer, image_describer=Describer())
+    service = turn_service(Threads(), Flow(), composer, image_describer=Describer())
 
     await _events(service, _request(message="Chào em", images=("https://x/a.png",)))
 
@@ -1243,7 +1217,7 @@ async def test_image_turn_budget_adds_one_vision_call_and_companion_keeps_one() 
 
 async def test_normal_turn_budget_is_two_calls() -> None:
     composer = Composer()
-    service = AdvancedTurnService(Threads(), Flow(), composer)
+    service = turn_service(Threads(), Flow(), composer)
 
     await _events(service, _request())
 
@@ -1255,7 +1229,7 @@ async def test_normal_turn_budget_is_two_calls() -> None:
 
 
 async def test_the_turn_is_stored_before_it_streams() -> None:
-    commit = Commit()
+    commit = RecordingCommit()
     service, _ = _locked_service(Lock(), commit=commit)
     stored_at_first_token = None
     async for event in service.run(_request()):

@@ -22,6 +22,7 @@ from app.domain.services.knowledge.understanding import (
     Understanding,
 )
 from app.infrastructure.knowledge.llm_refiner import LlmRefiner, refine_prompt
+from tests.support.fakes import ParsedLlm
 from tests.support.otel_capture import OtelCapture
 from tests.unit.knowledge.test_advanced_retrieval import KNOWLEDGE, LINKER, ROUTER, VERSION
 from tests.unit.knowledge.test_lore_search import Embedder, Index, Reranker, Translator
@@ -279,19 +280,8 @@ async def test_corrective_and_refine_are_traced_as_steps() -> None:
     assert {"corrective", "refine"} <= names
 
 
-class FakeLlm:
-    def __init__(self, parsed=None, error=None) -> None:
-        self.parsed, self.error, self.prompts = parsed, error, []
-
-    async def generate(self, prompt):
-        self.prompts.append(prompt)
-        if self.error:
-            raise self.error
-        return SimpleNamespace(parsed=self.parsed)
-
-
 async def test_llm_refiner_parses_the_decision() -> None:
-    llm = FakeLlm({"action": "rewrite", "query": " Chisa blood group "})
+    llm = ParsedLlm({"action": "rewrite", "query": " Chisa blood group "})
     request = SimpleNamespace(
         query="q", subqueries=(), entities=(), question_type=None, web_allowed=False, hits=()
     )
@@ -304,7 +294,7 @@ async def test_llm_refiner_parses_the_decision() -> None:
 
 @pytest.mark.parametrize("failure", [{"action": "explode"}, LLMError("down")])
 async def test_llm_refiner_failures_raise_refine_error(failure) -> None:
-    llm = FakeLlm(failure) if isinstance(failure, dict) else FakeLlm(error=failure)
+    llm = ParsedLlm(failure) if isinstance(failure, dict) else ParsedLlm(error=failure)
     request = SimpleNamespace(
         query="q", subqueries=(), entities=(), question_type=None, web_allowed=False, hits=()
     )

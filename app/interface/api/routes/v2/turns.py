@@ -22,6 +22,7 @@ from app.application.chat_turns import (
     TurnRequest,
 )
 from app.application.dependencies import get_chat_turn_runtime
+from app.application.security.chat_admission import ChatAdmissionControl, QuotaReservation
 from app.application.security.input_limits import InputLimitError, InputLimitPolicy
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError
@@ -131,7 +132,9 @@ class TurnBody(BaseModel):
 class _QuotaCharge:
     """One quota reservation that is refunded at most once, and never once the turn is stored."""
 
-    def __init__(self, admission: Any, reservation: Any) -> None:
+    def __init__(
+        self, admission: ChatAdmissionControl, reservation: QuotaReservation | None
+    ) -> None:
         self._admission = admission
         self._reservation = reservation
         self._stored = False
@@ -187,7 +190,7 @@ def _community_request(
     )
 
 
-def _sse(event: str, data: dict) -> str:
+def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 

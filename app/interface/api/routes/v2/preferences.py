@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dependencies import get_memory_policy_service
+from app.application.privacy.memory_policy import MemoryPolicyService
 from app.application.security.memory_subject import memory_subject_uuid
+from app.domain.models.privacy import MemoryPrivacyPolicy
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.feature_flags import require_chat_v2
 from app.interface.api.routes.v2.common import TAG, Writer, account_required, is_member
@@ -32,7 +34,7 @@ class PreferencesView(BaseModel):
     consented_at: str | None
 
 
-def _preferences_view(policy: Any) -> PreferencesView:
+def _preferences_view(policy: MemoryPrivacyPolicy) -> PreferencesView:
     return PreferencesView(
         memory_enabled=policy.long_term_memory_enabled,
         retention_days=policy.retention_days,
@@ -44,7 +46,7 @@ def _preferences_view(policy: Any) -> PreferencesView:
 async def get_preferences(
     principal: Writer,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
+    memory_policy: Annotated[MemoryPolicyService, Depends(get_memory_policy_service)],
 ) -> PreferencesView:
     policy = await memory_policy.get(
         session, memory_subject_uuid(principal), is_guest=principal.is_guest
@@ -57,7 +59,7 @@ async def update_preferences(
     body: PreferencesPatch,
     principal: Writer,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
+    memory_policy: Annotated[MemoryPolicyService, Depends(get_memory_policy_service)],
 ) -> PreferencesView:
     """Turning memory off erases everything derived from it; guests can never turn it on."""
     subject = memory_subject_uuid(principal)

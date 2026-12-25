@@ -8,13 +8,13 @@ from pydantic import BaseModel, ConfigDict
 from app.application.chat_turns import (
     EVENT_COMPLETED,
     EVENT_EVIDENCE,
-    AdvancedTurnService,
     TurnRequest,
 )
 from app.domain.interfaces.web_search import WebSearchHit
 from app.domain.models.thread import ChatMode
 from app.domain.services.agent_tools.registry import AgentTool, ToolRegistry
 from app.domain.services.agent_tools.web_tools import web_search_tool
+from tests.support.fakes import turn_service
 from tests.unit.agent_tools.test_agent_interrupt import ASK_CALL, Store
 from tests.unit.agent_tools.test_agent_runtime import QueryArgs, _call, _evidence, _runtime
 from tests.unit.test_chat_turns import Composer, Flow, Threads
@@ -60,7 +60,7 @@ def _registry() -> ToolRegistry:
 def _service(script, linker, registry, store=None):
     runtime, _, limits = _runtime(script, registry=registry, link=lambda q: ("Nobody",))
     composer = Composer()
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(),
         Flow(),
         composer,

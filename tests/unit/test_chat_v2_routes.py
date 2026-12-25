@@ -37,6 +37,7 @@ from app.interface.api.dependencies.security import (
 )
 from app.interface.api.routes.v2 import turns as turns_router
 from app.shared.utils.user_identity import normalize_user_id_str
+from tests.support.fakes import NoCeilings, RecordingTurns, StubThreads
 from tests.unit.v2_router_support import mount_v2, use_runtime
 
 PRINCIPAL = PrincipalContext(
@@ -47,14 +48,6 @@ PRINCIPAL = PrincipalContext(
     kind="user",
     scopes=frozenset({"chat:write"}),
 )
-
-
-class Threads:
-    async def get(self, thread_id, owner):
-        return None
-
-    async def list_for(self, owner, limit):
-        return []
 
 
 class FailingTurns:
@@ -69,13 +62,8 @@ class FailingTurns:
         self.cancelled.append(thread_id)
 
 
-class NoCeilings:
-    async def get(self, guild_id, channel_id):
-        return None
-
-
 class Runtime:
-    threads = Threads()
+    threads = StubThreads()
     turns = FailingTurns()
     channel_ceilings = NoCeilings()
 
@@ -161,7 +149,7 @@ def test_core_memory_rejects_unknown_fields(client, monkeypatch) -> None:
     assert response.status_code == 422
 
 
-class OwnedThreads(Threads):
+class OwnedThreads(StubThreads):
     """Holds one thread for one owner, so foreign access can be told from owned access."""
 
     def __init__(self, owner) -> None:
@@ -300,16 +288,6 @@ def test_stream_disables_proxy_buffering(client, monkeypatch) -> None:
     assert response.headers["x-accel-buffering"] == "no"
 
 
-class RecordingTurns:
-    def __init__(self) -> None:
-        self.requests = []
-
-    async def run(self, request):
-        self.requests.append(request)
-        return
-        yield
-
-
 def _bot(**changes) -> PrincipalContext:
     values = {
         "subject_id": "user-1",
@@ -356,6 +334,16 @@ def test_channel_threads_differ_by_person_and_by_channel() -> None:
     assert base != channel_thread_id("b", "g", "c")
     assert base != channel_thread_id("a", "g", "d")
     assert base != channel_thread_id("a", None, "c")
+
+
+class CompletingTurns(FailingTurns):
+    def __init__(self, seen: list) -> None:
+        super().__init__()
+        self.seen = seen
+
+    async def run(self, request):
+        self.seen.append(request)
+        yield TurnEvent(EVENT_COMPLETED, {"response": "ok"})
 
 
 class RecordingAdmission:
@@ -437,7 +425,7 @@ async def _open_stream(monkeypatch, turns):
         return "reservation"
 
     async def runtime():
-        return SimpleNamespace(threads=Threads(), turns=turns)
+        return SimpleNamespace(threads=StubThreads(), turns=turns)
 
     monkeypatch.setattr(turns_router, "admit_chat", reserved)
     use_runtime(monkeypatch, runtime)
@@ -543,12 +531,7 @@ def test_images_reach_the_turn_and_v1_reference_flag_is_accepted(client, monkeyp
     _enable(monkeypatch, True)
     seen = []
 
-    class Recording(FailingTurns):
-        async def run(self, request):
-            seen.append(request)
-            yield TurnEvent(EVENT_COMPLETED, {"response": "ok"})
-
-    monkeypatch.setattr(Runtime, "turns", Recording())
+    monkeypatch.setattr(Runtime, "turns", CompletingTurns(seen))
     url = "https://cdn.discordapp.com/a/1.png"
 
     response = client.post(
@@ -645,12 +628,7 @@ def test_reply_reference_reaches_the_turn_request(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
     seen = []
 
-    class Recording(FailingTurns):
-        async def run(self, request):
-            seen.append(request)
-            yield TurnEvent(EVENT_COMPLETED, {"response": "ok"})
-
-    monkeypatch.setattr(Runtime, "turns", Recording())
+    monkeypatch.setattr(Runtime, "turns", CompletingTurns(seen))
 
     response = client.post(
         "/api/v2/chat/turns",

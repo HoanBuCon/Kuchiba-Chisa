@@ -11,7 +11,6 @@ from app.application.agent_bulkhead import AgentBulkhead
 from app.application.chat_turns import (
     EVENT_COMPLETED,
     EVENT_INTERRUPT,
-    AdvancedTurnService,
     TurnRequest,
 )
 from app.domain.interfaces.agent_runtime import AgentCheckpoint, AgentStopReason
@@ -20,6 +19,7 @@ from app.domain.models.thread import ChatMode
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_tools.registry import AgentTool, ToolRegistry
 from app.infrastructure.cache.redis.agent_checkpoint_store import RedisAgentCheckpointStore
+from tests.support.fakes import turn_service
 from tests.unit.agent_tools.test_agent_runtime import (
     QUESTION,
     QueryArgs,
@@ -71,7 +71,7 @@ def _stack(script, *, registry=None, store=None, limits=None, bulkhead=None):
     store = Store() if store is None else store
     telemetry = Telemetry()
     threads, composer = Threads(), Composer()
-    service = AdvancedTurnService(
+    service = turn_service(
         threads,
         Flow(),
         composer,

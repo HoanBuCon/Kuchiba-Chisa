@@ -24,6 +24,7 @@ from app.domain.services.knowledge.understanding import (
     with_current_rule,
     with_theory_rule,
 )
+from tests.support.fakes import turn_service
 
 
 @pytest.mark.parametrize(
@@ -203,7 +204,7 @@ class _Understander:
 
 
 def _service(result: Understanding) -> AdvancedTurnService:
-    return AdvancedTurnService(
+    return turn_service(
         None,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]

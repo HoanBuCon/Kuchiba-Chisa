@@ -31,6 +31,7 @@ from app.interface.api.dependencies.security import (
 from app.interface.api.routes import v2
 from app.interface.api.routes.v2 import common
 from app.interface.api.routes.v2 import turns as turns_router
+from tests.support.fakes import NoCeilings, StubThreads
 from tests.unit.v2_router_support import mount_v2, use_runtime
 
 WEB_ACCOUNT = str(uuid4())
@@ -58,22 +59,6 @@ class Admission:
         self.refunds.append(reservation)
 
 
-class Threads:
-    def __init__(self, owned=None) -> None:
-        self.owned = owned
-        self.turn_reads = []
-
-    async def get(self, thread_id, owner):
-        return self.owned
-
-    async def list_for(self, owner, limit):
-        return []
-
-    async def recent_turns(self, thread_id, limit):
-        self.turn_reads.append(thread_id)
-        return []
-
-
 class Turns:
     def __init__(self, failure=None) -> None:
         self.failure = failure
@@ -82,11 +67,6 @@ class Turns:
         if self.failure:
             raise self.failure
         yield TurnEvent(EVENT_COMPLETED, {"response": "ok"})
-
-
-class Ceilings:
-    async def get(self, guild_id, channel_id):
-        return None
 
 
 class HumanCheckDenied:
@@ -111,10 +91,10 @@ def _principal(subject, *, workload, anonymous=False) -> PrincipalContext:
 class Harness:
     def __init__(self, monkeypatch, principal, threads=None, turns=None) -> None:
         self.admission = Admission()
-        self.threads = threads or Threads()
+        self.threads = threads or StubThreads()
         self.admitted = []
         runtime = SimpleNamespace(
-            threads=self.threads, turns=turns or Turns(), channel_ceilings=Ceilings()
+            threads=self.threads, turns=turns or Turns(), channel_ceilings=NoCeilings()
         )
 
         async def get_runtime():
@@ -250,7 +230,7 @@ def test_unexpected_stream_error_logs_only_the_class_name(monkeypatch, capsys) -
 
 
 def test_a_foreign_thread_id_costs_no_quota(monkeypatch) -> None:
-    harness = Harness(monkeypatch, _principal("user-1", workload=False), threads=Threads())
+    harness = Harness(monkeypatch, _principal("user-1", workload=False), threads=StubThreads())
 
     response = harness.client.post("/api/v2/chat/turns", json=_turn(thread_id=str(uuid4())))
 
@@ -261,7 +241,7 @@ def test_a_foreign_thread_id_costs_no_quota(monkeypatch) -> None:
 
 def test_guest_cannot_probe_a_foreign_thread_to_skip_the_human_check(monkeypatch) -> None:
     harness = Harness(
-        monkeypatch, _principal("guest-1", workload=False, anonymous=True), threads=Threads()
+        monkeypatch, _principal("guest-1", workload=False, anonymous=True), threads=StubThreads()
     )
 
     response = harness.client.post("/api/v2/chat/turns", json=_turn(thread_id=str(uuid4())))
@@ -281,7 +261,7 @@ def test_guest_with_an_owned_thread_skips_the_human_check_after_the_first_turn(
         title=None,
         created_at=datetime.now(UTC),
     )
-    threads = Threads(owned=thread)
+    threads = StubThreads(owned=thread)
 
     async def one_turn(thread_id, limit):
         return ["turn"]

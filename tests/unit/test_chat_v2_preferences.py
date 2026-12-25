@@ -11,6 +11,7 @@ from app.config.settings import settings
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.security import get_current_principal
+from tests.support.fakes import CountingSession
 from tests.unit.v2_router_support import mount_v2
 
 
@@ -24,14 +25,6 @@ def _principal(authentication: str) -> PrincipalContext:
         scopes=frozenset({"chat:write"}),
         authentication=authentication,
     )
-
-
-class Session:
-    def __init__(self) -> None:
-        self.commits = 0
-
-    async def commit(self) -> None:
-        self.commits += 1
 
 
 class Policy:
@@ -54,9 +47,9 @@ class Policy:
         return await self.get(session, user_id, is_guest=False)
 
 
-def _client(monkeypatch, authentication: str, policy: Policy) -> tuple[TestClient, Session]:
+def _client(monkeypatch, authentication: str, policy: Policy) -> tuple[TestClient, CountingSession]:
     monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
-    session = Session()
+    session = CountingSession()
     app = FastAPI()
     mount_v2(app)
     app.dependency_overrides[get_current_principal] = lambda: _principal(authentication)

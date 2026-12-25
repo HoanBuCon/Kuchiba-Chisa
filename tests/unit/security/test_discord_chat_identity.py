@@ -22,6 +22,7 @@ from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.security import get_current_principal
 from app.interface.api.routes.v2 import turns as turns_router
 from app.shared.utils.user_identity import normalize_user_id, normalize_user_id_str
+from tests.support.fakes import NoCeilings, RecordingTurns
 from tests.unit.v2_router_support import mount_v2, use_runtime
 
 LINKED_DISCORD_ID = "3001"
@@ -43,25 +44,10 @@ def _bot(subject_id: str, channel_id: str = CHANNEL_ID) -> PrincipalContext:
     )
 
 
-class _RecordingTurns:
-    def __init__(self) -> None:
-        self.requests = []
-
-    async def run(self, request):
-        self.requests.append(request)
-        return
-        yield
-
-
-class _NoCeilings:
-    async def get(self, guild_id, channel_id):
-        return None
-
-
 class _Runtime:
     def __init__(self) -> None:
-        self.turns = _RecordingTurns()
-        self.channel_ceilings = _NoCeilings()
+        self.turns = RecordingTurns()
+        self.channel_ceilings = NoCeilings()
 
 
 def _repo(role: Role) -> FakeRepo:

@@ -13,6 +13,7 @@ from app.infrastructure.inference.client import (
     InferenceEmbeddingClient,
 )
 from app.infrastructure.inference.contracts import EmbeddingGenerationError
+from tests.support.fakes import MemoryTextCache
 
 MODEL = "intfloat/multilingual-e5-small"
 
@@ -98,33 +99,17 @@ async def test_reranker_validates_cardinality_and_maps_timeouts() -> None:
     assert timeout.value.failure_kind is RerankerFailureKind.TIMEOUT
 
 
-class FakeCache:
-    def __init__(self, fail: bool = False) -> None:
-        self.values: dict[str, str] = {}
-        self.fail = fail
-
-    async def get(self, key: str) -> str | None:
-        if self.fail:
-            raise ConnectionError("redis down")
-        return self.values.get(key)
-
-    async def set(self, key: str, value: str, ttl: int) -> None:
-        if self.fail:
-            raise ConnectionError("redis down")
-        self.values[key] = value
-
-
 @pytest.mark.asyncio
 async def test_query_cache_hits_skip_the_service_and_outages_fall_through() -> None:
     calls: list[dict] = []
     async with _transport(_embedding_service(calls)) as http:
         inner = InferenceEmbeddingClient(http, model_name=MODEL, max_batch=8)
-        cached = CachedEmbeddingProvider(inner, FakeCache())
+        cached = CachedEmbeddingProvider(inner, MemoryTextCache())
         assert await cached.embed_text("Chisa") == await cached.embed_text("Chisa")
         assert len(calls) == 1
-        assert await CachedEmbeddingProvider(inner, FakeCache(fail=True)).embed_text("Chisa") == [
-            0.0
-        ]
+        assert await CachedEmbeddingProvider(inner, MemoryTextCache(broken=True)).embed_text(
+            "Chisa"
+        ) == [0.0]
 
 
 def _dropped_connection(request: httpx.Request) -> httpx.Response:

@@ -152,6 +152,20 @@ _BREAKER_FAILURES = {
 _RETRYABLE_FAILURES = _BREAKER_FAILURES | CONTENT_LEVEL_FAILURES
 
 
+@dataclass(slots=True)
+class _Attempts:
+    """Where one request stands in the walk over its candidates, shared by generate and stream."""
+
+    candidates: Sequence[ProviderModel]
+    required: frozenset[LLMCapability]
+    index: int = 0
+    retries: int = 0
+    made: int = 0
+    fallback_used: bool = False
+    provider: str | None = None
+    last_failure: LLMFailureClass = LLMFailureClass.UNKNOWN
+
+
 class LLMGateway(BaseLLMAdapter):
     """Capability-aware provider orchestration with bounded reliability policies."""
 
@@ -190,40 +204,22 @@ class LLMGateway(BaseLLMAdapter):
                 "No compatible LLM provider is configured",
             )
 
-        last_failure = LLMFailureClass.UNKNOWN
-        attempted_provider: str | None = None
-        attempts = 0
-        fallback_used = False
-        candidate_index = 0
-        retry_count = 0
+        state = _Attempts(candidates, required)
 
-        while candidate_index < len(candidates):
-            if self._deadline_expired(prompt):
-                last_failure = LLMFailureClass.DEADLINE_EXCEEDED
-                break
-            candidate = candidates[candidate_index]
-            route_key = self._route_key(candidate, prompt, required)
-            breaker = self._breaker(route_key)
-            if not await breaker.permit(self._clock()):
-                last_failure = LLMFailureClass.CIRCUIT_OPEN
-                dimensions = self._dimensions(candidate, prompt, required)
-                self._telemetry.count(CounterSignal.LLM_BREAKER_OPENS, dimensions)
-                candidate_index += 1
-                fallback_used = True
-                self._telemetry.count(CounterSignal.LLM_FALLBACKS, dimensions)
-                continue
+        def fallback_labels(candidate: ProviderModel, reason: str | None) -> TelemetryDimensions:
+            return self._dimensions(candidate, prompt, required, fallback_reason=reason)
 
-            if prompt.call_budget.reserve(prompt.purpose.value) is None:
-                await breaker.release_probe()
+        while route := await self._next_route(state, prompt, fallback_labels, circuit_reason=None):
+            candidate, breaker = route
+            if not await self._reserve_call(state, prompt, breaker):
                 return self._degraded(
                     prompt,
                     LLMFailureClass.BUDGET_EXHAUSTED,
                     "LLM call budget exhausted",
-                    attempts=attempts,
-                    fallback_used=fallback_used,
+                    attempts=state.made,
+                    fallback_used=state.fallback_used,
                 )
-            attempts += 1
-            attempted_provider = candidate.provider
+            state.provider = candidate.provider
 
             try:
                 response = await self._invoke(candidate, prompt)
@@ -232,52 +228,15 @@ class LLMGateway(BaseLLMAdapter):
                 raise
             except Exception as error:
                 failure = classify_llm_failure(error)
-                last_failure = failure
-                if failure in _BREAKER_FAILURES:
-                    await breaker.failure(self._clock())
-                else:
-                    await breaker.release_probe()
-                log.warning(
-                    "LLM provider attempt failed",
-                    provider=candidate.provider,
-                    model=candidate.model,
-                    purpose=prompt.purpose.value,
-                    attempt=attempts,
-                    failure_class=failure.value,
-                )
-
-                next_index = self._next_compatible_candidate(candidates, candidate_index)
-                if next_index is not None:
-                    candidate_index = next_index
-                    fallback_used = True
-                    self._telemetry.count(
-                        CounterSignal.LLM_FALLBACKS,
-                        self._dimensions(
-                            candidate,
-                            prompt,
-                            required,
-                            fallback_reason=failure.value,
-                        ),
-                    )
-                    retry_count = 0
-                    continue
+                state.last_failure = failure
+                await self._settle_breaker(breaker, failure)
+                self._log_failed_attempt("LLM provider attempt failed", state, candidate, prompt)
                 # No call left to retry with: report the real failure, not a deadline.
-                can_retry = (
-                    self._is_retryable(failure)
-                    and retry_count < self._policy.retry_limit
-                    and prompt.call_budget.remaining_calls > 0
-                )
-                if can_retry:
-                    retry_count += 1
-                    self._telemetry.count(
-                        CounterSignal.LLM_RETRIES,
-                        self._dimensions(candidate, prompt, required),
-                    )
-                    if not await self._wait_before_retry(prompt, retry_count):
-                        last_failure = LLMFailureClass.DEADLINE_EXCEEDED
-                        break
-                    continue
-                break
+                may_retry = prompt.call_budget.remaining_calls > 0
+                if not await self._advance(
+                    state, prompt, candidate, fallback_labels, may_retry=may_retry
+                ):
+                    break
             else:
                 await breaker.success()
                 return LLMGatewayOutcome(
@@ -285,17 +244,17 @@ class LLMGateway(BaseLLMAdapter):
                     response=response,
                     provider=candidate.provider,
                     model=response.model or candidate.model,
-                    attempts=attempts,
-                    fallback_used=fallback_used,
+                    attempts=state.made,
+                    fallback_used=state.fallback_used,
                 )
 
         return self._degraded(
             prompt,
-            last_failure,
+            state.last_failure,
             "All compatible LLM providers failed",
-            provider=attempted_provider,
-            attempts=attempts,
-            fallback_used=fallback_used,
+            provider=state.provider,
+            attempts=state.made,
+            fallback_used=state.fallback_used,
         )
 
     async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
@@ -334,43 +293,29 @@ class LLMGateway(BaseLLMAdapter):
                 degraded=True,
             )
 
-        last_failure = LLMFailureClass.UNKNOWN
-        candidate_index = 0
-        retry_count = 0
-        attempts = 0
-        while candidate_index < len(candidates):
-            if self._deadline_expired(prompt):
-                last_failure = LLMFailureClass.DEADLINE_EXCEEDED
-                break
-            candidate = candidates[candidate_index]
-            dimensions = self._dimensions(candidate, prompt, required)
-            breaker = self._breaker(
-                self._route_key(candidate, prompt, required)
+        state = _Attempts(candidates, required)
+
+        def fallback_labels(candidate: ProviderModel, reason: str | None) -> TelemetryDimensions:
+            return TelemetryDimensions(
+                provider=candidate.provider,
+                model_profile=prompt.model_profile,
+                purpose=prompt.purpose.value,
+                capability_profile=self._dimensions(candidate, prompt, required).capability_profile,
+                fallback_reason=reason,
             )
-            if not await breaker.permit(self._clock()):
-                last_failure = LLMFailureClass.CIRCUIT_OPEN
-                self._telemetry.count(CounterSignal.LLM_BREAKER_OPENS, dimensions)
-                candidate_index += 1
-                self._telemetry.count(
-                    CounterSignal.LLM_FALLBACKS,
-                    TelemetryDimensions(
-                        provider=candidate.provider,
-                        model_profile=prompt.model_profile,
-                        purpose=prompt.purpose.value,
-                        capability_profile=dimensions.capability_profile,
-                        fallback_reason="circuit_open",
-                    ),
-                )
-                continue
-            if prompt.call_budget.reserve(prompt.purpose.value) is None:
-                await breaker.release_probe()
+
+        while route := await self._next_route(
+            state, prompt, fallback_labels, circuit_reason="circuit_open"
+        ):
+            candidate, breaker = route
+            dimensions = self._dimensions(candidate, prompt, required)
+            if not await self._reserve_call(state, prompt, breaker):
                 self._count_budget_block(prompt, dimensions, BudgetKind.CALLS)
                 raise LLMGatewayError(
                     "LLM call budget exhausted",
                     failure_class=LLMFailureClass.BUDGET_EXHAUSTED,
                     degraded=True,
                 )
-            attempts += 1
             acquired = False
             emitted = False
             provider_started: float | None = None
@@ -385,9 +330,7 @@ class LLMGateway(BaseLLMAdapter):
                     dimensions,
                 )
                 if not acquired:
-                    self._telemetry.count(
-                        CounterSignal.LLM_BULKHEAD_REJECTIONS, dimensions
-                    )
+                    self._telemetry.count(CounterSignal.LLM_BULKHEAD_REJECTIONS, dimensions)
                     raise LLMGatewayError(
                         "LLM provider concurrency budget exhausted",
                         failure_class=LLMFailureClass.BULKHEAD_REJECTED,
@@ -432,64 +375,27 @@ class LLMGateway(BaseLLMAdapter):
                     provider_span.set_status("cancelled", "client_cancelled")
                 raise
             except Exception as error:
-                last_failure = classify_llm_failure(error)
-                failed_dimensions = self._dimensions(
-                    candidate,
-                    prompt,
-                    required,
-                    failure_class=last_failure.value,
-                )
+                failure = classify_llm_failure(error)
+                state.last_failure = failure
                 if provider_started is not None:
                     self._telemetry.count(
-                        CounterSignal.LLM_PROVIDER_ERRORS, failed_dimensions
+                        CounterSignal.LLM_PROVIDER_ERRORS,
+                        self._dimensions(candidate, prompt, required, failure_class=failure.value),
                     )
                 if provider_span is not None:
-                    provider_span.set_status("error", last_failure.value)
-                if last_failure in _BREAKER_FAILURES:
-                    await breaker.failure(self._clock())
-                else:
-                    await breaker.release_probe()
-                log.warning(
-                    "LLM streaming provider failed",
-                    provider=candidate.provider,
-                    model=candidate.model,
-                    purpose=prompt.purpose.value,
-                    attempt=attempts,
-                    failure_class=last_failure.value,
-                )
+                    provider_span.set_status("error", failure.value)
+                await self._settle_breaker(breaker, failure)
+                self._log_failed_attempt("LLM streaming provider failed", state, candidate, prompt)
                 if emitted:
                     raise LLMGatewayError(
                         "LLM stream failed after output began",
-                        failure_class=last_failure,
+                        failure_class=failure,
                         degraded=True,
                     ) from error
-                next_index = self._next_compatible_candidate(
-                    candidates, candidate_index
-                )
-                if next_index is not None:
-                    candidate_index = next_index
-                    self._telemetry.count(
-                        CounterSignal.LLM_FALLBACKS,
-                        TelemetryDimensions(
-                            provider=candidate.provider,
-                            model_profile=prompt.model_profile,
-                            purpose=prompt.purpose.value,
-                            capability_profile=dimensions.capability_profile,
-                            fallback_reason=last_failure.value,
-                        ),
-                    )
-                    retry_count = 0
-                    continue
-                if (
-                    self._is_retryable(last_failure)
-                    and retry_count < self._policy.retry_limit
+                if not await self._advance(
+                    state, prompt, candidate, fallback_labels, may_retry=True
                 ):
-                    retry_count += 1
-                    self._telemetry.count(CounterSignal.LLM_RETRIES, dimensions)
-                    if await self._wait_before_retry(prompt, retry_count):
-                        continue
-                    last_failure = LLMFailureClass.DEADLINE_EXCEEDED
-                break
+                    break
             finally:
                 if provider_started is not None:
                     self._telemetry.observe(
@@ -507,12 +413,12 @@ class LLMGateway(BaseLLMAdapter):
             TelemetryDimensions(
                 model_profile=prompt.model_profile,
                 purpose=prompt.purpose.value,
-                failure_class=last_failure.value,
+                failure_class=state.last_failure.value,
             ),
         )
         raise LLMGatewayError(
             "All compatible streaming LLM providers failed",
-            failure_class=last_failure,
+            failure_class=state.last_failure,
             degraded=True,
         )
 
@@ -651,6 +557,96 @@ class LLMGateway(BaseLLMAdapter):
             model_profile=prompt.model_profile,
             purpose=prompt.purpose.value,
         )
+
+    async def _next_route(
+        self,
+        state: _Attempts,
+        prompt: StructuredPrompt,
+        fallback_labels: Callable[[ProviderModel, str | None], TelemetryDimensions],
+        *,
+        circuit_reason: str | None,
+    ) -> tuple[ProviderModel, _Breaker] | None:
+        """The next candidate whose breaker lets a call through; None at the deadline or the end."""
+        while state.index < len(state.candidates):
+            if self._deadline_expired(prompt):
+                state.last_failure = LLMFailureClass.DEADLINE_EXCEEDED
+                return None
+            candidate = state.candidates[state.index]
+            breaker = self._breaker(self._route_key(candidate, prompt, state.required))
+            if await breaker.permit(self._clock()):
+                return candidate, breaker
+            state.last_failure = LLMFailureClass.CIRCUIT_OPEN
+            self._telemetry.count(
+                CounterSignal.LLM_BREAKER_OPENS,
+                self._dimensions(candidate, prompt, state.required),
+            )
+            state.index += 1
+            state.fallback_used = True
+            self._telemetry.count(
+                CounterSignal.LLM_FALLBACKS, fallback_labels(candidate, circuit_reason)
+            )
+        return None
+
+    async def _reserve_call(
+        self, state: _Attempts, prompt: StructuredPrompt, breaker: _Breaker
+    ) -> bool:
+        if prompt.call_budget.reserve(prompt.purpose.value) is None:
+            await breaker.release_probe()
+            return False
+        state.made += 1
+        return True
+
+    async def _settle_breaker(self, breaker: _Breaker, failure: LLMFailureClass) -> None:
+        if failure in _BREAKER_FAILURES:
+            await breaker.failure(self._clock())
+        else:
+            await breaker.release_probe()
+
+    @staticmethod
+    def _log_failed_attempt(
+        message: str, state: _Attempts, candidate: ProviderModel, prompt: StructuredPrompt
+    ) -> None:
+        log.warning(
+            message,
+            provider=candidate.provider,
+            model=candidate.model,
+            purpose=prompt.purpose.value,
+            attempt=state.made,
+            failure_class=state.last_failure.value,
+        )
+
+    async def _advance(
+        self,
+        state: _Attempts,
+        prompt: StructuredPrompt,
+        candidate: ProviderModel,
+        fallback_labels: Callable[[ProviderModel, str | None], TelemetryDimensions],
+        *,
+        may_retry: bool,
+    ) -> bool:
+        """Falls back to the next candidate, else retries this one; False ends the walk."""
+        next_index = self._next_compatible_candidate(state.candidates, state.index)
+        if next_index is not None:
+            state.index = next_index
+            state.fallback_used = True
+            reason = state.last_failure.value
+            self._telemetry.count(CounterSignal.LLM_FALLBACKS, fallback_labels(candidate, reason))
+            state.retries = 0
+            return True
+        if not (
+            self._is_retryable(state.last_failure)
+            and state.retries < self._policy.retry_limit
+            and may_retry
+        ):
+            return False
+        state.retries += 1
+        self._telemetry.count(
+            CounterSignal.LLM_RETRIES, self._dimensions(candidate, prompt, state.required)
+        )
+        if await self._wait_before_retry(prompt, state.retries):
+            return True
+        state.last_failure = LLMFailureClass.DEADLINE_EXCEEDED
+        return False
 
     async def _invoke(
         self, candidate: ProviderModel, prompt: StructuredPrompt

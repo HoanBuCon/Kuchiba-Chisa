@@ -12,17 +12,7 @@ from fastapi import Request
 from app.domain.value_objects.principal import PrincipalContext
 from app.interface.api.routes import chat
 from app.interface.api.schemas.chat import ChatRequest
-
-
-class _Session:
-    async def __aenter__(self) -> _Session:
-        return self
-
-    async def __aexit__(self, *_: object) -> None:
-        return None
-
-    async def commit(self) -> None:
-        return None
+from tests.support.fakes import NoopSession
 
 
 def _request() -> Request:
@@ -71,7 +61,7 @@ async def test_stream_emits_only_the_server_owned_grounding_contract(
             await token_result
         return "approved token", {}, False, [], [], ["lore:server-owned"]
 
-    monkeypatch.setattr(engine, "AsyncSessionFactory", lambda: _Session())
+    monkeypatch.setattr(engine, "AsyncSessionFactory", lambda: NoopSession())
     monkeypatch.setattr(chat, "_run_chat_request", fake_run)
 
     response = await chat.chat_stream_endpoint(
@@ -101,7 +91,7 @@ async def test_stream_sanitizes_unexpected_error_before_sse_sink(
     async def fake_run(**_: Any) -> None:
         raise RuntimeError("internal-provider-secret")
 
-    monkeypatch.setattr(engine, "AsyncSessionFactory", lambda: _Session())
+    monkeypatch.setattr(engine, "AsyncSessionFactory", lambda: NoopSession())
     monkeypatch.setattr(chat, "_run_chat_request", fake_run)
 
     response = await chat.chat_stream_endpoint(

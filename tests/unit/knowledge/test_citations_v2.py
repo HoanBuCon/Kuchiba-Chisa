@@ -35,6 +35,7 @@ from app.domain.services.knowledge.web_context import (
     WebSource,
     parse_community_sources,
 )
+from tests.support.fakes import turn_service
 
 OFFICIAL = "wutheringwaves.kurogames.com"
 WIKI = "wutheringwaves.fandom.com"
@@ -245,14 +246,13 @@ class Images:
 
 
 def test_only_entity_collection_sources_get_an_image() -> None:
-    from app.application.chat_turns import AdvancedTurnService
     from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 
     entity = _evidence("kb_entities", source_id="Chisa")
     canon = _evidence("lore_canon")
     found = AdvancedEvidence((entity, canon), "q", False, False, ())
     images = Images()
-    service = AdvancedTurnService(
+    service = turn_service(
         cast(Any, None), cast(Any, None), cast(Any, None),
         images=cast(Any, images), citations_v2=True,
     )

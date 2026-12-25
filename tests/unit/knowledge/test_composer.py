@@ -5,7 +5,7 @@ from uuid import uuid4
 from app.application.turns.answers import with_web_sources
 from app.config.settings import settings
 from app.domain.entities.emotion import EmotionState
-from app.domain.interfaces.llm_provider import LLMCallBudget, LLMPurpose, LLMResponse
+from app.domain.interfaces.llm_provider import LLMCallBudget, LLMPurpose
 from app.domain.models.evidence import (
     Evidence,
     EvidenceAccess,
@@ -21,6 +21,7 @@ from app.domain.services.persona_v2 import (
     CompanionContextBuilder,
     GroundedContextBuilder,
 )
+from tests.support.fakes import ResponseLlm
 
 TEXT = "Chisa studies at Startorch Academy in the Lahai-Roi region."
 SENTIMENT = {"joy_delta": 0.0}
@@ -42,16 +43,6 @@ def _evidence(text=TEXT, evidence_id="wiki:1:a") -> Evidence:
         access=EvidenceAccess(scope="public"),
         score=EvidenceScore(final=1.0),
     )
-
-
-class FakeLLM:
-    def __init__(self, parsed) -> None:
-        self.parsed = parsed
-        self.prompts = []
-
-    async def generate(self, prompt):
-        self.prompts.append(prompt)
-        return LLMResponse(raw_content="{}", parsed=self.parsed)
 
 
 def _reply(text) -> dict:
@@ -86,7 +77,7 @@ ANSWER = "Dạ, Chisa học ở Startorch Academy thuộc vùng Lahai-Roi đó S
 
 
 async def test_a_free_form_answer_is_delivered_with_its_citation_snapshot() -> None:
-    result = await _compose(FakeLLM(_reply(ANSWER)))
+    result = await _compose(ResponseLlm(_reply(ANSWER)))
 
     assert not result.abstained and result.status == "answered"
     assert result.text == ANSWER
@@ -103,7 +94,7 @@ async def test_markers_are_renumbered_by_first_appearance() -> None:
         "Em kể nhé. Chisa giữ cổng Lahai-Roi [2]. Chisa học ở Startorch Academy [1]. Đúng vậy [2]."
     )
 
-    result = await _compose(FakeLLM(_reply(reply)), evidence=[_evidence(), second])
+    result = await _compose(ResponseLlm(_reply(reply)), evidence=[_evidence(), second])
 
     assert result.text == (
         "Em kể nhé. Chisa giữ cổng Lahai-Roi [1]. Chisa học ở Startorch Academy [2]. Đúng vậy [1]."
@@ -115,7 +106,7 @@ async def test_markers_are_renumbered_by_first_appearance() -> None:
 
 
 async def test_a_marker_that_points_at_no_source_is_dropped() -> None:
-    result = await _compose(FakeLLM(_reply("Chisa học ở Startorch Academy [1][5].")))
+    result = await _compose(ResponseLlm(_reply("Chisa học ở Startorch Academy [1][5].")))
 
     assert result.text == "Chisa học ở Startorch Academy [1]."
     assert [c.index for c in result.citations] == [1]
@@ -126,7 +117,7 @@ async def test_a_sentence_with_an_invented_name_is_dropped_and_the_rest_kept() -
         "Chisa học ở Startorch Academy [1]. Cô ấy còn thân với Ragunna lắm [1]. Em nói vậy thôi."
     )
 
-    result = await _compose(FakeLLM(_reply(reply)))
+    result = await _compose(ResponseLlm(_reply(reply)))
 
     assert "Ragunna" not in result.text
     assert result.text == "Chisa học ở Startorch Academy [1]. Em nói vậy thôi."
@@ -134,14 +125,14 @@ async def test_a_sentence_with_an_invented_name_is_dropped_and_the_rest_kept() -
 
 async def test_a_sentence_with_an_invented_number_is_dropped() -> None:
     result = await _compose(
-        FakeLLM(_reply("Chisa học ở Startorch Academy [1]. Cô ấy 19 tuổi [1]."))
+        ResponseLlm(_reply("Chisa học ở Startorch Academy [1]. Cô ấy 19 tuổi [1]."))
     )
 
     assert "19" not in result.text
 
 
 async def test_an_answer_with_nothing_left_abstains() -> None:
-    result = await _compose(FakeLLM(_reply("Chisa sinh năm 1999 ở Ragunna [1].")))
+    result = await _compose(ResponseLlm(_reply("Chisa sinh năm 1999 ở Ragunna [1].")))
 
     assert result.abstained and result.status == "unsupported_answer"
     assert result.text == GROUNDED_ABSTENTION
@@ -149,21 +140,23 @@ async def test_an_answer_with_nothing_left_abstains() -> None:
 
 
 async def test_an_answer_without_markers_lists_the_prompt_passages_as_cards() -> None:
-    result = await _compose(FakeLLM(_reply("Chisa học ở Startorch Academy đó Senpai.")))
+    result = await _compose(ResponseLlm(_reply("Chisa học ở Startorch Academy đó Senpai.")))
 
     assert not result.abstained
     assert [(c.evidence_id, c.index) for c in result.citations] == [("wiki:1:a", 1)]
 
 
 async def test_a_markerless_answer_cards_are_corpus_only_when_the_flag_is_off() -> None:
-    result = await _compose(FakeLLM(_reply("Chisa học ở Startorch Academy đó Senpai.")), v2=False)
+    result = await _compose(
+        ResponseLlm(_reply("Chisa học ở Startorch Academy đó Senpai.")), v2=False
+    )
 
     assert [(c.evidence_id, c.index) for c in result.citations] == [("wiki:1:a", None)]
 
 
 async def test_a_markerless_answer_leaves_web_cards_to_the_application() -> None:
     result = await _compose(
-        FakeLLM(_reply("Chisa học ở Startorch Academy đó Senpai.")),
+        ResponseLlm(_reply("Chisa học ở Startorch Academy đó Senpai.")),
         web=[FORUM_TEXT],
         web_sources=[FORUM],
     )
@@ -174,7 +167,7 @@ async def test_a_markerless_answer_leaves_web_cards_to_the_application() -> None
 
 
 async def test_prompt_numbers_sources_and_asks_for_a_plain_reply() -> None:
-    llm = FakeLLM(_reply(ANSWER))
+    llm = ResponseLlm(_reply(ANSWER))
 
     await _compose(llm, web=[FORUM_TEXT], web_sources=[FORUM])
 
@@ -190,7 +183,7 @@ async def test_prompt_numbers_sources_and_asks_for_a_plain_reply() -> None:
 
 async def test_the_lore_prompt_keeps_json_mode_when_deep_thinking_is_on(monkeypatch) -> None:
     monkeypatch.setattr(settings, "DEEP_THINKING", True)
-    llm = FakeLLM(_reply(ANSWER))
+    llm = ResponseLlm(_reply(ANSWER))
 
     await _compose(llm)
 
@@ -198,7 +191,7 @@ async def test_the_lore_prompt_keeps_json_mode_when_deep_thinking_is_on(monkeypa
 
 
 async def test_the_lore_prompt_uses_the_natural_instructions_not_the_claim_contract() -> None:
-    llm = FakeLLM(_reply(ANSWER))
+    llm = ResponseLlm(_reply(ANSWER))
 
     await _compose(llm, web=[WIKI_TEXT], web_sources=[WIKI])
 
@@ -209,7 +202,7 @@ async def test_the_lore_prompt_uses_the_natural_instructions_not_the_claim_contr
 
 
 async def test_no_source_abstains_without_calling_the_llm() -> None:
-    llm = FakeLLM({})
+    llm = ResponseLlm({})
 
     result = await _compose(llm, evidence=[])
 
@@ -222,7 +215,7 @@ async def test_web_alone_answers_when_the_corpus_is_empty() -> None:
     reply = "Nghe nói Senpai ạ, người chơi đoán Chisa rời Startorch [1]."
 
     result = await _compose(
-        FakeLLM(_reply(reply)), evidence=[], web=[FORUM_TEXT], web_sources=[FORUM]
+        ResponseLlm(_reply(reply)), evidence=[], web=[FORUM_TEXT], web_sources=[FORUM]
     )
 
     assert not result.abstained
@@ -236,7 +229,7 @@ async def test_web_citations_carry_their_marker_beside_the_corpus_ones() -> None
     reply = "Chisa học ở Startorch Academy [1]. Người chơi đoán Chisa rời Startorch [2]."
 
     result = await _compose(
-        FakeLLM(_reply(reply)), web=[FORUM_TEXT, WIKI_TEXT], web_sources=[FORUM, WIKI]
+        ResponseLlm(_reply(reply)), web=[FORUM_TEXT, WIKI_TEXT], web_sources=[FORUM, WIKI]
     )
 
     assert result.text == reply
@@ -246,20 +239,22 @@ async def test_web_citations_carry_their_marker_beside_the_corpus_ones() -> None
 async def test_flag_off_strips_markers_and_keeps_only_corpus_snapshots() -> None:
     reply = "Chisa học ở Startorch Academy [1]. Người chơi đoán Chisa rời Startorch [2]."
 
-    result = await _compose(FakeLLM(_reply(reply)), web=[FORUM_TEXT], web_sources=[FORUM], v2=False)
+    result = await _compose(
+        ResponseLlm(_reply(reply)), web=[FORUM_TEXT], web_sources=[FORUM], v2=False
+    )
 
     assert result.text == "Chisa học ở Startorch Academy. Người chơi đoán Chisa rời Startorch."
     assert [(c.evidence_id, c.index) for c in result.citations] == [("wiki:1:a", None)]
 
 
 async def test_malformed_output_abstains_instead_of_failing() -> None:
-    result = await _compose(FakeLLM({"claims": []}))
+    result = await _compose(ResponseLlm({"claims": []}))
 
     assert result.abstained and result.status == "invalid_output"
 
 
 def test_list_is_rendered_without_the_llm_and_cites_every_item() -> None:
-    llm = FakeLLM({})
+    llm = ResponseLlm({})
     first = _evidence("First Light (Chapter III)\nextra: field", "kb:v:quests:1")
     second = _evidence("Far Shore (Chapter II)", "kb:v:quests:2")
 
@@ -285,7 +280,7 @@ async def _companion(llm):
 
 
 async def test_companion_returns_the_model_reply_with_its_sentiment() -> None:
-    llm = FakeLLM({"response": "Em nhớ mà Senpai.", "sentiment": SENTIMENT})
+    llm = ResponseLlm({"response": "Em nhớ mà Senpai.", "sentiment": SENTIMENT})
 
     result = await _companion(llm)
 
@@ -295,7 +290,7 @@ async def test_companion_returns_the_model_reply_with_its_sentiment() -> None:
 
 
 async def test_companion_uses_its_own_prompt_and_the_canon_profile() -> None:
-    llm = FakeLLM({"response": "Dạ.", "sentiment": SENTIMENT})
+    llm = ResponseLlm({"response": "Dạ.", "sentiment": SENTIMENT})
     composer = GroundedComposer(
         llm, GroundedContextBuilder(), companion_builder=CompanionContextBuilder()
     )
@@ -315,14 +310,14 @@ async def test_companion_uses_its_own_prompt_and_the_canon_profile() -> None:
 
 
 async def test_companion_with_no_reply_fails_in_chisa_voice() -> None:
-    result = await _companion(FakeLLM({"sentiment": SENTIMENT}))
+    result = await _companion(ResponseLlm({"sentiment": SENTIMENT}))
 
     assert result.status == "invalid_output"
     assert "Senpai" in result.text
 
 
 async def test_companion_shows_web_text_in_its_own_untrusted_block() -> None:
-    llm = FakeLLM({"response": "Trời nắng nè.", "sentiment": SENTIMENT})
+    llm = ResponseLlm({"response": "Trời nắng nè.", "sentiment": SENTIMENT})
     composer = GroundedComposer(
         llm, GroundedContextBuilder(), companion_builder=CompanionContextBuilder()
     )
@@ -343,7 +338,7 @@ async def test_companion_shows_web_text_in_its_own_untrusted_block() -> None:
 
 
 async def test_companion_shows_the_replied_to_message_in_its_own_untrusted_block() -> None:
-    llm = FakeLLM({"response": "Ừm.", "sentiment": SENTIMENT})
+    llm = ResponseLlm({"response": "Ừm.", "sentiment": SENTIMENT})
     composer = GroundedComposer(
         llm, GroundedContextBuilder(), companion_builder=CompanionContextBuilder()
     )
