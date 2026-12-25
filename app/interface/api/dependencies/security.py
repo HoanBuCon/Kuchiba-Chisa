@@ -30,6 +30,7 @@ from app.domain.models.rbac import ADMIN_ONLY_PERMISSIONS, Permission, guest_per
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.engine import get_db_session
 from app.infrastructure.security.jwt_authenticator import AuthenticationError, jwt_authenticator
+from app.interface.api.dependencies.errors import CLIENT_HEADER, coded_error
 
 
 def get_current_principal(request: Request) -> PrincipalContext:
@@ -100,15 +101,10 @@ def require_permission(
 
 ADMIN_COOKIE = "chisa_admin"
 ADMIN_COOKIE_PATH = "/api/v2/admin"
-CLIENT_HEADER = "x-chisa-client"
 CSRF_HEADER = "x-admin-csrf"
 _READ_ONLY_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 AdminSessionServiceDep = Annotated[AdminSessionService, Depends(get_admin_session_service)]
-
-
-def _denied(code: str, status_code: int = status.HTTP_403_FORBIDDEN) -> HTTPException:
-    return HTTPException(status_code=status_code, detail={"code": code})
 
 
 async def get_admin_session(
@@ -119,13 +115,13 @@ async def get_admin_session(
         record = await service.authenticate(session, request.cookies.get(ADMIN_COOKIE))
     except AdminSessionInvalidError as error:
         if request.headers.get("Authorization"):
-            raise _denied("admin_session_required") from error
-        raise _denied("admin_session_required", status.HTTP_401_UNAUTHORIZED) from error
+            raise coded_error(status.HTTP_403_FORBIDDEN, "admin_session_required") from error
+        raise coded_error(status.HTTP_401_UNAUTHORIZED, "admin_session_required") from error
     if request.method not in _READ_ONLY_METHODS and not (
         request.headers.get(CLIENT_HEADER) == "web"
         and service.csrf_matches(record, request.headers.get(CSRF_HEADER))
     ):
-        raise _denied("csrf_failed")
+        raise coded_error(status.HTTP_403_FORBIDDEN, "csrf_failed")
     return record
 
 
@@ -168,7 +164,7 @@ def require_admin_permission(
         principal: AdminPrincipal, permissions: AdminPermissions
     ) -> frozenset[Permission]:
         if not principal.has_scope(SCOPE_ADMIN):
-            raise _denied("mfa_enrollment_required")
+            raise coded_error(status.HTTP_403_FORBIDDEN, "mfa_enrollment_required")
         if permission not in permissions:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
         return permissions

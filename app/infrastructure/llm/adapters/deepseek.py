@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
+from http import HTTPStatus
 from typing import Any
 
 import httpx
@@ -15,15 +16,15 @@ from app.domain.interfaces.llm_provider import (
     BaseLLMAdapter,
     LLMEmptyOutputError,
     LLMError,
+    LLMErrorCode,
     LLMInvalidResponseError,
-    LLMRateLimitError,
     LLMResponse,
     LLMTimeoutError,
     LLMTokenOverflowError,
     StructuredPrompt,
     ToolCall,
 )
-from app.infrastructure.llm.adapters.billing import HTTP_PAYMENT_REQUIRED, billing_exhausted_error
+from app.infrastructure.llm.adapters.status_errors import error_for_status
 from app.infrastructure.logging.logger import get_logger
 
 log = get_logger(__name__)
@@ -76,6 +77,22 @@ def _parse_tool_calls(message: dict[str, Any]) -> list[ToolCall]:
             )
         )
     return calls
+
+
+def _rejected_status_error(status: int) -> LLMError:
+    """One status ladder for `generate` and `stream`."""
+    shared = error_for_status("DeepSeek", status)
+    if shared is not None:
+        return shared
+    if status == HTTPStatus.REQUEST_ENTITY_TOO_LARGE:
+        return LLMError(
+            "Payload too large", retryable=False, code=LLMErrorCode.PAYLOAD_TOO_LARGE
+        )
+    return LLMError(
+        f"DeepSeek API request rejected with status {status}",
+        retryable=False,
+        code=LLMErrorCode.PROVIDER_ERROR,
+    )
 
 
 class DeepSeekAdapter(BaseLLMAdapter):
@@ -169,27 +186,9 @@ class DeepSeekAdapter(BaseLLMAdapter):
 
         try:
             response = await self._http_client.post(url, headers=headers, json=payload)
-            
-            if response.status_code == 429:
-                raise LLMRateLimitError()
-            elif response.status_code == 413:
-                raise LLMError("Payload too large", retryable=False, code="PAYLOAD_TOO_LARGE")
-            elif response.status_code == HTTP_PAYMENT_REQUIRED:
-                raise billing_exhausted_error("DeepSeek")
-            elif response.status_code >= 500:
-                raise LLMError(
-                    f"Server error: {response.status_code}",
-                    retryable=True,
-                    code="PROVIDER_5XX",
-                )
-            elif response.status_code != 200:
-                code = "AUTH_CONFIG" if response.status_code in (401, 403) else "PROVIDER_ERROR"
-                raise LLMError(
-                    f"DeepSeek API request rejected with status {response.status_code}",
-                    retryable=False,
-                    code=code,
-                )
-                
+            if response.status_code != HTTPStatus.OK:
+                raise _rejected_status_error(response.status_code)
+
             res_json = response.json()
         except httpx.TimeoutException as error:
             raise LLMTimeoutError() from error
@@ -197,7 +196,7 @@ class DeepSeekAdapter(BaseLLMAdapter):
             raise LLMError(
                 "DeepSeek transport request failed",
                 retryable=True,
-                code="TRANSPORT",
+                code=LLMErrorCode.TRANSPORT,
             ) from e
         except json.JSONDecodeError as error:
             raise LLMInvalidResponseError("Failed to decode JSON from DeepSeek response") from error
@@ -315,28 +314,8 @@ class DeepSeekAdapter(BaseLLMAdapter):
             async with self._http_client.stream(
                 "POST", url, headers=headers, json=payload
             ) as response:
-                if response.status_code != 200:
-                    if response.status_code == 429:
-                        raise LLMRateLimitError()
-                    if response.status_code in (401, 403):
-                        raise LLMError(
-                            "DeepSeek authentication failed",
-                            retryable=False,
-                            code="AUTH_CONFIG",
-                        )
-                    if response.status_code == HTTP_PAYMENT_REQUIRED:
-                        raise billing_exhausted_error("DeepSeek")
-                    if response.status_code >= 500:
-                        raise LLMError(
-                            "DeepSeek provider unavailable",
-                            retryable=True,
-                            code="PROVIDER_5XX",
-                        )
-                    raise LLMError(
-                        "DeepSeek streaming request rejected",
-                        retryable=False,
-                        code="PROVIDER_ERROR",
-                    )
+                if response.status_code != HTTPStatus.OK:
+                    raise _rejected_status_error(response.status_code)
                 
                 async for line in response.aiter_lines():
                     if not line:
@@ -403,7 +382,7 @@ class DeepSeekAdapter(BaseLLMAdapter):
             raise LLMError(
                 "DeepSeek streaming transport failed",
                 retryable=True,
-                code="TRANSPORT",
+                code=LLMErrorCode.TRANSPORT,
             ) from e
 
     async def validate_response(self, raw: str, schema: dict[str, Any]) -> dict[str, Any]:

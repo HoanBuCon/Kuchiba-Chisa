@@ -19,7 +19,7 @@ from app.domain.interfaces.repositories import (
 )
 from app.domain.interfaces.uow import IUnitOfWork
 from app.domain.interfaces.vector_store import IVectorStore
-from app.infrastructure.logging.logger import get_logger
+from app.shared.logging import get_logger
 from app.shared.utils.user_identity import normalize_user_id, normalize_user_id_str
 
 log = get_logger(__name__)

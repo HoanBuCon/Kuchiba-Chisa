@@ -7,10 +7,12 @@ Replaces raw asyncio.create_task() calls scattered across the codebase to preven
 - No graceful shutdown for running tasks
 """
 from __future__ import annotations
+
 import asyncio
 import weakref
 from typing import Coroutine, Optional
-from app.infrastructure.logging.logger import get_logger
+
+from app.shared.logging import get_logger
 
 log = get_logger(__name__)
 

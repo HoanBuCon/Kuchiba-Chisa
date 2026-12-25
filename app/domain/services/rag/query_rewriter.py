@@ -1,7 +1,6 @@
 import asyncio
-import json
 import re
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Optional
 
 from app.domain.interfaces.llm_provider import (
     BaseLLMAdapter,
@@ -13,13 +12,13 @@ from app.shared.utils.logger import get_logger
 from app.shared.utils.query_cleaner import (
     clean_query_for_rag,
     enrich_query_with_entities,
-    has_coreference_markers,
     strip_platform_mentions,
 )
 
 log = get_logger(__name__)
 
 from dataclasses import dataclass
+
 
 @dataclass
 class RewriteResult:
@@ -63,7 +62,7 @@ REWRITE_SYSTEM_PROMPT = (
     "}"
 )
 
-REWRITE_SCHEMA: Dict[str, Any] = {
+REWRITE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "rewritten_query": {

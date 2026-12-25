@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, StrEnum
 from time import monotonic
 from typing import Any, Optional
 
@@ -204,9 +204,31 @@ class LLMResponse(BaseModel):
     tool_calls: list[ToolCall] = Field(default_factory=list)
 
 
+class LLMErrorCode(StrEnum):
+    """Provider-neutral error codes an adapter translates its SDK failures into."""
+
+    TIMEOUT = "TIMEOUT"
+    RATE_LIMIT = "RATE_LIMIT"
+    TOKEN_OVERFLOW = "TOKEN_OVERFLOW"
+    INVALID_JSON = "INVALID_JSON"
+    EMPTY_OUTPUT = "EMPTY_OUTPUT"
+    AUTH_CONFIG = "AUTH_CONFIG"
+    BILLING = "BILLING"
+    PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
+    PROVIDER_5XX = "PROVIDER_5XX"
+    PROVIDER_ERROR = "PROVIDER_ERROR"
+    TRANSPORT = "TRANSPORT"
+
+
 class LLMError(Exception):
     """Base exception for all LLM adapter errors."""
-    def __init__(self, message: str, retryable: bool = True, code: Optional[str] = None):
+
+    # A gateway error carries its failure class here, so the attribute is wider than the enum.
+    code: str | None
+
+    def __init__(
+        self, message: str, retryable: bool = True, code: LLMErrorCode | None = None
+    ) -> None:
         super().__init__(message)
         self.retryable = retryable
         self.code = code
@@ -215,32 +237,34 @@ class LLMError(Exception):
 class LLMTimeoutError(LLMError):
     """LLM request timed out."""
     def __init__(self) -> None:
-        super().__init__("LLM request timed out", retryable=True, code="TIMEOUT")
+        super().__init__("LLM request timed out", retryable=True, code=LLMErrorCode.TIMEOUT)
 
 
 class LLMRateLimitError(LLMError):
     """LLM provider rate limit hit."""
     def __init__(self) -> None:
-        super().__init__("LLM rate limit exceeded", retryable=True, code="RATE_LIMIT")
+        super().__init__("LLM rate limit exceeded", retryable=True, code=LLMErrorCode.RATE_LIMIT)
 
 
 class LLMTokenOverflowError(LLMError):
     """Prompt exceeds model context window."""
     def __init__(self) -> None:
-        super().__init__("Token limit exceeded", retryable=False, code="TOKEN_OVERFLOW")
+        super().__init__("Token limit exceeded", retryable=False, code=LLMErrorCode.TOKEN_OVERFLOW)
 
 
 class LLMInvalidResponseError(LLMError):
     """LLM returned a response that fails JSON validation."""
     def __init__(self, details: str) -> None:
-        super().__init__(f"Invalid LLM response: {details}", retryable=True, code="INVALID_JSON")
+        super().__init__(
+            f"Invalid LLM response: {details}", retryable=True, code=LLMErrorCode.INVALID_JSON
+        )
 
 
 class LLMEmptyOutputError(LLMInvalidResponseError):
     """The provider returned no content at all, as it can for a moderated prompt."""
     def __init__(self) -> None:
         super().__init__("empty output")
-        self.code = "EMPTY_OUTPUT"
+        self.code = LLMErrorCode.EMPTY_OUTPUT
 
 
 class LLMGatewayError(LLMError):
@@ -254,7 +278,8 @@ class LLMGatewayError(LLMError):
         retryable: bool = False,
         degraded: bool = False,
     ) -> None:
-        super().__init__(message, retryable=retryable, code=failure_class.value.upper())
+        super().__init__(message, retryable=retryable)
+        self.code = failure_class.value.upper()
         self.failure_class = failure_class
         self.degraded = degraded
 

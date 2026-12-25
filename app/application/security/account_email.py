@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 
 from app.domain.interfaces.accounts import IEmailSender
 from app.domain.models.account import OutboundAccountEmail
-from app.infrastructure.logging.logger import get_logger
+from app.shared.logging import get_logger
 
 log = get_logger(__name__)
 

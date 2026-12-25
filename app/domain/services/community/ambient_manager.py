@@ -48,14 +48,7 @@ FESTIVE_JOY_SHIFT = 0.20
 
 
 class AmbientMoodManager:
-    """
-    Manages Server-Level Ambient Emotional Resonance using continuous exponential decay.
-    
-    In a shared community/group environment, Chisa's transient emotional channels
-    (joy, sadness, irritation, shyness, curiosity, comfort) form a collective living
-    ambient state across all interactions in the server. Relational bonds (trust, attachment)
-    remain strictly individual per user.
-    """
+    """Decaying mood keyed per guild; topic summary and transcript are keyed per channel."""
 
     # The room relaxes to the same resting point as the speaker, so blending never fakes a mood.
     KUUDERE_BASELINE: dict[str, float] = {

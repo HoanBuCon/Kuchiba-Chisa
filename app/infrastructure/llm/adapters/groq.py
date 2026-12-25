@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator
 from typing import Any, cast
 
-from groq import APIStatusError, AsyncGroq
+import httpx
+from groq import APIStatusError, APITimeoutError, AsyncGroq
 from groq.types.chat import ChatCompletionMessageParam
 
 from app.application.security.json_schema import (
@@ -16,6 +16,7 @@ from app.domain.interfaces.llm_provider import (
     BaseLLMAdapter,
     LLMEmptyOutputError,
     LLMError,
+    LLMErrorCode,
     LLMInvalidResponseError,
     LLMRateLimitError,
     LLMResponse,
@@ -23,29 +24,41 @@ from app.domain.interfaces.llm_provider import (
     LLMTokenOverflowError,
     StructuredPrompt,
 )
-from app.infrastructure.llm.adapters.billing import HTTP_PAYMENT_REQUIRED, billing_exhausted_error
+from app.infrastructure.llm.adapters.status_errors import (
+    auth_error,
+    error_for_status,
+    unavailable_error,
+)
 from app.infrastructure.logging.logger import get_logger
 
 log = get_logger(__name__)
 
 
 def _translate_groq_error(error: Exception) -> LLMError:
-    if isinstance(error, APIStatusError) and error.status_code == HTTP_PAYMENT_REQUIRED:
-        return billing_exhausted_error("Groq")
+    if isinstance(error, APITimeoutError | httpx.TimeoutException | TimeoutError):
+        return LLMTimeoutError()
+    if isinstance(error, APIStatusError):
+        by_status = error_for_status("Groq", error.status_code)
+        if by_status is not None:
+            return by_status
+    # A 400 or 413 keeps its meaning in the body text, as do non-SDK errors.
     normalized = str(error).lower()
     if "timeout" in normalized:
         return LLMTimeoutError()
     if "rate_limit" in normalized or "429" in normalized:
         return LLMRateLimitError()
     if any(marker in normalized for marker in ("401", "403", "api key", "unauthorized")):
-        return LLMError("Groq authentication failed", retryable=False, code="AUTH_CONFIG")
+        return auth_error("Groq")
     if "context_length" in normalized or "token limit" in normalized:
         return LLMTokenOverflowError()
     if "413" in normalized or "payload too large" in normalized:
-        return LLMError("Groq payload too large", retryable=False, code="PAYLOAD_TOO_LARGE")
+        return LLMError(
+            "Groq payload too large", retryable=False, code=LLMErrorCode.PAYLOAD_TOO_LARGE
+        )
     if any(marker in normalized for marker in ("500", "502", "503", "504")):
-        return LLMError("Groq provider unavailable", retryable=True, code="PROVIDER_5XX")
-    return LLMError("Groq transport request failed", retryable=True, code="TRANSPORT")
+        return unavailable_error("Groq")
+    return LLMError("Groq transport request failed", retryable=True, code=LLMErrorCode.TRANSPORT)
+
 
 # ─── Groq Adapter ─────────────────────────────────────────────────────────────
 
