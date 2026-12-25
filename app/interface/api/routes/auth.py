@@ -76,7 +76,11 @@ from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.cache.redis.redis_service import redis_service
 from app.infrastructure.database.engine import get_db_session
 from app.infrastructure.logging.logger import get_logger
-from app.infrastructure.security.jwt_authenticator import AuthenticationError, jwt_authenticator
+from app.infrastructure.security.jwt_authenticator import (
+    AuthenticationError,
+    JwtAuthenticator,
+    get_token_authenticator,
+)
 from app.infrastructure.security.oauth_transaction import (
     OAUTH_TRANSACTION_TTL,
     OAuthTransactionError,
@@ -85,7 +89,7 @@ from app.infrastructure.security.oauth_transaction import (
 )
 from app.interface.api.dependencies.errors import require_client_header
 from app.interface.api.dependencies.human_check import require_human
-from app.interface.api.dependencies.security import CurrentPrincipal
+from app.interface.api.dependencies.security import CurrentPrincipal, get_current_principal
 from app.interface.api.schemas.auth import (
     AcceptedResponse,
     AccountSessionResponse,
@@ -127,20 +131,14 @@ AccountService = Annotated[AccountAuthService, Depends(get_account_auth_service)
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 EmailDispatcher = Annotated[AccountEmailDispatcher, Depends(get_account_email_dispatcher)]
 GuestTransfer = Annotated[GuestThreadTransferService, Depends(get_guest_thread_transfer_service)]
+TokenAuthenticator = Annotated[JwtAuthenticator, Depends(get_token_authenticator)]
 
 
 def _bearer_principal(request: Request) -> PrincipalContext | None:
-    authorization = request.headers.get("Authorization")
-    if authorization is None:
+    """The optional form of ``get_current_principal``: no header is a visitor, a bad one is 401."""
+    if request.headers.get("Authorization") is None:
         return None
-    try:
-        return jwt_authenticator.authenticate_bearer(authorization)
-    except AuthenticationError as error:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from error
+    return get_current_principal(request)
 
 
 def _summary(account: Account) -> AccountSummary:
@@ -256,7 +254,9 @@ def _account_principal(request: Request) -> PrincipalContext:
 
 
 @router.post("/anonymous-session", response_model=AnonymousSessionResponse)
-async def issue_anonymous_session(request: Request) -> AnonymousSessionResponse:
+async def issue_anonymous_session(
+    request: Request, authenticator: TokenAuthenticator
+) -> AnonymousSessionResponse:
     """Mint a new anonymous session or rotate a verified *anonymous* web session.
 
     Account sessions are never converted into anonymous tokens: that would let a
@@ -269,7 +269,7 @@ async def issue_anonymous_session(request: Request) -> AnonymousSessionResponse:
         or principal.authentication != "anonymous"
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
-    service = AnonymousWebSessionService(jwt_authenticator, settings.JWT_EXPIRE_MINUTES)
+    service = AnonymousWebSessionService(authenticator, settings.JWT_EXPIRE_MINUTES)
     session = service.issue(principal)
     return AnonymousSessionResponse(
         access_token=session.access_token,
@@ -285,6 +285,7 @@ async def transfer_guest_threads(
     session: DbSession,
     accounts: AccountService,
     transfer: GuestTransfer,
+    authenticator: TokenAuthenticator,
 ) -> JSONResponse:
     """Move this browser's guest threads into the signed-in account (IAM-008).
 
@@ -300,7 +301,7 @@ async def transfer_guest_threads(
     if account is None:
         raise HTTPException(status_code=401, detail="Authentication required")
     try:
-        guest_principal = jwt_authenticator.authenticate_token(body.guest_token)
+        guest_principal = authenticator.authenticate_token(body.guest_token)
         moved = await transfer.transfer(account_principal, guest_principal)
     except (AuthenticationError, GuestTransferDeniedError) as error:
         raise HTTPException(status_code=400, detail=_GUEST_SESSION_INVALID) from error
@@ -680,7 +681,13 @@ async def _complete_oauth(
             session, identity, link_to_account_id=transaction.link_account_id
         )
     except tuple(_SIGN_IN_FAILURES) as sign_in_error:
-        return fail(_SIGN_IN_FAILURES[type(sign_in_error)])
+        return fail(
+            next(
+                reason
+                for failure, reason in _SIGN_IN_FAILURES.items()
+                if isinstance(sign_in_error, failure)
+            )
+        )
     await session.commit()
     log.info(
         "OAuth sign-in completed",

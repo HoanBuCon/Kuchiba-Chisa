@@ -137,22 +137,8 @@ class GoogleOidcProvider(IExternalIdentityProvider):
             raise ExternalIdentityVerificationError("malformed id_token") from error
 
         now = self._clock()
-        if claims.get("iss") not in GOOGLE_ISSUERS:
-            raise ExternalIdentityVerificationError("id_token issuer is invalid")
-        audience = claims.get("aud")
-        audiences = audience if isinstance(audience, list) else [audience]
-        if self._client_id not in audiences:
-            raise ExternalIdentityVerificationError("id_token audience is invalid")
-        if len(audiences) > 1 and claims.get("azp") != self._client_id:
-            raise ExternalIdentityVerificationError("id_token authorized party is invalid")
-        if "azp" in claims and claims.get("azp") != self._client_id:
-            raise ExternalIdentityVerificationError("id_token authorized party is invalid")
-        exp = claims.get("exp")
-        iat = claims.get("iat")
-        if not isinstance(exp, int | float) or exp + _CLOCK_SKEW_SECONDS < now:
-            raise ExternalIdentityVerificationError("id_token is expired")
-        if not isinstance(iat, int | float) or iat - _CLOCK_SKEW_SECONDS > now:
-            raise ExternalIdentityVerificationError("id_token issued in the future")
+        _require_issued_to(claims, self._client_id)
+        _require_current(claims, now)
         if not expected_nonce or claims.get("nonce") != expected_nonce:
             raise ExternalIdentityVerificationError("id_token nonce mismatch")
         subject = claims.get("sub")
@@ -200,6 +186,28 @@ def _signature_is_valid(token: str, key_data: dict[str, Any]) -> bool:
         )
     except (jwt.PyJWTError, ValueError, TypeError, UnicodeError):
         return False
+
+
+def _require_issued_to(claims: dict[str, Any], client_id: str) -> None:
+    """Google must have issued the token, and issued it to this client."""
+    if claims.get("iss") not in GOOGLE_ISSUERS:
+        raise ExternalIdentityVerificationError("id_token issuer is invalid")
+    audience = claims.get("aud")
+    audiences = audience if isinstance(audience, list) else [audience]
+    if client_id not in audiences:
+        raise ExternalIdentityVerificationError("id_token audience is invalid")
+    # azp is mandatory with several audiences and must name this client whenever present.
+    if (len(audiences) > 1 or "azp" in claims) and claims.get("azp") != client_id:
+        raise ExternalIdentityVerificationError("id_token authorized party is invalid")
+
+
+def _require_current(claims: dict[str, Any], now: float) -> None:
+    exp = claims.get("exp")
+    iat = claims.get("iat")
+    if not isinstance(exp, int | float) or exp + _CLOCK_SKEW_SECONDS < now:
+        raise ExternalIdentityVerificationError("id_token is expired")
+    if not isinstance(iat, int | float) or iat - _CLOCK_SKEW_SECONDS > now:
+        raise ExternalIdentityVerificationError("id_token issued in the future")
 
 
 def _jwks_ttl(cache_control: str | None) -> float:

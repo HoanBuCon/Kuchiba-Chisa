@@ -2,7 +2,7 @@
 // anonymous-session fallback. Identity is always issued by the server; the browser
 // never chooses a user ID.
 //
-// - Access tokens live only in memory/sessionStorage and are short-lived.
+// - Access tokens are short-lived; account ones stay in memory, only the anonymous one is in sessionStorage.
 // - The account refresh secret is an HttpOnly cookie the page cannot read.
 // - Every cookie-bearing auth call sends X-Chisa-Client (CSRF guard enforced by the API).
 
