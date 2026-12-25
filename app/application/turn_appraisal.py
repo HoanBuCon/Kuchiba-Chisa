@@ -30,7 +30,7 @@ from app.domain.services.resona.acts import (
     SOURCE_FALLBACK,
     SOURCE_LABELLER,
 )
-from app.domain.services.resona.turn_update import TurnFlags, appraised_view
+from app.domain.services.resona.turn_update import ResonaFlags, appraised_view
 
 
 class TurnLabelling:
@@ -41,7 +41,7 @@ class TurnLabelling:
         task: asyncio.Task[LabelOutcome],
         deadline: float,
         engine: EmotionEngine,
-        flags: TurnFlags,
+        flags: ResonaFlags,
         message: str,
     ) -> None:
         self._task = task
@@ -105,7 +105,7 @@ class TurnAppraisal:
         self,
         labeller: EmotionLabeller,
         engine: EmotionEngine,
-        flags: TurnFlags,
+        flags: ResonaFlags,
         wait_seconds: float,
     ) -> None:
         self._labeller = labeller

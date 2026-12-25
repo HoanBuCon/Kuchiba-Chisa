@@ -28,10 +28,10 @@ from app.domain.models.thread import ChatMode
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.emotion_labeller import EmotionLabeller
 from app.domain.services.knowledge.composer import STATUS_ANSWERED, ComposedAnswer
-from app.domain.services.resona.turn_update import TurnFlags, pick_directive, read_state
+from app.domain.services.resona.turn_update import ResonaFlags, pick_directive, read_state
 from tests.unit.test_chat_turns import Commit, Composer, Flow, Lock, Threads
 
-FLAGS = TurnFlags(decay_on_read=True, relationship_on=True, mood_on=True)
+FLAGS = ResonaFlags(decay_on_read=True, relationship_on=True, mood_on=True)
 ENGINE = EmotionEngine()
 RUDE = {"user_act": "rude", "strength": "high"}
 COMPANION_MESSAGE = "Mày dở tệ, đồ rác."

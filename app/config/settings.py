@@ -145,6 +145,9 @@ class Settings(BaseSettings):
     RERANKER_MODEL: str | None = None
     RERANKER_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0, le=10)
     RERANKER_BATCH_SIZE: int = Field(default=16, ge=1, le=64)
+    # Abstain thresholds, one per reranker score scale, calibrated on golden v2 (docs/r2-plan.md).
+    RERANKER_MIN_SCORE_JINA: float = 0.20
+    RERANKER_MIN_SCORE_LOCAL: float = -0.5
 
     TAVILY_API_KEY: Optional[str] = None
     SERPER_API_KEY: Optional[str] = None

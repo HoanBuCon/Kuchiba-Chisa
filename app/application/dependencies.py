@@ -27,6 +27,7 @@ from app.domain.services.chat_engine import ChatEngine
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.memory_extractor import MemoryExtractor
+from app.domain.services.resona.turn_update import ResonaFlags
 from app.infrastructure.ingestion.entity_image_store import FileImageVault
 from app.infrastructure.vector.qdrant.qdrant_service import qdrant_service
 
@@ -50,7 +51,17 @@ def _ambient_stimulus_gain() -> float:
     return settings.RESONA_AMBIENT_STIMULUS_GAIN if settings.RESONA_V3_AMBIENT_BLEND else 1.0
 
 
-def _build_composer(llm: Any, appraisal: bool) -> Any:
+def _resona_flags() -> ResonaFlags:
+    """One reading of the RESONA switches, shared by every reader and writer of emotion."""
+    return ResonaFlags(
+        decay_on_read=settings.RESONA_V3_DECAY_ON_READ,
+        relationship_on=settings.RESONA_V3_RELATIONSHIP,
+        mood_on=settings.RESONA_V3_MOOD,
+        appraisal_enabled=settings.RESONA_V3_APPRAISAL,
+    )
+
+
+def _build_composer(llm: Any, appraisal_enabled: bool) -> Any:
     """The Composer: the legacy reply with its sentiment, or a reply labelled by a separate call."""
     from app.domain.services.knowledge.composer import GroundedComposer
     from app.domain.services.persona_v2 import (
@@ -60,7 +71,7 @@ def _build_composer(llm: Any, appraisal: bool) -> Any:
         LabelledGroundedContextBuilder,
     )
 
-    if appraisal:
+    if appraisal_enabled:
         pair: tuple[ContextBuilder, ContextBuilder] = (
             LabelledGroundedContextBuilder(),
             LabelledCompanionContextBuilder(),
@@ -76,20 +87,14 @@ def _build_composer(llm: Any, appraisal: bool) -> Any:
     )
 
 
-def _turn_appraisal(llm: Any, telemetry: Any) -> Any:
+def _turn_appraisal(llm: Any, telemetry: Any, flags: ResonaFlags) -> Any:
     """Labels the act before the reply when appraisal is on; else nothing (EMO-002)."""
-    if not settings.RESONA_V3_APPRAISAL:
+    if not flags.appraisal_enabled:
         return None
     from app.application.turn_appraisal import TurnAppraisal
     from app.domain.services.emotion_engine import EmotionEngine
     from app.domain.services.emotion_labeller import EmotionLabeller
-    from app.domain.services.resona.turn_update import TurnFlags
 
-    flags = TurnFlags(
-        decay_on_read=settings.RESONA_V3_DECAY_ON_READ,
-        relationship_on=settings.RESONA_V3_RELATIONSHIP,
-        mood_on=settings.RESONA_V3_MOOD,
-    )
     return TurnAppraisal(
         EmotionLabeller(llm, telemetry=telemetry),
         EmotionEngine(),
@@ -556,14 +561,13 @@ class AppContainer:
     @cached_property
     def clear_community_memory_use_case(self):
         from app.application.usecases.clear_community_memory import ClearCommunityMemoryUseCase
-        from app.infrastructure.cache.redis.redis_service import RedisService
         from app.infrastructure.database.repositories.erasure_job_repository import (
             ErasureJobRepository,
         )
 
         return ClearCommunityMemoryUseCase(
             vector_store=qdrant_service,
-            cache_provider=RedisService(),
+            community_state=self.community_state_store,
             erasure_repo_factory=ErasureJobRepository,
         )
 
@@ -829,8 +833,14 @@ log = logging.getLogger(__name__)
 
 _chat_turn_runtime: ChatTurnRuntime | None = None
 _chat_turn_runtime_lock = asyncio.Lock()
-# Calibrated per reranker scale on golden v2 (docs/r2-plan.md); none wrongly abstained.
-RERANK_MIN_SCORES = {"jina": 0.20, "local": -0.5}
+
+
+def _rerank_min_scores() -> dict[str, float]:
+    """Abstain thresholds by reranker; providers without a calibrated one are not filtered."""
+    return {
+        "jina": settings.RERANKER_MIN_SCORE_JINA,
+        "local": settings.RERANKER_MIN_SCORE_LOCAL,
+    }
 
 
 def _register_web_search(agent_tools: ToolRegistry) -> None:
@@ -954,28 +964,31 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     client = get_qdrant_client()
     linker = EntityLinker.from_knowledge(knowledge, use_han_viet=settings.ENTITY_LINK_HAN_VIET)
     reranker = container.cross_encoder_reranker
+    canon_index = QdrantLoreIndex(client, staging_collection(Collection.CANON, version))
+    dialogue_index = QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version))
+    structured = StructuredTools(knowledge, version)
     search = LoreSearchService(
-        QdrantLoreIndex(client, staging_collection(Collection.CANON, version)),
+        canon_index,
         container.embedder,
         LlmQueryTranslator(container.llm, redis_service),
         linker,
         [reranker] if reranker is not None else [],
-        LoreSearchSettings(min_scores=RERANK_MIN_SCORES),
+        LoreSearchSettings(min_scores=_rerank_min_scores()),
     )
     advanced_web = _advanced_web_context()
     flow = AdvancedRetrieval(
         search,
-        StructuredTools(knowledge, version),
+        structured,
         QuestionRouter(knowledge),
-        QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
+        dialogue_index,
         telemetry=operational_telemetry,
         subqueries_enabled=settings.ADV_SUBQUERIES,
         corrective_enabled=settings.ADV_CORRECTIVE,
         refiner=LlmRefiner(container.llm) if settings.ADV_CORRECTIVE else None,
         web_available=advanced_web is not None,
     )
-    appraisal = settings.RESONA_V3_APPRAISAL
-    composer = _build_composer(container.llm, appraisal)
+    resona_flags = _resona_flags()
+    composer = _build_composer(container.llm, resona_flags.appraisal_enabled)
     threads = PostgresThreadStore(AsyncSessionFactory)
     core_memory = PostgresCoreMemoryStore(AsyncSessionFactory)
     personal = PostgresPersonalContext(
@@ -983,22 +996,16 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         MemoryRetriever(vector_store=qdrant_service),
         container.embedder,
         core_memory,
-        decay_on_read=settings.RESONA_V3_DECAY_ON_READ,
-        relationship=settings.RESONA_V3_RELATIONSHIP,
-        mood=settings.RESONA_V3_MOOD,
-        appraisal=appraisal,
+        flags=resona_flags,
     )
     agent_tools = build_knowledge_registry(
         retrieval=flow,
         search=search,
-        structured=StructuredTools(knowledge, version),
-        dialogue=DialogueSearch(
-            QdrantLoreIndex(client, staging_collection(Collection.DIALOGUE, version)),
-            container.embedder,
-        ),
+        structured=structured,
+        dialogue=DialogueSearch(dialogue_index, container.embedder),
     )
     for tool in memory_context_tools(
-        neighbours=QdrantLoreIndex(client, staging_collection(Collection.CANON, version)),
+        neighbours=canon_index,
         recall=personal,
     ):
         agent_tools.register(tool)
@@ -1036,9 +1043,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
             AsyncSessionFactory,
             queue=container.background_job_queue,
             telemetry=operational_telemetry,
-            relationship=settings.RESONA_V3_RELATIONSHIP,
-            mood=settings.RESONA_V3_MOOD,
-            appraisal=appraisal,
+            flags=resona_flags,
         ),
         explicit_memory=PostgresExplicitMemoryWriter(
             AsyncSessionFactory, container.memory_extractor
@@ -1054,7 +1059,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         ),
         agent_limits=agent_limits,
         corrective=settings.ADV_CORRECTIVE,
-        appraisal=_turn_appraisal(container.llm, operational_telemetry),
+        appraisal=_turn_appraisal(container.llm, operational_telemetry, resona_flags),
         agent_bulkhead=AgentBulkhead(
             settings.AGENT_MAX_CONCURRENT_TURNS,
             operational_telemetry,
