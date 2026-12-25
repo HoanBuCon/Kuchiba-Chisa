@@ -1,7 +1,5 @@
 """CH-001: the describer reaches vision only through the gateway and fences its output."""
 
-from types import SimpleNamespace
-
 import pytest
 
 from app.domain.interfaces.image_describer import ImageDescriptionError
@@ -11,17 +9,7 @@ from app.infrastructure.knowledge.llm_image_describer import (
     MAX_DESCRIPTION_CHARS,
     LlmImageDescriber,
 )
-
-
-class Llm:
-    def __init__(self, parsed=None, error=None) -> None:
-        self.parsed, self.error, self.prompts = parsed, error, []
-
-    async def generate(self, prompt):
-        self.prompts.append(prompt)
-        if self.error:
-            raise self.error
-        return SimpleNamespace(parsed=self.parsed)
+from tests.support.fakes import ParsedLlm
 
 
 def _ingest(items):
@@ -35,7 +23,7 @@ DATA_URI = "data:image/webp;base64,AAAA"
 
 
 async def test_one_vision_prompt_carries_only_sanitized_images() -> None:
-    llm = Llm({"description": "  A cat.  "})
+    llm = ParsedLlm({"description": "  A cat.  "})
     describer = LlmImageDescriber(llm, _ingest([{"base64_data_uri": DATA_URI, "url": "secret"}]))
 
     text = await describer.describe(["https://cdn.discordapp.com/a.png"], LLMCallBudget())
@@ -48,14 +36,14 @@ async def test_one_vision_prompt_carries_only_sanitized_images() -> None:
 
 
 async def test_description_is_bounded() -> None:
-    llm = Llm({"description": "x" * (MAX_DESCRIPTION_CHARS + 500)})
+    llm = ParsedLlm({"description": "x" * (MAX_DESCRIPTION_CHARS + 500)})
     describer = LlmImageDescriber(llm, _ingest([{"base64_data_uri": DATA_URI}]))
 
     assert len(await describer.describe(["u"], LLMCallBudget())) == MAX_DESCRIPTION_CHARS
 
 
 async def test_no_readable_image_never_reaches_the_provider() -> None:
-    llm = Llm({"description": "x"})
+    llm = ParsedLlm({"description": "x"})
     describer = LlmImageDescriber(llm, _ingest([]))
 
     with pytest.raises(ImageDescriptionError):
@@ -63,7 +51,9 @@ async def test_no_readable_image_never_reaches_the_provider() -> None:
     assert llm.prompts == []
 
 
-@pytest.mark.parametrize("llm", [Llm(error=LLMError("down")), Llm({"description": " "})])
+@pytest.mark.parametrize(
+    "llm", [ParsedLlm(error=LLMError("down")), ParsedLlm({"description": " "})]
+)
 async def test_provider_failure_or_empty_answer_is_a_description_error(llm) -> None:
     describer = LlmImageDescriber(llm, _ingest([{"base64_data_uri": DATA_URI}]))
 

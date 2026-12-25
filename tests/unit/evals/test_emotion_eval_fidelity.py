@@ -19,7 +19,7 @@ from app.domain.services.knowledge.composer import COMPANION_TRAITS, ComposedAns
 from app.domain.services.persona_loader import persona_loader
 from app.domain.services.resona.posture import Rung
 from app.domain.services.resona.turn_update import (
-    TurnFlags,
+    ResonaFlags,
     apply_in_memory,
     appraised_view,
     build_mutation,
@@ -32,7 +32,7 @@ from evals.emotion.scenarios import Scenario
 from evals.persona import CHARACTER_RUBRIC, RUBRIC
 from tests.unit.test_chat_turns import Flow, Threads
 
-FLAGS = TurnFlags(decay_on_read=True, relationship_on=True, mood_on=True)
+FLAGS = ResonaFlags(decay_on_read=True, relationship_on=True, mood_on=True)
 NEUTRAL = {"reaction": "neutral", "user_stance": "neutral", "intensity": 0.3, "variance": 0.0}
 
 
@@ -480,7 +480,7 @@ def test_the_prompt_already_carries_the_posture_of_the_turns_own_label() -> None
 
     first = records[0]
     assert first["family_used"] == first["family_after"]
-    assert first["family_used"] in scenarios.HOSTILE_FAMILIES
+    assert scenarios.pulled_down(first["family_used"])
     assert records[0]["sentiment"] == {"user_act": "rude", "strength": "high"}
 
 

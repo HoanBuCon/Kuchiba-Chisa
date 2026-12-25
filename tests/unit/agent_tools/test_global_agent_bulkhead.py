@@ -8,7 +8,7 @@ from app.domain.interfaces.observability import CounterSignal
 from app.domain.models.thread import ChatMode
 from app.domain.services.chisa_voice import AGENTIC_BUSY_NOTICE
 from app.infrastructure.cache.redis.global_agent_slots import LEASES_KEY, RedisGlobalAgentSlots
-from tests.unit.agent_tools.test_agent_budget_progress import RecordingTelemetry
+from tests.support.fakes import RecordingTelemetry, turn_service
 from tests.unit.agent_tools.test_agent_runtime import _events, _rag, _request, _runtime
 from tests.unit.test_chat_turns import Composer, Flow, Threads
 
@@ -45,7 +45,7 @@ def _bulkhead(redis: FakeLeases, limit: int = 4, global_limit: int = 1, telemetr
 
 def _service(bulkhead: AgentBulkhead) -> AdvancedTurnService:
     runtime, _, limits = _runtime([[_rag()]])
-    return AdvancedTurnService(
+    return turn_service(
         Threads(), Flow(), Composer(), agent=runtime, agent_limits=limits, agent_bulkhead=bulkhead
     )
 
@@ -58,7 +58,7 @@ async def test_a_full_global_limit_refuses_and_gives_the_process_slot_back() -> 
     second = await bulkhead.acquire()
 
     assert first is not None and second is None
-    assert (CounterSignal.AGENT_BULKHEAD_REJECTIONS, "global", 1) in telemetry.counts
+    assert (CounterSignal.AGENT_BULKHEAD_REJECTIONS, "global", 1) in telemetry.outcome_counts()
     # Only the first lease still holds a process slot: three more fit under the limit of 4.
     assert [bulkhead.try_acquire() for _ in range(4)] == [True, True, True, False]
 

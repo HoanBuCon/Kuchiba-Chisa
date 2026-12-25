@@ -1,4 +1,4 @@
-"""The one place a memory policy is resolved for a principal that may be a guest (MEM-007)."""
+"""The one place a memory policy is resolved for any owner (MEM-007, MEM-008)."""
 
 from __future__ import annotations
 
@@ -9,9 +9,14 @@ from app.domain.models.privacy import MemoryPrivacyPolicy
 
 
 async def resolve_memory_policy(
-    repo: IPrivacyPreferenceRepository, user_id: uuid.UUID, *, is_guest: bool
+    repo: IPrivacyPreferenceRepository, user_id: uuid.UUID, *, is_guest: bool = False
 ) -> MemoryPrivacyPolicy:
-    """Guests are always off and never read the store; members get their choice or the default."""
+    """Guests are always off; else the owner's choice, then its parent's, then the default."""
     if is_guest:
         return MemoryPrivacyPolicy.guest()
-    return await repo.get_memory_policy(user_id)
+    own = await repo.get_stored_policy(user_id)
+    if own is not None:
+        return own
+    parent_id = await repo.get_consent_parent(user_id)
+    inherited = await repo.get_stored_policy(parent_id) if parent_id else None
+    return inherited or MemoryPrivacyPolicy.member_default()

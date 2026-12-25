@@ -43,6 +43,13 @@ class MemoryPolicyService:
             self._privacy_repo_factory(session), user_id, is_guest=is_guest
         )
 
+    async def link_consent_parent(
+        self, session: IDbSession, user_id: uuid.UUID, parent_id: uuid.UUID
+    ) -> None:
+        await self._user_repo_factory(session).link_consent_parent(user_id, parent_id)
+        # Consent is read on other sessions, so the link must be visible to them now.
+        await session.commit()
+
     async def update(
         self,
         session: IDbSession,

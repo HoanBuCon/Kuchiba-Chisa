@@ -1,8 +1,9 @@
 import json
 import re
-from typing import Set, Dict, Optional, Any
 from pathlib import Path
-from app.domain.entities.dictionary import LoreEntityNode, EntityDictionary
+from typing import Optional
+
+from app.domain.entities.dictionary import EntityDictionary, LoreEntityNode
 from app.shared.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -14,7 +15,7 @@ class EntityResolver:
     def __init__(self, dict_path: str = "data/lore/entities.json"):
         self.dict_path = Path(dict_path)
         self.dictionary: EntityDictionary = EntityDictionary()
-        self._alias_map: Dict[str, str] = {}
+        self._alias_map: dict[str, str] = {}
         self._pattern: re.Pattern | None = None
         self._is_loaded = False
         
@@ -56,7 +57,7 @@ class EntityResolver:
         except Exception as e:
             log.error("Failed to load entity dictionary", error=str(e))
             
-    def extract_entities(self, text: str) -> Set[str]:
+    def extract_entities(self, text: str) -> set[str]:
         """
         Extracts canonical entity names from the given text.
         """
@@ -72,7 +73,7 @@ class EntityResolver:
                 
         return canonical_names
         
-    def expand_entities(self, canonical_names: Set[str]) -> Set[str]:
+    def expand_entities(self, canonical_names: set[str]) -> set[str]:
         """
         Expands a set of primary entities to include their related regions, factions, and related entities.
         """

@@ -10,7 +10,7 @@ import pytest
 from authz_fakes import NOW, FakeRepo, MemoryCache, RecordingAudit
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from mfa_fakes import FakeMfaRepo, FakeSession
+from mfa_fakes import FakeMfaRepo
 
 from app.application.dependencies import (
     get_admin_audit_log,
@@ -47,6 +47,7 @@ from app.interface.api.dependencies.security import (
     require_permission,
 )
 from app.interface.api.routes import admin_audit, admin_mfa, admin_roles, admin_session
+from tests.support.fakes import CountingSession
 
 ACCOUNT = uuid.uuid4()
 TARGET = uuid.uuid4()
@@ -170,7 +171,7 @@ class Stack:
             app.include_router(router, prefix="/api/v2")
 
         async def fake_session():
-            yield FakeSession()
+            yield CountingSession()
 
         app.dependency_overrides[get_admin_session_service] = lambda: self.service
         app.dependency_overrides[get_authz_service] = lambda: self.authz
@@ -180,9 +181,9 @@ class Stack:
         return TestClient(app)
 
     async def enroll_factor(self) -> tuple[str, list[str]]:
-        enrollment = await self.mfa.begin_enrollment(FakeSession(), ACCOUNT)
+        enrollment = await self.mfa.begin_enrollment(CountingSession(), ACCOUNT)
         codes = await self.mfa.confirm_enrollment(
-            FakeSession(), ACCOUNT, uuid.uuid4(), self.code(enrollment.secret)
+            CountingSession(), ACCOUNT, uuid.uuid4(), self.code(enrollment.secret)
         )
         self.clock.advance(timedelta(seconds=30))
         return enrollment.secret, codes
@@ -387,7 +388,7 @@ async def test_a_chat_session_of_an_admin_account_carries_no_admin_permissions(
         authz_ver=1,
     )
 
-    permissions = await get_effective_permissions(chat_principal, stack.authz, FakeSession())
+    permissions = await get_effective_permissions(chat_principal, stack.authz, CountingSession())
 
     assert not permissions & ADMIN_ONLY_PERMISSIONS
     assert Permission.CHAT_AGENTIC in permissions
@@ -399,7 +400,7 @@ async def test_a_chat_session_of_an_admin_account_carries_no_admin_permissions(
         return {}
 
     async def fake_session():
-        yield FakeSession()
+        yield CountingSession()
 
     app.dependency_overrides[get_current_principal] = lambda: chat_principal
     app.dependency_overrides[get_authz_service] = lambda: stack.authz
@@ -459,7 +460,7 @@ async def test_logout_revokes_the_session_and_needs_csrf(monkeypatch) -> None:
 async def test_revoking_all_sessions_kills_the_session(monkeypatch) -> None:
     stack, client, _, _, _ = await _signed_in(monkeypatch)
 
-    assert await stack.service.revoke_all(FakeSession(), ACCOUNT) == 1
+    assert await stack.service.revoke_all(CountingSession(), ACCOUNT) == 1
 
     assert client.get(SUMMARY_URL).status_code == 401
 
@@ -469,7 +470,7 @@ async def test_revoking_the_admin_role_kills_the_session(monkeypatch) -> None:
     stack, client, _, _, _ = await _signed_in(monkeypatch)
 
     await stack.authz.revoke_admin(
-        FakeSession(), account_id=ACCOUNT, revoked_by=CLI_ACTOR, reason="offboarding"
+        CountingSession(), account_id=ACCOUNT, revoked_by=CLI_ACTOR, reason="offboarding"
     )
 
     assert client.get(SUMMARY_URL).status_code == 401

@@ -3,7 +3,6 @@
 import asyncio
 import uuid
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import pytest
 
@@ -23,6 +22,7 @@ from app.infrastructure.database.repositories.reflection_input_source import (
     MAX_MEMORIES,
     PostgresReflectionInputSource,
 )
+from tests.support.fakes import ParsedLlm, RecordingQueue
 
 USER = uuid.uuid4()
 NOW = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
@@ -65,14 +65,9 @@ class Source:
         return self.inputs
 
 
-class Llm:
+class Llm(ParsedLlm):
     def __init__(self, parsed=None) -> None:
-        self.parsed = parsed if parsed is not None else {"add": [GOOD], "retire": []}
-        self.prompts = []
-
-    async def generate(self, prompt):
-        self.prompts.append(prompt)
-        return SimpleNamespace(parsed=self.parsed)
+        super().__init__(parsed if parsed is not None else {"add": [GOOD], "retire": []})
 
 
 class Consent:
@@ -285,15 +280,6 @@ class Session:
         self.commits += 1
 
 
-class Queue:
-    def __init__(self) -> None:
-        self.jobs = []
-
-    async def enqueue(self, session, submission):
-        self.jobs.append(submission)
-        return uuid.uuid4()
-
-
 def _scheduler(session, queue, enabled=True):
     return MemoryReflectionScheduler(
         lambda: session, queue, enabled=enabled, interval_seconds=60.0, clock=lambda: NOW
@@ -301,7 +287,7 @@ def _scheduler(session, queue, enabled=True):
 
 
 async def test_disabled_setting_enqueues_nothing() -> None:
-    session, queue = Session([USER]), Queue()
+    session, queue = Session([USER]), RecordingQueue()
 
     offered = await _scheduler(session, queue, enabled=False).enqueue_week()
     await asyncio.wait_for(_scheduler(session, queue, enabled=False).run(asyncio.Event()), 1)
@@ -313,7 +299,7 @@ async def test_disabled_setting_enqueues_nothing() -> None:
 
 async def test_enabled_scheduler_queues_one_job_per_member_for_the_week() -> None:
     other = uuid.uuid4()
-    session, queue = Session([USER, other]), Queue()
+    session, queue = Session([USER, other]), RecordingQueue()
 
     offered = await _scheduler(session, queue).enqueue_week()
 
@@ -327,7 +313,7 @@ def test_member_query_excludes_members_who_turned_memory_off() -> None:
     from sqlalchemy.dialects import postgresql
 
     session = Session([])
-    asyncio.run(_scheduler(session, Queue()).enqueue_week())
+    asyncio.run(_scheduler(session, RecordingQueue()).enqueue_week())
     sql = str(session.statements[0].compile(dialect=postgresql.dialect()))
 
     assert "long_term_memory_enabled" in sql

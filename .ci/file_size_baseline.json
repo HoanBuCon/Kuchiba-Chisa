@@ -1,0 +1,7 @@
+{
+  "app/application/dependencies.py": 1186,
+  "app/application/llm_gateway.py": 874,
+  "app/infrastructure/ingestion/silver/html_cleaner.py": 808,
+  "scripts/dev_stack.py": 1271,
+  "scripts/sync_env.py": 862
+}

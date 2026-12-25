@@ -7,8 +7,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.chat_turns import TurnRequest
 from app.application.dependencies import get_chat_admission_control
+from app.config.settings import settings
 from app.domain.models.rbac import ROLE_PERMISSIONS, Role
 from app.domain.models.thread import ChatMode, DowngradeReason, Thread, resolve_mode
 from app.domain.services.chisa_voice import AGENTIC_CHANNEL_CAPPED_NOTICE
@@ -19,7 +20,9 @@ from app.interface.api.dependencies.security import (
     get_current_principal,
     get_effective_permissions,
 )
-from app.interface.api.routes import chat_v2
+from app.interface.api.routes.v2 import channels
+from tests.support.fakes import NoAccounts, turn_service
+from tests.unit.v2_router_support import mount_v2, use_runtime
 
 GUILD = "guild-1"
 CHANNEL = "channel-1"
@@ -78,24 +81,17 @@ class Runtime:
         self.channel_ceilings = ceilings
 
 
-class _NoAccounts:
-    """No web account exists, so the workload boundary lets every Discord owner through."""
-
-    async def ensure_workload_target_allowed(self, *_args):
-        return None
-
-
 def _client(monkeypatch, principal, permissions, runtime) -> TestClient:
     async def get_runtime():
         return runtime
 
-    monkeypatch.setattr(chat_v2, "get_chat_turn_runtime", get_runtime)
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", True)
+    use_runtime(monkeypatch, get_runtime)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     app = FastAPI()
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    mount_v2(app)
     app.dependency_overrides[get_current_principal] = lambda: principal
     app.dependency_overrides[get_effective_permissions] = lambda: permissions
-    app.dependency_overrides[get_chat_admission_control] = _NoAccounts
+    app.dependency_overrides[get_chat_admission_control] = NoAccounts
     app.dependency_overrides[get_db_session] = lambda: None
     return TestClient(app)
 
@@ -124,7 +120,7 @@ def test_member_cannot_choose_agentic(monkeypatch) -> None:
     response = _set_mode(client, "agentic")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == {"code": chat_v2.CODE_NOT_ENTITLED}
+    assert response.json()["detail"] == {"code": channels.CODE_NOT_ENTITLED}
 
 
 def test_chia_con_can_choose_agentic_and_it_is_stored(monkeypatch) -> None:
@@ -144,7 +140,7 @@ def test_advanced_ceiling_blocks_agentic_even_for_chia_con(monkeypatch) -> None:
     response = _set_mode(client, "agentic")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == {"code": chat_v2.CODE_CAPPED_BY_CHANNEL}
+    assert response.json()["detail"] == {"code": channels.CODE_CAPPED_BY_CHANNEL}
     assert _set_mode(client, "advanced").status_code == 200
 
 
@@ -171,7 +167,7 @@ def test_mode_needs_a_channel(monkeypatch) -> None:
 
 def test_admin_scope_sets_the_ceiling_for_its_own_channel(monkeypatch) -> None:
     runtime = Runtime(Ceilings())
-    principal = _bot("chat:write", chat_v2.CHANNEL_ADMIN_SCOPE)
+    principal = _bot("chat:write", channels.CHANNEL_ADMIN_SCOPE)
     client = _client(monkeypatch, principal, MEMBER_PERMISSIONS, runtime)
 
     response = _set_ceiling(client, "advanced")
@@ -192,15 +188,15 @@ def test_non_admin_cannot_set_the_ceiling(monkeypatch) -> None:
 
 
 def test_ceiling_needs_a_guild_channel(monkeypatch) -> None:
-    principal = _bot(chat_v2.CHANNEL_ADMIN_SCOPE, tenant=None)
+    principal = _bot(channels.CHANNEL_ADMIN_SCOPE, tenant=None)
     client = _client(monkeypatch, principal, MEMBER_PERMISSIONS, Runtime(Ceilings()))
 
     assert _set_ceiling(client, "advanced").status_code == 400
 
 
 def test_core_accepts_the_admin_scope_on_workload_tokens() -> None:
-    assert chat_v2.CHANNEL_ADMIN_SCOPE in JwtAuthenticator._WORKLOAD_ALLOWED_SCOPES
-    assert chat_v2.CHANNEL_ADMIN_SCOPE not in JwtAuthenticator._ACCOUNT_WEB_SCOPES
+    assert channels.CHANNEL_ADMIN_SCOPE in JwtAuthenticator._WORKLOAD_ALLOWED_SCOPES
+    assert channels.CHANNEL_ADMIN_SCOPE not in JwtAuthenticator._ACCOUNT_WEB_SCOPES
 
 
 @pytest.mark.parametrize(
@@ -257,7 +253,7 @@ class _TurnThreads(Threads):
 
 async def test_turn_in_a_capped_channel_runs_advanced_with_a_notice() -> None:
     # A blocked input stops before any provider, yet the mode is already resolved.
-    service = AdvancedTurnService(_TurnThreads(), flow=None, composer=None)
+    service = turn_service(_TurnThreads(), flow=None, composer=None)
     request = TurnRequest(
         owner="owner-1",
         channel="discord",

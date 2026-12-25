@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, EmbedBuilder, InteractionContextType } from 'discord.js';
 import { DEFAULT_COMMANDS } from '../config/constants.js';
 import { replyWithChunks } from '../utils/reply.js';
+import { resolveMemoryScope } from '../services/memoryScope.js';
 
 export const data = new SlashCommandBuilder()
   .setName(DEFAULT_COMMANDS.ask)
@@ -160,6 +161,7 @@ export async function execute(client, interaction, discordUser) {
     let result;
     const channelSetting = client.services.guildSettingsCache?.get(interaction.channelId);
     const isCommunityMode = interaction.guild && channelSetting?.mode === 'community';
+    const { tenantId, memoryScope } = resolveMemoryScope(client, interaction);
 
     if (isCommunityMode) {
       const recentMessages = await fetchRecentChannelMessages(interaction.channel, 15);
@@ -180,8 +182,9 @@ export async function execute(client, interaction, discordUser) {
     } else {
       result = await coreRagClient.ask({
         discordUserId: interaction.user.id,
-        guildId: interaction.guildId ?? null,
+        guildId: tenantId,
         channelId: interaction.channelId ?? null,
+        memoryScope,
         message: question,
         username: interaction.user.username,
         channelName: interaction.channel ? (interaction.channel.name || 'DM') : 'DM',
@@ -269,6 +272,7 @@ export async function executePrefix(client, message, question, discordUser, opti
     let result;
     const channelSetting = client.services.guildSettingsCache?.get(message.channelId);
     const isCommunityMode = message.guild && channelSetting?.mode === 'community';
+    const { tenantId, memoryScope } = resolveMemoryScope(client, message);
 
     if (isCommunityMode) {
       const recentMessages = await fetchRecentChannelMessages(message.channel, 15);
@@ -290,8 +294,9 @@ export async function executePrefix(client, message, question, discordUser, opti
     } else {
       result = await coreRagClient.ask({
         discordUserId: message.author.id,
-        guildId: message.guildId ?? null,
+        guildId: tenantId,
         channelId: message.channelId ?? null,
+        memoryScope,
         message: finalQuestion,
         username: message.author.username,
         channelName: message.channel ? (message.channel.name || 'DM') : 'DM',

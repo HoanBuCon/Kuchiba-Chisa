@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 
 from app.domain.entities.emotion import EmotionState
-from app.domain.interfaces.llm_provider import LLMCallBudget, LLMResponse
+from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.models.evidence import (
     Evidence,
     EvidenceAccess,
@@ -21,6 +21,7 @@ from app.domain.services import chisa_voice
 from app.domain.services.chisa_voice import GROUNDED_ABSTENTION, TURN_FAILED
 from app.domain.services.context_builder import ContextBuilder
 from app.domain.services.knowledge.composer import GroundedComposer
+from tests.support.fakes import ResponseLlm
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -62,21 +63,11 @@ def _lore(evidence_id: str, text: str) -> Evidence:
     )
 
 
-class _LLM:
-    def __init__(self, parsed: dict) -> None:
-        self.parsed = parsed
-        self.calls = 0
-
-    async def generate(self, _prompt) -> LLMResponse:
-        self.calls += 1
-        return LLMResponse(raw_content="{}", parsed=self.parsed)
-
-
 def _reply(text: str) -> dict:
     return {"response": text, "sentiment": {}}
 
 
-async def _compose(llm: _LLM, evidence: list[Evidence]):
+async def _compose(llm: ResponseLlm, evidence: list[Evidence]):
     return await GroundedComposer(llm, ContextBuilder()).compose(
         "rover là ai",
         evidence,
@@ -94,7 +85,7 @@ async def _compose(llm: _LLM, evidence: list[Evidence]):
 async def test_an_invented_name_never_reaches_the_user() -> None:
     quote = "Rover is the main protagonist of Wuthering Waves."
     reply = "Rover là nhân vật chính đó Senpai [1]. Cậu ấy cùng Ragunna đi khắp nơi [1]."
-    llm = _LLM(_reply(reply))
+    llm = ResponseLlm(_reply(reply))
 
     result = await _compose(llm, [_lore("lore:rover", quote)])
 
@@ -104,7 +95,7 @@ async def test_an_invented_name_never_reaches_the_user() -> None:
 
 async def test_lore_answer_reaches_user_in_chisa_voice_after_all_checks() -> None:
     text = "Rover is a Resonator."
-    llm = _LLM(_reply("Rover là một Resonator đó Senpai [1]."))
+    llm = ResponseLlm(_reply("Rover là một Resonator đó Senpai [1]."))
 
     result = await _compose(llm, [_lore("lore:a", text)])
 
@@ -122,7 +113,7 @@ def test_abstention_text_follows_addressing_rules() -> None:
 
 
 async def test_insufficient_evidence_abstains_in_chisa_voice_without_calling_model() -> None:
-    llm = _LLM({"response": "Unsupported claim."})
+    llm = ResponseLlm({"response": "Unsupported claim."})
 
     result = await _compose(llm, [])
 
@@ -132,7 +123,7 @@ async def test_insufficient_evidence_abstains_in_chisa_voice_without_calling_mod
 
 
 async def test_an_answer_with_only_invented_facts_abstains_in_chisa_voice() -> None:
-    llm = _LLM(_reply("Ragunna sinh năm 1999 [1]."))
+    llm = ResponseLlm(_reply("Ragunna sinh năm 1999 [1]."))
 
     result = await _compose(llm, [_lore("lore:a", "Rover is a Resonator.")])
 
@@ -146,7 +137,7 @@ async def test_an_answer_with_only_invented_facts_abstains_in_chisa_voice() -> N
 @pytest.mark.parametrize("message", ("chào Chisa", "heli"))
 async def test_casual_and_ambiguous_input_keep_the_model_persona_reply(message: str) -> None:
     persona_reply = "Chào Senpai~ Em ở đây nè."
-    llm = _LLM({"response": persona_reply, "sentiment": {}})
+    llm = ResponseLlm({"response": persona_reply, "sentiment": {}})
 
     result = await GroundedComposer(llm, ContextBuilder()).compose_companion(
         message,

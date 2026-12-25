@@ -132,7 +132,7 @@ class MemoryReflectionScheduler:
 
     @staticmethod
     async def _members_after(session: Any, after: uuid.UUID | None) -> list[uuid.UUID]:
-        # A member with no stored choice has memory on by default (MEM-001); guests have no row.
+        # Candidates only: an owner without a choice may inherit one, which the job resolves.
         statement = (
             select(User.id)
             .outerjoin(UserPrivacyPreferenceModel, UserPrivacyPreferenceModel.user_id == User.id)

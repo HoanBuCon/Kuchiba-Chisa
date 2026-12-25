@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from app.application.dependencies import get_manage_personal_memory_use_case
 from app.application.security.memory_subject import memory_subject
 from app.application.usecases.manage_personal_memory import ManagePersonalMemoryUseCase
+from app.config.settings import settings
 from app.domain.interfaces.memory_facts import MemoryFact
 from app.domain.interfaces.memory_text_store import StoredMemory
 from app.domain.models.rbac import guest_permissions
@@ -27,7 +28,7 @@ from app.interface.api.dependencies.security import (
     get_current_principal,
     get_effective_permissions,
 )
-from app.interface.api.routes import chat_v2
+from tests.unit.v2_router_support import mount_v2
 
 MEMBER = PrincipalContext(
     subject_id="user-1",
@@ -141,9 +142,9 @@ class Harness:
 
 
 def _client(harness: Harness, principal: PrincipalContext, monkeypatch) -> TestClient:
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", True)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     app = FastAPI()
-    app.include_router(chat_v2.router, prefix="/api/v2")
+    mount_v2(app)
     app.dependency_overrides[get_current_principal] = lambda: principal
     app.dependency_overrides[get_effective_permissions] = guest_permissions
     app.dependency_overrides[get_manage_personal_memory_use_case] = lambda: harness.use_case
@@ -283,7 +284,7 @@ def test_guests_get_empty_lists_and_404_on_items(monkeypatch) -> None:
 
 def test_flag_off_hides_the_routes(monkeypatch) -> None:
     client = _client(Harness([], []), MEMBER, monkeypatch)
-    monkeypatch.setattr(chat_v2.settings, "CHAT_V2_ENABLED", False)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", False)
 
     assert client.get(f"{BASE}/items").status_code == 404
     assert client.get(f"{BASE}/facts").status_code == 404

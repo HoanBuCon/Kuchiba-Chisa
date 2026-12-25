@@ -17,6 +17,7 @@ from app.application.dependencies import (
     get_memory_policy_service,
     get_uploaded_image_service,
 )
+from app.application.privacy.consent_parent import record_consent_parent
 from app.application.security.authorization import AuthorizationError, AuthorizationPolicy
 from app.application.security.chat_admission import ChatAdmissionControl
 from app.application.security.memory_subject import memory_subject, memory_subject_uuid
@@ -72,6 +73,7 @@ async def get_memory_consent(
     memory_policy_service=Depends(get_memory_policy_service),
 ) -> MemoryConsentResponse:
     """Read only the verified principal's long-term-memory preference."""
+    await record_consent_parent(principal, session, memory_policy_service)
     policy = await memory_policy_service.get(
         session, memory_subject_uuid(principal), is_guest=principal.is_guest
     )
@@ -92,6 +94,7 @@ async def set_memory_consent(
     """Persist explicit consent; revocation removes active long-term vector memory."""
     if request.enabled and principal.is_guest:
         raise HTTPException(status_code=403, detail="Account required")
+    await record_consent_parent(principal, session, memory_policy_service)
     policy = await memory_policy_service.update(
         session,
         memory_subject_uuid(principal),
@@ -175,11 +178,13 @@ async def chat_endpoint(
     admission: Admission,
     session: AsyncSession = Depends(get_db_session),
     chat_engine: ChatEngine = Depends(get_chat_engine),
+    memory_policy_service=Depends(get_memory_policy_service),
 ) -> ChatResponse:
     """
     Primary endpoint for User <-> AI interactions scoped by verified identity.
     """
     await deny_workload_account_target(admission, session, principal, principal.subject_id)
+    await record_consent_parent(principal, session, memory_policy_service)
     reservation = await admit_chat(admission, principal, http_request)
     username, normalized_user_id = _prepare_chat_context(principal, http_request)
     message = request.message or ""

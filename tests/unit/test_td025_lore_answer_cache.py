@@ -32,23 +32,10 @@ from app.domain.services.lore_answer_cache import (
 )
 from app.infrastructure.llm.gateway_factory import generation_policy_fingerprint
 from app.infrastructure.vector.qdrant.qdrant_service import QdrantService
+from tests.support.fakes import YieldingTextCache
 
 NOW = 1_800_000_000.0
 PROTECTED_SENTINEL = "protected-persona-content-must-not-be-cached"
-
-
-class MemoryCache:
-    def __init__(self) -> None:
-        self.values: dict[str, str] = {}
-        self.ttls: dict[str, int | None] = {}
-
-    async def get(self, key: str) -> str | None:
-        return self.values.get(key)
-
-    async def set(self, key: str, value: str, ttl: int | None = None) -> None:
-        await asyncio.sleep(0)
-        self.values[key] = value
-        self.ttls[key] = ttl
 
 
 class CorpusProvider:
@@ -157,7 +144,7 @@ def _generation_ready(context: ChatContext) -> ChatContext:
 
 
 async def _write(
-    cache: MemoryCache,
+    cache: YieldingTextCache,
     context: ChatContext,
     contract: LoreAnswerCacheContract,
     provider: CorpusProvider | None = None,
@@ -173,7 +160,7 @@ async def _write(
 
 @pytest.mark.asyncio
 async def test_same_identity_hits_and_retains_server_citations_without_provider_call() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     key = await _write(cache, _context(), contract)
 
@@ -195,7 +182,7 @@ async def test_same_identity_hits_and_retains_server_citations_without_provider_
 
 @pytest.mark.asyncio
 async def test_cache_read_hit_and_miss_outcomes_are_observable() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     await _write(cache, _context(), contract)
     telemetry = MagicMock()
@@ -208,7 +195,7 @@ async def test_cache_read_hit_and_miss_outcomes_are_observable() -> None:
         telemetry=telemetry,
     ).process(_context())
     await CacheStage(
-        MemoryCache(),
+        YieldingTextCache(),
         CorpusProvider(),
         contract,
         clock=lambda: NOW + 1,
@@ -227,7 +214,7 @@ async def test_cache_read_hit_and_miss_outcomes_are_observable() -> None:
 
 @pytest.mark.asyncio
 async def test_cache_stale_version_and_write_outcomes_are_observable() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     telemetry = MagicMock()
     provider = CorpusProvider("v1")
@@ -278,7 +265,7 @@ async def test_cache_stale_version_and_write_outcomes_are_observable() -> None:
 async def test_version_changes_are_cache_misses(
     provider: CorpusProvider, contract: LoreAnswerCacheContract
 ) -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     await _write(cache, _context(), _contract())
 
     result = await CacheStage(cache, provider, contract, clock=lambda: NOW + 1).process(
@@ -292,7 +279,7 @@ async def test_version_changes_are_cache_misses(
 
 @pytest.mark.asyncio
 async def test_principal_tenant_and_channel_change_cannot_reuse_entry() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     await _write(cache, _context(user_id="one", guild_id="guild-a", channel_id="a"), contract)
 
@@ -310,7 +297,7 @@ async def test_principal_tenant_and_channel_change_cannot_reuse_entry() -> None:
 
 @pytest.mark.asyncio
 async def test_same_tenant_channel_can_reuse_tenant_scoped_lore() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     context = _context(guild_id="guild-a", channel_id="channel-a")
     await CacheStage(cache, CorpusProvider(), contract, clock=lambda: NOW).process(context)
@@ -334,7 +321,7 @@ async def test_same_tenant_channel_can_reuse_tenant_scoped_lore() -> None:
 
 @pytest.mark.asyncio
 async def test_narrower_authorization_rejects_forged_broader_scope_receipt() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     broad = _context(guild_id="guild-a", channel_id="channel-a")
     broad_identity = contract.identity(broad, _corpus())
@@ -364,7 +351,7 @@ async def test_narrower_authorization_rejects_forged_broader_scope_receipt() -> 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("raw", ["legacy answer", "{}", "not-json"])
 async def test_legacy_and_malformed_entries_fail_as_safe_misses(raw: str) -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     context = _context()
     contract = _contract()
     identity = contract.identity(context, _corpus())
@@ -378,7 +365,7 @@ async def test_legacy_and_malformed_entries_fail_as_safe_misses(raw: str) -> Non
 
 @pytest.mark.asyncio
 async def test_expired_entry_is_a_miss_without_mutation() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     key = await _write(cache, _context(), contract)
 
@@ -391,7 +378,7 @@ async def test_expired_entry_is_a_miss_without_mutation() -> None:
 
 @pytest.mark.asyncio
 async def test_alias_swap_between_read_and_write_prevents_stale_publication() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     provider = CorpusProvider("v1")
     contract = _contract()
     context = _context()
@@ -419,7 +406,7 @@ async def test_cache_backend_failure_degrades_to_normal_miss_and_preserves_budge
 
 @pytest.mark.asyncio
 async def test_provider_failure_stops_pipeline_before_cache_publication() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     context = _generation_ready(_context())
     context.lore_cache_identity = contract.identity(context, _corpus())
@@ -448,7 +435,7 @@ async def test_incomplete_stream_stops_pipeline_before_cache_publication() -> No
         async def validate_response(self, raw, schema):
             raise AssertionError((raw, schema))
 
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     context = _generation_ready(_context())
     context.on_token = lambda token: None
@@ -477,7 +464,7 @@ async def test_incomplete_stream_stops_pipeline_before_cache_publication() -> No
     ],
 )
 async def test_rejected_failed_or_abstained_results_are_not_cached(mutation) -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     context = _context()
     await CacheStage(cache, CorpusProvider(), contract, clock=lambda: NOW).process(context)
@@ -491,7 +478,7 @@ async def test_rejected_failed_or_abstained_results_are_not_cached(mutation) -> 
 
 @pytest.mark.asyncio
 async def test_private_memory_mixed_into_lore_prompt_is_not_cached() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     context = _context()
     await CacheStage(cache, CorpusProvider(), contract, clock=lambda: NOW).process(context)
@@ -506,7 +493,7 @@ async def test_private_memory_mixed_into_lore_prompt_is_not_cached() -> None:
 
 @pytest.mark.asyncio
 async def test_concurrent_writes_leave_one_valid_current_format_entry() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     contract = _contract()
     first = _context()
     second = _context()
@@ -523,7 +510,7 @@ async def test_concurrent_writes_leave_one_valid_current_format_entry() -> None:
 
 @pytest.mark.asyncio
 async def test_cache_metadata_never_contains_raw_prompt_query_or_principal() -> None:
-    cache = MemoryCache()
+    cache = YieldingTextCache()
     context = _context(user_id="sensitive-user-id")
     context.history = [{"role": "system", "content": PROTECTED_SENTINEL}]
     key = await _write(cache, context, _contract())

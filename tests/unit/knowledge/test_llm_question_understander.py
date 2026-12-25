@@ -3,7 +3,6 @@
 import contextlib
 import json
 from dataclasses import fields
-from types import SimpleNamespace
 
 import pytest
 
@@ -16,30 +15,12 @@ from app.infrastructure.knowledge.llm_question_understander import (
     CACHE_PREFIX,
     LlmQuestionUnderstander,
 )
+from tests.support.fakes import MemoryTextCache, ParsedLlm, RecordingTelemetry
 
 
-class FakeLlm:
+class FakeLlm(ParsedLlm):
     def __init__(self, parsed=None, error=None) -> None:
-        self.parsed = parsed or {"lane": "advanced", "query": "Where does Chisa study?"}
-        self.error = error
-        self.prompts = []
-
-    async def generate(self, prompt):
-        self.prompts.append(prompt)
-        if self.error:
-            raise self.error
-        return SimpleNamespace(parsed=self.parsed)
-
-
-class FakeCache:
-    def __init__(self) -> None:
-        self.store: dict[str, str] = {}
-
-    async def get(self, key):
-        return self.store.get(key)
-
-    async def set(self, key, value, ttl=None):
-        self.store[key] = value
+        super().__init__(parsed or {"lane": "advanced", "query": "Where does Chisa study?"}, error)
 
 
 PREVIOUS = [PriorTurn("Chisa là ai?", "Chisa là một Resonator. " + "x" * 1000)]
@@ -76,7 +57,7 @@ async def test_history_is_alternating_roles_with_truncated_answers() -> None:
 
 
 async def test_identical_input_hits_the_cache_and_other_history_misses() -> None:
-    llm, cache = FakeLlm(), FakeCache()
+    llm, cache = FakeLlm(), MemoryTextCache()
     understander = LlmQuestionUnderstander(llm, cache)
 
     await understander.understand("Còn cô ấy?", PREVIOUS)
@@ -84,8 +65,8 @@ async def test_identical_input_hits_the_cache_and_other_history_misses() -> None
     await understander.understand("Còn cô ấy?", [PriorTurn("Khác", "Khác")])
 
     assert len(llm.prompts) == 2
-    assert all(key.startswith(CACHE_PREFIX) for key in cache.store)
-    assert len(cache.store) == 2
+    assert all(key.startswith(CACHE_PREFIX) for key in cache.values)
+    assert len(cache.values) == 2
 
 
 async def test_budget_is_passed_to_the_prompt() -> None:
@@ -114,28 +95,17 @@ async def test_unusable_answers_raise(parsed) -> None:
 
 
 async def test_corrupt_cache_value_is_a_miss() -> None:
-    llm, cache = FakeLlm(), FakeCache()
+    llm, cache = FakeLlm(), MemoryTextCache()
     understander = LlmQuestionUnderstander(llm, cache)
     await understander.understand("Tacet Field là gì?", [])
-    (key,) = cache.store
-    cache.store[key] = "{not json"
+    (key,) = cache.values
+    cache.values[key] = "{not json"
 
     result = await understander.understand("Tacet Field là gì?", [])
 
     assert len(llm.prompts) == 2
     assert result.query == "Where does Chisa study?"
-    assert json.loads(cache.store[key])["lane"] == "advanced"
-
-
-class RecordingTelemetry:
-    def __init__(self) -> None:
-        self.counts = []
-
-    def count(self, signal, dimensions, amount=1):
-        self.counts.append((signal, dimensions, amount))
-
-    def outcomes(self):
-        return [dimensions.outcome for _, dimensions, _ in self.counts]
+    assert json.loads(cache.values[key])["lane"] == "advanced"
 
 
 async def _outcomes(llm, cache=None, message="Em dễ thương quá"):
@@ -157,7 +127,7 @@ async def test_a_model_call_counts_one_llm_outcome_without_any_text() -> None:
 
 
 async def test_a_cached_answer_counts_one_cache_hit_and_no_model_call() -> None:
-    cache = FakeCache()
+    cache = MemoryTextCache()
     await _outcomes(FakeLlm(), cache)
     llm = FakeLlm()
 

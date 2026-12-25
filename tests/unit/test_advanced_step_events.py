@@ -24,6 +24,7 @@ from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import ComposedAnswer
 from app.domain.services.knowledge.lane_router import Lane
 from app.domain.services.knowledge.understanding import QuestionType, Understanding, WebNeed
+from tests.support.fakes import turn_service
 from tests.unit.knowledge.test_advanced_web import (
     Search,
     Understander,
@@ -78,7 +79,7 @@ class _LoreFlow(Flow):
 
 
 def _web_service(understander, flow, search) -> AdvancedTurnService:
-    return AdvancedTurnService(
+    return turn_service(
         cast(Any, Threads()),
         cast(Any, flow),
         cast(Any, WebComposer()),
@@ -88,7 +89,7 @@ def _web_service(understander, flow, search) -> AdvancedTurnService:
 
 
 async def test_a_normal_turn_announces_each_step_in_order() -> None:
-    events = await _run(AdvancedTurnService(Threads(), Flow(), Composer()))
+    events = await _run(turn_service(Threads(), Flow(), Composer()))
 
     assert _trail(events) == [
         ("understand", "done"),
@@ -106,7 +107,7 @@ async def test_a_normal_turn_announces_each_step_in_order() -> None:
 
 
 async def test_retrieve_counts_the_evidence_and_every_step_has_its_fixed_label() -> None:
-    steps = _steps(await _run(AdvancedTurnService(Threads(), Flow(), Composer())))
+    steps = _steps(await _run(turn_service(Threads(), Flow(), Composer())))
 
     done = next(s for s in steps if s["tool"] == "retrieve" and s["status"] == "done")
     assert done["count"] == 1
@@ -115,13 +116,13 @@ async def test_retrieve_counts_the_evidence_and_every_step_has_its_fixed_label()
 
 
 async def test_a_widened_search_adds_a_corrective_step() -> None:
-    events = await _run(AdvancedTurnService(Threads(), _ExpandedFlow(), Composer()))
+    events = await _run(turn_service(Threads(), _ExpandedFlow(), Composer()))
 
     assert ("corrective", "done") in _trail(events)
 
 
 async def test_step_payloads_carry_no_question_snippet_or_title() -> None:
-    steps = _steps(await _run(AdvancedTurnService(Threads(), Flow(), Composer())))
+    steps = _steps(await _run(turn_service(Threads(), Flow(), Composer())))
 
     allowed = {"step", "tool", "status", "message", "count", "elapsed_ms"}
     assert all(set(step) <= allowed for step in steps)
@@ -150,7 +151,7 @@ async def test_a_web_search_that_is_not_needed_is_skipped() -> None:
 
 
 async def test_a_turn_without_web_has_no_web_step() -> None:
-    events = await _run(AdvancedTurnService(Threads(), Flow(), Composer()))
+    events = await _run(turn_service(Threads(), Flow(), Composer()))
 
     assert "web" not in [tool for tool, _ in _trail(events)]
 
@@ -164,7 +165,7 @@ async def test_the_companion_lane_emits_no_steps() -> None:
         async def compose_companion(self, question, **context):
             return ComposedAnswer("Chào Senpai.", False, status="companion")
 
-    service = AdvancedTurnService(
+    service = turn_service(
         cast(Any, Threads()),
         cast(Any, Flow()),
         cast(Any, CompanionComposer()),
@@ -178,7 +179,7 @@ async def test_the_companion_lane_emits_no_steps() -> None:
 
 
 async def test_token_deltas_still_join_to_the_response() -> None:
-    events = await _run(AdvancedTurnService(Threads(), Flow(), Composer()))
+    events = await _run(turn_service(Threads(), Flow(), Composer()))
 
     joined = "".join(e.data["delta"] for e in events if e.type == EVENT_TOKEN)
 
@@ -188,7 +189,7 @@ async def test_token_deltas_still_join_to_the_response() -> None:
 async def test_evidence_events_carry_title_url_and_tier_but_no_text() -> None:
     wiki = _lore("https://w/Yinlin", "Yinlin")
     structured = _lore("Yinlin", None, collection="kb_entities")
-    service = AdvancedTurnService(Threads(), _LoreFlow(wiki, structured), Composer())
+    service = turn_service(Threads(), _LoreFlow(wiki, structured), Composer())
 
     events = await _run(service)
 
@@ -209,7 +210,7 @@ async def test_evidence_events_carry_title_url_and_tier_but_no_text() -> None:
 async def test_memory_and_web_evidence_are_never_announced() -> None:
     private = EVIDENCE.model_copy(update={"kind": "memory"})
     web = EVIDENCE.model_copy(update={"kind": "web", "evidence_id": "web:1"})
-    service = AdvancedTurnService(Threads(), _LoreFlow(private, web), Composer())
+    service = turn_service(Threads(), _LoreFlow(private, web), Composer())
 
     events = await _run(service)
 

@@ -11,39 +11,46 @@ from typing import Any
 from app.domain.entities.emotion import EMOTION_DIMENSIONS, EmotionMutation, EmotionState
 from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.resona import acts, appraisal, mood, relationship, sitting
+from app.domain.services.resona.bounds import clamp
 from app.domain.services.resona.intimacy import intimacy_tier
-from app.domain.services.state_manager import StateManager
+from app.domain.services.resona.posture import DirectiveKey
+from app.domain.services.state_manager import Directive, StateManager
 
 # Only the hour of day reaches the circadian block, which never changes a directive's key.
 _REFERENCE_NOW = datetime(2000, 1, 1, 12, 0)
 _MS_PER_SECOND = 1000
 
 
-def pick_directive(emotion: EmotionState) -> str:
-    """The behavioural directive text the prompt would carry for this state under the v3 rules."""
+def pick_directive(emotion: EmotionState) -> Directive:
+    """The behavioural directive the prompt would carry for this state under the v3 rules."""
     rules = emotion.read_with(posture_rules=True)
-    return StateManager.get_unified_directive(rules, emotion.attachment, 0.0, _REFERENCE_NOW)
+    return StateManager.get_directive(rules, emotion.attachment, 0.0, _REFERENCE_NOW)
+
+
+def pick_directive_key(emotion: EmotionState) -> DirectiveKey:
+    return pick_directive(emotion).key
 
 
 def hold_for_read(emotion: EmotionState) -> EmotionState:
     """The state to show the prompt: v3 posture rules, with hysteresis near a directive's edge."""
     shown = emotion.read_with(posture_rules=True)
-    held = mood.hold_directive(shown, emotion.last_directive, pick_directive)
+    held = mood.hold_directive(shown, emotion.last_directive, pick_directive_key)
     # The nudge only steadies wording; it must never move how close Chisa lets Senpai get.
     return held if intimacy_tier(held) == intimacy_tier(shown) else shown
 
 
 @dataclass(frozen=True, slots=True)
-class TurnFlags:
+class ResonaFlags:
     """The RESONA flags a read or a turn's mutation depends on (EMO-001, EMO-009)."""
 
     decay_on_read: bool = False
     relationship_on: bool = False
     mood_on: bool = False
+    appraisal_enabled: bool = False
 
 
 def read_state(
-    engine: EmotionEngine, stored: EmotionState, flags: TurnFlags, now_ms: int | None = None
+    engine: EmotionEngine, stored: EmotionState, flags: ResonaFlags, now_ms: int | None = None
 ) -> EmotionState:
     """The state as it stands now (EMO-009); a read never rewrites the stored row."""
     current = engine.decayed(stored, now_ms) if flags.decay_on_read else stored
@@ -66,21 +73,17 @@ def _bond_fields(
     }
 
 
-def _clamped(value: float) -> float:
-    return max(0.0, min(1.0, value))
-
-
 def _directive_after(stored: EmotionState, moved: EmotionState, fields: Mapping[str, Any]) -> str:
     """Key of the directive the next prompt will show, with hysteresis against the last one."""
     settled = replace(
         moved,
-        trust=_clamped(stored.trust + fields["trust"]),
-        attachment=_clamped(stored.attachment + fields["attachment"]),
-        negative_ratio=_clamped(stored.negative_ratio + fields.get("negative_ratio", 0.0)),
+        trust=clamp(stored.trust + fields["trust"]),
+        attachment=clamp(stored.attachment + fields["attachment"]),
+        negative_ratio=clamp(stored.negative_ratio + fields.get("negative_ratio", 0.0)),
         mood_valence=max(-1.0, min(1.0, stored.mood_valence + fields["mood_valence"])),
     )
-    held = mood.hold_directive(settled, stored.last_directive, pick_directive)
-    return mood.directive_key(pick_directive(held))
+    held = mood.hold_directive(settled, stored.last_directive, pick_directive_key)
+    return pick_directive_key(held).value
 
 
 def _engine_deltas(
@@ -103,7 +106,7 @@ def _appraised_deltas(
     deltas: dict[str, Any] = {}
     for name in EMOTION_DIMENSIONS:
         added = getattr(stimulus, name) if stimulus else 0.0
-        moved = _clamped(getattr(relaxed, name) + added)
+        moved = clamp(getattr(relaxed, name) + added)
         deltas[name] = moved - getattr(state, name)
         setattr(state, name, moved)
     state.updated_at = now
@@ -158,11 +161,10 @@ def apply_in_memory(
 ) -> EmotionState:
     """In-memory twin of SqlAlchemyEmotionRepository.apply_mutation, clamps and peaks included."""
     values: dict[str, Any] = {
-        name: _clamped(getattr(stored, name) + getattr(mutation, name))
-        for name in EMOTION_DIMENSIONS
+        name: clamp(getattr(stored, name) + getattr(mutation, name)) for name in EMOTION_DIMENSIONS
     }
     for name in ("bond_bucket_trust", "bond_bucket_attachment", "negative_ratio"):
-        values[name] = _clamped(getattr(stored, name) + getattr(mutation, name))
+        values[name] = clamp(getattr(stored, name) + getattr(mutation, name))
     values["mood_valence"] = max(-1.0, min(1.0, stored.mood_valence + mutation.mood_valence))
     for peak in ("trust_peak", "attachment_peak"):
         candidate = getattr(mutation, peak)
@@ -180,7 +182,7 @@ def appraised_view(
     engine: EmotionEngine,
     stored: EmotionState,
     sentiment: Mapping[str, Any] | None,
-    flags: TurnFlags,
+    flags: ResonaFlags,
     *,
     now_ms: int | None = None,
     message: str | None = None,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
@@ -23,7 +24,9 @@ from app.application.usecases.request_guild_clear import (
     RequestGuildClearUseCase,
     guild_clear_principal,
 )
+from app.config.settings import settings
 from app.domain.interfaces.guild_clear_jobs import GuildClearJobState, GuildClearJobView
+from app.domain.interfaces.guild_members import GuildMember
 from app.domain.models.background_job import BackgroundJobType, ClaimedBackgroundJob
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.background.guild_clear_handler import (
@@ -61,14 +64,22 @@ def _bot(*scopes: str, tenant_id: str | None = GUILD, channel_id: str | None = "
 class Directory:
     """Mirrors the SQL: only the asked guild's members come back."""
 
-    def __init__(self, members_by_guild: dict[str, list[str]]) -> None:
+    def __init__(
+        self,
+        members_by_guild: dict[str, list[str]],
+        channels: dict[tuple[str, str], list[str]] | None = None,
+    ) -> None:
         self.members_by_guild = members_by_guild
+        self.channels = channels or {}
 
     def factory(self, session):
         return self
 
-    async def member_ids(self, guild_id: str) -> list[str]:
-        return list(self.members_by_guild.get(guild_id, []))
+    async def members(self, guild_id: str) -> list[GuildMember]:
+        return [
+            GuildMember(member, tuple(self.channels.get((guild_id, member), ())))
+            for member in self.members_by_guild.get(guild_id, [])
+        ]
 
 
 class OwnerStore:
@@ -152,7 +163,7 @@ class FakeRequests:
 
 
 def _client(world: World, principal: PrincipalContext, monkeypatch):
-    monkeypatch.setattr(guild_memory_v2.settings, "CHAT_V2_ENABLED", True)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", True)
     app = FastAPI()
     app.include_router(guild_memory_v2.router, prefix="/api/v2")
     overrides = app.dependency_overrides
@@ -247,7 +258,7 @@ def test_an_unknown_mode_is_rejected(monkeypatch) -> None:
 
 def test_the_route_is_hidden_while_chat_v2_is_off(monkeypatch) -> None:
     client = _client(World(), _bot(ADMIN_COMMUNITY, ADMIN_PRIVATE), monkeypatch)
-    monkeypatch.setattr(guild_memory_v2.settings, "CHAT_V2_ENABLED", False)
+    monkeypatch.setattr(settings, "CHAT_V2_ENABLED", False)
 
     assert _delete(client, "all").status_code == 404
 
@@ -648,14 +659,35 @@ async def test_member_directory_queries_exactly_the_given_guild() -> None:
 
         async def execute(self, statement):
             Session.statement = statement
-            return [("u1",), ("u2",)]
+            return [("u1", GUILD), ("u1", f"{GUILD}:ch:2001"), ("u2", f"{GUILD}:ch:2002")]
 
-    ids = await GuildMemberRepository(Session()).member_ids(GUILD)
+    members = await GuildMemberRepository(Session()).members(GUILD)
 
     compiled = Session.statement.compile()
-    assert ids == ["u1", "u2"]
+    assert members == [GuildMember("u1", ("2001",)), GuildMember("u2", ("2002",))]
     assert "discord_guild_id" in str(compiled)
-    assert list(compiled.params.values()) == [GUILD]
+    # The exact guild, or its own channel rows: a longer guild id never matches by prefix.
+    assert sorted(compiled.params.values()) == [GUILD, f"{GUILD}:ch:"]
+
+
+@pytest.mark.asyncio
+async def test_guild_erasure_also_erases_each_members_private_channel_memory() -> None:
+    world = World()
+    world.use_case.directory_factory = Directory(
+        world.members, {(GUILD, "u1"): ["2001", "2002"], (OTHER_GUILD, "u1"): ["2003"]}
+    ).factory
+    scoped = [
+        memory_subject(replace(_bot(tenant_id=GUILD), memory_scope=channel), "u1")
+        for channel in ("2001", "2002")
+    ]
+    other = memory_subject(replace(_bot(tenant_id=OTHER_GUILD), memory_scope="2003"), "u1")
+    world.users.memory.update(dict.fromkeys([*scoped, other], "kept"))
+
+    await _run(world, "private")
+
+    assert not set(scoped) & set(world.users.memory)
+    assert world.owner(GUILD, "u1") not in world.users.memory
+    assert other in world.users.memory
 
 
 def test_member_key_matches_the_chat_memory_key() -> None:

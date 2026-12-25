@@ -15,6 +15,23 @@ from app.domain.models.community_state import (
     CommunityTurn,
 )
 from app.domain.services.community.ambient_manager import AmbientMoodManager
+from app.infrastructure.cache.redis.community_keys import (
+    ambient_mood_key,
+    channel_prefix,
+    community_channels_key,
+    topic_summary_key,
+)
+from app.infrastructure.logging.logger import get_logger
+
+log = get_logger(__name__)
+# Every per-channel key the store and the summarizer write, so erasure leaves none behind.
+_CHANNEL_SUFFIXES = (
+    "topic_summary",
+    "topic_summary:revision",
+    "rolling_buffer",
+    "msg_count",
+    "processed_events",
+)
 
 
 class RedisCommunityStateStore(ICommunityStateStore):
@@ -84,6 +101,9 @@ class RedisCommunityStateStore(ICommunityStateStore):
     return 1
     """
 
+    # Integration tests derive channel keys through the store.
+    _prefix = staticmethod(channel_prefix)
+
     def __init__(
         self,
         client: aioredis.Redis,
@@ -101,14 +121,10 @@ class RedisCommunityStateStore(ICommunityStateStore):
         self._ambient_ttl_seconds = ambient_ttl_seconds
         self._max_messages = max_messages
 
-    @staticmethod
-    def _prefix(guild_id: str, channel_id: str) -> str:
-        return f"chisa:guild:{guild_id}:channel:{channel_id}"
-
     async def apply_turn(
         self, *, guild_id: str, channel_id: str, turn: CommunityTurn
     ) -> CommunityMutationResult:
-        prefix = self._prefix(guild_id, channel_id)
+        prefix = channel_prefix(guild_id, channel_id)
         result = await cast(
             Awaitable[list[int]],
             self._client.eval(
@@ -116,8 +132,8 @@ class RedisCommunityStateStore(ICommunityStateStore):
                 5,
                 f"{prefix}:rolling_buffer",
                 f"{prefix}:msg_count",
-                f"chisa:guild:{guild_id}:ambient_mood",
-                f"chisa:guild:{guild_id}:community_channels",
+                ambient_mood_key(guild_id),
+                community_channels_key(guild_id),
                 f"{prefix}:processed_events",
                 turn.event_id,
                 json.dumps(turn.user_message, ensure_ascii=False),
@@ -141,14 +157,14 @@ class RedisCommunityStateStore(ICommunityStateStore):
     async def snapshot(
         self, *, guild_id: str, channel_id: str
     ) -> CommunityStateSnapshot:
-        prefix = self._prefix(guild_id, channel_id)
+        prefix = channel_prefix(guild_id, channel_id)
         values = await cast(
             Awaitable[list[str | None]],
             self._client.mget(
                 f"{prefix}:msg_count",
                 f"{prefix}:rolling_buffer",
-                f"{prefix}:topic_summary",
-                f"{prefix}:topic_summary:revision",
+                topic_summary_key(guild_id, channel_id),
+                f"{topic_summary_key(guild_id, channel_id)}:revision",
             ),
         )
         count = int(values[0] or 0)
@@ -170,14 +186,14 @@ class RedisCommunityStateStore(ICommunityStateStore):
         source_revision: int,
         summary: str,
     ) -> bool:
-        prefix = self._prefix(guild_id, channel_id)
+        prefix = channel_prefix(guild_id, channel_id)
         result = await cast(
             Awaitable[int],
             self._client.eval(
                 self._PUBLISH_SUMMARY_LUA,
                 3,
-                f"{prefix}:topic_summary",
-                f"{prefix}:topic_summary:revision",
+                topic_summary_key(guild_id, channel_id),
+                f"{topic_summary_key(guild_id, channel_id)}:revision",
                 f"{prefix}:msg_count",
                 summary,
                 str(source_revision),
@@ -185,3 +201,33 @@ class RedisCommunityStateStore(ICommunityStateStore):
             ),
         )
         return bool(result)
+
+    async def erase_channel(self, *, guild_id: str, channel_id: str) -> None:
+        prefix = channel_prefix(guild_id, channel_id)
+        for suffix in _CHANNEL_SUFFIXES:
+            await self._delete(f"{prefix}:{suffix}")
+
+    async def erase_guild(self, *, guild_id: str) -> int:
+        await self._delete(ambient_mood_key(guild_id))
+        channel_ids = await self._indexed_channels(guild_id)
+        for channel_id in channel_ids:
+            await self.erase_channel(guild_id=guild_id, channel_id=channel_id)
+        await self._delete(community_channels_key(guild_id))
+        return len(channel_ids)
+
+    async def _indexed_channels(self, guild_id: str) -> list[str]:
+        raw = await cast(
+            Awaitable[str | None], self._client.get(community_channels_key(guild_id))
+        )
+        try:
+            channel_ids = json.loads(raw) if raw else []
+        except json.JSONDecodeError:
+            log.warning("Community channel index unreadable")
+            return []
+        if not isinstance(channel_ids, list):
+            return []
+        return [channel_id for channel_id in channel_ids if isinstance(channel_id, str)]
+
+    async def _delete(self, key: str) -> None:
+        # The revision sidecar goes in the same command, as the cache port's delete does.
+        await self._client.delete(key, f"{key}:revision")

@@ -8,10 +8,9 @@ from uuid import uuid4
 
 from app.application.chat_turns import (
     STATUS_BOUNDARY_REFUSED,
-    AdvancedTurnService,
     TurnRequest,
-    _with_web_sources,
 )
+from app.application.turns.answers import with_web_sources
 from app.domain.interfaces.web_search import WebSearchHit
 from app.domain.services.chisa_voice import WEB_SOURCES_LEAD
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
@@ -24,6 +23,7 @@ from app.domain.services.knowledge.web_context import (
     WebSettings,
     WebSource,
 )
+from tests.support.fakes import MemoryJsonCache, turn_service
 from tests.support.otel_capture import OtelCapture
 from tests.unit.test_chat_turns import Composer, Flow, Threads
 
@@ -51,17 +51,6 @@ class Search:
         if self.error:
             raise RuntimeError("provider down")
         return self.hits[:limit]
-
-
-class Cache:
-    def __init__(self) -> None:
-        self.store: dict = {}
-
-    async def get_json(self, key):
-        return self.store.get(key)
-
-    async def set_json(self, key, value, ttl=None):
-        self.store[key] = value
 
 
 class Understander:
@@ -98,7 +87,7 @@ def _web(search, *, timeout=2.5, cache=None) -> WebContext:
 
 def _service(understander, web, *, abstain=False, telemetry=None):
     composer = WebComposer()
-    service = AdvancedTurnService(
+    service = turn_service(
         cast(Any, Threads()),
         cast(Any, Flow(abstain=abstain)),
         cast(Any, composer),
@@ -338,7 +327,7 @@ async def test_an_injection_in_a_snippet_drops_that_hit() -> None:
 
 async def test_a_repeated_query_is_served_from_the_cache() -> None:
     search = Search([_hit(1)])
-    web = _web(search, cache=Cache())
+    web = _web(search, cache=MemoryJsonCache())
 
     first = await web.find("Current  Version")
     second = await web.find("current version")
@@ -386,7 +375,7 @@ class RefinedToWebFlow:
 async def test_a_refine_web_decision_searches_the_web_after_retrieval() -> None:
     search = Search([_hit(1)])
     composer = WebComposer()
-    service = AdvancedTurnService(
+    service = turn_service(
         cast(Any, Threads()),
         cast(Any, RefinedToWebFlow()),
         cast(Any, composer),
@@ -403,6 +392,6 @@ async def test_a_refine_web_decision_searches_the_web_after_retrieval() -> None:
 def test_a_boundary_refusal_gets_no_web_sources() -> None:
     refused = ComposedAnswer("Không được đâu.", False, status=STATUS_BOUNDARY_REFUSED)
 
-    shown = _with_web_sources(refused, (WebSource("News", OFFICIAL),))
+    shown = with_web_sources(refused, (WebSource("News", OFFICIAL),))
 
     assert shown.text == "Không được đâu."

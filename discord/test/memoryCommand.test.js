@@ -71,7 +71,7 @@ test('/memory status shows memory on with its retention, for this server only', 
   assert.match(lastContent(interaction), /\*\*bật\*\*/);
   assert.match(lastContent(interaction), /365 ngày/);
   assert.match(lastContent(interaction), /chỉ áp dụng ở server này/);
-  assert.deepEqual(client.asked.get[0], { discordUserId: USER_ID, guildId: 'guild-1', channelId: 'channel-1' });
+  assert.deepEqual(client.asked.get[0], { discordUserId: USER_ID, guildId: 'guild-1', channelId: 'channel-1', memoryScope: null });
 });
 
 test('/memory status shows memory off', async () => {
@@ -94,6 +94,7 @@ test('/memory on enables with 365 days and passes the guild through', async () =
     discordUserId: USER_ID,
     guildId: 'guild-1',
     channelId: 'channel-1',
+    memoryScope: null,
     enabled: true,
     retentionDays: 365,
   });
@@ -109,7 +110,7 @@ test('/memory off asks for confirmation and erases only after the confirm button
   assert.equal(interaction.calls[1].arg.content, memory.buildOffConfirm(memory.scopeFor(interaction)));
   assert.equal(interaction.calls[1].arg.components.length, 1);
   assert.deepEqual(client.asked.set, [
-    { discordUserId: USER_ID, guildId: 'guild-1', channelId: 'channel-1', enabled: false },
+    { discordUserId: USER_ID, guildId: 'guild-1', channelId: 'channel-1', memoryScope: null, enabled: false },
   ]);
   assert.equal(lastContent(interaction), memory.buildOffDone(memory.scopeFor(interaction)));
 });

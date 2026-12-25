@@ -34,6 +34,7 @@ from app.infrastructure.search.providers import (
     with_site_clause,
 )
 from app.infrastructure.search.web_search_adapter import ProviderWebSearch
+from tests.support.fakes import MemoryJsonCache, RecordingTelemetry
 
 REDDIT = CommunitySource("reddit.com", ("r", "wutheringwaves"))
 SETTINGS = WebSettings(
@@ -115,17 +116,6 @@ class Recorder:
         return (WebSearchHit("https://reddit.com/r/WutheringWaves/c/1", "Post", "A theory."),)
 
 
-class MemoryCache:
-    def __init__(self) -> None:
-        self.store: dict[str, Any] = {}
-
-    async def get_json(self, key):
-        return self.store.get(key)
-
-    async def set_json(self, key, value, ttl=None):
-        self.store[key] = value
-
-
 async def test_a_theory_search_reaches_every_tier() -> None:
     search = Recorder()
 
@@ -145,7 +135,7 @@ async def test_other_searches_never_read_community_posts() -> None:
 
 
 async def test_the_cache_key_includes_the_limit() -> None:
-    cache = MemoryCache()
+    cache = MemoryJsonCache()
     context = WebContext(cast(Any, Recorder()), SETTINGS, cache=cast(Any, cache))
 
     await context.find("q", wide=True)
@@ -163,7 +153,7 @@ async def test_wide_search_keeps_the_theory_limit() -> None:
 
 
 async def test_the_cache_key_includes_the_domain_set() -> None:
-    cache = MemoryCache()
+    cache = MemoryJsonCache()
     other = WebSettings((), community_sources=(REDDIT,))
     await WebContext(cast(Any, Recorder()), SETTINGS, cache=cast(Any, cache)).find("q")
     await WebContext(cast(Any, Recorder()), other, cache=cast(Any, cache)).find("q")
@@ -249,17 +239,6 @@ class SlowPhasesHttp:
         return FakeResponse()
 
 
-class RecordingTelemetry:
-    def __init__(self) -> None:
-        self.outcomes: list[str | None] = []
-
-    def count(self, signal, dimensions, amount=1) -> None:
-        self.outcomes.append(dimensions.outcome)
-
-    def observe(self, signal, value_seconds, dimensions) -> None:
-        pass
-
-
 async def test_tavily_total_deadline_covers_all_phases(paid_search, monkeypatch) -> None:
     monkeypatch.setattr(providers.settings, "TAVILY_TIMEOUT_SECONDS", 0.1)
     http = SlowPhasesHttp(phase_seconds=0.07)
@@ -303,4 +282,4 @@ async def test_provider_timeout_is_counted_as_timeout_outcome(paid_search, monke
     findings = await context.find("q")
 
     assert findings.timed_out
-    assert telemetry.outcomes[-1] == "timeout"
+    assert telemetry.outcomes()[-1] == "timeout"

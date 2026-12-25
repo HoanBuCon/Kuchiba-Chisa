@@ -22,9 +22,9 @@ from app.domain.services.knowledge.web_context import (
     WebSettings,
     _cache_key,
 )
+from tests.support.fakes import MemoryJsonCache
 from tests.unit.knowledge.test_advanced_web import (
     ALLOWED,
-    Cache,
     Search,
     Understander,
     _hit,
@@ -48,7 +48,7 @@ class Recorder(NoopOperationalTelemetry):
         return [dims.outcome for sig, dims in self.counts if sig is signal]
 
 
-class TtlCache(Cache):
+class TtlCache(MemoryJsonCache):
     def __init__(self) -> None:
         super().__init__()
         self.ttls: list[int | None] = []
@@ -60,9 +60,7 @@ class TtlCache(Cache):
 
 def _web(search, *, cache=None, telemetry=None, **settings_kw) -> WebContext:  # type: ignore[no-untyped-def]
     web_settings = WebSettings(ALLOWED, **settings_kw)
-    return WebContext(
-        cast(Any, search), web_settings, cache=cast(Any, cache), telemetry=telemetry
-    )
+    return WebContext(cast(Any, search), web_settings, cache=cast(Any, cache), telemetry=telemetry)
 
 
 @pytest.mark.parametrize(

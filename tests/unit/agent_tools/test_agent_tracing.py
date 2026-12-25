@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from opentelemetry.sdk.trace import ReadableSpan
 
-from app.application.chat_turns import AdvancedTurnService, TurnRequest
+from app.application.chat_turns import TurnRequest
 from app.domain.models.thread import ChatMode
 from app.domain.observability.steps import registered_agent_nodes, registered_tool_names
 from app.domain.services.agent_runtime.limits import AgentLimits
@@ -13,6 +13,7 @@ from app.domain.services.agent_tools.ledger import EvidenceLedger
 from app.domain.services.agent_tools.registry import AgentTool, ToolRegistry
 from app.infrastructure.agent import langgraph_runtime
 from app.infrastructure.agent.langgraph_runtime import LangGraphAgentRuntime
+from tests.support.fakes import turn_service
 from tests.support.otel_capture import OtelCapture
 from tests.unit.agent_tools.test_agent_runtime import QueryArgs, ScriptedLlm, _rag, _registry
 from tests.unit.test_chat_turns import Composer, Flow, Threads
@@ -37,7 +38,7 @@ def _parent_name(span: ReadableSpan, spans: list[ReadableSpan]) -> str | None:
 async def test_a_run_nests_nodes_and_tools_under_invoke_agent() -> None:
     capture = OtelCapture()
     runtime, limits = _traced_runtime([[_rag(CANARY)]], capture)
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(),
         Flow(),
         Composer(),
@@ -73,7 +74,7 @@ async def test_a_run_nests_nodes_and_tools_under_invoke_agent() -> None:
 async def test_invoke_agent_is_a_child_of_the_chat_turn_span() -> None:
     capture = OtelCapture()
     runtime, limits = _traced_runtime([[_rag()]], capture)
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(),
         Flow(),
         Composer(),
@@ -111,7 +112,7 @@ def _ancestor_names(span: ReadableSpan, spans: list[ReadableSpan]) -> list[str]:
 async def test_an_agentic_turn_is_one_trace_rooted_at_chat_turn() -> None:
     capture = OtelCapture()
     runtime, limits = _traced_runtime([[_rag(CANARY)]], capture)
-    service = AdvancedTurnService(
+    service = turn_service(
         Threads(),
         Flow(),
         Composer(),

@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.8.0 |
+| Phiên bản | 2.8.3 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -46,6 +46,9 @@
 | 2.6.1 | 2026-12-09 | Chủ dự án | EMO-006 theo [thiết kế RESONA v2](research/resona-v2-design.md) mục 4.6 (duyệt Q5, Q9): ambient chỉ nhận phần kích thích, một mức nền chung, decay trước khi cộng, pha trộn cộng lệch thay cho ghi đè |
 | 2.7.1 | 2026-12-11 | Chủ dự án | ADV-013: timeout web mặc định 3,5 giây; tìm kiếm mà câu trả lời phụ thuộc chạy song song với truy hồi với timeout kiên nhẫn 4 giây (provider 3 giây); cache khoá chuẩn hoá chỉ lưu kết quả tìm kiếm (canon 24 giờ, tin tức và giả thuyết 1 giờ); lượt `maybe` của câu canon chỉ tìm khi kho yếu; đo số cuộc gọi, kết quả và độ trễ không kèm nội dung (MON-013) |
 | 2.8.0 | 2026-12-11 | Chủ dự án | EMO-002: nhãn hành vi `{user_act, strength}` do **bộ gán nhãn riêng, không persona, chạy trước Composer** (bắt đầu cùng lúc với lượt, chờ có hạn `RESONA_LABEL_WAIT_SECONDS`, mặc định 1,0 giây), không còn lấy từ Composer; prompt của lượt đã thấy tác động của chính tin nhắn (bậc K theo [ADR-0010](adr/0010-emotion-gated-persona-boundaries.md) gồm hành vi của lượt hiện tại). EMO-009: bản xem trước nằm trong bộ nhớ, không bao giờ ghi DB; commit vẫn một lần (EMO-003). Công tắc hoàn tác chỉ còn `RESONA_V3_APPRAISAL`. Catalog §13.4 thêm `chisa.resona.label.duration` |
+| 2.8.1 | 2026-12-25 | Chủ dự án | Thêm mục backlog BL-004: thay phân loại làn và nhu cầu web bằng danh sách từ khoá/regex bằng giải pháp cấu trúc; chưa phải yêu cầu, chưa lên lịch |
+| 2.8.2 | 2026-12-25 | Chủ dự án | ING-006, SEC-RAG-001: corpus safety gate quét cả **văn bản cuối cùng được lưu và embed** (chunk đã ghép, tiêu đề, tên trang, infobox, quest) lúc assemble, không chỉ từng mảnh đã làm sạch; trang không an toàn bị giữ lại và chặn release; đổi luật quét hoặc danh sách ngoại lệ thì quét lại; bước load từ chối corpus quét bằng luật khác |
+| 2.8.3 | 2026-12-25 | Chủ dự án | Kênh Discord **Private** có phạm vi ký ức riêng: workload JWT thêm claim tuỳ chọn `memory_scope` (ID kênh, chỉ ở chế độ Private), tenant vẫn là guild (IAM-009); thread và owner ký ức riêng cho kênh Private (CONV-001); consent theo phạm vi, kênh Private chưa chọn thì kế thừa lựa chọn ở guild (MEM-001, MEM-008); xoá theo guild bao phủ cả owner của kênh Private (SEC-DATA-002) |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -669,7 +672,7 @@ sequenceDiagram
   CORE->>DO: đổi token, lấy user id và verified
   CORE->>CORE: INSERT account_identities provider=discord
   U->>BOT: /ask mode:agentic câu hỏi
-  BOT->>CORE: workload JWT + discord_user_id + guild + channel
+  BOT->>CORE: workload JWT + discord_user_id + guild + channel (+ memory_scope ở kênh Private)
   CORE->>CORE: discord_user_id → account → roles
   alt Chía-con hoặc Admin, không bị trần kênh
     CORE-->>BOT: chạy Agentic, stream sự kiện
@@ -889,7 +892,7 @@ guest  ⊂  member  ⊂  chia_con
 | IAM-006 | Liên kết danh tính PHẢI tường minh (người dùng đang đăng nhập bấm "Liên kết Google/Discord"); một danh tính ngoài chỉ thuộc một tài khoản; huỷ liên kết không được làm mất phương thức đăng nhập cuối cùng | Test xung đột liên kết, test chặn huỷ liên kết cuối |
 | IAM-007 | **Người dùng vãng lai** dùng phiên ẩn danh do server ký, gắn thiết bị, có xoay vòng; không có vai trò ngoài `guest` | Phiên ẩn danh không gọi được endpoint `member` |
 | IAM-008 | Vãng lai đăng ký hoặc đăng nhập PHẢI được hỏi có muốn **chuyển thread hiện tại** sang tài khoản không (mặc định: không). Không tự chuyển dữ liệu | Test luồng nâng cấp có/không đồng ý |
-| IAM-009 | Danh tính Discord trên bot PHẢI được giải về tài khoản Chisa **chỉ qua liên kết Discord OAuth** của chính người dùng. Workload credential chỉ mang `discord_user_id` đã được Discord xác thực; Core tra `account_identities(provider='discord')` để lấy vai trò | Bot không thể khai vai trò; người dùng Discord chưa liên kết được xem như `guest` của Discord (quota Discord), chỉ dùng Advanced |
+| IAM-009 | Danh tính Discord trên bot PHẢI được giải về tài khoản Chisa **chỉ qua liên kết Discord OAuth** của chính người dùng. Workload credential chỉ mang `discord_user_id` đã được Discord xác thực; Core tra `account_identities(provider='discord')` để lấy vai trò. Ở kênh chế độ **Private**, bot thêm claim tuỳ chọn `memory_scope` (ID kênh dạng số); Core chỉ nhận claim này trên workload token có tenant, tenant vẫn là guild (quota, lore, `/mode`, quyền admin theo guild), còn owner ký ức thành `discord:{guild}:ch:{channel}:{user}` | Bot không thể khai vai trò; người dùng Discord chưa liên kết được xem như `guest` của Discord (quota Discord), chỉ dùng Advanced |
 | IAM-010 | Trạng thái tài khoản: `active`, `suspended` (Admin khoá), `deleted` (đang xoá). Tài khoản `suspended` không đăng nhập, không chat, mất quyền hiệu lực | Test từng trạng thái trên Web và Discord |
 | IAM-011 | Mật khẩu NÊN chuyển sang **Argon2id** (rehash dần khi đăng nhập); giữ bcrypt để xác minh hash cũ | Hash mới là Argon2id; đăng nhập bằng hash bcrypt cũ vẫn được và được rehash |
 
@@ -949,7 +952,7 @@ Vãng lai luôn `advanced`, không lưu gì.
 
 | ID | Yêu cầu | Tiêu chí chấp nhận |
 |---|---|---|
-| CONV-001 | Hội thoại PHẢI tổ chức theo **thread** thuộc một principal. Web: nhiều thread/tài khoản. Discord DM: một thread/người dùng. Kênh guild: một thread/kênh (cộng định danh người nói) | Thay mô hình "một hội thoại mở/user" hiện tại; test quyền object-level |
+| CONV-001 | Hội thoại PHẢI tổ chức theo **thread** thuộc một principal. Web: nhiều thread/tài khoản. Discord DM: một thread/người dùng. Kênh guild: một thread/kênh (cộng định danh người nói); kênh chế độ Private có thread và owner ký ức riêng theo `memory_scope` (IAM-009) | Thay mô hình "một hội thoại mở/user" hiện tại; test quyền object-level |
 | CONV-002 | Cửa sổ ngắn hạn PHẢI cắt theo **token** của tokenizer provider (không theo số tin), cộng **summary cuộn** có version | Test ngân sách; summary không bị ghi đè khi đồng thời |
 | CONV-003 | Summary PHẢI được tạo bởi job nền theo ngưỡng token, không chặn lượt chat | Đo: lượt chat không chờ summary |
 | CONV-004 | Người dùng PHẢI xem, đổi tên, xoá thread; xoá thread kích hoạt workflow xoá dẫn xuất (summary, checkpoint, vector liên quan) | Test xoá và xác minh |
@@ -1032,14 +1035,14 @@ Vãng lai luôn `advanced`, không lưu gì.
 
 | ID | Yêu cầu | Tiêu chí chấp nhận |
 |---|---|---|
-| MEM-001 | **Core memory** (khoảng 300–600 token, có cấu trúc: tên/biệt danh, mốc quan hệ, sở thích nổi bật, lời hứa còn hiệu lực) PHẢI có trong prompt Composer **ở mọi làn** với member đang bật trí nhớ dài hạn (**bật mặc định**, member tự tắt được; vãng lai luôn tắt theo MEM-007) | Sửa lỗi hiện tại: memory chỉ được gợi khi router chọn vector search |
+| MEM-001 | **Core memory** (khoảng 300–600 token, có cấu trúc: tên/biệt danh, mốc quan hệ, sở thích nổi bật, lời hứa còn hiệu lực) PHẢI có trong prompt Composer **ở mọi làn** với member đang bật trí nhớ dài hạn (**bật mặc định**, member tự tắt được; vãng lai luôn tắt theo MEM-007). Thứ tự quyết định: vãng lai tắt, rồi lựa chọn của chính owner, rồi lựa chọn của owner cha (kênh Private chưa chọn thì theo lựa chọn ở guild), rồi mặc định member; job nền dùng cùng một hàm | Sửa lỗi hiện tại: memory chỉ được gợi khi router chọn vector search |
 | MEM-002 | `recall_lite` PHẢI chạy ở làn companion và advanced: memory top-k theo scorer hiện có (similarity + recency Ebbinghaus + importance + emotion match) | Kịch bản: hỏi chuyện thường vẫn nhớ dữ kiện đã kể |
 | MEM-003 | `recall_memory` là công cụ của Agentic | Test |
 | MEM-004 | **Dữ kiện có thời gian hiệu lực** (`facts`: subject, predicate, object, `valid_from`, `valid_to`, `superseded_by`, `source_message_id`, confidence). Dữ kiện mới mâu thuẫn thì đóng hiệu lực dữ kiện cũ, không xoá lịch sử | Kịch bản "đổi công ty": trả lời theo dữ kiện mới, vẫn biết dữ kiện cũ là quá khứ |
 | MEM-005 | Trích xuất memory chạy nền qua outbox (giữ lọc PII và ngưỡng importance); job hợp nhất cập nhật core memory và facts | Test idempotency theo message ID |
 | MEM-006 | Ghi memory đồng bộ chỉ khi người dùng ra lệnh tường minh ("em nhớ giúp anh…"), qua công cụ có kiểm tra consent | Test có/không consent |
 | MEM-007 | **Vãng lai không có trí nhớ dài hạn** (chỉ thread ngắn hạn, TTL cấu hình, mặc định 30 ngày) | Không có điểm memory nào cho principal guest |
-| MEM-008 | Người dùng PHẢI xem, sửa, xoá core memory và từng memory/fact; tắt trí nhớ dài hạn bất kỳ lúc nào (mặc định bật; tắt là xoá trí nhớ dài hạn). Web có công tắc trong cài đặt kèm nút xoá trí nhớ; Discord có `/memory on\|off\|status`, áp dụng theo từng guild | API + UI; test xoá lan đến Qdrant/Postgres/cache |
+| MEM-008 | Người dùng PHẢI xem, sửa, xoá core memory và từng memory/fact; tắt trí nhớ dài hạn bất kỳ lúc nào (mặc định bật; tắt là xoá trí nhớ dài hạn). Web có công tắc trong cài đặt kèm nút xoá trí nhớ; Discord có `/memory on\|off\|status`, áp dụng theo từng guild, hoặc theo từng kênh Private (lựa chọn trong kênh Private chỉ có hiệu lực ở kênh đó, không đổi lựa chọn ở guild) | API + UI; test xoá lan đến Qdrant/Postgres/cache |
 | MEM-009 | Trí nhớ guild (sự kiện, văn hoá) giữ như hiện tại, tách khỏi trí nhớ cá nhân | Test ACL guild |
 | MEM-010 | **Reflection** hằng tuần (job): tóm tắt diễn biến quan hệ để cập nhật core memory; bật/tắt được | Test job; tôn trọng consent |
 | MEM-011 | Văn bản trí nhớ (memory, fact, core memory) PHẢI lưu ở **Postgres làm nguồn sự thật**; Qdrant chỉ là index dựng lại được | Xoá collection trí nhớ rồi dựng lại từ Postgres cho kết quả truy hồi như cũ |
@@ -1069,7 +1072,7 @@ Control plane giữ nguyên tinh thần `v1:FR-ING-001/005/007/008/010` (source 
 | ING-003 | Làm sạch HTML thành block có kiểu (prose, quote, infobox, table, dialogue theo lượt, list), gồm: tách infobox trước khi duyệt heading; tooltip → glossary; bỏ biến thể `.hidden`/`.mobile-only` bị lặp; bỏ audio/URL, card, tab, navbox, section do DPL sinh (giữ thành quan hệ); có nhật ký loại bỏ kèm lý do | Rác markup = 0 trên toàn corpus (khảo sát còn 51 chỗ do lỗi template của wiki, cần luật riêng) |
 | ING-004 | Chunk theo **token thật** của model embedding, ≤ giới hạn model trừ biên an toàn (ví dụ ≤ 450 với model 512), overlap theo câu/lượt; dialogue chia theo **cảnh** rồi theo lượt; bảng lặp header; unit nguyên tử không overlap; bất biến bao phủ (không hở, không đổi chữ). **Chống chunk vụn**: unit kề nhau cùng section path, cùng collection và ngôn ngữ được gộp tới mục tiêu ~250–400 token; chunk dưới ngưỡng tối thiểu (~120 token, cấu hình) chỉ được phép khi section chỉ có chừng đó nội dung; infobox thành **một thẻ hồ sơ** mỗi trang, không mỗi trường một chunk | 100% chunk ≤ giới hạn; test bao phủ; cổng dữ liệu báo tỷ lệ chunk < 60 token và số thân chunk trùng nhau |
 | ING-005 | Sinh **thẻ quest**, **hồ sơ thực thể**, alias, glossary vào kho có cấu trúc; registry thực thể version theo release | Kiểm tra số lượng so với inventory |
-| ING-006 | Lỗi mức trang thì **quarantine** và dùng **last-known-good** của trang đó; sụt token > 40% so với LKG thì giữ LKG tới khi thay đổi ổn định qua 2 lần chạy. Lỗi mức release theo ngưỡng cấu hình có version (`app/config/ingestion/gates.yaml`) thì **chặn publish** | Test từng ngưỡng; trang lỗi không biến mất khỏi release |
+| ING-006 | Lỗi mức trang thì **quarantine** và dùng **last-known-good** của trang đó; sụt token > 40% so với LKG thì giữ LKG tới khi thay đổi ổn định qua 2 lần chạy. Lỗi mức release theo ngưỡng cấu hình có version (`app/config/ingestion/gates.yaml`) thì **chặn publish**. Văn bản cuối cùng được lưu và embed (chunk đã ghép, tiêu đề, tên trang, infobox, quest) qua corpus safety gate lúc assemble; trang không an toàn bị **giữ lại cả trang** và chặn release, trừ phần khớp nằm trọn trong mảnh có ngoại lệ đã duyệt của cùng trang và cùng luật. Đổi luật quét hoặc danh sách ngoại lệ thì quét lại mọi trang; bước load từ chối corpus quét bằng luật khác | Test từng ngưỡng; trang lỗi không biến mất khỏi release; test câu tấn công chia hai khối, tiêu đề độc hại, ngoại lệ đã duyệt vẫn qua, đổi luật thì quét lại |
 | ING-007 | Mỗi stage ghi artifact có version, checksum, cache theo `(input, config, code version)`, chạy lại được từ một stage. Artifact và manifest **chỉ dùng đường dẫn tương đối** so với gốc `data/ingestion/`; trạng thái chạy lưu ở Postgres (hoặc SQLite khi chạy offline), log tiến độ JSONL append-only, không ghi đè file trạng thái lớn theo từng item; xác minh lúc chạy theo `(size, mtime, sha256 đã lưu)`, băm lại toàn bộ chỉ ở `chisa ingest verify` | `chisa ingest run --from chunk` không tải lại wiki; test không có đường dẫn tuyệt đối trong artifact |
 | ING-008 | Cổng release ba lớp: **dữ liệu** (tất định), **truy hồi** (golden v2 mức truy hồi + canary, không gọi LLM), **sinh câu trả lời** (chỉ khi đổi runtime/prompt/model hoặc vượt phong bì). **Tự publish** khi hai lớp đầu đạt và thay đổi trong phong bì thường lệ; ngược lại release ở `HELD`. **Tự rollback** khi kiểm tra sau publish (MON-070, canary) tụt | Test publish/hold/rollback theo từng nhánh |
 | ING-009 | Dữ liệu lore cũ (`data/raw_wiki`, `clean_wiki`, `canonical.jsonl`, `chunks.jsonl`, `ingestion.sqlite`, collection lore cũ) **không được migrate**; xoá sau khi release đầu tiên của hệ mới được publish | Checklist dọn dẹp |
@@ -1165,7 +1168,7 @@ Ranh giới: client (Web/Discord) ↔ Ingress; Runtime ↔ LLM provider; Runtime
 | SEC-AGT-002 | **Prompt injection gián tiếp (LLM01)**: output công cụ đặt trong vùng dữ liệu có ranh giới, đánh dấu không tin cậy; planner không được làm theo chỉ dẫn trong dữ liệu; có bộ test injection qua wiki/web |
 | SEC-AGT-003 | ACL và privacy kiểm tra trong công cụ (KNW-002), kể cả khi planner bị thao túng |
 | SEC-AGT-004 | Không lộ system prompt, planner prompt, schema nội bộ qua câu trả lời hay sự kiện tiến trình |
-| SEC-RAG-001 | Giữ injection guard đầu vào, PII redaction trước provider, corpus safety gate ở ingestion, output guard |
+| SEC-RAG-001 | Giữ injection guard đầu vào, PII redaction trước provider, corpus safety gate ở ingestion (trên từng mảnh đã làm sạch **và** trên văn bản cuối cùng được lưu, ING-006), output guard |
 | SEC-RAG-002 | Attachment/ảnh chỉ trả ID mờ hoặc URL ký do server tạo từ bằng chứng (giữ `v1:FR-RAG-012`) |
 
 ## 5.5 Dữ liệu và quyền riêng tư (SEC-DATA)
@@ -1173,7 +1176,7 @@ Ranh giới: client (Web/Discord) ↔ Ingress; Runtime ↔ LLM provider; Runtime
 | ID | Yêu cầu |
 |---|---|
 | SEC-DATA-001 | Dữ liệu cá nhân chỉ gửi provider sau redaction; memory/ảnh riêng không gửi sang provider rerank/embedding bên ngoài nếu chưa có policy |
-| SEC-DATA-002 | Xoá dữ liệu (erasure) bao phủ Postgres, Redis, Qdrant, ảnh, checkpoint, summary, core memory, facts, trace (giữ `v1:FR-CTX-006`, mở rộng cho dữ liệu mới) |
+| SEC-DATA-002 | Xoá dữ liệu (erasure) bao phủ Postgres, Redis, Qdrant, ảnh, checkpoint, summary, core memory, facts, trace (giữ `v1:FR-CTX-006`, mở rộng cho dữ liệu mới); xoá theo guild bao phủ cả owner của các kênh Private trong guild |
 | SEC-DATA-003 | Retention: thread guest 30 ngày; checkpoint agent 7 ngày; audit Admin ≥ 1 năm; trace theo cấu hình (mặc định 14 ngày, đã redaction) |
 | SEC-DATA-004 | Backup mã hoá, có diễn tập khôi phục **hằng quý**; RPO ≤ 24 giờ, RTO ≤ 4 giờ |
 
@@ -1330,7 +1333,7 @@ Xem SEC-DATA-003.
 Lượt companion và Advanced phát sự kiện trực tiếp trên kết nối SSE. Lượt Agentic phát qua Redis Streams để nối lại được (CH-001).
 
 ## 8.3 Discord
-`/ask question mode?`, `/mode advanced|agentic`, `/link`, `/forget` (xoá dữ liệu), lệnh moderator giữ như hiện có. Bot gửi `discord_user_id`, guild, channel, message_id đã xác thực; Core giải vai trò qua liên kết (IAM-009).
+`/ask question mode?`, `/mode advanced|agentic`, `/link`, `/forget` (xoá dữ liệu), lệnh moderator giữ như hiện có. Bot gửi `discord_user_id`, guild, channel, message_id đã xác thực (thêm `memory_scope` ở kênh Private); Core giải vai trò qua liên kết (IAM-009).
 
 ## 8.4 LLM provider
 Messages + tools (OpenAI-compatible), stream delta gồm tool-call delta, `reasoning_content` passthrough trong vòng tool khi bật thinking, JSON Schema cho output Composer, đo usage gồm cache-hit.
@@ -1472,6 +1475,14 @@ Mục này **không phải yêu cầu** và không thuộc phạm vi phê duyệ
 **Hiện trạng (2026-11-16):** cơ chế fallback đã có trong gateway (`LLM_FALLBACK_PROVIDERS`), adapter Gemini và Groq đã có và đều báo lỗi hết tiền đúng (PR #91). Danh sách fallback để trống theo quyết định của chủ dự án: phần lớn dùng DeepSeek.
 
 **Khi bật:** điền `LLM_FALLBACK_PROVIDERS`, kiểm tra provider đó gọi công cụ được (AGT) và điều khoản dữ liệu của gói đang dùng; ưu tiên gói trả trước.
+
+### BL-004 Bỏ phân loại bằng từ khoá và regex
+
+**Ý tưởng:** chọn làn (MODE-008) và nhu cầu web (ADV-003) dựa trên kết quả của bước hiểu câu hỏi và bộ liên kết thực thể, không dựa vào danh sách từ khoá hay regex viết tay.
+
+**Hiện trạng (2026-12-25):** `app/domain/services/knowledge/cues.py`, `knowledge/lane_router.py`, `remember_intent.py` và `community/transcript_formatter.py` còn danh sách từ khoá/regex (khảo sát tiền refactor, R-055). Chủ dự án không duyệt đề xuất hardcode mới.
+
+**Khi làm:** regex chỉ còn là đường dự phòng khi không gọi được LLM; phải qua eval triage QUAL-006 (chọn làn sai ≤ 10%) trước khi thay. Mọi lượt đo trả phí cần chủ dự án duyệt.
 
 ## 13.1 Mục tiêu và nguyên tắc
 

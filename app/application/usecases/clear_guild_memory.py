@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.security.memory_subject import guild_member_key
-from app.domain.interfaces.guild_members import IGuildMemberDirectory
+from app.domain.interfaces.guild_members import GuildMember, IGuildMemberDirectory
 from app.shared.utils.user_identity import normalize_user_id_str
 
 COMPLETED = "completed"
@@ -77,14 +77,23 @@ class ClearGuildMemoryUseCase:
     async def _erase_members(
         self, session: AsyncSession, guild_id: str, member_allowed: MemberGuard
     ) -> GuildClearResult:
-        member_ids = await self.directory_factory(session).member_ids(guild_id)
+        members = await self.directory_factory(session).members(guild_id)
         pending = skipped = 0
-        for member_id in member_ids:
-            if not await member_allowed(member_id):
+        for member in members:
+            if not await member_allowed(member.discord_user_id):
                 skipped += 1
                 continue
-            owner = normalize_user_id_str(guild_member_key(guild_id, member_id))
-            result = await self.clear_user.execute(session, owner)
-            if result["status"] != COMPLETED:
+            if not await self._erase_member(session, guild_id, member):
                 pending += 1
-        return GuildClearResult(COMPLETED, len(member_ids), pending, skipped)
+        return GuildClearResult(COMPLETED, len(members), pending, skipped)
+
+    async def _erase_member(
+        self, session: AsyncSession, guild_id: str, member: GuildMember
+    ) -> bool:
+        """The guild owner and every Private channel owner; one failure keeps the member pending."""
+        erased = True
+        for channel_id in (None, *member.private_channel_ids):
+            key = guild_member_key(guild_id, member.discord_user_id, channel_id)
+            result = await self.clear_user.execute(session, normalize_user_id_str(key))
+            erased = erased and result["status"] == COMPLETED
+        return erased

@@ -5,7 +5,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from app.domain.entities.emotion import EmotionState
-from app.domain.interfaces.llm_provider import LLMCallBudget, LLMResponse, StructuredPrompt
+from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.models.evidence import (
     Evidence,
     EvidenceAccess,
@@ -19,6 +19,7 @@ from app.domain.services.knowledge.composer import (
     ComposedAnswer,
     GroundedComposer,
 )
+from tests.support.fakes import ResponseLlm
 
 MAGISTRATE = "Jinhsi is the magistrate of Jinzhou."
 
@@ -36,23 +37,11 @@ def _evidence(text: str = MAGISTRATE) -> Evidence:
     )
 
 
-class _LLM:
-    def __init__(self, parsed: dict[str, object]) -> None:
-        self._parsed = parsed
-        self.calls = 0
-        self.last_prompt: StructuredPrompt | None = None
-
-    async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
-        self.calls += 1
-        self.last_prompt = prompt
-        return LLMResponse(raw_content="{}", parsed=self._parsed)
-
-
 def _reply(text: str) -> dict[str, object]:
     return {"response": text, "sentiment": {}}
 
 
-async def _compose(llm: _LLM, evidence: list[Evidence]) -> ComposedAnswer:
+async def _compose(llm: ResponseLlm, evidence: list[Evidence]) -> ComposedAnswer:
     return await GroundedComposer(llm, ContextBuilder()).compose(
         "Jinhsi là ai?",
         evidence,
@@ -65,7 +54,7 @@ async def _compose(llm: _LLM, evidence: list[Evidence]) -> ComposedAnswer:
 
 
 async def test_valid_server_evidence_citation_reaches_the_answer() -> None:
-    llm = _LLM(_reply("Jinhsi là quan tri huyện của Jinzhou [1]."))
+    llm = ResponseLlm(_reply("Jinhsi là quan tri huyện của Jinzhou [1]."))
 
     result = await _compose(llm, [_evidence()])
 
@@ -74,7 +63,7 @@ async def test_valid_server_evidence_citation_reaches_the_answer() -> None:
 
 
 async def test_model_cannot_cite_a_number_outside_the_given_sources() -> None:
-    llm = _LLM(_reply("Jinhsi là quan tri huyện của Jinzhou [1] [7]."))
+    llm = ResponseLlm(_reply("Jinhsi là quan tri huyện của Jinzhou [1] [7]."))
 
     result = await _compose(llm, [_evidence()])
 
@@ -83,7 +72,7 @@ async def test_model_cannot_cite_a_number_outside_the_given_sources() -> None:
 
 
 async def test_model_cannot_add_citations_when_no_evidence_was_selected() -> None:
-    llm = _LLM(_reply("Câu trả lời không đáng tin [1]."))
+    llm = ResponseLlm(_reply("Câu trả lời không đáng tin [1]."))
 
     result = await _compose(llm, [])
 
@@ -92,7 +81,7 @@ async def test_model_cannot_add_citations_when_no_evidence_was_selected() -> Non
 
 
 async def test_factual_request_without_evidence_abstains_without_calling_the_model() -> None:
-    llm = _LLM({"response": "Unsupported claim."})
+    llm = ResponseLlm({"response": "Unsupported claim."})
 
     result = await _compose(llm, [])
 
@@ -101,7 +90,7 @@ async def test_factual_request_without_evidence_abstains_without_calling_the_mod
 
 
 async def test_grounded_answer_is_delivered_with_the_lore_prompt_settings() -> None:
-    llm = _LLM(_reply("Jinhsi là magistrate của Jinzhou [1]."))
+    llm = ResponseLlm(_reply("Jinhsi là magistrate của Jinzhou [1]."))
 
     result = await _compose(llm, [_evidence()])
 
@@ -114,7 +103,7 @@ async def test_grounded_answer_is_delivered_with_the_lore_prompt_settings() -> N
 async def test_unsupported_factual_claim_is_removed_before_delivery() -> None:
     reply = "Jinhsi là magistrate của Jinzhou [1]. Cô ấy sống ở Black Shores [1]."
 
-    result = await _compose(_LLM(_reply(reply)), [_evidence()])
+    result = await _compose(ResponseLlm(_reply(reply)), [_evidence()])
 
     assert "Black Shores" not in result.text
     assert "magistrate" in result.text
@@ -124,7 +113,7 @@ async def test_numeric_hallucination_is_removed_before_delivery() -> None:
     quote = "Jinhsi has 1 verified title."
 
     result = await _compose(
-        _LLM(_reply("Jinhsi có 1 danh hiệu [1]. Cô ấy có 2 danh hiệu khác [1].")),
+        ResponseLlm(_reply("Jinhsi có 1 danh hiệu [1]. Cô ấy có 2 danh hiệu khác [1].")),
         [_evidence(quote)],
     )
 

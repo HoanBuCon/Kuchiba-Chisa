@@ -21,16 +21,13 @@ from app.domain.models.community_state import CommunityTurn
 from app.domain.services.community.ambient_manager import AmbientMoodManager
 from app.domain.services.community.topic_summarizer import CommunityTopicSummarizer
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
+from app.domain.value_objects.persona_identity import PERSONA_NAME
+from app.infrastructure.cache.redis.community_keys import ambient_mood_key, topic_summary_key
 from app.infrastructure.logging.logger import get_logger
 from app.shared.utils.user_identity import normalize_user_id
 
 log = get_logger(__name__)
-BOT_NAME = "Chisa"
 FALLBACK_SPEAKER = "member"
-
-
-def ambient_key(guild_id: str) -> str:
-    return f"chisa:guild:{guild_id}:ambient_mood"
 
 
 class RedisCommunityContext:
@@ -54,10 +51,8 @@ class RedisCommunityContext:
 
     async def load(self, guild_id: str, channel_id: str) -> ChannelState:
         try:
-            stored = await self._cache.get_json(ambient_key(guild_id))
-            topic = await self._cache.get(
-                CommunityTopicSummarizer.summary_cache_key(channel_id, guild_id)
-            )
+            stored = await self._cache.get_json(ambient_mood_key(guild_id))
+            topic = await self._cache.get(topic_summary_key(guild_id, channel_id))
         except Exception as error:  # noqa: BLE001 - channel context is optional; a cache failure must not fail the turn
             log.warning("Community state unreadable", error_type=type(error).__name__)
             return ChannelState()
@@ -86,7 +81,7 @@ class RedisCommunityContext:
                 turn=CommunityTurn(
                     event_id=event_id,
                     user_message=self._line(speaker_name or FALLBACK_SPEAKER, question, False),
-                    assistant_message=self._line(BOT_NAME, answer, True),
+                    assistant_message=self._line(PERSONA_NAME, answer, True),
                     ambient_delta=dict(ambient_delta),
                 ),
             )

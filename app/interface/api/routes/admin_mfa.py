@@ -16,6 +16,7 @@ from app.application.security.admin_mfa_service import (
 )
 from app.domain.models.admin_mfa import STEP_UP_WINDOW
 from app.domain.models.rbac import Permission
+from app.interface.api.dependencies.errors import coded_error
 from app.interface.api.dependencies.security import (
     AdminMfaServiceDep,
     AdminPrincipal,
@@ -54,10 +55,6 @@ class StepUpView(BaseModel):
     step_up_seconds: int
 
 
-def _error(status_code: int, code: str) -> HTTPException:
-    return HTTPException(status_code=status_code, detail={"code": code})
-
-
 def _identity(principal: AdminPrincipal) -> tuple[UUID, UUID]:
     return UUID(principal.subject_id), admin_session_id(principal)
 
@@ -70,7 +67,7 @@ async def begin_enrollment(
     try:
         enrollment = await service.begin_enrollment(session, account_id)
     except MfaAlreadyEnrolledError as error:
-        raise _error(status.HTTP_409_CONFLICT, "mfa_already_enrolled") from error
+        raise coded_error(status.HTTP_409_CONFLICT, "mfa_already_enrolled") from error
     return EnrollmentView(secret=enrollment.secret, provisioning_uri=enrollment.provisioning_uri)
 
 
@@ -87,7 +84,7 @@ async def confirm_enrollment(
     try:
         codes = await service.confirm_enrollment(session, account_id, session_id, body.code)
     except MfaEnrollmentNotPendingError as error:
-        raise _error(status.HTTP_409_CONFLICT, "mfa_enrollment_not_pending") from error
+        raise coded_error(status.HTTP_409_CONFLICT, "mfa_enrollment_not_pending") from error
     except (InvalidMfaCodeError, MfaLockedError) as error:
         raise _rejection(error) from error
     await sessions.complete_enrollment(session, admin_session)
@@ -104,7 +101,7 @@ async def verify_code(
     try:
         await service.verify(session, account_id, session_id, body.code)
     except MfaNotEnrolledError as error:
-        raise _error(status.HTTP_409_CONFLICT, "mfa_not_enrolled") from error
+        raise coded_error(status.HTTP_409_CONFLICT, "mfa_not_enrolled") from error
     except (InvalidMfaCodeError, MfaLockedError) as error:
         raise _rejection(error) from error
     return StepUpView(step_up_seconds=int(STEP_UP_WINDOW.total_seconds()))
@@ -118,7 +115,7 @@ async def verify_recovery_code(
     try:
         await service.verify_recovery_code(session, account_id, session_id, body.code)
     except MfaNotEnrolledError as error:
-        raise _error(status.HTTP_409_CONFLICT, "mfa_not_enrolled") from error
+        raise coded_error(status.HTTP_409_CONFLICT, "mfa_not_enrolled") from error
     except (InvalidMfaCodeError, MfaLockedError) as error:
         raise _rejection(error) from error
     return StepUpView(step_up_seconds=int(STEP_UP_WINDOW.total_seconds()))
@@ -126,5 +123,5 @@ async def verify_recovery_code(
 
 def _rejection(error: Exception) -> HTTPException:
     if isinstance(error, MfaLockedError):
-        return _error(status.HTTP_429_TOO_MANY_REQUESTS, "mfa_locked")
-    return _error(status.HTTP_401_UNAUTHORIZED, "invalid_mfa_code")
+        return coded_error(status.HTTP_429_TOO_MANY_REQUESTS, "mfa_locked")
+    return coded_error(status.HTTP_401_UNAUTHORIZED, "invalid_mfa_code")
