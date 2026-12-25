@@ -55,13 +55,8 @@ export class DiscordUserRepository {
     return inserted.rows[0];
   }
 
-  async markCleared(coreUserId) {
-    await this.pool.query(
-      `UPDATE discord_users
-       SET last_cleared_at = NOW(),
-           updated_at = NOW()
-       WHERE core_user_id = $1`,
-      [coreUserId],
-    );
+  // The mapping holds the member's Discord ID and names; their next command creates a fresh one.
+  async deleteUser(coreUserId) {
+    await this.pool.query('DELETE FROM discord_users WHERE core_user_id = $1', [coreUserId]);
   }
 }

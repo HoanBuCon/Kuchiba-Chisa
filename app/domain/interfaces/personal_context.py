@@ -56,6 +56,10 @@ class IPersonalDataPurge(Protocol):
 
     async def delete_threads(self, owner: str) -> None: ...
 
+    async def forget_source_references(self, owner: str) -> None:
+        """Anonymises the person in the ingestion source registry, which keeps its rows."""
+        ...
+
 
 class ICoreMemoryStore(Protocol):
     async def get(self, owner: str) -> dict[str, Any] | None: ...

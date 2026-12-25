@@ -111,6 +111,16 @@ export class InteractionRepository {
       'DELETE FROM discord_interactions WHERE core_user_id = $1 AND id <> $2',
       [coreUserId, preserveInteractionId],
     );
+    // The preserved row is the record of this clear; it must not keep the member's names.
+    await this.pool.query(
+      `UPDATE discord_interactions
+       SET discord_user_name = NULL,
+           discord_user_global_name = NULL,
+           discord_user_tag = NULL,
+           updated_at = NOW()
+       WHERE core_user_id = $1`,
+      [coreUserId],
+    );
   }
 
   async createFromContext(context, { coreUserId, commandName, messageLength, status = 'pending', metadata = {} }) {

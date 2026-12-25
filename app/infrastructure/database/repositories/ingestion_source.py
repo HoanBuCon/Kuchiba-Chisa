@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.models.evidence import EvidenceAccess
 from app.domain.models.ingestion_source import (
+    ERASED_SUBJECT,
     IngestionSource,
     IngestionSourceAuditEvent,
     SourceAccessPolicy,
@@ -37,6 +38,19 @@ class IngestionSourceRepository:
     async def save_source(self, source: IngestionSource) -> None:
         await self._session.merge(self._from_domain(source))
         await self._session.flush()
+
+    async def forget_subject(self, subject_id: str) -> None:
+        """Overwrite one person's references; the registered sources stay (SEC-DATA-002)."""
+        for column in (
+            IngestionSourceModel.owner_id,
+            IngestionSourceModel.subject_id,
+            IngestionSourceModel.approved_by,
+        ):
+            await self._session.execute(
+                update(IngestionSourceModel)
+                .where(column == subject_id)
+                .values({column: ERASED_SUBJECT})
+            )
 
     @staticmethod
     def _to_domain(model: IngestionSourceModel) -> IngestionSource:

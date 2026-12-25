@@ -32,6 +32,16 @@ export class GuildSettingsRepository {
     return res.rows.map((row) => row.chisa_channel_id);
   }
 
+  // The channel stays set up; only the reference to the erased person goes (SEC-DATA-002).
+  async forgetSetupUser(guildId, userId) {
+    await this.pool.query(
+      `UPDATE guild_settings
+       SET setup_by_user_id = NULL, updated_at = NOW()
+       WHERE discord_guild_id = $1 AND setup_by_user_id = $2`,
+      [guildId, userId],
+    );
+  }
+
   async getAllSettings() {
     const res = await this.pool.query("SELECT discord_guild_id, chisa_channel_id, COALESCE(mode, 'private') AS mode FROM guild_settings");
     return res.rows;
