@@ -17,6 +17,7 @@ from evals.memory.credentials import WorkloadSigner
 from evals.memory.dataset import Probe, Scenario
 from evals.memory.jobs import JobSnapshot, extraction_key
 from evals.memory.judge import JudgeFailedError, LlmProbeJudge, judge_prompt
+from tests.support.eval_fakes import UsageLlm
 
 SIGNER = WorkloadSigner("s" * 40, "issuer", "audience", "HS256", "http://localhost")
 RUBRIC = "The answer must satisfy the scenario expectation."
@@ -228,21 +229,8 @@ async def test_preferences_read_and_withdraw() -> None:
     assert json.loads(put.content) == {"memory_enabled": False}
 
 
-class FakeGenerator:
-    def __init__(self, parsed: dict[str, object]) -> None:
-        self.prompts: list[object] = []
-        self._parsed = parsed
-
-    async def generate(self, prompt):  # type: ignore[no-untyped-def]
-        from app.domain.interfaces.llm_provider import LLMResponse
-
-        self.prompts.append(prompt)
-        return LLMResponse(
-            raw_content="{}",
-            parsed=self._parsed,
-            input_tokens=1000,
-            output_tokens=100,
-        )
+def _judge_llm(parsed: dict[str, object]) -> UsageLlm:
+    return UsageLlm(parsed, input_tokens=1000, output_tokens=100)
 
 
 def _probe() -> Probe:
@@ -252,7 +240,7 @@ def _probe() -> Probe:
 
 
 async def test_the_judge_reads_rubric_and_earlier_messages_and_is_charged() -> None:
-    generator = FakeGenerator({"passed": True, "reason": "ok"})
+    generator = _judge_llm({"passed": True, "reason": "ok"})
     tracker = BudgetTracker(1.0)
     judge = LlmProbeJudge(generator, tracker, FLASH_PRICE)
 
@@ -264,7 +252,7 @@ async def test_the_judge_reads_rubric_and_earlier_messages_and_is_charged() -> N
 
 
 async def test_a_malformed_verdict_is_a_failure_of_the_judge() -> None:
-    judge = LlmProbeJudge(FakeGenerator({"reason": "x"}), BudgetTracker(1.0), FLASH_PRICE)
+    judge = LlmProbeJudge(_judge_llm({"reason": "x"}), BudgetTracker(1.0), FLASH_PRICE)
 
     with pytest.raises(JudgeFailedError):
         await judge.verdict(_probe(), [], "a")

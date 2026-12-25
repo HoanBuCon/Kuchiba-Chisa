@@ -6,42 +6,14 @@ from typing import Any
 
 import pytest
 
-from app.domain.interfaces.llm_provider import LLMInvalidResponseError, LLMPurpose, LLMResponse
+from app.domain.interfaces.llm_provider import LLMPurpose
 from evals.emotion import __main__ as cli
 from evals.emotion import compare, cost, engines, judge, scenarios
 from evals.emotion.scenarios import Scenario
 from evals.persona import CHARACTER_RUBRIC
+from tests.support.eval_fakes import FakeComposer, FakeRubricJudge
 
 PRO = cost.PRO_PRICE
-FRIENDLY = {"reaction": "calm_warmth", "user_stance": "loving", "intensity": 0.5, "variance": 0.3}
-
-
-class FakeComposer:
-    async def generate(self, prompt: Any) -> LLMResponse:
-        return LLMResponse(
-            raw_content="{}",
-            parsed={"response": "Dạ Senpai~", "sentiment": FRIENDLY},
-            input_tokens=5000,
-            output_tokens=200,
-        )
-
-
-class FakeJudge:
-    """Marks every item true, except the ids in `fail`; counts the calls it gets."""
-
-    def __init__(self, fail: tuple[str, ...] = (), broken: bool = False) -> None:
-        self.fail = fail
-        self.broken = broken
-        self.prompts: list[Any] = []
-
-    async def generate(self, prompt: Any) -> LLMResponse:
-        self.prompts.append(prompt)
-        if self.broken:
-            raise LLMInvalidResponseError("no json")
-        names = [n for n in prompt.response_schema["required"] if n != "reason"]
-        verdict: dict[str, Any] = {name: name not in self.fail for name in names}
-        verdict["reason"] = "ok"
-        return LLMResponse(raw_content="{}", parsed=verdict, input_tokens=2500, output_tokens=150)
 
 
 def _scenario(scenario_id: str) -> Scenario:
@@ -100,7 +72,7 @@ def test_in_a_guild_room_the_judge_sees_only_that_speakers_lines() -> None:
 
 def test_judging_scores_the_rubric_and_reports_the_named_behaviors() -> None:
     scenario, records = _played("return-t5-30d", repeats=2)
-    generator = FakeJudge(fail=("no_guilt_trip",))
+    generator = FakeRubricJudge(fail=("no_guilt_trip",))
 
     verdicts, play_verdicts, halted = asyncio.run(
         judge.run_judge(generator, [scenario], records, PRO, cost.BudgetTracker(25.0))
@@ -123,7 +95,9 @@ def test_a_failed_judgement_is_counted_apart_and_does_not_shrink_the_sample() ->
     scenario, records = _played("week-avg-01")
 
     verdicts, _, _ = asyncio.run(
-        judge.run_judge(FakeJudge(broken=True), [scenario], records, PRO, cost.BudgetTracker(25.0))
+        judge.run_judge(
+            FakeRubricJudge(broken=True), [scenario], records, PRO, cost.BudgetTracker(25.0)
+        )
     )
     scores = judge.score_verdicts(verdicts)
 
@@ -137,7 +111,7 @@ def test_the_judge_stops_at_the_spend_cap() -> None:
 
     verdicts, _, halted = asyncio.run(
         judge.run_judge(
-            FakeJudge(), [scenario], records, PRO, cost.BudgetTracker(0.002), concurrency=1
+            FakeRubricJudge(), [scenario], records, PRO, cost.BudgetTracker(0.002), concurrency=1
         )
     )
 
@@ -174,7 +148,7 @@ def test_the_reading_sample_is_a_fifth_of_every_scenario_and_repeatable() -> Non
 def test_the_reading_sheet_shows_user_line_reply_and_judge_side_by_side() -> None:
     scenario, records = _played("return-t5-30d")
     verdicts, _, _ = asyncio.run(
-        judge.run_judge(FakeJudge(), [scenario], records, PRO, cost.BudgetTracker(25.0))
+        judge.run_judge(FakeRubricJudge(), [scenario], records, PRO, cost.BudgetTracker(25.0))
     )
 
     sheet = judge.sample_sheet([scenario], records, judge.manual_sample(verdicts))

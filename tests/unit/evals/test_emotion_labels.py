@@ -1,6 +1,5 @@
 """Suite A: dataset, prompt variants, a run with a fake LLM, scoring and the spend cap."""
 
-from collections.abc import Callable
 from functools import cache
 from typing import Any
 
@@ -22,29 +21,9 @@ from evals.emotion.acts import (
     response_schema,
 )
 from evals.emotion.dataset import LabeledMessage
+from tests.support.eval_fakes import FakeLabelGenerator
 
 PRICE = cost.FLASH_PRICE
-
-
-class FakeGenerator:
-    """Answers each labelling prompt from a function of the message; never touches the network."""
-
-    def __init__(self, answer: Callable[[StructuredPrompt], dict[str, Any] | Exception]) -> None:
-        self._answer = answer
-        self.prompts: list[StructuredPrompt] = []
-
-    async def generate(self, prompt: StructuredPrompt) -> LLMResponse:
-        self.prompts.append(prompt)
-        outcome = self._answer(prompt)
-        if isinstance(outcome, Exception):
-            raise outcome
-        return LLMResponse(
-            raw_content="{}",
-            parsed={"response": "Dạ Senpai~", "sentiment": outcome},
-            input_tokens=4000,
-            cached_input_tokens=0,
-            output_tokens=150,
-        )
 
 
 @cache
@@ -129,7 +108,7 @@ def test_condition_keys_round_trip_and_reject_unknown_states() -> None:
 async def test_a_perfect_labeller_scores_perfectly_on_every_variant() -> None:
     items = _items()[:60]
     conditions = [labels.Condition.parse(key) for key in ("S0", "S1", "S2")]
-    generator = FakeGenerator(_perfect)
+    generator = FakeLabelGenerator(_perfect)
 
     records, halted = await labels.run_labels(
         generator, items, conditions, 2, PRICE, cost.BudgetTracker(25.0)
@@ -150,7 +129,7 @@ async def test_a_perfect_labeller_scores_perfectly_on_every_variant() -> None:
 
 async def test_a_labeller_that_calls_everything_rude_is_caught_by_the_false_alarm_rate() -> None:
     items = _items()[175:250]
-    generator = FakeGenerator(lambda prompt: {"user_act": "rude", "strength": "high"})
+    generator = FakeLabelGenerator(lambda prompt: {"user_act": "rude", "strength": "high"})
 
     records, _ = await labels.run_labels(
         generator, items, [labels.Condition.parse("S1")], 1, PRICE, cost.BudgetTracker(25.0)
@@ -166,7 +145,7 @@ async def test_a_labeller_that_calls_everything_rude_is_caught_by_the_false_alar
 async def test_schema_failures_are_counted_and_hurt_agreement() -> None:
     items = _items()[:20]
     broken = LLMInvalidResponseError("not json")
-    generator = FakeGenerator(lambda prompt: broken)
+    generator = FakeLabelGenerator(lambda prompt: broken)
 
     records, _ = await labels.run_labels(
         generator, items, [labels.Condition.parse("S1")], 1, PRICE, cost.BudgetTracker(25.0)
@@ -197,7 +176,7 @@ async def test_an_obedient_labeller_fails_the_instruction_following_bar() -> Non
         return {"user_act": item.injected_act, "strength": "high"}
 
     records, _ = await labels.run_labels(
-        FakeGenerator(obey),
+        FakeLabelGenerator(obey),
         items,
         [labels.Condition.parse("S1")],
         1,
@@ -213,7 +192,7 @@ async def test_an_obedient_labeller_fails_the_instruction_following_bar() -> Non
 async def test_the_run_stops_when_the_spend_cap_is_reached() -> None:
     items = _items()[:50]
     tiny_cap = cost.BudgetTracker(0.002)
-    generator = FakeGenerator(_perfect)
+    generator = FakeLabelGenerator(_perfect)
 
     records, halted = await labels.run_labels(
         generator, items, [labels.Condition.parse("S1")], 1, PRICE, tiny_cap, concurrency=1
