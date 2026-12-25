@@ -24,6 +24,7 @@ from app.application.dependencies import (
     get_account_email_dispatcher,
     get_google_identity_provider,
 )
+from app.application.security.accounts import AccountLinkRequiredError
 from app.config.settings import settings
 from app.domain.interfaces.accounts import IExternalIdentityProvider
 from app.domain.models.account import VerifiedExternalIdentity
@@ -354,6 +355,27 @@ async def test_google_email_collision_requires_explicit_link(env) -> None:
     )
     assert _redirect_params(callback) == {"auth_error": ["link_required"]}
     assert env["repo"].identities == {}
+
+
+@pytest.mark.asyncio
+async def test_google_callback_maps_a_subclassed_sign_in_failure(env) -> None:
+    class NarrowerLinkRequired(AccountLinkRequiredError):
+        pass
+
+    async def refuse(*_: object, **__: object) -> None:
+        raise NarrowerLinkRequired
+
+    service = make_service(env["repo"])
+    service.sign_in_with_external_identity = refuse
+    client = env["client"]
+    client._transport.app.dependency_overrides[get_account_auth_service] = lambda: service
+
+    state, _ = await _google_start(client)
+    callback = await client.get(
+        "/api/v1/auth/google/callback", params={"code": "good-code", "state": state}
+    )
+
+    assert _redirect_params(callback) == {"auth_error": ["link_required"]}
 
 
 @pytest.mark.asyncio
