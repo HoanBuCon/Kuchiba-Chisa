@@ -98,7 +98,7 @@ async def test_purge_removes_threads_turns_and_core_memory(store) -> None:
 
     async with AsyncSessionFactory() as session:
         purge = SqlAlchemyPersonalDataPurge(session)
-        await purge.delete_threads(owner)
+        assert await purge.delete_threads(owner) == [thread.id]
         await purge.delete_core_memory(owner)
         await session.commit()
 

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.interfaces.agent_runtime import IAgentCheckpointStore
 from app.domain.interfaces.cache_provider import ICacheProvider
 from app.domain.interfaces.image_storage import IImageStorageProvider
 from app.domain.interfaces.personal_context import IPersonalDataPurge
@@ -19,6 +21,7 @@ from app.domain.interfaces.repositories import (
 )
 from app.domain.interfaces.uow import IUnitOfWork
 from app.domain.interfaces.vector_store import IVectorStore
+from app.domain.models.privacy import USER_MEMORY_COLLECTIONS
 from app.shared.logging import get_logger
 from app.shared.utils.user_identity import normalize_user_id, normalize_user_id_str
 
@@ -37,6 +40,7 @@ class ClearUserMemoryUseCase:
         cache_provider: ICacheProvider | None = None,
         image_storage: IImageStorageProvider | None = None,
         personal_data_factory: Callable[[AsyncSession], IPersonalDataPurge] | None = None,
+        checkpoint_store: IAgentCheckpointStore | None = None,
     ) -> None:
         self.uow_factory = uow_factory
         self.user_repo_factory = user_repo_factory
@@ -47,6 +51,7 @@ class ClearUserMemoryUseCase:
         self.cache_provider = cache_provider
         self.image_storage = image_storage
         self.personal_data_factory = personal_data_factory
+        self.checkpoint_store = checkpoint_store
 
     async def execute(self, session: AsyncSession, user_id: str) -> dict[str, Any]:
         user_uuid = normalize_user_id(user_id)
@@ -70,7 +75,7 @@ class ClearUserMemoryUseCase:
             results["redis"] = "acknowledged"
 
             current_store = "qdrant"
-            for collection in ("memories", "image_memories"):
+            for collection in USER_MEMORY_COLLECTIONS:
                 await self.vector_store.delete_by_user(collection, canonical_user_id)
             results["qdrant"] = "acknowledged"
 
@@ -87,11 +92,14 @@ class ClearUserMemoryUseCase:
             async with self.uow_factory(session):
                 if self.personal_data_factory is not None:
                     personal_data = self.personal_data_factory(session)
-                    await personal_data.delete_threads(canonical_user_id)
+                    thread_ids = await personal_data.delete_threads(canonical_user_id)
+                    # Before the commit: a failed discard rolls back, so a retry still has the ids.
+                    current_store = "redis"
+                    await self._discard_checkpoints(thread_ids)
+                    current_store = "postgres"
                     await personal_data.delete_core_memory(canonical_user_id)
                     await personal_data.delete_facts(canonical_user_id)
                     await personal_data.delete_memory_texts(canonical_user_id)
-                    await personal_data.forget_source_references(canonical_user_id)
                 await self.conv_repo_factory(session).delete_all_for_user(user_uuid)
                 await self.emotion_repo_factory(session).delete_all_for_user(user_uuid)
                 await self.user_repo_factory(session).delete_all_for_user(user_uuid)
@@ -114,3 +122,9 @@ class ClearUserMemoryUseCase:
 
         await erasure_repo.finish(job.id, status="COMPLETED", store_results=results)
         return {"job_id": str(job.id), "status": "completed", "stores": results}
+
+    async def _discard_checkpoints(self, thread_ids: Sequence[UUID]) -> None:
+        if self.checkpoint_store is None:
+            return
+        for thread_id in thread_ids:
+            await self.checkpoint_store.discard(thread_id)

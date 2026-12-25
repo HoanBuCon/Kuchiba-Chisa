@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
@@ -81,6 +82,11 @@ class SqlAlchemyPersonalDataPurge:
     async def forget_source_references(self, owner: str) -> None:
         await IngestionSourceRepository(self._session).forget_subject(owner)
 
-    async def delete_threads(self, owner: str) -> None:
+    async def delete_threads(self, owner: str) -> list[UUID]:
         """Turns and their citations go with the thread, by the cascade."""
-        await self._session.execute(delete(ThreadModel).where(ThreadModel.owner_principal == owner))
+        deleted = await self._session.execute(
+            delete(ThreadModel)
+            .where(ThreadModel.owner_principal == owner)
+            .returning(ThreadModel.id)
+        )
+        return list(deleted.scalars())

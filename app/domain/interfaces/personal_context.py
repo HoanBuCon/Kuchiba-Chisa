@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+from uuid import UUID
 
 from app.domain.entities.emotion import EmotionState
 
@@ -54,7 +55,9 @@ class IPersonalDataPurge(Protocol):
         """Postgres holds memory text (MEM-011), so withdrawal must reach it, not only Qdrant."""
         ...
 
-    async def delete_threads(self, owner: str) -> None: ...
+    async def delete_threads(self, owner: str) -> list[UUID]:
+        """Returns the deleted thread ids, so state kept outside Postgres can follow."""
+        ...
 
     async def forget_source_references(self, owner: str) -> None:
         """Anonymises the person in the ingestion source registry, which keeps its rows."""

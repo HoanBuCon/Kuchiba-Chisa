@@ -39,3 +39,7 @@ class MemoryPrivacyPolicy:
             return None
         current = now or datetime.now(UTC)
         return int((current + timedelta(days=self.retention_days)).timestamp())
+
+
+# Vector collections filed per person: /clear and memory withdrawal erase the same set (MEM-008).
+USER_MEMORY_COLLECTIONS = ("memories", "image_memories", "guild_memories")

@@ -527,6 +527,7 @@ class AppContainer:
     @cached_property
     def clear_user_memory_use_case(self):
         from app.application.usecases.clear_user_memory import ClearUserMemoryUseCase
+        from app.infrastructure.cache.redis.agent_checkpoint_store import RedisAgentCheckpointStore
         from app.infrastructure.cache.redis.redis_service import redis_service
         from app.infrastructure.database.repositories.conversation_repository import (
             SqlAlchemyConversationRepository,
@@ -553,6 +554,7 @@ class AppContainer:
             cache_provider=redis_service,
             image_storage=get_image_storage_provider(),
             personal_data_factory=_personal_data_purge,
+            checkpoint_store=RedisAgentCheckpointStore(redis_service),
         )
 
     @cached_property
@@ -930,9 +932,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
     from app.infrastructure.database.repositories.channel_mode_store import (
         PostgresChannelModeCeilings,
     )
-    from app.infrastructure.database.repositories.core_memory_store import (
-        PostgresCoreMemoryStore,
-    )
+    from app.infrastructure.database.repositories.core_memory_store import PostgresCoreMemoryStore
     from app.infrastructure.database.repositories.knowledge_store import PostgresKnowledgeStore
     from app.infrastructure.database.repositories.thread_store import PostgresThreadStore
     from app.infrastructure.database.repositories.thread_summary_store import (

@@ -5,11 +5,12 @@ from __future__ import annotations
 import hashlib
 import uuid
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from app.application.usecases.clear_user_memory import ClearUserMemoryUseCase
+from app.infrastructure.database.repositories.core_memory_store import SqlAlchemyPersonalDataPurge
 from app.shared.utils.user_identity import normalize_user_id, normalize_user_id_str
 
 
@@ -26,6 +27,7 @@ def _use_case(
     image_ids: list[str],
     vector_store: SimpleNamespace | None = None,
     image_storage: SimpleNamespace | None = None,
+    thread_ids: list[uuid.UUID] | None = None,
 ) -> tuple[ClearUserMemoryUseCase, SimpleNamespace]:
     conversation_repo = SimpleNamespace(
         get_image_ids_for_user=AsyncMock(return_value=image_ids),
@@ -46,8 +48,9 @@ def _use_case(
         vector_store=vector_store
         or SimpleNamespace(delete_by_user=AsyncMock()),
         image_storage=image_storage,
+        checkpoints=SimpleNamespace(discard=AsyncMock(return_value=True)),
         personal_data=SimpleNamespace(
-            delete_threads=AsyncMock(),
+            delete_threads=AsyncMock(return_value=thread_ids or []),
             forget_source_references=AsyncMock(),
             delete_core_memory=AsyncMock(),
             delete_facts=AsyncMock(),
@@ -64,6 +67,7 @@ def _use_case(
         cache_provider=dependencies.cache,
         image_storage=dependencies.image_storage,
         personal_data_factory=lambda session: dependencies.personal_data,
+        checkpoint_store=dependencies.checkpoints,
     )
     return use_case, dependencies
 
@@ -102,6 +106,10 @@ async def test_user_erasure_acknowledges_every_user_scoped_store() -> None:
     )
     assert dependencies.vector_store.delete_by_user.await_args_list[1].args == (
         "image_memories",
+        canonical_user_id,
+    )
+    assert dependencies.vector_store.delete_by_user.await_args_list[2].args == (
+        "guild_memories",
         canonical_user_id,
     )
     assert image_storage.delete_image.await_args_list[0].args == ("image-b",)
@@ -153,7 +161,48 @@ async def test_user_erasure_reaches_v2_threads_and_core_memory() -> None:
     canonical = normalize_user_id_str(user_id)
     assert result["status"] == "completed"
     dependencies.personal_data.delete_threads.assert_awaited_once_with(canonical)
-    dependencies.personal_data.forget_source_references.assert_awaited_once_with(canonical)
+    # Source references are account data: only account deletion may forget them.
+    dependencies.personal_data.forget_source_references.assert_not_awaited()
     dependencies.personal_data.delete_core_memory.assert_awaited_once_with(canonical)
     dependencies.personal_data.delete_facts.assert_awaited_once_with(canonical)
     dependencies.personal_data.delete_memory_texts.assert_awaited_once_with(canonical)
+
+
+@pytest.mark.asyncio
+async def test_user_erasure_discards_the_checkpoint_of_every_erased_thread() -> None:
+    thread_ids = [uuid.uuid4(), uuid.uuid4()]
+    use_case, dependencies = _use_case(image_ids=[], thread_ids=thread_ids)
+
+    result = await use_case.execute(SimpleNamespace(), "web:subject-a")
+
+    assert result["status"] == "completed"
+    assert [call.args for call in dependencies.checkpoints.discard.await_args_list] == [
+        (thread_id,) for thread_id in thread_ids
+    ]
+
+
+@pytest.mark.asyncio
+async def test_user_erasure_keeps_postgres_when_a_checkpoint_cannot_be_discarded() -> None:
+    use_case, dependencies = _use_case(image_ids=[], thread_ids=[uuid.uuid4()])
+    dependencies.checkpoints.discard.side_effect = RuntimeError("offline")
+
+    result = await use_case.execute(SimpleNamespace(), "web:subject-a")
+
+    # The thread ids are the only handle on the checkpoints, so a retry must still find them.
+    assert result["status"] == "retry_required"
+    assert result["stores"]["failed_store"] == "redis"
+    assert "postgres" not in result["stores"]
+    dependencies.conversation_repo.delete_all_for_user.assert_not_awaited()
+    dependencies.user_repo.delete_all_for_user.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_thread_purge_returns_the_ids_it_deleted() -> None:
+    thread_ids = [uuid.uuid4()]
+    deleted = MagicMock()
+    deleted.scalars.return_value = iter(thread_ids)
+    session = AsyncMock()
+    session.execute.return_value = deleted
+
+    assert await SqlAlchemyPersonalDataPurge(session).delete_threads("web:subject-a") == thread_ids
+    assert "RETURNING" in str(session.execute.await_args.args[0])

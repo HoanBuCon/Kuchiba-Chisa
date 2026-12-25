@@ -654,6 +654,45 @@ def test_web_callers_use_the_memory_routes_instead(client, monkeypatch) -> None:
     assert store.executed == []
 
 
+MEMBER = replace(PRINCIPAL, authentication="account")
+
+
+def test_web_member_clear_erases_their_own_memory(client, monkeypatch) -> None:
+    store = MemoryStore([memory_subject(MEMBER), memory_subject(_bot())])
+    _clear_client(client, monkeypatch, store, MEMBER)
+
+    response = client.delete("/api/v2/me/memory")
+
+    assert response.status_code == 204
+    assert store.executed == [memory_subject(MEMBER)]
+    assert set(store.memory) == {memory_subject(_bot())}
+
+
+def test_web_member_pending_erasure_is_reported_as_202(client, monkeypatch) -> None:
+    store = MemoryStore([], status="retry_required")
+    _clear_client(client, monkeypatch, store, MEMBER)
+
+    response = client.delete("/api/v2/me/memory")
+
+    assert (response.status_code, response.json()) == (202, {"status": "pending_retry"})
+
+
+def test_guests_cannot_clear_memory_on_the_web_route(client, monkeypatch) -> None:
+    store = MemoryStore([])
+    _clear_client(client, monkeypatch, store, PRINCIPAL)
+
+    assert client.delete("/api/v2/me/memory").status_code == 403
+    assert store.executed == []
+
+
+def test_discord_uses_the_channel_route_instead(client, monkeypatch) -> None:
+    store = MemoryStore([])
+    _clear_client(client, monkeypatch, store, _bot())
+
+    assert client.delete("/api/v2/me/memory").status_code == 404
+    assert store.executed == []
+
+
 def test_reply_reference_reaches_the_turn_request(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
     seen = []

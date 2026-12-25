@@ -12,7 +12,7 @@ from app.domain.interfaces.privacy import IPrivacyPreferenceRepository
 from app.domain.interfaces.repositories import IConversationRepository, IUserRepository
 from app.domain.interfaces.session import IDbSession
 from app.domain.interfaces.vector_store import IVectorStore
-from app.domain.models.privacy import MemoryPrivacyPolicy
+from app.domain.models.privacy import USER_MEMORY_COLLECTIONS, MemoryPrivacyPolicy
 from app.domain.services.memory_policy_resolution import resolve_memory_policy
 
 
@@ -73,7 +73,7 @@ class MemoryPolicyService:
         if not policy.allows_long_term_memory:
             # Revocation is fail-closed: do not report a successful withdrawal
             # before the active derived memory has actually been removed.
-            for collection in ("memories", "image_memories", "guild_memories"):
+            for collection in USER_MEMORY_COLLECTIONS:
                 await self._vector_store.delete_by_user(collection, str(user_id))
             image_ids = await self._conversation_repo_factory(session).get_image_ids_for_user(user_id)
             for image_id in image_ids:
