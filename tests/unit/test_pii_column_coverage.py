@@ -128,13 +128,13 @@ def _core_cleared_columns(statements: list[Delete | Update]) -> set[str]:
     }
 
 
-def _adapter_cleared_columns(source: Path) -> set[str]:
-    """Columns the adapter nulls in an UPDATE that selects the person's own rows."""
+def _adapter_cleared_columns(source: Path, selector: str = "core_user_id") -> set[str]:
+    """Columns the adapter nulls in an UPDATE that selects rows by them or by ``selector``."""
     cleared: set[str] = set()
     updates = r"UPDATE (\w+)\s+SET ([^`']*?)\s+WHERE ([^`']*)"
     for table, assignments, condition in re.findall(updates, source.read_text("utf-8")):
         columns = set(re.findall(r"(\w+) = NULL", assignments))
-        if any(re.search(rf"\b{column}\b", condition) for column in columns | {"core_user_id"}):
+        if any(re.search(rf"\b{column}\b", condition) for column in columns | {selector}):
             cleared |= {f"{table}.{column}" for column in columns}
     return cleared
 
@@ -203,6 +203,8 @@ def test_guild_erasure_removes_the_adapter_tables() -> None:
     removed = _adapter_tables(ADAPTER_GUILD_ERASURE, "discord_guild_id")
     removed |= _adapter_tables(ADAPTER_GUILD_ERASURE, "core_user_id")
     assert {"discord_interactions", "discord_users"} <= removed
+    cleared = _adapter_cleared_columns(ADAPTER_GUILD_ERASURE, "discord_guild_id")
+    assert "guild_settings.setup_by_user_id" in cleared
 
 
 @pytest.mark.xfail(
