@@ -70,6 +70,7 @@ async def test_alembic_head_contains_discord_schema(isolated_postgres: None) -> 
         "idx_discord_users_uid_gid",
         "idx_guild_settings_channel_unique",
         "idx_discord_interactions_created_at",
+        "idx_discord_interactions_guild_id",
     } <= indexes
 
 
