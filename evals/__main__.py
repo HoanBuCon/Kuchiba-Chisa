@@ -10,6 +10,7 @@ from pathlib import Path
 
 import httpx
 
+from evals import paid
 from evals.agentic.cli import add_parser as add_agentic_parser
 from evals.agentic.cli import run_command as run_agentic_command
 from evals.dataset import Category, GoldenCase, GoldenSet, Split, load_golden_set
@@ -55,6 +56,7 @@ def _parser() -> argparse.ArgumentParser:
         help="only cases that predate golden v2.7, to stay comparable with golden v2.6 runs",
     )
     run.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    paid.add_cap_arguments(run)
     add_agentic_parser(commands)
     memory_cli.register(commands)
     entity_link_cli.register(commands)
@@ -95,6 +97,8 @@ async def _run(golden: GoldenSet, args: argparse.Namespace) -> int:
     if not cases:
         print("No case matches the filters", file=sys.stderr)
         return EXIT_NO_CASE
+    if (code := paid.check_run_cap(cases, args)) is not None:
+        return code
     # Imported here: app settings need the runtime env, which `validate` must not require.
     from app.config.settings import settings
     from evals.reranker_preflight import RerankerBillingError, preflight_reranker

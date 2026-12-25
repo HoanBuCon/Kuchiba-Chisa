@@ -27,6 +27,8 @@ from evals.agentic.runner import AgenticReport, JudgeResults, load_baseline, run
 from evals.agentic.usage import MeteredTarget, PostgresUsageSource
 from evals.cost import BudgetExceededError
 from evals.dataset import Category, GoldenCase, GoldenSet, Split
+from evals.gates import exit_code_for
+from evals.reporting import verdict
 from evals.scoring import CaseResult
 from evals.targets import EvalTarget, HttpChatV2Target
 
@@ -43,7 +45,6 @@ EXIT_USAGE = 2
 EXIT_OVER_CAP = 3
 EXIT_NO_COST_SOURCE = 4
 EXIT_RERANKER_BILLING = 5
-EXIT_GATE_FAILED = 6
 COST_SOURCE_DB = "db"
 COST_SOURCE_NONE = "none"
 
@@ -112,11 +113,11 @@ def _judge_with(cases: Sequence[GoldenCase], gateway: Generator) -> JudgeResults
 def _print_verdicts(report: AgenticReport) -> None:
     for gate in report.gates:
         if gate.requirement:
-            verdict = {None: "n/a", True: "pass", False: "FAIL"}[gate.passed]
             bound = "<=" if gate.ceiling else ">="
             _say(
                 f"{gate.requirement}: {gate.metric} {gate.value} "
-                f"(need {bound} {gate.floor:g}, n={gate.n_scored}/{gate.n_expected}): {verdict}"
+                f"(need {bound} {gate.floor:g}, n={gate.n_scored}/{gate.n_expected}): "
+                f"{verdict(gate, advisory='advisory')}"
             )
 
 
@@ -127,8 +128,7 @@ def _finish(report: AgenticReport, args: argparse.Namespace) -> int:
     _print_verdicts(report)
     _say(f"Spent {report.spent_usd:.5f} of {report.max_usd:.2f} USD")
     _say(f"Report: {markdown_path} ({json_path.name})")
-    blocked = any(gate.blocking and gate.passed is False for gate in report.gates)
-    return EXIT_GATE_FAILED if blocked else 0
+    return exit_code_for(report.gates)
 
 
 async def _run_dry(
