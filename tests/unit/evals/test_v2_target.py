@@ -139,7 +139,7 @@ async def test_turn_requests_carry_the_token_and_fields_in_order() -> None:
         requests.append(request)
         started = {"thread_id": "th", "mode_effective": "agentic"}
         events = [("turn.started", started), ("turn.completed", {"status": "answered"})]
-        return httpx.Response(200, text=_sse(*events))
+        return httpx.Response(200, text=sse_body(*events))
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://test")
     async with client:
