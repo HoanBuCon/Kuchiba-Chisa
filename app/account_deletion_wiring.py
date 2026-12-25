@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 from functools import lru_cache
+from pathlib import Path
 from typing import cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dependencies import container
 from app.application.usecases.erase_account import EraseAccountUseCase
+from app.application.usecases.export_personal_data import ExportFiles
 from app.application.usecases.request_account_deletion import RequestAccountDeletionUseCase
 from app.config.settings import settings
 from app.infrastructure.cache.redis.authz_snapshot_cache import RedisAuthzSnapshotCache
@@ -32,6 +34,7 @@ def get_erase_account_use_case() -> EraseAccountUseCase:
         account_erasure_factory=SqlAlchemyAccountErasure,
         erasure_repo_factory=ErasureJobRepository,
         vector_store=qdrant_service,
+        export_files=ExportFiles(Path(settings.DATA_EXPORT_DIR)),
     )
 
 

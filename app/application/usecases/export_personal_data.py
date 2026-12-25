@@ -67,6 +67,12 @@ class ExportFiles:
         path = self.path(export_id)
         return path.stat().st_size if path.is_file() else None
 
+    def remove(self, export_id: uuid.UUID) -> None:
+        """Deletes the archive and any half-written one; already gone is fine."""
+        target = self.path(export_id)
+        for path in (target, target.with_name(f"{target.name}.tmp")):
+            path.unlink(missing_ok=True)
+
     def purge(self, older_than: datetime, limit: int) -> int:
         """Removes up to `limit` files, partial ones included, last written before the cutoff."""
         cutoff = older_than.timestamp()
