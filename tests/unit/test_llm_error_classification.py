@@ -42,8 +42,11 @@ def _assert_classified(error: LLMError, expected: Expected) -> None:
     assert (error.code, error.retryable, classify_llm_failure(error)) == expected
 
 
-def _gemini(status: int, message: str = "failed") -> genai_errors.APIError:
-    return genai_errors.APIError(status, {"error": {"code": status, "message": message}})
+def _gemini(
+    status: int, message: str = "failed", reason: str | None = None
+) -> genai_errors.APIError:
+    body = {"code": status, "message": message, "status": reason}
+    return genai_errors.APIError(status, {"error": body})
 
 
 @pytest.mark.parametrize(
@@ -51,7 +54,9 @@ def _gemini(status: int, message: str = "failed") -> genai_errors.APIError:
     [
         (_gemini(402), BILLING),
         (_gemini(429), RATE),
-        (_gemini(403, "quota exceeded"), RATE),
+        # Google also answers an exhausted quota with 403, and says so in the status field.
+        (_gemini(403, reason="RESOURCE_EXHAUSTED"), RATE),
+        (_gemini(403, "quota exceeded", "PERMISSION_DENIED"), AUTH),
         (_gemini(401), AUTH),
         (_gemini(403), AUTH),
         (_gemini(400, "API key not valid"), AUTH),
@@ -60,16 +65,17 @@ def _gemini(status: int, message: str = "failed") -> genai_errors.APIError:
         (_gemini(400), TRANSPORT),
         (_gemini(413), TRANSPORT),
         (_gemini(500), UNAVAILABLE),
-        (_gemini(501), TRANSPORT),
         (_gemini(502), UNAVAILABLE),
         (_gemini(503), UNAVAILABLE),
         (_gemini(504), UNAVAILABLE),
-        (_gemini(504, "upstream request timeout"), TIMEOUT),
-        # Body text currently outranks the status.
-        (_gemini(500, "daily quota lookup failed"), RATE),
+        (_gemini(504, "upstream request timeout"), UNAVAILABLE),
+        (_gemini(500, "daily quota lookup failed"), UNAVAILABLE),
+        (_gemini(501), UNAVAILABLE),
+        (_gemini(401, "request timeout"), AUTH),
+        (_gemini(429, "token limit"), RATE),
         (TimeoutError("timeout"), TIMEOUT),
-        # The message says "timed out", which the adapter has never matched.
-        (httpx.ReadTimeout("timed out"), TRANSPORT),
+        (httpx.ReadTimeout("timed out"), TIMEOUT),
+        (TimeoutError(), TIMEOUT),
         (RuntimeError("rate_limit"), RATE),
         (RuntimeError("429"), RATE),
         (RuntimeError("quota"), RATE),
@@ -110,13 +116,14 @@ def _groq(status: int, code: str = "failed", message: str = "failed") -> groq.AP
         # Groq reports a tokens-per-minute overrun as 413 with a rate-limit code.
         (_groq(413, "rate_limit_exceeded"), RATE),
         (_groq(500), UNAVAILABLE),
-        (_groq(501), TRANSPORT),
+        (_groq(501), UNAVAILABLE),
         (_groq(502), UNAVAILABLE),
         (_groq(503), UNAVAILABLE),
         (_groq(504), UNAVAILABLE),
-        (_groq(504, message="gateway timeout"), TIMEOUT),
-        # "Request timed out." has never matched the adapter's timeout check.
-        (groq.APITimeoutError(request=_REQUEST), TRANSPORT),
+        (_groq(504, message="gateway timeout"), UNAVAILABLE),
+        (_groq(503, message="token limit"), UNAVAILABLE),
+        (groq.APITimeoutError(request=_REQUEST), TIMEOUT),
+        (httpx.ReadTimeout("timed out"), TIMEOUT),
         (groq.APIConnectionError(request=_REQUEST), TRANSPORT),
         (RuntimeError("request timeout"), TIMEOUT),
         (RuntimeError("rate_limit"), RATE),
@@ -133,14 +140,17 @@ def test_groq_failures(error: Exception, expected: Expected) -> None:
     _assert_classified(_translate_groq_error(error), expected)
 
 
-@pytest.mark.parametrize("status", [401, 403, 429, 503])
-def test_groq_plain_text_body_failures(status: int) -> None:
-    # The SDK uses a non-JSON body as the whole message, so the status is not seen.
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(401, AUTH), (403, AUTH), (429, RATE), (503, UNAVAILABLE)],
+)
+def test_groq_plain_text_body_failures(status: int, expected: Expected) -> None:
+    # The SDK uses a non-JSON body as the whole message, so only the field carries the status.
     error = groq.APIStatusError(
         "upstream failed", response=httpx.Response(status, request=_REQUEST), body=None
     )
 
-    _assert_classified(_translate_groq_error(error), TRANSPORT)
+    _assert_classified(_translate_groq_error(error), expected)
 
 
 def _prompt() -> StructuredPrompt:
@@ -167,7 +177,7 @@ async def _deepseek_error(handler: httpx.MockTransport, *, streaming: bool) -> L
         (402, BILLING, BILLING),
         (403, AUTH, AUTH),
         (404, REJECTED, REJECTED),
-        (413, TOO_LARGE, REJECTED),
+        (413, TOO_LARGE, TOO_LARGE),
         (429, RATE, RATE),
         (500, UNAVAILABLE, UNAVAILABLE),
         (501, UNAVAILABLE, UNAVAILABLE),
