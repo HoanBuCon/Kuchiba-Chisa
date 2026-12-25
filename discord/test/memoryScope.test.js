@@ -53,7 +53,8 @@ function setup(t) {
           markFailure: noop,
           clearUserInteractions: noop,
         },
-        users: { markCleared: noop },
+        guildSettings: { forgetSetupUser: noop },
+        users: { deleteUser: noop },
       },
     },
   };
