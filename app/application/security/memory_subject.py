@@ -1,5 +1,6 @@
 """The storage key personal memory is filed under for a verified principal."""
 
+from dataclasses import replace
 from uuid import UUID
 
 from app.domain.value_objects.principal import PrincipalContext
@@ -27,3 +28,8 @@ def memory_subject(principal: PrincipalContext, subject_id: str | None = None) -
 def memory_subject_uuid(principal: PrincipalContext, subject_id: str | None = None) -> UUID:
     """UUID form of the memory owner, for consent and emotion records."""
     return normalize_user_id(_memory_key(principal, subject_id or principal.subject_id))
+
+
+def guild_memory_subject_uuid(principal: PrincipalContext) -> UUID:
+    """The same member's guild-wide owner, whose consent a Private channel inherits."""
+    return memory_subject_uuid(replace(principal, memory_scope=None))

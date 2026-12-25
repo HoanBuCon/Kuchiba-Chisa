@@ -24,3 +24,15 @@ class IPrivacyPreferenceRepository(Protocol):
     ) -> MemoryPrivacyPolicy:
         """Persist a policy transition and append a non-content audit record."""
         ...
+
+    async def has_own_choice(self, user_id: uuid.UUID) -> bool:
+        """Whether this owner ever chose; a mirrored opt-out is not a choice."""
+        ...
+
+    async def set_inherited_opt_out(self, user_id: uuid.UUID) -> None:
+        """Mirror another scope's opt-out onto an owner without a choice; no audit record."""
+        ...
+
+    async def clear_inherited_choice(self, user_id: uuid.UUID) -> None:
+        """Drop a mirrored opt-out; call only for an owner without a choice."""
+        ...

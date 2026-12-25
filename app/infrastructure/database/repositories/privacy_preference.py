@@ -5,7 +5,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.interfaces.privacy import IPrivacyPreferenceRepository
@@ -62,4 +63,26 @@ class SqlAlchemyPrivacyPreferenceRepository(IPrivacyPreferenceRepository):
             long_term_memory_enabled=enabled,
             retention_days=retention_days,
             consented_at=row.consented_at,
+        )
+
+    async def has_own_choice(self, user_id: uuid.UUID) -> bool:
+        # Only `set_memory_policy` writes audit records, so one proves the member chose here.
+        chosen_at = await self._session.scalar(
+            select(PrivacyPolicyAuditModel.occurred_at)
+            .where(PrivacyPolicyAuditModel.user_id == user_id)
+            .limit(1)
+        )
+        return chosen_at is not None
+
+    async def set_inherited_opt_out(self, user_id: uuid.UUID) -> None:
+        opted_out = {"long_term_memory_enabled": False, "retention_days": None}
+        await self._session.execute(
+            insert(UserPrivacyPreferenceModel)
+            .values(user_id=user_id, **opted_out)
+            .on_conflict_do_update(index_elements=["user_id"], set_=opted_out)
+        )
+
+    async def clear_inherited_choice(self, user_id: uuid.UUID) -> None:
+        await self._session.execute(
+            delete(UserPrivacyPreferenceModel).where(UserPrivacyPreferenceModel.user_id == user_id)
         )

@@ -35,6 +35,7 @@ from app.interface.api.dependencies.chat_admission import (
     admit_chat,
     deny_workload_account_target,
 )
+from app.interface.api.dependencies.memory_consent import inherit_memory_consent
 from app.interface.api.dependencies.security import CurrentPrincipal, require_scope
 from app.interface.api.schemas.attachments import signed_attachment_manifests
 from app.interface.api.schemas.chat import (
@@ -72,6 +73,7 @@ async def get_memory_consent(
     memory_policy_service=Depends(get_memory_policy_service),
 ) -> MemoryConsentResponse:
     """Read only the verified principal's long-term-memory preference."""
+    await inherit_memory_consent(principal, session, memory_policy_service)
     policy = await memory_policy_service.get(
         session, memory_subject_uuid(principal), is_guest=principal.is_guest
     )
@@ -92,6 +94,7 @@ async def set_memory_consent(
     """Persist explicit consent; revocation removes active long-term vector memory."""
     if request.enabled and principal.is_guest:
         raise HTTPException(status_code=403, detail="Account required")
+    await inherit_memory_consent(principal, session, memory_policy_service)
     policy = await memory_policy_service.update(
         session,
         memory_subject_uuid(principal),
@@ -175,11 +178,13 @@ async def chat_endpoint(
     admission: Admission,
     session: AsyncSession = Depends(get_db_session),
     chat_engine: ChatEngine = Depends(get_chat_engine),
+    memory_policy_service=Depends(get_memory_policy_service),
 ) -> ChatResponse:
     """
     Primary endpoint for User <-> AI interactions scoped by verified identity.
     """
     await deny_workload_account_target(admission, session, principal, principal.subject_id)
+    await inherit_memory_consent(principal, session, memory_policy_service)
     reservation = await admit_chat(admission, principal, http_request)
     username, normalized_user_id = _prepare_chat_context(principal, http_request)
     message = request.message or ""

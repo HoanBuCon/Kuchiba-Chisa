@@ -43,6 +43,23 @@ class MemoryPolicyService:
             self._privacy_repo_factory(session), user_id, is_guest=is_guest
         )
 
+    async def inherit_guild_choice(
+        self, session: IDbSession, user_id: uuid.UUID, guild_user_id: uuid.UUID
+    ) -> None:
+        """A Private scope without its own choice follows the guild's opt-out (MEM-008).
+
+        Stored as a mirror on the scoped owner, so readers that only know that owner obey it.
+        """
+        repo = self._privacy_repo_factory(session)
+        if await repo.has_own_choice(user_id):
+            return
+        guild_policy = await repo.get_memory_policy(guild_user_id)
+        if guild_policy.allows_long_term_memory:
+            await repo.clear_inherited_choice(user_id)
+            return
+        await self._user_repo_factory(session).get_or_create_user(user_id)
+        await repo.set_inherited_opt_out(user_id)
+
     async def update(
         self,
         session: IDbSession,
