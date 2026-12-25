@@ -168,7 +168,6 @@ PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 ADVANCED_DEADLINE_SECONDS = 30.0
-# How long the emotion commit waits for the separate label after the reply was streamed.
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
 UNDERSTANDING_TURNS = 2
@@ -1068,6 +1067,7 @@ class AdvancedTurnService:
             run = task.result()
         finally:
             task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         self._record_agent_metrics(run, monotonic() - started)
         asked = await self._try_interrupt(request, thread.id, run)
         if asked is not None:
