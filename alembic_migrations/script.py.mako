@@ -1,5 +1,6 @@
 """${message}
 
+Reversibility: <reversible|conditional|restore-only> - <effect of downgrade, lock impact>
 Revision ID: ${up_revision}
 Revises: ${down_revision | comma,n}
 Create Date: ${create_date}
