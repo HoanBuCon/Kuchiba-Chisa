@@ -14,6 +14,7 @@ from PIL import Image, UnidentifiedImageError
 
 from app.domain.ingestion.entity_images import ImagePolicy, ImageRecord, InspectedImage
 from app.domain.interfaces.entity_images import ImageRejectedError
+from app.infrastructure.ingestion.files import atomic_write_bytes
 from app.infrastructure.ingestion.silver.rules import CONFIG_DIR
 
 MIME_BY_FORMAT = {
@@ -104,10 +105,8 @@ class FileImageVault:
 
     def _write(self, relative: str, content: bytes) -> None:
         target = self._root / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_suffix(target.suffix + ".tmp")
-        temporary.write_bytes(content)
-        temporary.replace(target)
+        atomic_write_bytes(target, content, temporary=temporary)
 
     def has(self, record: ImageRecord) -> bool:
         return (self._root / record.original_path).is_file() and (

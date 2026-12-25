@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gzip
 import json
-import os
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -17,6 +16,7 @@ from app.domain.ingestion.documents import (
     GlossaryEntry,
     TurnKind,
 )
+from app.infrastructure.ingestion.files import atomic_write_bytes
 
 SCHEMA_VERSION = 1
 
@@ -73,11 +73,8 @@ class FileSilverStore:
         target = self._root / path
         if target.exists():
             return path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = target.with_suffix(".tmp")
         payload = json.dumps(document_to_dict(document), ensure_ascii=False).encode("utf-8")
-        temporary.write_bytes(gzip.compress(payload))
-        os.replace(temporary, target)
+        atomic_write_bytes(target, gzip.compress(payload))
         return path
 
     def load(self, path: str) -> CanonicalDocument:
