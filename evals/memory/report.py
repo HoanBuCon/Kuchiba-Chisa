@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from evals.gates import GateResult
 from evals.memory.scoring import GroupStats, MemorySummary, ProbeRecord
+from evals.reporting import cell, floor_gate_row, write_report_pair
 
 EVALUATOR_VERSION = "evals-memory-1.0.0"
 
@@ -28,22 +28,12 @@ class MemoryReport:
     evaluator_version: str = EVALUATOR_VERSION
 
 
-def _cell(value: float | None) -> str:
-    return "n/a" if value is None else f"{value:.2f}"
-
-
 def _row(name: str, stats: GroupStats) -> str:
     low, high = stats.ci95
     return (
         f"| {name} | {stats.n} | {stats.passed} | {stats.failed} | {stats.inconclusive} "
-        f"| {stats.errors} | {stats.skipped} | {_cell(stats.rate)} | {low:.2f}-{high:.2f} |"
+        f"| {stats.errors} | {stats.skipped} | {cell(stats.rate)} | {low:.2f}-{high:.2f} |"
     )
-
-
-def _gate_row(gate: GateResult) -> str:
-    verdict = {None: "n/a", True: "pass", False: "FAIL"}[gate.passed]
-    scope = "blocking" if gate.blocking else f"report only (n={gate.n_scored})"
-    return f"| {gate.metric} | >= {gate.floor:.2f} | {_cell(gate.value)} | {verdict} | {scope} |"
 
 
 def render_markdown(report: MemoryReport) -> str:
@@ -64,7 +54,7 @@ def render_markdown(report: MemoryReport) -> str:
         "",
         "| Metric | Floor | Value | Verdict | Scope |",
         "|---|---|---|---|---|",
-        *[_gate_row(gate) for gate in report.gates],
+        *[floor_gate_row(gate, cell(gate.value)) for gate in report.gates],
         "",
         f"Unverified scenarios: {len(report.unverified_scenarios)}.",
     ]
@@ -74,8 +64,4 @@ def render_markdown(report: MemoryReport) -> str:
 
 
 def write_report(report: MemoryReport, directory: Path, stem: str) -> tuple[Path, Path]:
-    directory.mkdir(parents=True, exist_ok=True)
-    json_path, markdown_path = directory / f"{stem}.json", directory / f"{stem}.md"
-    json_path.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
-    markdown_path.write_text(render_markdown(report), encoding="utf-8")
-    return json_path, markdown_path
+    return write_report_pair(report, render_markdown(report), directory, stem)

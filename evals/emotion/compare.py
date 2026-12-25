@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from evals.reporting import cell, table_row
+
 _SKIPPED_KEYS = {"confusion", "failed_checks", "meets"}
 
 
@@ -22,10 +24,6 @@ def flatten(metrics: Mapping[str, Any], prefix: str = "") -> dict[str, float]:
     return flat
 
 
-def _cell(value: float | None) -> str:
-    return "-" if value is None else f"{value:.3f}"
-
-
 def compare_sheet(before: Mapping[str, Any], after: Mapping[str, Any]) -> str:
     if before.get("kind") != after.get("kind"):
         raise ValueError("the two runs are not the same kind of suite")
@@ -39,5 +37,6 @@ def compare_sheet(before: Mapping[str, Any], after: Mapping[str, Any]) -> str:
     for name in sorted(old.keys() | new.keys()):
         left, right = old.get(name), new.get(name)
         delta = None if left is None or right is None else right - left
-        lines.append(f"| {name} | {_cell(left)} | {_cell(right)} | {_cell(delta)} |")
+        values = [cell(value, ".3f", missing="-") for value in (left, right, delta)]
+        lines.append(table_row([name, *values]))
     return "\n".join(lines) + "\n"

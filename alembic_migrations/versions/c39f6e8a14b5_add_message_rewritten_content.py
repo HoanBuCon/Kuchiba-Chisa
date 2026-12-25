@@ -1,5 +1,6 @@
 """Add the persisted rewritten query field used by message history.
 
+Reversibility: conditional - discards the stored rewritten queries.
 Revision ID: c39f6e8a14b5
 Revises: b28e5c7d02a4
 Create Date: 2026-09-01

@@ -4,6 +4,7 @@ Additive only. The ledger holds one row per cleaned page; categories let a famil
 re-classify every page without asking the wiki again (existing rows start empty and are filled by
 the next sync).
 
+Reversibility: reversible - the next sync refills the categories and the silver ledger.
 Revision ID: 9b3f6d2a8c41
 Revises: 7c2e9a4d1b30
 Create Date: 2026-11-02

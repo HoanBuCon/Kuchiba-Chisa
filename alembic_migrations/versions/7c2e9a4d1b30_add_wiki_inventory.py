@@ -2,6 +2,7 @@
 
 Additive only; the legacy ``wiki_sync_state`` table is dropped with the legacy pipeline in I5.
 
+Reversibility: conditional - discards the sync-run log; the inventory needs a new sync.
 Revision ID: 7c2e9a4d1b30
 Revises: 4d8e2b6c1f37
 Create Date: 2026-11-01

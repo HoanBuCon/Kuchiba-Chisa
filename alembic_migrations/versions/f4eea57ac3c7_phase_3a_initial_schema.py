@@ -1,5 +1,6 @@
 """phase_3a_initial_schema
 
+Reversibility: restore-only - downgrade leaves the enum types behind, so upgrade cannot run again.
 Revision ID: f4eea57ac3c7
 Revises: 
 Create Date: 2026-03-04 19:18:31.985779

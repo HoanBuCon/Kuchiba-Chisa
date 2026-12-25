@@ -2,6 +2,7 @@
 
 Existing rows start with no open sitting, so no one gets a reunion note they did not earn.
 
+Reversibility: conditional - discards open reunion sittings.
 Revision ID: d2b8f4a61e57
 Revises: c91e4b7a2d63
 Create Date: 2026-12-11

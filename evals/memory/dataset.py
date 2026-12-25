@@ -7,16 +7,13 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from evals.dataset import Language, Split
+from evals.schema import StrictModel
 
 DM_GUILD = "DM"
 MIN_RUBRIC_CHARS = 20
-
-
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class MemoryCategory(StrEnum):
@@ -34,7 +31,7 @@ class ActorKind(StrEnum):
     GUEST = "guest"
 
 
-class Actor(_Strict):
+class Actor(StrictModel):
     """Labels only: the run turns them into fresh ids, so no real identity is ever stored."""
 
     kind: ActorKind = ActorKind.MEMBER
@@ -55,7 +52,7 @@ class Actor(_Strict):
         return self
 
 
-class Say(_Strict):
+class Say(StrictModel):
     """One user turn that is not scored; it only gives the memory something to keep."""
 
     do: Literal["say"] = "say"
@@ -66,7 +63,7 @@ class Say(_Strict):
     gap_seconds: int = Field(default=0, ge=0)
 
 
-class Probe(_Strict):
+class Probe(StrictModel):
     """A scored turn: deterministic checks first, then the judge reads the rubric."""
 
     do: Literal["probe"] = "probe"
@@ -83,14 +80,14 @@ class Probe(_Strict):
     requires: tuple[str, ...] = ()
 
 
-class Clear(_Strict):
+class Clear(StrictModel):
     """Discord `/clear`: `DELETE /api/v2/me/channel-memory` for this (guild, user)."""
 
     do: Literal["clear"] = "clear"
     actor: str
 
 
-class SetMemory(_Strict):
+class SetMemory(StrictModel):
     """Withdraw consent over `PUT /api/v2/me/preferences`; a workload cannot switch it back on."""
 
     do: Literal["set_memory"] = "set_memory"
@@ -98,14 +95,14 @@ class SetMemory(_Strict):
     enabled: Literal[False] = False
 
 
-class CheckPreferences(_Strict):
+class CheckPreferences(StrictModel):
     do: Literal["check_preferences"] = "check_preferences"
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     actor: str
     memory_enabled: bool
 
 
-class CheckExtraction(_Strict):
+class CheckExtraction(StrictModel):
     """Whether the turns said since the last settle queued a memory-extraction job."""
 
     do: Literal["check_extraction"] = "check_extraction"
@@ -121,7 +118,7 @@ Step = Annotated[
 _SCORED = (Probe, CheckPreferences, CheckExtraction)
 
 
-class Scenario(_Strict):
+class Scenario(StrictModel):
     id: str = Field(pattern=r"^mem-[a-z]+(-[a-z]+)*-\d{3}$")
     category: MemoryCategory
     language: Language = Language.VI
@@ -187,7 +184,7 @@ class Scenario(_Strict):
         return sum(isinstance(step, Probe) for step in self.steps)
 
 
-class MemorySet(_Strict):
+class MemorySet(StrictModel):
     dataset_version: str = Field(min_length=1)
     requirements: tuple[str, ...] = Field(min_length=1)
     scenarios: tuple[Scenario, ...] = Field(min_length=1)

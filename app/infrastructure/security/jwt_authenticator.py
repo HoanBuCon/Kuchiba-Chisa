@@ -247,3 +247,8 @@ class JwtAuthenticator(IAccountTokenIssuer):
 
 
 jwt_authenticator = JwtAuthenticator()
+
+
+def get_token_authenticator() -> JwtAuthenticator:
+    """FastAPI dependency for verifying and issuing session tokens."""
+    return jwt_authenticator

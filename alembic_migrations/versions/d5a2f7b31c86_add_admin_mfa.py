@@ -2,6 +2,7 @@
 
 Additive only: no existing table changes.
 
+Reversibility: conditional - discards admin MFA factors, recovery codes and step-ups.
 Revision ID: d5a2f7b31c86
 Revises: d5e2b8f4a173
 Create Date: 2026-11-17

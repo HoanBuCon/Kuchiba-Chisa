@@ -2,6 +2,7 @@
 
 Additive only.
 
+Reversibility: conditional - discards all core memory.
 Revision ID: f2a9c4e7b105
 Revises: e5c1f7a93d20
 Create Date: 2026-11-04

@@ -2,6 +2,7 @@
 
 Additive only: nullable, so turns stored before this revision stay valid.
 
+Reversibility: conditional - discards recorded token usage and cost.
 Revision ID: b3e8c1f5a926
 Revises: a7d3e9b21c64
 Create Date: 2026-11-15

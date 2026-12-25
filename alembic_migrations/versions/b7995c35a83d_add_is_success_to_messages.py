@@ -1,5 +1,6 @@
 """add is_success to messages
 
+Reversibility: conditional - discards is_success; a re-upgrade marks every message successful.
 Revision ID: b7995c35a83d
 Revises: fb20eea4d022
 Create Date: 2026-06-14 00:16:50.470398

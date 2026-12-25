@@ -1,5 +1,6 @@
 """Record the retained physical collection for corpus rollback.
 
+Reversibility: conditional - discards the collection recorded for corpus rollback.
 Revision ID: d4f2c8e6a915
 Revises: c7e1a9d5b804
 Create Date: 2026-09-05

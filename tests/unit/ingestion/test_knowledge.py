@@ -14,6 +14,7 @@ from app.domain.ingestion.documents import (
 )
 from app.domain.ingestion.knowledge import (
     AliasKind,
+    build_aliases,
     build_knowledge,
     build_location_edges,
     enrich_chunks,
@@ -309,3 +310,20 @@ def test_quests_are_found_through_the_alias_and_the_place_tree() -> None:
 
     assert titles == {"Linked Quest", "Start Quest", "Named Quest"}
     assert quests_in_place(kb, "Nowhere") == []
+
+
+def test_aliases_are_ordered_by_document_then_source() -> None:
+    states = {1: _state(1, "Chisa", redirects=("R1",), aliases=("A1",)), 2: _state(2, "Jinhsi")}
+    documents = [
+        _doc(1, "Chisa", infobox={"alias": "I1\nChisa"}, other_names=(("Japanese", "R1"),)),
+        _doc(2, "Jinhsi", other_names=(("Japanese", "N2"),)),
+    ]
+
+    aliases = build_aliases(documents, states, [])
+
+    assert [(a.alias, a.kind) for a in aliases] == [
+        ("R1", AliasKind.REDIRECT),
+        ("A1", AliasKind.RENAME),
+        ("I1", AliasKind.INFOBOX),
+        ("N2", AliasKind.OTHER_LANGUAGE),
+    ]

@@ -7,7 +7,7 @@ import asyncio
 import json
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -52,7 +52,11 @@ from app.infrastructure.ingestion.mediawiki_client import MediaWikiClient
 from app.infrastructure.ingestion.silver.html_cleaner import HtmlCleaner
 from app.infrastructure.ingestion.silver.rules import CONFIG_DIR, load_cleaning_rules
 from app.infrastructure.ingestion.silver.silver_store import FileSilverStore
-from app.infrastructure.ingestion.wiki_sync_config import WikiSyncConfig, load_wiki_sync_config
+from app.infrastructure.ingestion.wiki_sync_config import (
+    SourceSettings,
+    WikiSyncConfig,
+    load_wiki_sync_config,
+)
 
 SAFETY_EXCEPTIONS = CONFIG_DIR / "safety_exceptions.json"
 MAX_REDIRECTS = 3
@@ -60,6 +64,8 @@ PREVIEW_DECISIONS = 20
 # Offline embedding shares the machine, so it stays on the service's thread budget.
 EMBED_THREADS = 2
 QDRANT_TIMEOUT_SECONDS = 120
+
+Handler = Callable[[argparse.Namespace], Awaitable[int]]
 
 
 def _emit(payload: dict[str, object]) -> None:
@@ -73,6 +79,14 @@ def _positive_int(value: str) -> int:
     return number
 
 
+def _printing(produce: Callable[[argparse.Namespace], Awaitable[dict[str, object]]]) -> Handler:
+    async def handle(args: argparse.Namespace) -> int:
+        _emit(await produce(args))
+        return 0
+
+    return handle
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="wiki_sync", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -84,40 +98,69 @@ def _parser() -> argparse.ArgumentParser:
         "--release-mode", action="store_true", help="use the shorter stabilisation window"
     )
     for fetching in (plan, sync):
+        fetching.set_defaults(handler=_run_fetch)
         fetching.add_argument(
             "--max-pages",
             type=_positive_int,
             help="page budget for this run instead of sync.yaml (for the first load of a tier)",
         )
-    commands.add_parser("clean", help="clean fetched pages into silver and check them (ING-006)")
-    commands.add_parser("assemble", help="build a versioned gold corpus from accepted silver")
+    plan.set_defaults(release_mode=False)
+    clean = commands.add_parser(
+        "clean", help="clean fetched pages into silver and check them (ING-006)"
+    )
+    clean.set_defaults(handler=_printing(lambda _: _clean()))
+    assemble = commands.add_parser(
+        "assemble", help="build a versioned gold corpus from accepted silver"
+    )
+    assemble.set_defaults(handler=_printing(lambda _: _assemble()))
     embed = commands.add_parser("embed", help="embed a gold corpus through the vector cache")
     embed.add_argument("--version", help="corpus version; defaults to the newest")
     load = commands.add_parser("load", help="load an embedded corpus into staging collections")
     load.add_argument("--version", help="corpus version; defaults to the newest")
     load.add_argument("--replace", action="store_true", help="recreate existing collections")
-    commands.add_parser("structured", help="fetch infoboxes of the whole wiki (ING-014)")
-    commands.add_parser("images", help="fetch and vet entity images (ING-019)")
+    for vectors in (embed, load):
+        vectors.set_defaults(handler=_printing(_vectors))
+    structured = commands.add_parser(
+        "structured", help="fetch infoboxes of the whole wiki (ING-014)"
+    )
+    structured.set_defaults(handler=_printing(lambda _: _structured(load_wiki_sync_config())))
+    images = commands.add_parser("images", help="fetch and vet entity images (ING-019)")
+    images.set_defaults(handler=_run_images)
     report = commands.add_parser("report", help="render the Corpus Explorer (ING-017)")
     report.add_argument("--version", help="corpus version; defaults to the newest")
     report.add_argument("--previous", help="active corpus version to compare against")
     report.add_argument("--eval", help="retrieval report from evals.retrieval")
+    report.set_defaults(handler=_printing(_report))
     gate = commands.add_parser("gate", help="run the data gate on a corpus version")
     gate.add_argument("--version", help="corpus version; defaults to the newest")
     gate.add_argument("--previous", help="active corpus version to compare against")
-    commands.add_parser("status", help="show the last successful run and inventory counts")
+    gate.set_defaults(handler=_run_gate)
+    status = commands.add_parser("status", help="show the last successful run and inventory counts")
+    status.set_defaults(handler=_printing(lambda _: _status()))
     return parser
+
+
+def _data_root() -> Path:
+    return Path(settings.INGESTION_DATA_DIR)
+
+
+def _inventory() -> PostgresWikiInventory:
+    return PostgresWikiInventory(engine, AsyncSessionFactory)
+
+
+def _wiki_http_client(source: SourceSettings) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        headers={"User-Agent": source.user_agent},
+        timeout=source.timeout_seconds,
+        follow_redirects=True,
+        max_redirects=MAX_REDIRECTS,
+    )
 
 
 @asynccontextmanager
 async def _service(config: WikiSyncConfig, *, release_mode: bool, max_pages: int | None = None):
     source = config.source
-    async with httpx.AsyncClient(
-        headers={"User-Agent": source.user_agent},
-        timeout=source.timeout_seconds,
-        follow_redirects=True,
-        max_redirects=MAX_REDIRECTS,
-    ) as client:
+    async with _wiki_http_client(source) as client:
         policy = config.release_mode_policy if release_mode else config.policy
         rules = SyncRules(
             catalog=config.catalog,
@@ -126,8 +169,8 @@ async def _service(config: WikiSyncConfig, *, release_mode: bool, max_pages: int
         )
         yield WikiSyncService(
             MediaWikiClient(client, source),
-            PostgresWikiInventory(engine, AsyncSessionFactory),
-            FileBronzeStore(Path(settings.INGESTION_DATA_DIR)),
+            _inventory(),
+            FileBronzeStore(_data_root()),
             rules,
         )
 
@@ -144,7 +187,7 @@ def _summary(report: SyncReport) -> dict[str, object]:
 
 
 async def _status() -> dict[str, object]:
-    inventory = PostgresWikiInventory(engine, AsyncSessionFactory)
+    inventory = _inventory()
     states = await inventory.load()
     run = await inventory.last_successful_run()
     return {
@@ -168,9 +211,9 @@ def _safety_policy() -> CorpusSafetyPolicy:
 
 async def _clean() -> dict[str, object]:
     rules = load_cleaning_rules()
-    root = Path(settings.INGESTION_DATA_DIR)
+    root = _data_root()
     stage = SilverStage(
-        PostgresWikiInventory(engine, AsyncSessionFactory),
+        _inventory(),
         FileBronzeStore(root),
         HtmlCleaner(rules),
         FileSilverStore(root),
@@ -191,9 +234,9 @@ async def _assemble() -> dict[str, object]:
         gold_settings,
         tokenizer_sha256=tokenizer_sha256(gold_settings.tokenizer_model, cache_dir),
     )
-    root = Path(settings.INGESTION_DATA_DIR)
+    root = _data_root()
     stage = GoldStage(
-        PostgresWikiInventory(engine, AsyncSessionFactory),
+        _inventory(),
         FileSilverStore(root),
         PostgresSilverLedger(AsyncSessionFactory),
         FileGoldStore(root),
@@ -212,7 +255,7 @@ async def _assemble() -> dict[str, object]:
 
 
 def _vector_stage() -> tuple[VectorStage, FileGoldStore, AsyncQdrantClient]:
-    root = Path(settings.INGESTION_DATA_DIR)
+    root = _data_root()
     gold = FileGoldStore(root)
     client = AsyncQdrantClient(
         url=settings.QDRANT_URL, api_key=settings.QDRANT_API_KEY, timeout=QDRANT_TIMEOUT_SECONDS
@@ -245,32 +288,22 @@ async def _vectors(args: argparse.Namespace) -> dict[str, object]:
 
 async def _structured(config: WikiSyncConfig) -> dict[str, object]:
     source = config.source
-    async with httpx.AsyncClient(
-        headers={"User-Agent": source.user_agent},
-        timeout=source.timeout_seconds,
-        follow_redirects=True,
-        max_redirects=MAX_REDIRECTS,
-    ) as client:
+    async with _wiki_http_client(source) as client:
         stage = StructuredStage(
-            PostgresWikiInventory(engine, AsyncSessionFactory),
+            _inventory(),
             MediaWikiClient(client, source),
-            FileStructuredStore(Path(settings.INGESTION_DATA_DIR)),
+            FileStructuredStore(_data_root()),
         )
         return asdict(await stage.run())
 
 
 async def _images(config: WikiSyncConfig) -> ImageReport:
-    root = Path(settings.INGESTION_DATA_DIR)
+    root = _data_root()
     source = config.source
     policy = load_image_policy()
-    async with httpx.AsyncClient(
-        headers={"User-Agent": source.user_agent},
-        timeout=source.timeout_seconds,
-        follow_redirects=True,
-        max_redirects=MAX_REDIRECTS,
-    ) as client:
+    async with _wiki_http_client(source) as client:
         stage = ImageStage(
-            PostgresWikiInventory(engine, AsyncSessionFactory),
+            _inventory(),
             FileBronzeStore(root),
             MediaWikiClient(client, source),
             PillowImageInspector(policy),
@@ -283,14 +316,14 @@ async def _images(config: WikiSyncConfig) -> ImageReport:
 
 
 async def _report(args: argparse.Namespace) -> dict[str, object]:
-    root = Path(settings.INGESTION_DATA_DIR)
+    root = _data_root()
     gold = FileGoldStore(root)
     version = args.version or gold.latest_version()
     if version is None:
         raise SystemExit("no gold corpus to report on; run assemble first")
     evaluation = json.loads(Path(args.eval).read_text(encoding="utf-8")) if args.eval else None
     stage = ReportStage(
-        PostgresWikiInventory(engine, AsyncSessionFactory),
+        _inventory(),
         FileBronzeStore(root),
         FileSilverStore(root),
         PostgresSilverLedger(AsyncSessionFactory),
@@ -301,7 +334,7 @@ async def _report(args: argparse.Namespace) -> dict[str, object]:
 
 
 def _data_gate(args: argparse.Namespace) -> GateReport:
-    gold = FileGoldStore(Path(settings.INGESTION_DATA_DIR))
+    gold = FileGoldStore(_data_root())
     version = args.version or gold.latest_version()
     if version is None:
         raise SystemExit("no gold corpus to gate; run assemble first")
@@ -319,39 +352,26 @@ def _data_gate(args: argparse.Namespace) -> GateReport:
     return report
 
 
+async def _run_gate(args: argparse.Namespace) -> int:
+    return 0 if _data_gate(args).passed else 1
+
+
+async def _run_images(args: argparse.Namespace) -> int:
+    return 0 if (await _images(load_wiki_sync_config())).passed else 1
+
+
+async def _run_fetch(args: argparse.Namespace) -> int:
+    async with _service(
+        load_wiki_sync_config(), release_mode=args.release_mode, max_pages=args.max_pages
+    ) as service:
+        report = await (service.plan() if args.command == "plan" else service.sync())
+    _emit(_summary(report))
+    return 0 if report.status in {RunStatus.PLANNED, RunStatus.SUCCEEDED} else 1
+
+
 async def _run(args: argparse.Namespace) -> int:
     try:
-        if args.command == "status":
-            _emit(await _status())
-            return 0
-        if args.command == "report":
-            _emit(await _report(args))
-            return 0
-        if args.command == "gate":
-            return 0 if _data_gate(args).passed else 1
-        if args.command in {"embed", "load"}:
-            _emit(await _vectors(args))
-            return 0
-        if args.command == "assemble":
-            _emit(await _assemble())
-            return 0
-        if args.command == "clean":
-            _emit(await _clean())
-            return 0
-        config = load_wiki_sync_config()
-        if args.command == "structured":
-            _emit(await _structured(config))
-            return 0
-        if args.command == "images":
-            return 0 if (await _images(config)).passed else 1
-        async with _service(
-            config,
-            release_mode=getattr(args, "release_mode", False),
-            max_pages=getattr(args, "max_pages", None),
-        ) as service:
-            report = await (service.plan() if args.command == "plan" else service.sync())
-        _emit(_summary(report))
-        return 0 if report.status in {RunStatus.PLANNED, RunStatus.SUCCEEDED} else 1
+        return await args.handler(args)
     finally:
         await engine.dispose()
 

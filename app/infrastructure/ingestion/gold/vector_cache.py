@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-import os
+import io
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from uuid import uuid4
 
 import numpy as np
+
+from app.infrastructure.ingestion.files import atomic_write_bytes
 
 
 class FileVectorCache:
@@ -26,14 +28,11 @@ class FileVectorCache:
         return found
 
     def save(self, vectors: Mapping[str, Sequence[float]]) -> None:
-        self._directory.mkdir(parents=True, exist_ok=True)
-        target = self._directory / f"{uuid4().hex}.npz"
-        temporary = target.with_suffix(".tmp")
-        with temporary.open("wb") as handle:
-            np.savez(
-                handle,
-                keys=np.array(list(vectors)),
-                vectors=np.array(list(vectors.values()), dtype=np.float32),
-            )
+        shard = io.BytesIO()
+        np.savez(
+            shard,
+            keys=np.array(list(vectors)),
+            vectors=np.array(list(vectors.values()), dtype=np.float32),
+        )
         # Readers only glob finished shards, so a partial write is never visible.
-        os.replace(temporary, target)
+        atomic_write_bytes(self._directory / f"{uuid4().hex}.npz", shard.getvalue())

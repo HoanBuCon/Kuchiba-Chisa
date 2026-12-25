@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from app.domain.ingestion.knowledge import StructuredPage
+from app.infrastructure.ingestion.files import atomic_write_bytes
 
 STRUCTURED_PATH = "structured/infoboxes.json.gz"
 
@@ -36,9 +37,5 @@ class FileStructuredStore:
             }
             for page_id, page in sorted(pages.items())
         }
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self._path.with_suffix(".tmp")
-        temporary.write_bytes(
-            gzip.compress(json.dumps(records, ensure_ascii=False).encode("utf-8"))
-        )
-        temporary.replace(self._path)
+        payload = json.dumps(records, ensure_ascii=False).encode("utf-8")
+        atomic_write_bytes(self._path, gzip.compress(payload))

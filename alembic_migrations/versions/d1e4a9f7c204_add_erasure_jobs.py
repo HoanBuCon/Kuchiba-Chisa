@@ -1,5 +1,6 @@
 """Add durable pseudonymous erasure job records.
 
+Reversibility: conditional - discards the erasure job records.
 Revision ID: d1e4a9f7c204
 Revises: c39f6e8a14b5
 Create Date: 2026-09-01
