@@ -14,6 +14,7 @@ from app.infrastructure.database.models.thread import (
     CoreMemoryModel,
     ThreadModel,
 )
+from app.infrastructure.database.repositories.ingestion_source import IngestionSourceRepository
 from app.infrastructure.database.repositories.memory_fact_repository import (
     SqlAlchemyMemoryFactRepository,
 )
@@ -76,6 +77,9 @@ class SqlAlchemyPersonalDataPurge:
         await self._session.execute(
             delete(MemoryMetadata).where(MemoryMetadata.user_id == normalize_user_id(owner))
         )
+
+    async def forget_source_references(self, owner: str) -> None:
+        await IngestionSourceRepository(self._session).forget_subject(owner)
 
     async def delete_threads(self, owner: str) -> None:
         """Turns and their citations go with the thread, by the cascade."""

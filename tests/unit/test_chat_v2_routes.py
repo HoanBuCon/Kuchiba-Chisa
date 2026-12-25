@@ -641,7 +641,9 @@ def test_pending_erasure_is_reported_as_202(client, monkeypatch) -> None:
     store = MemoryStore([memory_subject(_bot())], status="retry_required")
     _clear_client(client, monkeypatch, store, _bot())
 
-    assert client.delete("/api/v2/me/channel-memory").status_code == 202
+    response = client.delete("/api/v2/me/channel-memory")
+
+    assert (response.status_code, response.json()) == (202, {"status": "pending_retry"})
 
 
 def test_web_callers_use_the_memory_routes_instead(client, monkeypatch) -> None:

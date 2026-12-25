@@ -7,7 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,7 +56,8 @@ async def clear_channel_memory(
         raise thread_not_found()
     result = await clear_use_case.execute(session, owner_of(principal))
     if result["status"] != "completed":
-        return Response(status_code=status.HTTP_202_ACCEPTED)
+        # The bot keeps the member mapping until erasure completes, so 202 must be recognisable.
+        return JSONResponse({"status": "pending_retry"}, status_code=status.HTTP_202_ACCEPTED)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
