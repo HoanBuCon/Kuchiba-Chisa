@@ -581,7 +581,7 @@ async def test_failed_understanding_retrieves_with_the_message_and_is_marked_deg
 async def test_a_degraded_turn_logs_reason_codes_once_and_never_the_message(caplog) -> None:
     service, _, _ = _understood_service(Understander(error=True), composer=Composer())
 
-    with caplog.at_level(logging.WARNING, logger="app.application.chat_turns"):
+    with caplog.at_level(logging.WARNING, logger="app.application.turns.delivery"):
         await _events(service, _request())
 
     records = [r for r in caplog.records if r.getMessage() == "Turn degraded"]
@@ -594,7 +594,7 @@ async def test_a_degraded_turn_logs_reason_codes_once_and_never_the_message(capl
 async def test_a_healthy_turn_logs_no_degradation(caplog) -> None:
     service, threads, _ = _understood_service(Understander())
 
-    with caplog.at_level(logging.WARNING, logger="app.application.chat_turns"):
+    with caplog.at_level(logging.WARNING, logger="app.application.turns.delivery"):
         await _events(service, _request(message="Chào em"))
 
     assert threads.turns[0].degraded == ()
