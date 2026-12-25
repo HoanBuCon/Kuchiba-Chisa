@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -17,7 +17,10 @@ from app.application.dependencies import (
     get_manage_personal_memory_use_case,
     get_memory_policy_service,
 )
+from app.application.privacy.memory_policy import MemoryPolicyService
 from app.application.security.memory_subject import memory_subject_uuid
+from app.application.usecases.clear_user_memory import ClearUserMemoryUseCase
+from app.application.usecases.manage_personal_memory import ManagePersonalMemoryUseCase
 from app.domain.interfaces.memory_text_store import StoredMemory
 from app.domain.services.core_memory import CoreMemory
 from app.infrastructure.database.engine import get_db_session
@@ -47,7 +50,7 @@ MEMORY_PAGE_MAX = 100
 async def clear_channel_memory(
     principal: Writer,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    clear_use_case: Annotated[Any, Depends(get_clear_user_memory_use_case)],
+    clear_use_case: Annotated[ClearUserMemoryUseCase, Depends(get_clear_user_memory_use_case)],
 ) -> Response:
     """Discord `/clear`: erases everything filed under this (guild, user) or DM, no other scope."""
     if principal.kind != WORKLOAD_KIND:
@@ -70,7 +73,7 @@ async def put_core_memory(
     body: CoreMemory,
     principal: Writer,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
+    memory_policy: Annotated[MemoryPolicyService, Depends(get_memory_policy_service)],
 ) -> CoreMemory:
     require_member(principal)
     policy = await memory_policy.get(
@@ -143,7 +146,7 @@ def _memory_not_found() -> HTTPException:
 @router.get("/me/memory/items", dependencies=[Depends(require_chat_v2)])
 async def list_memory_items(
     principal: Writer,
-    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+    manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
     limit: Annotated[int, Query(ge=1, le=MEMORY_PAGE_MAX)] = MEMORY_PAGE_DEFAULT,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> MemoryItemPage:
@@ -159,7 +162,7 @@ async def edit_memory_item(
     memory_id: UUID,
     body: MemoryItemPatch,
     principal: Writer,
-    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+    manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
 ) -> MemoryItemView:
     memory = None
     if is_member(principal):
@@ -177,7 +180,7 @@ async def edit_memory_item(
 async def delete_memory_item(
     memory_id: UUID,
     principal: Writer,
-    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+    manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
 ) -> None:
     if not is_member(principal) or not await manage.delete_item(owner_of(principal), memory_id):
         raise _memory_not_found()
@@ -191,7 +194,7 @@ async def delete_memory_item(
 async def delete_all_memory_items(
     principal: Writer,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+    manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
 ) -> None:
     if is_member(principal):
         await manage.delete_all_items(session, owner_of(principal))
@@ -201,7 +204,7 @@ async def delete_all_memory_items(
 async def list_memory_facts(
     principal: Writer,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+    manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
     history: bool = False,
 ) -> list[MemoryFactView]:
     facts = []
@@ -231,7 +234,7 @@ async def delete_memory_fact(
     fact_id: UUID,
     principal: Writer,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    manage: Annotated[Any, Depends(get_manage_personal_memory_use_case)],
+    manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
 ) -> None:
     owner = owner_of(principal)
     if not is_member(principal) or not await manage.delete_fact(session, owner, fact_id):

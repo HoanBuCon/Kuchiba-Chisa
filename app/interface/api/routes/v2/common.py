@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.dependencies import get_memory_policy_service
+from app.application.dependencies import ChatTurnRuntime, get_memory_policy_service
 from app.application.privacy.consent_parent import record_consent_parent
+from app.application.privacy.memory_policy import MemoryPolicyService
 from app.application.security.memory_subject import memory_subject
 from app.domain.models.rbac import Permission
 from app.domain.models.thread import ChatMode, Thread, channel_thread_id
@@ -48,7 +49,7 @@ def bot_thread(principal: PrincipalContext) -> UUID | None:
     return channel_thread_id(owner_of(principal), principal.tenant_id, principal.channel_id)
 
 
-async def channel_ceiling(runtime: Any, principal: PrincipalContext) -> ChatMode | None:
+async def channel_ceiling(runtime: ChatTurnRuntime, principal: PrincipalContext) -> ChatMode | None:
     """Only a guild channel can carry a ceiling; DMs and web callers have none (MODE-009)."""
     if principal.kind != WORKLOAD_KIND or not principal.tenant_id or not principal.channel_id:
         return None
@@ -60,7 +61,7 @@ async def owner_principal(
     admission: Admission,
     # Function scope closes the session before a stream starts, so no connection is held open.
     session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],
-    memory_policy: Annotated[Any, Depends(get_memory_policy_service)],
+    memory_policy: Annotated[MemoryPolicyService, Depends(get_memory_policy_service)],
 ) -> PrincipalContext:
     """A Discord workload credential never acts for a registered web account (IAM-009)."""
     await deny_workload_account_target(admission, session, principal, principal.subject_id)
