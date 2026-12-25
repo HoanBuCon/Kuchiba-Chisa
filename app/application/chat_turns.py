@@ -1068,6 +1068,7 @@ class AdvancedTurnService:
             run = task.result()
         finally:
             task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         self._record_agent_metrics(run, monotonic() - started)
         asked = await self._try_interrupt(request, thread.id, run)
         if asked is not None:
