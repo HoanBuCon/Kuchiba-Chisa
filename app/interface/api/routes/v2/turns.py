@@ -37,7 +37,6 @@ from app.interface.api.dependencies.errors import access_denied
 from app.interface.api.dependencies.feature_flags import require_chat_v2
 from app.interface.api.dependencies.human_check import HumanCheck, enforce_human_check
 from app.interface.api.routes.v2.common import (
-    ANONYMOUS_AUTHENTICATION,
     TAG,
     WORKLOAD_KIND,
     Chatter,
@@ -198,7 +197,7 @@ async def _require_human_for_guest_first_turn(
     body: TurnBody, http_request: Request, principal: Writer, check: HumanCheck
 ) -> None:
     """A guest proves it is human once per thread; later turns ride the same thread."""
-    if not check.enforced or principal.authentication != ANONYMOUS_AUTHENTICATION:
+    if not check.enforced or not principal.is_guest:
         return
     if body.thread_id is not None:
         runtime = await get_chat_turn_runtime()
@@ -237,7 +236,7 @@ async def create_turn(
         mode_override=body.mode_override,
         can_use_agentic=Permission.CHAT_AGENTIC in permissions,
         channel_ceiling=await channel_ceiling(runtime, principal),
-        is_guest=principal.authentication == ANONYMOUS_AUTHENTICATION,
+        is_guest=principal.is_guest,
         channel_thread_id=bot_thread(principal),
         images=tuple(body.images or ()),
         community=community,

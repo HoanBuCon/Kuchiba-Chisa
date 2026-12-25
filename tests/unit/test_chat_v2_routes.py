@@ -141,6 +141,34 @@ def test_guests_cannot_manage_core_memory(client, monkeypatch) -> None:
     assert client.delete("/api/v2/me/memory/core").status_code == 403
 
 
+def test_a_bot_user_manages_their_own_core_memory(client, monkeypatch) -> None:
+    _enable(monkeypatch, True)
+    bot_user = replace(
+        PRINCIPAL, subject_id="3001", source="discord", kind="workload", authentication="workload"
+    )
+    stored: dict = {memory_subject(replace(bot_user, subject_id="3002")): {"nickname": "khác"}}
+
+    class CoreMemories:
+        async def get(self, owner):
+            return stored.get(owner)
+
+        async def delete(self, owner):
+            stored.pop(owner, None)
+
+    runtime = Runtime()
+    runtime.core_memory = CoreMemories()
+
+    async def get_runtime():
+        return runtime
+
+    use_runtime(monkeypatch, get_runtime)
+    client.app.dependency_overrides[get_current_principal] = lambda: bot_user
+
+    assert client.get("/api/v2/me/memory/core").status_code == 200
+    assert client.delete("/api/v2/me/memory/core").status_code == 204
+    assert list(stored) == [memory_subject(replace(bot_user, subject_id="3002"))]
+
+
 def test_core_memory_rejects_unknown_fields(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
 
