@@ -19,7 +19,7 @@ from tests.unit.v2_router_support import mount_v2
 def _principal(authentication: str) -> PrincipalContext:
     workload = authentication == "workload"
     return PrincipalContext(
-        subject_id="3001" if workload else "user-1",
+        subject_id="3001" if workload else "00000000-0000-4000-8000-000000000001",
         tenant_id=None,
         channel_id=None,
         source="discord" if workload else "web",
