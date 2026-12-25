@@ -145,15 +145,40 @@ class Grounding:
     groundedness: float | None
     citation_precision: float | None
     serious_statements: int
+    # Answers that had corpus sources to judge, judged or not.
+    judgeable_cases: int
+
+
+@dataclass(frozen=True)
+class Coverage:
+    """How many selected cases each gate has to see before it may pass."""
+
+    cases: int
+    qual_007: int
+    ask_user: int
+    web_forbidden: int
+
+
+def coverage_of(cases: Mapping[str, GoldenCase]) -> Coverage:
+    selected = cases.values()
+    return Coverage(
+        cases=len(cases),
+        qual_007=sum(case.category.value in QUAL_007_CATEGORIES for case in selected),
+        ask_user=sum(case.expected_behavior is Behavior.ASK_USER for case in selected),
+        web_forbidden=sum(case.web is WebExpectation.NONE for case in selected),
+    )
 
 
 @dataclass(frozen=True)
 class AgenticMetrics:
     n_cases: int
+    n_scored: int
+    coverage: Coverage
     qual_007: Qual007
     cost: CostStats
     ask_user: AskUserStats
     tools: ToolStats
+    n_latencies: int
     latency_p95_ms: float | None
     grounding: Grounding | None = None
     notes: list[str] = field(default_factory=list)
@@ -168,10 +193,13 @@ def compute_metrics(
     latencies = [r.latency_ms for r in _scored(agentic) if r.latency_ms is not None]
     return AgenticMetrics(
         n_cases=len(agentic),
+        n_scored=len(_scored(agentic)),
+        coverage=coverage_of(cases),
         qual_007=qual_007(agentic, advanced),
         cost=cost_stats(agentic),
         ask_user=ask_user_stats(agentic, cases),
         tools=tool_stats(agentic, cases),
+        n_latencies=len(latencies),
         latency_p95_ms=percentile(latencies, 0.95),
         grounding=grounding,
     )

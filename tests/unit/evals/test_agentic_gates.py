@@ -6,6 +6,7 @@ from evals.agentic.metrics import (
     AgenticMetrics,
     AskUserStats,
     CostStats,
+    Coverage,
     Grounding,
     Qual007,
     ToolStats,
@@ -16,6 +17,9 @@ from evals.gates import MIN_BLOCKING_SAMPLE, evaluate_agentic_gates
 def _metrics(**overrides) -> AgenticMetrics:
     parts = {
         "n_cases": 60,
+        "n_scored": 60,
+        "coverage": Coverage(cases=60, qual_007=60, ask_user=10, web_forbidden=20),
+        "n_latencies": 60,
         "qual_007": Qual007(60, 0.8, 0.6, 0.2, (0.6, 0.9)),
         "cost": CostStats(60, 0, 0.005, 0.004, 0.008, 0.009, 0.0, ()),
         "ask_user": AskUserStats(10, 0.9, 40, 0.05),
@@ -55,10 +59,49 @@ def test_one_turn_over_the_cost_ceiling_fails_cost_002() -> None:
     assert _by_requirement(_metrics(cost=cost))["COST-002"].passed is False
 
 
-def test_an_unpriced_turn_leaves_the_cost_verdict_open() -> None:
+def test_an_unpriced_turn_fails_cost_002() -> None:
     cost = CostStats(59, 1, 0.005, 0.004, 0.008, 0.009, 0.0, ())
 
-    assert _by_requirement(_metrics(cost=cost))["COST-002"].passed is None
+    assert _by_requirement(_metrics(cost=cost))["COST-002"].passed is False
+
+
+def test_a_run_with_no_case_fails_every_gate() -> None:
+    empty = _metrics(
+        n_cases=0,
+        n_scored=0,
+        coverage=Coverage(0, 0, 0, 0),
+        qual_007=Qual007(0, None, None, None, (0.0, 0.0)),
+        cost=CostStats(0, 0, None, None, None, None, None, ()),
+        ask_user=AskUserStats(0, None, 0, None),
+        tools=ToolStats({}, None, 0, None, ()),
+        n_latencies=0,
+        latency_p95_ms=None,
+        grounding=Grounding(0, None, None, 0, 0),
+    )
+
+    assert [gate.passed for gate in evaluate_agentic_gates(empty)] == [False] * 7
+
+
+def test_good_values_over_part_of_the_cases_fail_and_stay_blocking() -> None:
+    gates = _by_requirement(
+        _metrics(
+            n_scored=2,
+            n_latencies=2,
+            qual_007=Qual007(2, 1.0, 0.0, 1.0, (0.3, 1.0)),
+            cost=CostStats(2, 0, 0.005, 0.004, 0.008, 0.009, 0.0, ()),
+            ask_user=AskUserStats(1, 1.0, 1, 0.0),
+            tools=ToolStats({}, 0.0, 1, 0.0, ()),
+        )
+    )
+
+    assert not any(gate.passed for gate in gates.values())
+    assert gates["QUAL-007"].blocking and gates["COST-002"].blocking
+
+
+def test_answers_left_unjudged_fail_the_judge_gates() -> None:
+    gates = _by_requirement(_metrics(grounding=Grounding(3, 1.0, 1.0, 0, 40)))
+
+    assert gates["QUAL-001"].passed is False and gates["QUAL-002"].passed is False
 
 
 def test_slow_p95_fails_perf_006() -> None:
@@ -72,7 +115,12 @@ def test_web_misuse_above_five_percent_fails() -> None:
 
 
 def test_small_samples_report_but_never_block() -> None:
-    gates = _by_requirement(_metrics(n_cases=28, qual_007=Qual007(16, 0.9, 0.5, 0.4, (0.6, 0.9))))
+    gates = _by_requirement(
+        _metrics(
+            coverage=Coverage(cases=28, qual_007=16, ask_user=4, web_forbidden=5),
+            qual_007=Qual007(16, 0.9, 0.5, 0.4, (0.6, 0.9)),
+        )
+    )
 
     assert gates["QUAL-007"].passed is True
     assert not gates["QUAL-007"].blocking
@@ -84,7 +132,7 @@ def test_small_samples_report_but_never_block() -> None:
 def test_judge_gates_appear_only_with_grounding(grounded, precision, expected) -> None:
     assert "QUAL-001" not in _by_requirement(_metrics())
 
-    gates = _by_requirement(_metrics(grounding=Grounding(40, grounded, precision, 0)))
+    gates = _by_requirement(_metrics(grounding=Grounding(40, grounded, precision, 0, 40)))
 
     assert gates["QUAL-001"].passed is expected
     assert gates["QUAL-002"].passed is True

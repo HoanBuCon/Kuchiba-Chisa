@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from evals.dataset import GoldenCase
 from evals.emotion.cost import FLASH_PRICE, BudgetExceededError, worst_case_usd
-from evals.gates import ADVANCED_TURN_COST_TARGET_USD, AGENTIC_TURN_COST_CEILING_USD
+from evals.gates import AGENTIC_TURN_COST_CEILING_USD
 
 DEFAULT_MAX_USD = 1.0
 # A judged answer carries a few corpus quotes of at most MAX_QUOTE_CHARS each.
@@ -42,7 +42,8 @@ def estimate_run(cases: Sequence[GoldenCase], *, baseline: bool, judge: bool) ->
     return RunEstimate(
         turns=turns,
         agentic_usd=turns * AGENTIC_TURN_COST_CEILING_USD,
-        baseline_usd=turns * ADVANCED_TURN_COST_TARGET_USD if baseline else 0.0,
+        # Advanced has a cost target, not a ceiling, so its worst case borrows the Agentic one.
+        baseline_usd=turns * AGENTIC_TURN_COST_CEILING_USD if baseline else 0.0,
         judge_usd=len(cases) * JUDGE_CASE_USD if judge else 0.0,
     )
 

@@ -160,6 +160,9 @@ def _fact_outcome(
         return None, not abstained and process.passed
     if case.expected_behavior is Behavior.ASK_USER:
         return None, bool(observation.interrupted)
+    # A question back is not an answer, even when it happens to name a fact or pass the checks.
+    if observation.interrupted:
+        return None, False
     recall = fact_recall(observation.answer, case.expected_facts)
     return recall, not abstained and recall >= case.min_fact_recall
 

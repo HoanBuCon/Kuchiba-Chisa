@@ -25,8 +25,6 @@ QUAL_007_MIN_GAIN = 0.15
 QUAL_007_CATEGORIES = frozenset({"multi_hop", "enumeration", "dialogue_detail"})
 # COST-002: Agentic costs at most $0.01 per turn, a hard ceiling.
 AGENTIC_TURN_COST_CEILING_USD = 0.01
-# COST-002: the Advanced and companion target, used only to size the baseline run.
-ADVANCED_TURN_COST_TARGET_USD = 0.001
 # PERF-006 and AGT-006: a whole Agentic turn ends within 30 seconds at p95.
 AGENTIC_LATENCY_P95_CEILING_MS = 30_000.0
 # AGT-008 sets no number. Provisional until the owner confirms: the planner asks when it should.
@@ -50,6 +48,8 @@ class GateResult:
     # True when `floor` is an upper bound and the gate passes at or below it.
     ceiling: bool = False
     requirement: str = ""
+    # How many cases a complete run would have measured; 0 for gates that do not track it.
+    n_expected: int = 0
 
 
 def bounded_gate(
@@ -59,11 +59,14 @@ def bounded_gate(
     value: float | None,
     n_scored: int,
     *,
+    n_expected: int,
     requirement: str,
     ceiling: bool = False,
 ) -> GateResult:
-    """A gate over a value the caller computed; blocking only with the minimum sample (SRS 6.5)."""
-    passed = None if value is None else (value <= bound if ceiling else value >= bound)
+    """Fails closed: no case, or any expected case left unmeasured, is a FAIL (SRS 6.5)."""
+    passed = False
+    if value is not None and 0 < n_expected <= n_scored:
+        passed = value <= bound if ceiling else value >= bound
     return GateResult(
         category=category,
         metric=metric,
@@ -71,9 +74,11 @@ def bounded_gate(
         value=value,
         n_scored=n_scored,
         passed=passed,
-        blocking=n_scored >= MIN_BLOCKING_SAMPLE,
+        # Sized by what should have been measured, so lost data cannot turn a gate advisory.
+        blocking=max(n_scored, n_expected) >= MIN_BLOCKING_SAMPLE,
         ceiling=ceiling,
         requirement=requirement,
+        n_expected=n_expected,
     )
 
 
@@ -117,9 +122,7 @@ def evaluate_gates(overall: Summary, by_category: Mapping[str, Summary]) -> list
 
 def evaluate_agentic_gates(metrics: AgenticMetrics) -> list[GateResult]:
     """The R4 exit gate. A group under MIN_BLOCKING_SAMPLE cases reports and never blocks."""
-    cost = metrics.cost
-    # One unpriced turn means the ceiling cannot be certified, so the verdict stays open.
-    certified_max = cost.max_usd if cost.n_unmeasured == 0 else None
+    cost, expected = metrics.cost, metrics.coverage
     gates = [
         bounded_gate(
             "qual_007",
@@ -127,14 +130,16 @@ def evaluate_agentic_gates(metrics: AgenticMetrics) -> list[GateResult]:
             QUAL_007_MIN_GAIN,
             metrics.qual_007.gain,
             metrics.qual_007.n_paired,
+            n_expected=expected.qual_007,
             requirement="QUAL-007",
         ),
         bounded_gate(
             "cost",
             "max_usd_per_turn",
             AGENTIC_TURN_COST_CEILING_USD,
-            certified_max,
+            cost.max_usd,
             cost.n_measured,
+            n_expected=expected.cases,
             requirement="COST-002",
             ceiling=True,
         ),
@@ -143,7 +148,8 @@ def evaluate_agentic_gates(metrics: AgenticMetrics) -> list[GateResult]:
             "p95_ms",
             AGENTIC_LATENCY_P95_CEILING_MS,
             metrics.latency_p95_ms,
-            metrics.n_cases,
+            metrics.n_latencies,
+            n_expected=expected.cases,
             requirement="PERF-006",
             ceiling=True,
         ),
@@ -153,6 +159,7 @@ def evaluate_agentic_gates(metrics: AgenticMetrics) -> list[GateResult]:
             ASK_USER_RECALL_FLOOR,
             metrics.ask_user.asked_when_expected,
             metrics.ask_user.n_expected,
+            n_expected=expected.ask_user,
             requirement="AGT-008, provisional floor",
         ),
         bounded_gate(
@@ -161,12 +168,15 @@ def evaluate_agentic_gates(metrics: AgenticMetrics) -> list[GateResult]:
             WEB_MISUSE_CEILING,
             metrics.tools.web_misuse_rate,
             metrics.tools.n_web_forbidden,
+            n_expected=expected.web_forbidden,
             requirement="ADR-0009",
             ceiling=True,
         ),
     ]
     grounding = metrics.grounding
     if grounding is not None:
+        # An unscored case has an answer nobody judged, so it counts as missing too.
+        to_judge = grounding.judgeable_cases + expected.cases - metrics.n_scored
         gates += [
             bounded_gate(
                 "judge",
@@ -174,6 +184,7 @@ def evaluate_agentic_gates(metrics: AgenticMetrics) -> list[GateResult]:
                 GROUNDEDNESS_FLOOR,
                 grounding.groundedness,
                 grounding.judged_cases,
+                n_expected=to_judge,
                 requirement="QUAL-001",
             ),
             bounded_gate(
@@ -182,6 +193,7 @@ def evaluate_agentic_gates(metrics: AgenticMetrics) -> list[GateResult]:
                 CITATION_PRECISION_FLOOR,
                 grounding.citation_precision,
                 grounding.judged_cases,
+                n_expected=to_judge,
                 requirement="QUAL-002",
             ),
         ]

@@ -22,7 +22,7 @@ def test_estimate_only_prints_the_worst_case_and_runs_nothing(capsys, tmp_path) 
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "3 cases, 3 turns: worst case 0.0330 USD" in out
+    assert "3 cases, 3 turns: worst case 0.0600 USD" in out
     assert list(tmp_path.iterdir()) == []
 
 
@@ -51,6 +51,34 @@ def test_dry_run_writes_a_labelled_report_without_a_server_or_token(capsys, tmp_
     assert "QUAL-007" in out and "Spent 0.00000 of 1.00 USD" in out
     payload = json.loads(next(path for path in tmp_path.glob("*.json")).read_text(encoding="utf-8"))
     assert payload["dry_run"] is True and payload["metrics"]["grounding"]["judged_cases"] > 0
+
+
+def test_dry_run_runs_every_case_and_gate_end_to_end(capsys, tmp_path) -> None:
+    main(["agentic", "--dry-run", "--judge", "--output", str(tmp_path)])
+
+    payload = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
+    gated = {gate["requirement"].split(",")[0] for gate in payload["gates"] if gate["requirement"]}
+    failed = [g for g in payload["gates"] if g["requirement"] and not g["passed"]]
+    assert len(payload["agentic"]["cases"]) == len(payload["advanced"]["cases"]) == 28
+    assert {case["status"] for case in payload["agentic"]["cases"]} == {"scored"}
+    assert gated == {
+        "QUAL-001",
+        "QUAL-002",
+        "QUAL-007",
+        "COST-002",
+        "PERF-006",
+        "AGT-008",
+        "ADR-0009",
+    }
+    assert failed == [] and not payload["stopped_by_cap"]
+    assert "QUAL-001" in capsys.readouterr().out
+
+
+def test_an_unreadable_baseline_is_a_usage_error(capsys, tmp_path) -> None:
+    code = main(["agentic", "--dry-run", "--baseline-report", str(tmp_path / "no.json")])
+
+    assert code == 2
+    assert "Unusable baseline" in capsys.readouterr().err
 
 
 def test_a_live_run_needs_a_server_and_a_token(capsys, tmp_path) -> None:

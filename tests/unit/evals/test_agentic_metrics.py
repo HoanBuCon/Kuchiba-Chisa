@@ -150,10 +150,30 @@ def test_gate_rows_show_the_bound_direction_and_exact_numbers() -> None:
     from evals.report import gate_row
 
     gate = bounded_gate(
-        "cost", "max_usd_per_turn", 0.01, 0.0042, 3, requirement="COST-002", ceiling=True
+        "cost",
+        "max_usd_per_turn",
+        0.01,
+        0.0042,
+        3,
+        n_expected=3,
+        requirement="COST-002",
+        ceiling=True,
     )
 
     assert (
         gate_row(gate)
-        == "| cost | max_usd_per_turn (COST-002) | ≤ 0.01 | 0.0042 | pass | report only (n=3) |"
+        == "| cost | max_usd_per_turn (COST-002) | ≤ 0.01 | 0.0042 | pass | report only (n=3/3) |"
     )
+
+
+@pytest.mark.parametrize(
+    ("behavior", "correct"),
+    [
+        ({"expected_facts": [["a"]]}, False),
+        ({"expected_behavior": "ask_user", "expected_facts": []}, True),
+    ],
+)
+def test_a_question_back_is_correct_only_when_the_case_expects_one(behavior, correct) -> None:
+    observation = Observation("Ý bạn là a nào?", abstained=False, interrupted=True)
+
+    assert score_case(_case("a-001", **behavior), observation, ()).correct is correct

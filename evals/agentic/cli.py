@@ -43,9 +43,9 @@ EXIT_USAGE = 2
 EXIT_OVER_CAP = 3
 EXIT_NO_COST_SOURCE = 4
 EXIT_RERANKER_BILLING = 5
+EXIT_GATE_FAILED = 6
 COST_SOURCE_DB = "db"
 COST_SOURCE_NONE = "none"
-GATED_REQUIREMENTS = ("QUAL-007", "COST-002", "PERF-006", "AGT-008", "ADR-0009")
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -111,12 +111,12 @@ def _judge_with(cases: Sequence[GoldenCase], gateway: Generator) -> JudgeResults
 
 def _print_verdicts(report: AgenticReport) -> None:
     for gate in report.gates:
-        if gate.requirement.split(",")[0] in GATED_REQUIREMENTS:
+        if gate.requirement:
             verdict = {None: "n/a", True: "pass", False: "FAIL"}[gate.passed]
             bound = "<=" if gate.ceiling else ">="
             _say(
                 f"{gate.requirement}: {gate.metric} {gate.value} "
-                f"(need {bound} {gate.floor}): {verdict}"
+                f"(need {bound} {gate.floor:g}, n={gate.n_scored}/{gate.n_expected}): {verdict}"
             )
 
 
@@ -127,7 +127,8 @@ def _finish(report: AgenticReport, args: argparse.Namespace) -> int:
     _print_verdicts(report)
     _say(f"Spent {report.spent_usd:.5f} of {report.max_usd:.2f} USD")
     _say(f"Report: {markdown_path} ({json_path.name})")
-    return 0
+    blocked = any(gate.blocking and gate.passed is False for gate in report.gates)
+    return EXIT_GATE_FAILED if blocked else 0
 
 
 async def _run_dry(
@@ -223,7 +224,13 @@ async def run_command(
     if not cases:
         _fail("No case matches the filters")
         return EXIT_USAGE
-    baseline = load_baseline(args.baseline_report) if args.baseline_report else None
+    baseline = None
+    if args.baseline_report:
+        try:
+            baseline = load_baseline(args.baseline_report, golden, dry_run=args.dry_run)
+        except (OSError, ValueError, KeyError) as error:
+            _fail(f"Unusable baseline report: {error}")
+            return EXIT_USAGE
     compare = args.mode == MODE_COMPARE and baseline is None
     estimate = estimate_run(cases, baseline=compare, judge=args.judge)
     _print_estimate(estimate, args.max_usd, len(cases))

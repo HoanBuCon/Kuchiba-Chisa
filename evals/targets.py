@@ -180,8 +180,10 @@ class HttpChatV2Target:
     def _require_requested_mode(self, events: list[tuple[str, dict[str, object]]]) -> None:
         """A silent downgrade would score Advanced answers as if Agentic had run."""
         started = next((d for e, d in events if e == "turn.started"), None)
-        if not self._mode_override or started is None:
+        if not self._mode_override:
             return
+        if started is None:
+            raise TargetError(f"mode {self._mode_override} not confirmed (no turn.started)")
         if started.get("mode_effective") != self._mode_override:
             reason = started.get("downgrade_reason")
             raise TargetError(f"mode {self._mode_override} not applied ({reason})")
@@ -210,9 +212,9 @@ class HttpChatV2Target:
         try:
             response = await self._client.post("/api/v2/chat/turns", json=body, headers=headers)
             response.raise_for_status()
-        except httpx.HTTPError as error:
+            return parse_sse(response.text)
+        except (httpx.HTTPError, ValueError) as error:
             raise TargetError(f"turn: {type(error).__name__}") from error
-        return parse_sse(response.text)
 
     async def _anonymous_token(self) -> str:
         try:

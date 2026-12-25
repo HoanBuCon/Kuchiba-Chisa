@@ -5,28 +5,37 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 
-from app.domain.interfaces.llm_provider import LLMError
+from app.domain.interfaces.llm_provider import LLMError, StructuredPrompt
 from evals.agentic.cost import JUDGE_CASE_USD, SpendCap
 from evals.agentic.metrics import Grounding
-from evals.emotion.cost import price_for, usage_cost_usd
+from evals.emotion.cost import price_for, prompt_tokens, usage_cost_usd, worst_case_usd
 from evals.emotion.gateway import JUDGE_MODEL, Generator
-from evals.judge import Verdict, judge_prompt, judgeable, parse_verdict, summarize
+from evals.judge import MAX_TOKENS, Verdict, judge_prompt, judgeable, parse_verdict, summarize
 from evals.scoring import CaseResult
 
 
+def _reserve_usd(prompt: StructuredPrompt, model: str) -> float:
+    """Long quotes can pass the flat per-case estimate, so size the call from its own prompt."""
+    sized = worst_case_usd(price_for(model), 1, prompt_tokens(prompt), MAX_TOKENS)
+    return max(JUDGE_CASE_USD, sized)
+
+
 async def _judge_one(
-    result: CaseResult, question: str, gateway: Generator, cap: SpendCap, model: str
+    case: Mapping[str, object],
+    prompt: StructuredPrompt,
+    gateway: Generator,
+    cap: SpendCap,
+    model: str,
 ) -> Verdict | None:
-    case = asdict(result)
+    reserve = _reserve_usd(prompt, model)
     try:
-        prompt = judge_prompt(question, case)
         response = await gateway.generate(prompt)
     except LLMError:
-        cap.charge(None, JUDGE_CASE_USD)
+        cap.charge(None, reserve)
         return None
-    except (KeyError, TypeError):
-        return None
-    cap.charge(usage_cost_usd(price_for(model), response), JUDGE_CASE_USD)
+    # A reply without usage figures is unpriced, never free.
+    cost = usage_cost_usd(price_for(model), response) if response.input_tokens else None
+    cap.charge(cost, reserve)
     try:
         return parse_verdict(case, response.parsed)
     except (KeyError, TypeError):
@@ -41,14 +50,19 @@ async def judge_results(
     model: str = JUDGE_MODEL,
 ) -> Grounding:
     """Judges every answer that cites the corpus; stops quietly once the spend cap is reached."""
+    pending = [result for result in results if judgeable(asdict(result))]
     verdicts: list[Verdict] = []
     failed: list[str] = []
-    for result in results:
-        if not judgeable(asdict(result)):
+    for result in pending:
+        case = asdict(result)
+        try:
+            prompt = judge_prompt(questions[result.case_id], case)
+        except (KeyError, TypeError):
+            failed.append(result.case_id)
             continue
-        if not cap.allows(JUDGE_CASE_USD):
+        if not cap.allows(_reserve_usd(prompt, model)):
             break
-        verdict = await _judge_one(result, questions[result.case_id], gateway, cap, model)
+        verdict = await _judge_one(case, prompt, gateway, cap, model)
         if verdict is None:
             # A failed judgement stays visible instead of silently shrinking the sample.
             failed.append(result.case_id)
@@ -60,4 +74,5 @@ async def judge_results(
         groundedness=summary.groundedness,
         citation_precision=summary.citation_precision,
         serious_statements=summary.serious_statements,
+        judgeable_cases=len(pending),
     )

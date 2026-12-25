@@ -19,8 +19,7 @@ from evals.dataset import GoldenCase
 from evals.targets import EvalTarget, Observation
 
 _USAGE_SQL = text(
-    "SELECT count(*) AS stored, count(cost_usd) AS priced, sum(cost_usd) AS cost_usd, "
-    "sum(llm_calls) AS llm_calls, sum(tool_calls) AS tool_calls "
+    "SELECT cost_usd, llm_calls, tool_calls "
     "FROM thread_turns WHERE thread_id = :thread_id AND turn_id IN :turn_ids"
 ).bindparams(bindparam("turn_ids", expanding=True))
 
@@ -30,6 +29,27 @@ class TurnUsage:
     cost_usd: float
     llm_calls: int
     tool_calls: int
+
+
+class StoredTurn(Protocol):
+    cost_usd: float | None
+    llm_calls: int
+    tool_calls: int
+
+
+def _unpriced(row: StoredTurn) -> bool:
+    """A turn that called a model and cost nothing had no usage or price table, not a free call."""
+    return row.cost_usd is None or (row.llm_calls > 0 and row.cost_usd <= 0)
+
+
+def total_usage(rows: Sequence[StoredTurn], turns: int) -> TurnUsage | None:
+    if len(rows) != turns or any(map(_unpriced, rows)):
+        return None
+    return TurnUsage(
+        sum(float(row.cost_usd or 0.0) for row in rows),
+        sum(row.llm_calls for row in rows),
+        sum(row.tool_calls for row in rows),
+    )
 
 
 class UsageSource(Protocol):
@@ -59,12 +79,11 @@ class PostgresUsageSource:
                 "turn_ids": [UUID(item) for item in turn_ids],
             }
             async with self._engine.connect() as connection:
-                row = (await connection.execute(_USAGE_SQL, parameters)).one()
-        except SQLAlchemyError:
+                rows = (await connection.execute(_USAGE_SQL, parameters)).all()
+        # A lost connection mid-run leaves one cost unknown instead of losing the paid report.
+        except (SQLAlchemyError, OSError, ValueError):
             return None
-        if row.stored != len(turn_ids) or row.priced != len(turn_ids):
-            return None
-        return TurnUsage(float(row.cost_usd), int(row.llm_calls), int(row.tool_calls))
+        return total_usage(rows, len(turn_ids))
 
     async def close(self) -> None:
         await self._engine.dispose()

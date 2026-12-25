@@ -1,18 +1,22 @@
 """Agentic run: mode selection over HTTP, cost lookup, spend cap, baseline and report (COST-002)."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from evals.agentic.cost import SpendCap
+from app.domain.interfaces.llm_provider import LLMResponse
+from evals.agentic.cost import JUDGE_CASE_USD, SpendCap
 from evals.agentic.dryrun import DryRunTarget
+from evals.agentic.judging import judge_results
 from evals.agentic.report import render_markdown, write_agentic_report
 from evals.agentic.runner import load_baseline, run_agentic
-from evals.agentic.usage import MeteredTarget, TurnUsage
+from evals.agentic.usage import MeteredTarget, TurnUsage, total_usage
 from evals.dataset import GoldenSet, load_golden_set
-from evals.scoring import Status
+from evals.scoring import CaseResult, Status
 from evals.targets import HttpChatV2Target, Observation, TargetError, UnsupportedCaseError
 
 AGENTIC_V1 = Path("data/evaluations/agentic_v1/agentic_v1.yaml")
@@ -196,7 +200,7 @@ async def test_report_round_trips_a_baseline_and_hides_answers_in_markdown(
     )
     json_path, markdown_path = write_agentic_report(first, tmp_path, "run")
 
-    baseline = load_baseline(json_path)
+    baseline = load_baseline(json_path, golden, dry_run=True)
     second = await run_agentic(
         golden=golden,
         cases=golden.cases,
@@ -216,12 +220,123 @@ async def test_report_round_trips_a_baseline_and_hides_answers_in_markdown(
     assert render_markdown(second).count("| agent-") == len(golden.cases)
 
 
-def test_a_report_without_a_baseline_cannot_be_loaded(tmp_path) -> None:
+def test_a_report_without_a_baseline_cannot_be_loaded(golden, tmp_path) -> None:
     path = tmp_path / "r.json"
     path.write_text(json.dumps({"advanced": None}), encoding="utf-8")
 
-    with pytest.raises(ValueError):
-        load_baseline(path)
+    with pytest.raises(ValueError, match="no advanced baseline"):
+        load_baseline(path, golden, dry_run=False)
+
+
+@pytest.mark.parametrize(
+    ("changed", "reason"),
+    [({"dataset_version": "agentic-v0"}, "another dataset"), ({"dry_run": True}, "dry run")],
+)
+def test_a_stale_or_synthetic_baseline_is_refused(golden, tmp_path, changed, reason) -> None:
+    payload = {
+        "dataset_version": golden.dataset_version,
+        "source_snapshot": golden.source_snapshot,
+        "dry_run": False,
+        "advanced": {"cases": []},
+    }
+    path = tmp_path / "r.json"
+    path.write_text(json.dumps({**payload, **changed}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=reason):
+        load_baseline(path, golden, dry_run=False)
+
+
+async def test_an_exhausted_cap_runs_no_baseline_case(golden) -> None:
+    baseline = _Priced(0.001, "advanced")
+
+    report = await _run(golden, _Priced(0.009), SpendCap(0.012), advanced=baseline)
+
+    assert baseline.calls == 0
+    assert report.advanced is None and report.stopped_by_cap
+
+
+async def test_a_reply_without_turn_started_is_not_scored_as_the_requested_mode(golden) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=_sse(("turn.completed", {"response": "x"})))
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://t")
+
+    with pytest.raises(TargetError, match="not confirmed"):
+        await HttpChatV2Target(client, bearer_token="t", mode_override="agentic").answer(
+            golden.cases[0]
+        )
+
+
+async def test_a_truncated_stream_is_a_case_error(golden) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text='event: turn.started\ndata: {"thread')
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://t")
+
+    with pytest.raises(TargetError, match="JSONDecodeError"):
+        await HttpChatV2Target(client, bearer_token="t").answer(golden.cases[0])
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [],
+        [SimpleNamespace(cost_usd=None, llm_calls=1, tool_calls=0)],
+        [SimpleNamespace(cost_usd=0.0, llm_calls=2, tool_calls=0)],
+    ],
+)
+def test_a_missing_or_zero_priced_turn_has_no_known_cost(rows) -> None:
+    assert total_usage(rows, 1) is None
+
+
+def test_stored_turns_add_up() -> None:
+    rows = [
+        SimpleNamespace(cost_usd=0.002, llm_calls=2, tool_calls=1),
+        SimpleNamespace(cost_usd=0.0, llm_calls=0, tool_calls=0),
+    ]
+
+    assert total_usage(rows, 2) == TurnUsage(0.002, 2, 1)
+
+
+class _Judge:
+    """Supports everything and reports the usage it was built with."""
+
+    def __init__(self, input_tokens: int) -> None:
+        self.input_tokens, self.calls = input_tokens, 0
+
+    async def generate(self, prompt):
+        self.calls += 1
+        parsed = {"statements": [{"text": "a", "supported": True, "serious": False}]}
+        return LLMResponse(
+            raw_content="", parsed={**parsed, "citations": []}, input_tokens=self.input_tokens
+        )
+
+
+def _cited(quote: str) -> CaseResult:
+    citations = ({"evidence_id": "e", "tier": "canon", "quote": quote},)
+    return CaseResult(
+        "c-001", "multi_hop", Status.SCORED, abstained=False, answer="a", citations=citations
+    )
+
+
+async def test_a_judge_reply_without_usage_is_charged_not_free() -> None:
+    cap = SpendCap(1.0)
+
+    grounding = await judge_results([_cited("q")], {"c-001": "?"}, _Judge(0), cap)
+
+    assert cap.spent_usd == pytest.approx(JUDGE_CASE_USD)
+    assert grounding.judgeable_cases == grounding.judged_cases == 1
+
+
+async def test_a_long_prompt_that_could_pass_the_cap_is_not_sent() -> None:
+    judge = _Judge(10)
+    result = _cited("lore " * 800)
+    result = replace(result, citations=result.citations * 40)
+
+    grounding = await judge_results([result], {"c-001": "?"}, judge, SpendCap(JUDGE_CASE_USD))
+
+    assert judge.calls == 0
+    assert (grounding.judged_cases, grounding.judgeable_cases) == (0, 1)
 
 
 async def test_skipped_cases_are_not_charged(golden) -> None:

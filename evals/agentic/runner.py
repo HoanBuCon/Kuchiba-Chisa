@@ -12,7 +12,6 @@ from evals.agentic.cost import SpendCap, case_worst_usd
 from evals.agentic.metrics import AgenticMetrics, Grounding, compute_metrics
 from evals.dataset import GoldenCase, GoldenSet
 from evals.gates import (
-    ADVANCED_TURN_COST_TARGET_USD,
     AGENTIC_TURN_COST_CEILING_USD,
     GateResult,
     evaluate_agentic_gates,
@@ -46,12 +45,17 @@ class AgenticReport:
     stopped_by_cap: bool
 
 
-def load_baseline(path: Path) -> list[CaseResult]:
+def load_baseline(path: Path, golden: GoldenSet, *, dry_run: bool) -> list[CaseResult]:
     """Advanced results from an earlier Agentic report, so a repeat run does not pay for them."""
     payload = json.loads(path.read_text(encoding="utf-8"))
     advanced = payload.get("advanced")
     if not advanced:
         raise ValueError(f"{path} holds no advanced baseline")
+    measured_on = (payload.get("dataset_version"), payload.get("source_snapshot"))
+    if measured_on != (golden.dataset_version, golden.source_snapshot):
+        raise ValueError(f"{path} was measured on another dataset or snapshot")
+    if payload.get("dry_run") and not dry_run:
+        raise ValueError(f"{path} is a dry run; its baseline is synthetic")
     return [
         CaseResult(
             case["case_id"],
@@ -63,9 +67,9 @@ def load_baseline(path: Path) -> list[CaseResult]:
     ]
 
 
-def _reserve(cases: Sequence[GoldenCase], per_turn_usd: float) -> float:
+def _reserve(cases: Sequence[GoldenCase]) -> float:
     """What the dearest case could cost, kept free so the cap is never passed by a case."""
-    return max(case_worst_usd(case, per_turn_usd) for case in cases)
+    return max(case_worst_usd(case, AGENTIC_TURN_COST_CEILING_USD) for case in cases)
 
 
 def _stopper(cap: SpendCap, reserve_usd: float) -> Callable[[CaseResult], bool]:
@@ -90,9 +94,8 @@ async def run_agentic(
     judge: JudgeResults | None,
     dry_run: bool,
 ) -> AgenticReport:
-    agentic_reserve = _reserve(cases, AGENTIC_TURN_COST_CEILING_USD)
     agentic = await run_golden_set(
-        agentic_target, golden, cases, should_stop=_stopper(cap, agentic_reserve)
+        agentic_target, golden, cases, should_stop=_stopper(cap, _reserve(cases))
     )
     ran = [case for case in cases if case.id in {r.case_id for r in agentic.cases}]
     advanced = None
@@ -116,15 +119,24 @@ async def run_agentic(
         # Fake targets price their turns to exercise the metrics; none of it is real money.
         spent_usd=0.0 if dry_run else cap.spent_usd,
         max_usd=cap.max_usd,
-        stopped_by_cap=len(ran) < len(cases),
+        stopped_by_cap=len(ran) < len(cases) or _cut_short(advanced_target, advanced, ran),
     )
 
 
 async def _run_baseline(
     target: EvalTarget, golden: GoldenSet, cases: Sequence[GoldenCase], cap: SpendCap
-) -> Report:
-    reserve = _reserve(cases, ADVANCED_TURN_COST_TARGET_USD)
+) -> Report | None:
+    reserve = _reserve(cases)
+    # The runner asks to stop only after a case, so the first one is checked here.
+    if not cap.allows(reserve):
+        return None
     return await run_golden_set(target, golden, cases, should_stop=_stopper(cap, reserve))
+
+
+def _cut_short(
+    target: EvalTarget | None, report: Report | None, cases: Sequence[GoldenCase]
+) -> bool:
+    return target is not None and len(report.cases if report else ()) < len(cases)
 
 
 def _baseline_source(advanced: Report | None, loaded: Sequence[CaseResult] | None) -> str:

@@ -53,7 +53,8 @@ def _gate_number(gate: GateResult, value: float | None) -> str:
 
 def gate_row(gate: GateResult) -> str:
     verdict = {None: "n/a", True: "pass", False: "FAIL"}[gate.passed]
-    scope = "blocking" if gate.blocking else f"report only (n={gate.n_scored})"
+    sample = f"{gate.n_scored}/{gate.n_expected}" if gate.requirement else f"{gate.n_scored}"
+    scope = "blocking" if gate.blocking else f"report only (n={sample})"
     bound = "≤" if gate.ceiling else "≥"
     name = f"{gate.metric} ({gate.requirement})" if gate.requirement else gate.metric
     return (
