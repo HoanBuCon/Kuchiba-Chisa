@@ -275,3 +275,41 @@ async def test_dispatcher_enforces_global_daily_ceiling_and_fails_closed() -> No
     )
     assert await closed.deliver(mail) is False
     assert len(outbox.sent) == 1
+
+
+async def _redis_down(**_: object) -> tuple[bool, int, float]:
+    raise ConnectionError("redis unavailable")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("register", {"email": "new@example.com", "password": PASSWORD}),
+        ("verify-email/resend", {"email": EMAIL}),
+        ("password/forgot", {"email": EMAIL}),
+    ],
+)
+async def test_email_actions_are_refused_while_the_throttle_is_down(
+    env, monkeypatch, path: str, body: dict
+) -> None:
+    client = env["client"]
+    await _post(client, "register", {"email": EMAIL, "password": PASSWORD})
+    sent_before = len(env["outbox"].sent)
+    monkeypatch.setattr(redis_service, "consume_token_bucket", _redis_down)
+
+    response = await _post(client, path, body)
+
+    assert response.status_code == 503
+    assert len(env["outbox"].sent) == sent_before
+
+
+@pytest.mark.asyncio
+async def test_signing_in_stays_available_while_the_throttle_is_down(env, monkeypatch) -> None:
+    client = env["client"]
+    await _signup(env)
+    monkeypatch.setattr(redis_service, "consume_token_bucket", _redis_down)
+
+    response = await _post(client, "login", {"email": EMAIL, "password": PASSWORD})
+
+    assert response.status_code == 200
