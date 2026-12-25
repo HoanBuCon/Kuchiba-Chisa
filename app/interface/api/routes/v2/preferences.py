@@ -14,7 +14,7 @@ from app.application.security.memory_subject import memory_subject_uuid
 from app.domain.models.privacy import MemoryPrivacyPolicy
 from app.infrastructure.database.engine import get_db_session
 from app.interface.api.dependencies.feature_flags import require_chat_v2
-from app.interface.api.routes.v2.common import TAG, Writer, account_required, is_member
+from app.interface.api.routes.v2.common import TAG, Writer, account_required
 
 router = APIRouter(tags=[TAG])
 DEFAULT_RETENTION_DAYS = 365
@@ -67,7 +67,7 @@ async def update_preferences(
     enabled = body.memory_enabled
     if enabled is None:
         enabled = current.long_term_memory_enabled
-    if enabled and not is_member(principal):
+    if enabled and principal.is_guest:
         raise account_required()
     retention = body.retention_days or current.retention_days or DEFAULT_RETENTION_DAYS
     policy = await memory_policy.update(

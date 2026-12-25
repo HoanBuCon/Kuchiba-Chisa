@@ -22,8 +22,6 @@ from app.interface.api.dependencies.security import require_permission, require_
 
 TAG = "Chat v2"
 Chatter = Annotated[frozenset[Permission], Depends(require_permission(Permission.CHAT_WRITE))]
-ACCOUNT_AUTHENTICATION = "account"
-ANONYMOUS_AUTHENTICATION = "anonymous"
 WORKLOAD_KIND = "workload"
 
 
@@ -73,17 +71,13 @@ async def owner_principal(
 Writer = Annotated[PrincipalContext, Depends(owner_principal)]
 
 
-def is_member(principal: PrincipalContext) -> bool:
-    return principal.authentication == ACCOUNT_AUTHENTICATION
-
-
 def account_required() -> HTTPException:
     return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account required")
 
 
 def require_member(principal: PrincipalContext) -> None:
     """Guests have no long-term memory, so they have no memory to manage (MEM-007)."""
-    if not is_member(principal):
+    if principal.is_guest:
         raise account_required()
 
 

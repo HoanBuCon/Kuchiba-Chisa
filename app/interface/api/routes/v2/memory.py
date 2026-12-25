@@ -29,7 +29,6 @@ from app.interface.api.routes.v2.common import (
     TAG,
     WORKLOAD_KIND,
     Writer,
-    is_member,
     owner_of,
     require_member,
     thread_not_found,
@@ -151,7 +150,7 @@ async def list_memory_items(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> MemoryItemPage:
     # Guests have no long-term memory (MEM-007), so their list is empty.
-    if not is_member(principal):
+    if principal.is_guest:
         return MemoryItemPage(items=[], limit=limit, offset=offset)
     memories = await manage.list_items(owner_of(principal), limit, offset)
     return MemoryItemPage(items=[_memory_view(m) for m in memories], limit=limit, offset=offset)
@@ -165,7 +164,7 @@ async def edit_memory_item(
     manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
 ) -> MemoryItemView:
     memory = None
-    if is_member(principal):
+    if not principal.is_guest:
         memory = await manage.edit_item(owner_of(principal), memory_id, body.content)
     if memory is None:
         raise _memory_not_found()
@@ -182,7 +181,7 @@ async def delete_memory_item(
     principal: Writer,
     manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
 ) -> None:
-    if not is_member(principal) or not await manage.delete_item(owner_of(principal), memory_id):
+    if principal.is_guest or not await manage.delete_item(owner_of(principal), memory_id):
         raise _memory_not_found()
 
 
@@ -196,7 +195,7 @@ async def delete_all_memory_items(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
 ) -> None:
-    if is_member(principal):
+    if not principal.is_guest:
         await manage.delete_all_items(session, owner_of(principal))
 
 
@@ -208,7 +207,7 @@ async def list_memory_facts(
     history: bool = False,
 ) -> list[MemoryFactView]:
     facts = []
-    if is_member(principal):
+    if not principal.is_guest:
         facts = await manage.list_facts(session, owner_of(principal), history)
     return [
         MemoryFactView(
@@ -237,5 +236,5 @@ async def delete_memory_fact(
     manage: Annotated[ManagePersonalMemoryUseCase, Depends(get_manage_personal_memory_use_case)],
 ) -> None:
     owner = owner_of(principal)
-    if not is_member(principal) or not await manage.delete_fact(session, owner, fact_id):
+    if principal.is_guest or not await manage.delete_fact(session, owner, fact_id):
         raise _memory_not_found()
