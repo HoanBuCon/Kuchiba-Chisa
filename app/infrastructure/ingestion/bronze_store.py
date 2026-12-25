@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.domain.interfaces.wiki_ingestion import ParsedPage
-from app.infrastructure.ingestion.files import atomic_write_bytes
+from app.infrastructure.ingestion.files import atomic_write_bytes, require_schema_version
 
 SCHEMA_VERSION = 1
 
@@ -44,7 +44,7 @@ class FileBronzeStore:
         if not path.is_relative_to(self._root.resolve()):
             raise ValueError("bronze key escapes the store root")
         record = json.loads(gzip.decompress(path.read_bytes()))
-        record.pop("schema_version", None)
+        require_schema_version(record.pop("schema_version", None), SCHEMA_VERSION, key)
         return ParsedPage(
             **{
                 **record,
