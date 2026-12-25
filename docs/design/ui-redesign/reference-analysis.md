@@ -304,3 +304,47 @@ phụ, không tải tệp). Mục này mô tả **cách làm**; không lấy hì
   dashboard tối.
 - Không dùng màu thứ hai làm điểm nhấn. Màu trạng thái (xanh thành công, vàng cảnh báo) chỉ xuất hiện kèm icon và chữ, ở
   diện tích nhỏ.
+
+## 13. Đặc trưng cần né (hoanbucon.id.vn)
+
+Vòng 2 bị Sếp nhận xét là "nhìn phát biết AI slop" vì container và thẻ giống trang https://hoanbucon.id.vn/. Trang đã
+được mở ngày 2026-12-26 bằng trình duyệt có sẵn, ở 1440×900 và 375×812, cuộn qua sáu section (Overview, Info, Specs,
+Arsenal, Intel, Transmission), rê chuột lên thẻ và nút, đọc style tính toán bằng DevTools. Chỉ đọc: không đăng nhập,
+không gửi form liên hệ, không bấm Turnstile, không nhận cookie phụ, không tải tệp. Màn khởi động được qua bằng nút mở
+trang (không phải đồng ý điều khoản).
+
+Ảnh (`prototype/screens/`): `avoid-hero-1440`, `avoid-info-cards-1440`, `avoid-specs-tiles-1440`,
+`avoid-tile-corners-zoom`, `avoid-project-cards-1440`, `avoid-blog-cards-1440`, `avoid-contact-1440`, `avoid-hero-375`,
+`avoid-stacked-375`. Dòng email và địa chỉ trong `avoid-info-cards-1440` và `avoid-contact-1440` đã được che bằng
+khối xám trước khi đưa vào repo.
+
+Số đo chung: nền `rgb(5 8 17)`; container tối đa 1280 px, lề 32 px, căn giữa; 6 section cao 850–1 870 px; 7 họ chữ
+(Inter, Fira Code, Rajdhani, Orbitron, Chakra Petch, một font "Cyberpunk", Arial); 212 phần tử dấu góc; 17 hoạt cảnh
+lặp có tên (`headerGlowSweep`, `pulse-green`, `cyberBeaconPing`, `bannerBorderPulse`, `traceMeteorStream`, `spin`,
+`orbitFloat1–3`, `satPulse`, `satOrbitSpin`, `hazardWarnBlink`, `footerGlowSweep`…).
+
+Cột "Vòng 2 có chung?" so với prototype vòng 2 (commit 8464669). Cột cuối là cách thay trong hệ của Chisa, đã áp vào
+prototype vòng 3 và thành cổng NM1–NM16 (spec 15.4).
+
+| # | Đặc trưng đo được trên hoanbucon.id.vn | Vòng 2 có chung? | Thay bằng |
+|---|---|---|---|
+| N1 | **Mọi nhóm nội dung là một hộp**: nền mờ `rgba(10 18 32 / .75)` hoặc `rgba(6 12 26 / .85)`, viền 1 px cyan alpha 16–35 %, bóng `0 14px 38px rgb(0 0 0 / .6)` + bóng trong cyan. Hộp lồng hộp 2–3 cấp (panel Info chứa 9 thẻ; panel Specs chứa các ô; ô chứa chip) | **Có**: thẻ tính năng (nền `--surface-0` + viền trong `--line-subtle`), câu trả lời của Chisa (nền `--surface-1` + viền trong), ô Discord viền đứt, câu người dùng nền xám | Không hộp cho nội dung. Vùng chia bằng đường kẻ `--line` tràn mép và khối màu tràn mép; nội dung đặt thẳng trên nền (NM1, NM2) |
+| N2 | **Vát góc trên mọi hộp và nút**: hình bát giác vát 12 px cả bốn góc cho thẻ, hoặc vát 10 px hai góc đối cho nút và thẻ vệ tinh | **Có**: thẻ tính năng vát 16 px hai góc, câu trả lời vát 10 px, sân khấu Giới thiệu vát 64 px hai góc | Vết cắt chỉ là cấu trúc: một vết ở khối màu tràn mép, hoặc đường ráp chéo chạy hết chiều cao giữa hai vùng. Không vát hộp, nút (NM3) |
+| N3 | **Dấu góc chữ L** 2 px cyan ở góc trên trái và dưới phải của mọi thẻ, ô, video (212 phần tử) | Không | Giữ không dùng (NM4) |
+| N4 | **Lưới ô giống hệt nhau**: 3 cột thẻ dự án cùng cỡ, 3 cột thẻ blog, 3 cột thẻ thông tin, 3 cột ô ngôn ngữ có chip "INSTALLED", 5 cột ô mạng xã hội | **Một phần**: ba thẻ tính năng trong lưới 7/5 (không giống hệt nhưng vẫn là "thẻ trong lưới") | Một trường không đều: dải màu tràn rail bên trái, hai mục trên nền bên phải ngăn bằng đường kẻ. Danh sách dài là hàng kẻ (NM5) |
+| N5 | **Container căn giữa 1 280 px** cho mọi section, lề 32 px; không gì chạm mép ngoài nền | **Một phần**: hero và khối màu đã tràn mép, nhưng section tính năng và sân khấu có lề bao quanh | Mỗi section có ít nhất một phần tử chạm rail hoặc mép khung nhìn; sân khấu Giới thiệu tràn rail và hai mép (NM6) |
+| N6 | **Tiêu đề section**: chữ hoa font hiển thị (Orbitron/Cyberpunk) + chip mã viền `[03_SPECS]` + một đường kẻ chạy tới mép phải; tiêu đề phụ có `//` và icon đứng trước | **Một phần**: `.sec-head` là "tiêu đề + sợi chỉ tới mép phải + mũi khâu", cùng hình dạng | Section mở bằng đường kẻ tràn mép; tiêu đề rất lớn (`clamp(3rem, 6vw, 5.5rem)`) đặt trên nền, đoạn dẫn căn đáy cột phải; không chip, không `//`, không icon (NM7) |
+| N7 | **Hero hai cột**: chip phiên bản "CYBER OPERATOR OS v2.77 // NODE_277 ACTIVE", wordmark phát sáng, dòng gõ chữ, câu trích có vạch trái, dải banner ảnh, hai nút viền; bên phải ảnh tròn có vòng quay và ba thẻ "vệ tinh" nổi (9+, 16+, 100 %) | **Một phần**: ba số của hero xếp thành dải thống kê ở chân khối | Số đặt tại ba vạch của thước dọc O4, có đường dẫn tới thước; không ảnh tròn, không vòng quay, không thẻ nổi (NM8) |
+| N8 | **Nút**: viền 1 px màu nhấn, nền tô 6 % cùng màu, vát hai góc 10 px, Rajdhani 16 px 700 viết hoa, giãn chữ 1 px, icon đuôi (→, mũi tên ra ngoài) | **Một phần**: nút phụ và "Đăng nhập" là nút viền mảnh | Nút chính nền đặc, không vát; hành động phụ là chữ đậm có vạch 2 px, cao 44 px; không viết hoa, không icon đuôi (NM9) |
+| N9 | **Nhãn và số**: nhãn nhỏ Fira Code 12 px, ngoặc vuông `[AI / VISION]`, mã `PRJ_04 //`, chip "● INSTALLED" xanh lá, nav đánh số `[01] OVERVIEW`, thẻ "số lớn + nhãn nhỏ", "100% ONLINE" | Không (vòng 1 và 2 đã cấm mono, ngoặc, chữ hoa) | Giữ cấm; số lớn chỉ đứng cạnh thước O4 (`DatumLock`) hoặc trong câu (NM10) |
+| N10 | **Icon và emoji ở mọi nơi**: icon trước mọi tiêu đề, trong mọi ô, trên mọi nút; emoji trong tiêu đề (👋, 🔭, 📚) | **Một phần**: thẻ "dẫn nguồn" có icon sách trang trí | Bỏ icon trang trí; icon chỉ cho control và trạng thái (NM11) |
+| N11 | **Bốn màu nhấn**: cyan `#00F0FF`, hồng `#FF0055`, vàng `#FFB700`, xanh lá; thanh tiến độ gradient cyan→hồng; băng cảnh báo sọc vàng đen | Không | Một màu nhấn + vai trò khối (NM12) |
+| N12 | **Phát sáng và lớp phủ**: `box-shadow: 0 0 35px` cyan, `text-shadow` neon, bóng trong, scanline và lưới phủ nền | Không | Giữ không dùng (NM13) |
+| N13 | **Chuyển động lặp**: 17 hoạt cảnh vô hạn (quét sáng, nhấp nháy, quỹ đạo, quay), màn khởi động chặn nội dung, dòng gõ chữ, hai widget nổi cố định ở góc phải dưới (trình phát nhạc, "power report") | Không | Giữ A1 (chỉ chuyển động gắn tiến trình thật), không widget nổi (NM14) |
+| N14 | **Mật độ**: mọi chỗ đều có hộp hoặc chữ 12 px; khoảng cách thẻ đều 16–24 px; không có vùng trống chủ ý | Không (vòng 2 thoáng) | Giữ khoảng trống chủ ý: mỗi khung nhìn desktop có một vùng lớn chỉ có nền hoặc hình (NM15) |
+| N15 | **Mobile**: mọi thứ xếp thành một cột cùng các hộp đó; hộp trong hộp ăn bề rộng (ô trong panel trong section); widget nổi và video nổi che nội dung | **Một phần**: thẻ tính năng xếp dọc vẫn là hộp | Mobile là các vùng ngăn bằng đường kẻ, tối đa 2 lớp lề, không phần tử cố định che nội dung (NM16) |
+
+Tóm lại: thứ làm vòng 2 "giống" trang trên không phải màu (đỏ đen khác hẳn cyan) mà là **hình học của hộp**: thẻ có viền
+trong, góc vát đặt lên hộp, tiêu đề kèm đường kẻ tới mép, và số xếp thành dải thống kê. Endfield làm ngược lại: khối màu
+tràn mép, đường ráp chéo, đường kẻ và thước chia không gian, thông tin đặt thẳng lên nền, chữ rất lớn khoá với số. Vòng 3
+đi theo cách đó.

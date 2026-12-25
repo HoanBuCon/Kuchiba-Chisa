@@ -17,7 +17,7 @@ tính **theo route** (mục 3); kế hoạch WP thêm khung site, Trang chủ, G
 | Admin | `AdminConsole.js` 15,9 kB, 5,4 kB gzip (đã lazy) |
 | Font | Inter 5 độ đậm từ Google Fonts qua `@import` (chặn render, gửi IP người dùng sang Google) |
 | Ảnh màn đầu | `dance_chisa.gif` 5,4 MB (logo + mỗi tin nhắn), `chisa_drink.gif` 2,6 MB |
-| `public/` | 34,8 MB, 14 tệp; 8 ảnh không được tham chiếu (18,6 MB, danh sách ở spec Q16); tất cả tải công khai được |
+| `public/` | 34,8 MB, 14 tệp; 8 ảnh không được tham chiếu (18,6 MB, danh sách ở spec Q16); tất cả tải công khai được. Sếp chọn "Chưa xoá": UI mới chỉ ngừng tham chiếu, không xoá tệp |
 | Định tuyến | Không có router; `main.jsx` dò `/admin` bằng regex trên `location.pathname` |
 | Cấu trúc | `App.jsx` 1 129 dòng chứa sidebar, chat, cảm xúc, lịch sử, `/clear`; `index.css` 1 001 dòng |
 | Test | `node --test` cho lớp dữ liệu (`adminApi`, `authUi`, `chatV2`, `citationsV2`, `config`, `identityUi`, `memoryApi`, `turnstile`) |
@@ -44,8 +44,8 @@ Lớp dữ liệu (`chatV2.js`, `auth.js`, `turnstile.js`, `memoryApi.js`, `admi
 |---|---|---|
 | **Bootstrap 5** (CSS, import hai lần) | Khoảng 30 kB gzip CSS, không theme, kéo palette framework (T3) | CSS tự viết theo token |
 | Google Fonts `@import` | Chặn render, gửi IP ra ngoài, CSP phải mở `fonts.googleapis.com` | `@fontsource` tự host |
-| `App.css`, `vite.svg`, `react.svg` | Chết | Xoá |
-| GIF làm avatar/logo | 5,4 MB, chuyển động vô hạn (A1) | Ảnh tĩnh WebP do Sếp chọn (Q16), dấu O8 |
+| `App.css`, `vite.svg`, `react.svg` | Chết | Xoá `App.css` và `src/assets/react.svg`; `public/vite.svg` chỉ ngừng tham chiếu (Q16: không xoá tệp trong `public/`) |
+| GIF làm avatar/logo | 5,4 MB, chuyển động vô hạn (A1) | Dấu O8 (`ChisaMark`, SVG nội tuyến) tới khi Sếp gửi ảnh; sau đó WebP tĩnh ≤ 20 kB |
 
 ### 2.3 TypeScript
 
@@ -182,7 +182,7 @@ của route; chunk 3D tính riêng vì nạp sau LCP):
 | Chỉ số chung | Hiện tại | Ngân sách | Cách đo |
 |---|---|---|---|
 | Font tải thực ở màn đầu | (Google) | **≤ 90 kB** (8 tệp của prototype tổng 89,7 kB; chữ tiếng Việt cần cả subset `latin` lẫn `vietnamese`) | Network panel |
-| Ảnh màn đầu | > 5 MB | **≤ 40 kB** (avatar WebP + favicon) | Network panel |
+| Ảnh màn đầu | > 5 MB | **≤ 40 kB** (favicon; avatar WebP khi có) | Network panel |
 | LCP (4G, máy tầm trung, CPU ×4) | chưa đo | **≤ 2,5 s** mọi route | Performance panel |
 | INP | chưa đo | **≤ 200 ms** (gõ khi đang stream; cuộn showcase) | Performance panel |
 | CLS | chưa đo | **≤ 0,05** (SceneSlot giữ chỗ đúng kích thước) | Performance panel |
@@ -200,7 +200,8 @@ tệp tĩnh có hash cache 1 năm `immutable`, `index.html` `no-cache`.
 frontend/
   index.html                    # lang="vi", <title>Chisa</title>, favicon O8, preload font, <noscript>
   public/
-    favicon.svg  avatar/chisa-64.webp  avatar/chisa-128.webp
+    favicon.svg                                 # avatar/chisa-64.webp, chisa-128.webp chỉ thêm khi Sếp gửi ảnh
+    (ảnh cũ: giữ nguyên tệp, UI mới không tham chiếu; spec Q16)
     scenes/shears.bin  scenes/book.bin          # chỉ khi có model (spec 10.3)
     privacy.html                                # giữ
   scripts/
@@ -425,7 +426,7 @@ trong khung site mới cho tới WP-UI-5.
 
 | WP | Nội dung | Phụ thuộc | Ước lượng |
 |---|---|---|---|
-| **WP-UI-0** | Dọn nền: `lang="vi"`, title, favicon O8, xoá `App.css`/`vite.svg`/`react.svg`, **xoá 8 ảnh không tham chiếu trong `public/` (sau khi Sếp xác nhận Q16)**, avatar WebP (khi Sếp chọn), `tsconfig`, stylelint + jsx-a11y + `no-restricted-imports` + script ngân sách + từ cấm, `?fixture=` dev | — | S |
+| **WP-UI-0** | Dọn nền: `lang="vi"`, title, favicon O8, xoá `App.css` và `src/assets/react.svg`, **không xoá tệp nào trong `public/`** (Q16 "Chưa xoá"; `index.html` ngừng trỏ tới `vite.svg`), `ChisaMark` (dấu O8) làm avatar tạm, `tsconfig`, stylelint + jsx-a11y + `no-restricted-imports` + script ngân sách + từ cấm, `?fixture=` dev | — | S |
 | **WP-UI-1** | Token (`tokens.css` theo spec 3.1), font tự host, `base.css`, **`ornaments.css` + `ornaments/`**, component nền tảng `ui/` | 0 | M |
 | **WP-UI-2** | **Router + registry + khung site**: `wouter`, `app/router`, `registry.ts`, `SiteShell`, `Rail`, `MobileBar`, `SectionGauge`, `RouteProgress`, `NotFound`, `auth-landing` (đọc query + fragment trước router, `returnTo`); màn chat cũ tạm làm trang `/tro-chuyen`; `/admin` vào registry | 1 | M |
 | **WP-UI-3** | Tách `App.jsx`: `SessionProvider`, `useChatTurn`, `useThreads` (không đổi giao diện, có test reducer) | 0 | M |
@@ -435,7 +436,7 @@ trong khung site mới cho tới WP-UI-5.
 | **WP-UI-7** | **3D nền**: `scenes/` (OGL host, capability, pointProgram, loadPoints, tween, `SceneSlot`, `ScrollScene`), 3D-1 khung chỉ (Trang chủ), 3D-3 cộng hưởng (chat), script `bake-points`; công tắc "Hiệu ứng 3D" | 4, 5 | M |
 | **WP-UI-8** | **Trang Giới thiệu**: `ShowcaseSection`, `ScrollSteps`, mục lục; 4 showcase với 3D-2 cuộn chỉ, 3D-4 sách, 3D-5 âm thoa, 3D-6 mạng chỉ, 3D-7 kéo (model hoặc placeholder theo kết quả agent tìm model); fallback SVG từng bước | 4, 7 | L |
 | **WP-UI-9** | **Trang Discord giữ chỗ** + kiểm hợp đồng cắm module (test: đổi `load` không sửa file khác) | 4 | S |
-| **WP-UI-10** | Admin: bỏ Bootstrap hoàn toàn, component chung, `StepUpDialog`, QR TOTP, bảng audit; gỡ gói `bootstrap`; **xoá 4 ảnh cũ còn lại** khi không còn tham chiếu | 1, 2 | M |
+| **WP-UI-10** | Admin: bỏ Bootstrap hoàn toàn, component chung, `StepUpDialog`, QR TOTP, bảng audit; gỡ gói `bootstrap`; gỡ mọi tham chiếu tới 4 ảnh của UI cũ, **không xoá tệp** (Q16) | 1, 2 | M |
 | **WP-UI-11** | Chuyển động: cắt chỉ, chuyển màn bằng khối, chuyển trang; thu hẹp CSP Caddy (bỏ Google Fonts) | 5, 6 | S |
 | **WP-UI-12** | Rà toàn bộ: axe mọi route, bàn phím, NVDA, 320 px, zoom 200 %, ngân sách theo route, checklist slop, một khối màu mỗi khung nhìn; ảnh trước/sau tổng hợp; handover | tất cả | S |
 
@@ -460,4 +461,4 @@ model 3D (spec 10.3) chạy song song ngay sau khi Sếp duyệt, kết quả c�
 | Trang kể chuyện làm chậm đường vào chat | Thấp | Trung bình | CTA "Trò chuyện với Chisa" ở hero, rail luôn có Trò chuyện; chunk chat không phụ thuộc chunk Trang chủ |
 | `clip-path` cắt mất focus ring | Trung bình | Trung bình | Focus ring vẽ trên phần tử bọc ngoài; kiểm trong WP-UI-1 |
 | Lời persona bị sửa vô tình khi chuyển component | Trung bình | Cao (CON-001) | Chuỗi persona lấy từ server/hằng số cũ, không chép lại; test so khớp `GREETING` và câu tâm trạng |
-| Ảnh nhạy cảm trong `public/` bị tải công khai | Đang xảy ra | Cao | Q16; xoá 8 ảnh ở WP-UI-0, 4 ảnh còn lại ở WP-UI-10 |
+| Ảnh nhạy cảm trong `public/` bị tải công khai | Đang xảy ra | Cao | Q16: Sếp chọn "Chưa xoá". UI mới không tải các ảnh này; việc xoá tệp và dọn lịch sử git là quyết định riêng của Sếp |

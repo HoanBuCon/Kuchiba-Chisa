@@ -21,21 +21,22 @@
   .toc a[aria-current="true"] .n { color: var(--accent); }
 
   /* showcase: sticky scene in a colour block, steps scroll beside it */
-  .showcase { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0; padding-inline-end: var(--space-8); }
-  .stage-wrap { position: sticky; inset-block-start: 0; block-size: 100dvh; padding: var(--space-6) var(--space-6) var(--space-6) 0; }
+  /* the scene bleeds to the rail and both viewport edges; its slanted right edge is the seam to the steps */
+  .showcase { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0; padding-inline-end: var(--space-8); border-block-start: 1px solid var(--line); }
+  .stage-wrap { position: sticky; inset-block-start: 0; block-size: 100dvh; padding: 0; }
   .stage { position: relative; block-size: 100%; background: var(--block); color: var(--on-block);
-    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+    clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
   .stage canvas, .stage svg.fallback { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
   .stage svg.fallback { display: none; }
   .no-webgl .stage canvas { display: none; } .no-webgl .stage svg.fallback { display: block; }
-  .stage .label { position: absolute; inset-block-start: var(--space-6); inset-inline-start: var(--space-6); font-family: var(--font-display); font-size: var(--text-xl); line-height: var(--lh-xl); }
-  .stage .readout { position: absolute; inset-inline-start: var(--space-6); inset-block-end: var(--space-6); }
+  .stage .label { position: absolute; inset-block-start: var(--space-7); inset-inline-start: var(--space-8); font-family: var(--font-display); font-size: clamp(3rem, 6vw, 5.5rem); line-height: .95; font-weight: 700; letter-spacing: -.02em; }
+  .stage .readout { position: absolute; inset-inline-start: var(--space-8); inset-inline-end: calc(var(--cut) + var(--space-7)); inset-block-end: var(--space-7); padding-block-start: var(--space-3); border-block-start: 1px solid var(--on-block); }
   .stage .readout dt { color: var(--on-block-muted); } .stage .readout dd { color: var(--on-block); }
-  .stage .meter { position: absolute; inset-block: var(--space-8); inset-inline-end: var(--space-5); display: flex; gap: var(--space-2); }
+  .stage .meter { position: absolute; inset-block: var(--space-9); inset-inline-end: calc(var(--cut) + var(--space-5)); display: flex; gap: var(--space-2); }
   .stage .meter .o-ruler--v { color: var(--on-block); opacity: .5; }
   .stage .meter .fill { inline-size: var(--orn-thread); background: var(--block-thread); align-self: flex-start; block-size: 50%; transition: block-size var(--dur-3) var(--ease-out); }
   .steps { display: flex; flex-direction: column; }
-  .step { min-block-size: 90dvh; display: flex; flex-direction: column; justify-content: center; gap: var(--space-4); padding-inline-start: var(--space-6); border-inline-start: 1px solid var(--line-subtle); position: relative; }
+  .step { min-block-size: 90dvh; display: flex; flex-direction: column; justify-content: center; gap: var(--space-4); padding-inline-start: var(--space-7); border-inline-start: 1px solid var(--line-subtle); position: relative; }
   .step::before { content: ""; position: absolute; inset-inline-start: -7px; inset-block-start: calc(50% - 60px); inline-size: 12px; block-size: 12px; background: var(--surface-0); box-shadow: inset 0 0 0 1px var(--line); }
   .step[aria-current="true"]::before { background: var(--accent); box-shadow: none; clip-path: polygon(30% 0, 100% 0, 100% 70%, 70% 100%, 0 100%, 0 30%); }
   .step[aria-current="true"] { border-inline-start-color: var(--accent); border-inline-start-width: 2px; }
@@ -49,8 +50,9 @@
     .showcase { grid-template-columns: 1fr; padding: 0; }
     .stage-wrap { block-size: 56dvh; padding: 0; inset-block-start: 56px; z-index: 5; }
     .stage { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--space-6)), calc(100% - var(--space-6)) 100%, 0 100%); }
-    .stage .label { inset-block-start: var(--space-4); inset-inline-start: var(--space-4); font-size: var(--text-lg); }
-    .stage .readout { inset-inline-start: var(--space-4); inset-block-end: var(--space-4); gap: var(--space-4); }
+    .stage .label { inset-block-start: var(--space-4); inset-inline-start: var(--space-4); font-size: var(--text-2xl); line-height: 1; }
+    .stage .readout { inset-inline-start: var(--space-4); inset-inline-end: var(--space-7); inset-block-end: var(--space-6); gap: var(--space-4); }
+    .stage .meter { inset-block: var(--space-7); inset-inline-end: var(--space-3); }
     .stage .readout div:last-child { display: none; }
     .stage .readout dd { font-size: var(--text-md); line-height: var(--lh-md); }
     .steps { padding: 0 var(--space-4); }
