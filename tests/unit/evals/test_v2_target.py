@@ -134,3 +134,25 @@ async def test_step_events_are_kept_as_tool_and_status_pairs() -> None:
         observation = await HttpChatV2Target(client).answer(CASE)
 
     assert observation.steps == (("retrieve", "done"), ("web", "skipped"))
+
+
+async def test_turn_requests_carry_the_token_and_fields_in_order() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        started = {"thread_id": "th", "mode_effective": "agentic"}
+        events = [("turn.started", started), ("turn.completed", {"status": "answered"})]
+        return httpx.Response(200, text=_sse(*events))
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://test")
+    async with client:
+        target = HttpChatV2Target(client, bearer_token="chat", mode_override="agentic")
+        observation = await target.answer(CASE)
+
+    assert [r.headers["authorization"] for r in requests] == ["Bearer chat"] * 2
+    first, second = [json.loads(r.content) for r in requests]
+    assert list(first) == ["message", "turn_id", "mode_override"]
+    assert list(second) == ["message", "turn_id", "thread_id", "mode_override"]
+    assert observation.raw["thread_id"] == "th"
+    assert observation.raw["turn_ids"] == [first["turn_id"], second["turn_id"]]

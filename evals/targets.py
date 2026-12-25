@@ -121,6 +121,12 @@ def pages_from_v2_events(evidence_ids: list[str]) -> tuple[int, ...]:
     return tuple(pages)
 
 
+@dataclass(frozen=True)
+class SentTurn:
+    turn_id: str
+    events: list[tuple[str, dict[str, object]]]
+
+
 def parse_sse(text: str) -> list[tuple[str, dict[str, object]]]:
     events: list[tuple[str, dict[str, object]]] = []
     event = ""
@@ -155,27 +161,50 @@ class HttpChatV2Target:
     async def answer(self, case: GoldenCase) -> Observation:
         if case.sessions > 1:
             raise UnsupportedCaseError("anonymous sessions cannot span multiple conversations")
-        headers = {"Authorization": f"Bearer {self._bearer_token or await self._anonymous_token()}"}
+        headers = {"Authorization": f"Bearer {self._bearer_token or await self.anonymous_token()}"}
         thread_id: object = None
         events: list[tuple[str, dict[str, object]]] = []
         latency_ms = 0.0
         turn_ids: list[str] = []
         for turn in case.turns:
-            body = {"message": turn.message, "turn_id": str(uuid4())}
-            if thread_id:
-                body["thread_id"] = str(thread_id)
-            if self._mode_override:
-                body["mode_override"] = self._mode_override
-            turn_ids.append(body["turn_id"])
             started = time.perf_counter()
-            events = await self._turn(body, headers)
+            sent = await self.send_turn(headers, turn.message, thread_id)
             latency_ms = (time.perf_counter() - started) * 1000
+            events = sent.events
+            turn_ids.append(sent.turn_id)
             thread_id = next((d["thread_id"] for e, d in events if e == "turn.started"), thread_id)
-            self._require_requested_mode(events)
-        observation = self._observation(events, latency_ms)
+        observation = self.observe(events, latency_ms)
         # The ids let a wrapper look up what the server stored for these turns (COST-001).
         raw = {**observation.raw, "thread_id": str(thread_id), "turn_ids": turn_ids}
         return replace(observation, raw=raw)
+
+    async def send_turn(
+        self, headers: dict[str, str], message: str, thread_id: object = None
+    ) -> SentTurn:
+        """Post one turn and return its events; whether it must have completed is the caller's."""
+        body = {"message": message, "turn_id": str(uuid4())}
+        if thread_id:
+            body["thread_id"] = str(thread_id)
+        if self._mode_override:
+            body["mode_override"] = self._mode_override
+        try:
+            response = await self._client.post("/api/v2/chat/turns", json=body, headers=headers)
+            response.raise_for_status()
+            events = parse_sse(response.text)
+        except (httpx.HTTPError, ValueError) as error:
+            raise TargetError(f"turn: {type(error).__name__}") from error
+        self._require_requested_mode(events)
+        return SentTurn(body["turn_id"], events)
+
+    async def request(
+        self, method: str, path: str, headers: dict[str, str], body: dict[str, object] | None = None
+    ) -> httpx.Response:
+        try:
+            response = await self._client.request(method, path, headers=headers, json=body)
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            raise TargetError(f"{method} {path}: {type(error).__name__}") from error
+        return response
 
     def _require_requested_mode(self, events: list[tuple[str, dict[str, object]]]) -> None:
         """A silent downgrade would score Advanced answers as if Agentic had run."""
@@ -189,7 +218,7 @@ class HttpChatV2Target:
             raise TargetError(f"mode {self._mode_override} not applied ({reason})")
 
     @staticmethod
-    def _observation(events: list[tuple[str, dict[str, object]]], latency_ms: float) -> Observation:
+    def observe(events: list[tuple[str, dict[str, object]]], latency_ms: float) -> Observation:
         final = next((d for e, d in events if e == "turn.completed"), None)
         if final is None:
             raise TargetError("turn did not complete")
@@ -206,20 +235,11 @@ class HttpChatV2Target:
             raw={"citations": citations, "status": final.get("status")},
         )
 
-    async def _turn(
-        self, body: dict[str, str], headers: dict[str, str]
-    ) -> list[tuple[str, dict[str, object]]]:
-        try:
-            response = await self._client.post("/api/v2/chat/turns", json=body, headers=headers)
-            response.raise_for_status()
-            return parse_sse(response.text)
-        except (httpx.HTTPError, ValueError) as error:
-            raise TargetError(f"turn: {type(error).__name__}") from error
-
-    async def _anonymous_token(self) -> str:
+    async def anonymous_token(self, rate_limit_retries: int = SESSION_RATE_LIMIT_RETRIES) -> str:
+        """Open a guest session, waiting out up to `rate_limit_retries` 429 answers."""
         try:
             response = await self._client.post("/api/v1/auth/anonymous-session")
-            for _ in range(SESSION_RATE_LIMIT_RETRIES):
+            for _ in range(rate_limit_retries):
                 if response.status_code != httpx.codes.TOO_MANY_REQUESTS:
                     break
                 await asyncio.sleep(_retry_after_seconds(response))

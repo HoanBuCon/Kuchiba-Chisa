@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 from dataclasses import dataclass, field
 from typing import Protocol
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
 import jwt
@@ -79,45 +79,12 @@ def memory_key(guild_id: str | None, user_id: str, private_channel: str | None =
     return guild_member_key(guild_id, user_id, private_channel)
 
 
-class _Wire(HttpChatV2Target):
-    """Reuses the golden target's session and turn plumbing without its one-case-one-thread loop."""
-
-    async def guest_session(self) -> tuple[str, str]:
-        token = await self._anonymous_token()
-        subject = jwt.decode(token, options={"verify_signature": False})["sub"]
-        return token, str(subject)
-
-    async def post_turn(
-        self, headers: dict[str, str], message: str, thread_id: str | None
-    ) -> tuple[str, str, str]:
-        """Returns (answer, thread id, turn id) of one completed turn."""
-        body = {"message": message, "turn_id": str(uuid4())}
-        if thread_id:
-            body["thread_id"] = thread_id
-        events = await self._turn(body, headers)
-        answer = self._observation(events, 0.0).answer
-        started = next((str(d["thread_id"]) for e, d in events if e == "turn.started"), "")
-        if not started:
-            raise TargetError("turn.started carried no thread id")
-        return answer, started, body["turn_id"]
-
-    async def request(
-        self, method: str, path: str, headers: dict[str, str], body: dict[str, object] | None = None
-    ) -> httpx.Response:
-        try:
-            response = await self._client.request(method, path, headers=headers, json=body)
-            response.raise_for_status()
-        except httpx.HTTPError as error:
-            raise TargetError(f"{method} {path}: {type(error).__name__}") from error
-        return response
-
-
 class HttpMemoryBackend:
     """Members are Discord workload principals (guild, user); guests are anonymous web sessions."""
 
     def __init__(
         self,
-        wire: _Wire,
+        wire: HttpChatV2Target,
         signer: WorkloadSigner,
         jobs: JobProbe,
         clear_retry_seconds: float = CLEAR_RETRY_SECONDS,
@@ -134,7 +101,7 @@ class HttpMemoryBackend:
     ) -> HttpMemoryBackend:
         if not is_local_base_url(str(client.base_url)):
             raise SigningRefusedError("signed requests only go to a local development host")
-        return cls(_Wire(client), signer, jobs)
+        return cls(HttpChatV2Target(client), signer, jobs)
 
     async def begin(self, run_id: str, scenario: Scenario) -> None:
         self._actors = {}
@@ -154,9 +121,11 @@ class HttpMemoryBackend:
 
     async def _guest(self, label: str) -> tuple[str, str]:
         try:
-            return await self._wire.guest_session()
+            token = await self._wire.anonymous_token()
         except TargetError as error:
             raise BackendError(f"guest session for {label}: {error}") from error
+        subject = jwt.decode(token, options={"verify_signature": False})["sub"]
+        return token, str(subject)
 
     def _headers(self, identity: _Identity, session: int) -> dict[str, str]:
         if identity.actor.kind is ActorKind.GUEST:
@@ -183,7 +152,7 @@ class HttpMemoryBackend:
         identity = self._actors[actor]
         thread = identity.guest_threads.get(session)
         try:
-            answer, thread_id, turn_id = await self._wire.post_turn(
+            answer, thread_id, turn_id = await self._completed_turn(
                 self._headers(identity, session), message, thread
             )
         except TargetError as error:
@@ -192,6 +161,17 @@ class HttpMemoryBackend:
             identity.guest_threads[session] = thread_id
         identity.pending.append((thread_id, turn_id))
         return answer
+
+    async def _completed_turn(
+        self, headers: dict[str, str], message: str, thread_id: str | None
+    ) -> tuple[str, str, str]:
+        """Returns (answer, thread id, turn id) of one completed turn."""
+        sent = await self._wire.send_turn(headers, message, thread_id)
+        answer = self._wire.observe(sent.events, 0.0).answer
+        started = next((str(d["thread_id"]) for e, d in sent.events if e == "turn.started"), "")
+        if not started:
+            raise TargetError("turn.started carried no thread id")
+        return answer, started, sent.turn_id
 
     async def settle(self, actor: str) -> SettleOutcome:
         identity = self._actors[actor]

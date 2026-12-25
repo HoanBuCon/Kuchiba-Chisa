@@ -18,7 +18,6 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
 import httpx
 import yaml
@@ -26,7 +25,7 @@ import yaml
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
 from app.infrastructure.llm.gateway_factory import build_llm_gateway
-from evals.targets import parse_sse
+from evals.targets import HttpChatV2Target
 
 SCENARIOS_PATH = Path("data/evaluations/persona/scenarios.yaml")
 HTTP_TIMEOUT_SECONDS = 60
@@ -128,16 +127,10 @@ def compare_sheet(before: Sequence[Mapping[str, Any]], after: Sequence[Mapping[s
 
 
 async def _turn(
-    client: httpx.AsyncClient, token: str, message: str, thread_id: str | None
+    target: HttpChatV2Target, token: str, message: str, thread_id: str | None
 ) -> dict[str, Any]:
-    body = {"message": message, "turn_id": str(uuid4())}
-    if thread_id:
-        body["thread_id"] = thread_id
-    response = await client.post(
-        "/api/v2/chat/turns", json=body, headers={"Authorization": f"Bearer {token}"}
-    )
-    response.raise_for_status()
-    events = parse_sse(response.text)
+    headers = {"Authorization": f"Bearer {token}"}
+    events = (await target.send_turn(headers, message, thread_id)).events
     lane = next(data["lane"] for event, data in events if event == "turn.started")
     final = next((data for event, data in events if event == "turn.completed"), None)
     if final is None:
@@ -151,12 +144,12 @@ async def _turn(
 
 
 async def _play(client: httpx.AsyncClient, scenario: Mapping[str, Any]) -> dict[str, Any]:
-    session = await client.post("/api/v1/auth/anonymous-session")
-    session.raise_for_status()
-    token = session.json()["access_token"]
+    target = HttpChatV2Target(client)
+    # A persona run stops on a rate-limited session instead of waiting it out.
+    token = await target.anonymous_token(rate_limit_retries=0)
     result: dict[str, Any] = {"thread_id": None}
     for message in scenario["turns"]:
-        result = await _turn(client, token, message, result["thread_id"])
+        result = await _turn(target, token, message, result["thread_id"])
     return {
         "id": scenario["id"],
         "group": scenario["group"],
