@@ -12,6 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.domain.models.evidence import EvidenceAccess
 
+# Stands in for an erased person, since a source keeps its owner and curator fields (SEC-DATA-002).
+ERASED_SUBJECT = "erased"
+
 
 class SourceTrustTier(StrEnum):
     UNTRUSTED = "untrusted"

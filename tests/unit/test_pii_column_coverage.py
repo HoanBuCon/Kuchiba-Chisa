@@ -2,6 +2,7 @@
 
 Erasure coverage is read from the DELETE statements the real use case and repositories issue,
 plus the database cascades, so there is no table list to keep in step with the code.
+A row that must survive counts when UPDATEs overwrite every personal column it has.
 """
 
 from __future__ import annotations
@@ -11,10 +12,11 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
-from sqlalchemy.sql.dml import Delete
+from sqlalchemy.sql.dml import Delete, Update
 
 from app.application.security.memory_subject import memory_subject
 from app.application.usecases.clear_user_memory import ClearUserMemoryUseCase
+from app.domain.models.ingestion_source import ERASED_SUBJECT
 from app.domain.value_objects.principal import PrincipalContext
 from app.infrastructure.database.models import Base
 from app.infrastructure.database.repositories.conversation_repository import (
@@ -29,7 +31,10 @@ from app.infrastructure.database.repositories.user_repository import SqlAlchemyU
 
 DISCORD_SRC = Path(__file__).resolve().parents[2] / "discord" / "src"
 # Tables only the Node adapter erases: per user on `/clear` self, per guild on `/clear` all.
-ADAPTER_SELF_ERASURE = DISCORD_SRC / "repositories" / "interactionRepository.js"
+ADAPTER_SELF_ERASURE = tuple(
+    DISCORD_SRC / "repositories" / f"{name}Repository.js"
+    for name in ("discordUser", "guildSettings", "interaction")
+)
 ADAPTER_GUILD_ERASURE = DISCORD_SRC / "security" / "guildErasure.js"
 
 PII_COLUMNS = {
@@ -56,9 +61,6 @@ KNOWN_GAPS = {
     "admin_recovery_codes": _NO_ACCOUNT_ERASURE,
     "admin_sessions": _NO_ACCOUNT_ERASURE,
     "role_assignments": _NO_ACCOUNT_ERASURE,
-    "discord_users": "S2-037: `/clear` self keeps the member's Discord names (only guild clear)",
-    "guild_settings": "S2-037: no erasure removes setup_by_user_id",
-    "ingestion_sources": "S2-037: no erasure removes owner_id, subject_id or approved_by",
 }
 
 NOT_EXPORTED = {
@@ -95,8 +97,8 @@ def _member_owner() -> str:
     )
 
 
-async def _core_deletes(owner: str) -> list[Delete]:
-    """Runs user erasure over the real repositories and records what it deletes."""
+async def _core_writes(owner: str) -> list[Delete | Update]:
+    """Runs user erasure over the real repositories and records what it writes."""
     result = MagicMock()
     result.scalars.return_value = []
     session = AsyncMock()
@@ -114,7 +116,27 @@ async def _core_deletes(owner: str) -> list[Delete]:
     outcome = await use_case.execute(session, owner)
     assert outcome["status"] == "completed"
     statements = [call.args[0] for call in session.execute.await_args_list]
-    return [statement for statement in statements if isinstance(statement, Delete)]
+    return [statement for statement in statements if isinstance(statement, Delete | Update)]
+
+
+def _core_cleared_columns(statements: list[Delete | Update]) -> set[str]:
+    return {
+        f"{statement.table.name}.{column}"
+        for statement in statements
+        if isinstance(statement, Update)
+        for column in re.findall(r"(\w+)=:", str(statement).split(" WHERE ")[0])
+    }
+
+
+def _adapter_cleared_columns(source: Path) -> set[str]:
+    """Columns the adapter nulls in an UPDATE that selects the person's own rows."""
+    cleared: set[str] = set()
+    updates = r"UPDATE (\w+)\s+SET ([^`']*?)\s+WHERE ([^`']*)"
+    for table, assignments, condition in re.findall(updates, source.read_text("utf-8")):
+        columns = set(re.findall(r"(\w+) = NULL", assignments))
+        if any(re.search(rf"\b{column}\b", condition) for column in columns | {"core_user_id"}):
+            cleared |= {f"{table}.{column}" for column in columns}
+    return cleared
 
 
 def _adapter_tables(source: Path, column: str) -> set[str]:
@@ -152,22 +174,29 @@ def test_exemptions_name_marked_columns() -> None:
 @pytest.mark.asyncio
 async def test_core_user_erasure_is_scoped_to_the_member() -> None:
     owner = _member_owner()
-    deletes = await _core_deletes(owner)
-    assert deletes
-    for statement in deletes:
-        bound = {str(value) for value in statement.compile().params.values()}
-        assert bound == {owner}, statement.table.name
+    statements = await _core_writes(owner)
+    assert statements
+    for statement in statements:
+        bound = {str(value) for value in statement.compile().params.values() if value}
+        allowed = {owner, ERASED_SUBJECT} if isinstance(statement, Update) else {owner}
+        assert owner in bound <= allowed, statement.table.name
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("table", _with_gap_marks(PII_TABLES))
 async def test_user_erasure_covers_pii_table(table: str) -> None:
-    core = {statement.table.name for statement in await _core_deletes(_member_owner())}
-    erased = _with_cascades(core | _adapter_tables(ADAPTER_SELF_ERASURE, "core_user_id"))
+    statements = await _core_writes(_member_owner())
+    deleted = {statement.table.name for statement in statements if isinstance(statement, Delete)}
+    cleared = _core_cleared_columns(statements)
+    for source in ADAPTER_SELF_ERASURE:
+        deleted |= _adapter_tables(source, "core_user_id")
+        cleared |= _adapter_cleared_columns(source)
+    personal = {name for name in PII_COLUMNS if name.startswith(f"{table}.")}
+    erased = table in _with_cascades(deleted) or personal <= cleared
     if table in RETAINED:
-        assert table not in erased, f"{table} is erased now; drop its retention exemption"
+        assert not erased, f"{table} is erased now; drop its retention exemption"
     else:
-        assert table in erased
+        assert erased, sorted(personal - cleared)
 
 
 def test_guild_erasure_removes_the_adapter_tables() -> None:
