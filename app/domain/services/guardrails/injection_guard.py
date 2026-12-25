@@ -66,14 +66,6 @@ class CorpusSafetyDecision:
     approved_at: str | None = None
 
 
-class CorpusSafetyViolationError(ValueError):
-    """Raised when untrusted corpus content attempts to cross an indexing boundary."""
-
-    def __init__(self, decision: CorpusSafetyDecision) -> None:
-        self.decision = decision
-        super().__init__("Corpus content was rejected by the safety gate")
-
-
 class InjectionGuard:
     """Classify prompt override and exfiltration attempts without persisting raw text."""
 
@@ -328,21 +320,3 @@ class CorpusSafetyGate:
                 else None
             ),
         )
-
-    def require_safe(
-        self,
-        *,
-        text: str,
-        source_id: str,
-        checksum: str,
-        provenance: CorpusSafetyProvenance | None = None,
-    ) -> CorpusSafetyDecision:
-        decision = self.inspect(
-            text=text,
-            source_id=source_id,
-            checksum=checksum,
-            provenance=provenance,
-        )
-        if decision.quarantined:
-            raise CorpusSafetyViolationError(decision)
-        return decision
