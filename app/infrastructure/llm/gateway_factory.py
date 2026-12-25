@@ -117,7 +117,7 @@ def validate_llm_configuration(config: Settings) -> list[str]:
 
 
 def build_llm_gateway(
-    *, config: Settings, http_client: httpx.AsyncClient
+    *, config: Settings, http_client: httpx.AsyncClient, deepseek_model: str | None = None
 ) -> LLMGateway:
     """Build enabled adapters and their immutable capability declarations."""
     enabled = _provider_names(config.LLM_ENABLED_PROVIDERS)
@@ -126,12 +126,12 @@ def build_llm_gateway(
     if "deepseek" in enabled and config.DEEPSEEK_API_KEY:
         from app.infrastructure.llm.adapters.deepseek import DeepSeekAdapter
 
-        adapter = DeepSeekAdapter(http_client=http_client)
+        adapter = DeepSeekAdapter(http_client=http_client, model=deepseek_model)
         providers.extend(
             [
                 ProviderModel(
                     provider="deepseek",
-                    model=config.DEEPSEEK_MODEL,
+                    model=deepseek_model or config.DEEPSEEK_MODEL,
                     capabilities=frozenset(
                         {
                             *_TEXT_STRUCTURED_STREAM,

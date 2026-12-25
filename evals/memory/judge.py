@@ -8,7 +8,12 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
-from evals.emotion.cost import BudgetTracker, Price
+from evals.emotion.cost import (
+    BudgetTracker,
+    Price,
+    prompt_tokens,
+    worst_case_usd,
+)
 from evals.emotion.gateway import Generator
 from evals.memory.dataset import Probe
 
@@ -73,12 +78,21 @@ class LlmProbeJudge:
         self, probe: Probe, earlier: Sequence[tuple[int, str]], answer: str
     ) -> JudgeVerdict:
         self._tracker.ensure_room()
+        prompt = judge_prompt(probe, earlier, answer)
         try:
-            response = await self._generator.generate(judge_prompt(probe, earlier, answer))
+            response = await self._generator.generate(prompt)
         except LLMError as error:
+            self._charge_failure(prompt)
             raise JudgeFailedError(type(error).__name__) from error
         self._tracker.charge(self._price, response)
         parsed = response.parsed
         if not isinstance(parsed, dict) or not isinstance(parsed.get("passed"), bool):
             raise JudgeFailedError("verdict has no boolean `passed`")
         return JudgeVerdict(parsed["passed"], str(parsed.get("reason", "")))
+
+    def _charge_failure(self, prompt: StructuredPrompt) -> None:
+        """A failed request may still be billed, so each attempt is charged its worst case."""
+        attempts = max(1, prompt.call_budget.used_calls)
+        input_tokens = prompt_tokens(prompt)
+        ceiling = worst_case_usd(self._price, attempts, input_tokens, JUDGE_MAX_TOKENS)
+        self._tracker.cap.charge(None, ceiling)

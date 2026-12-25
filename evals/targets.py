@@ -19,6 +19,8 @@ from evals.dataset import GoldenCase
 # out a 429 keeps a fast run from turning into session errors instead of scores.
 SESSION_RATE_LIMIT_RETRIES = 8
 SESSION_RETRY_FALLBACK_SECONDS = 6.0
+# Only these end a line in SSE; `str.splitlines` would also cut a reply at U+2028.
+_SSE_LINE_END = re.compile(r"\r\n|\r|\n")
 _RAW_WIKI_PAGE = re.compile(r"^raw_wiki:(\d+):")
 # v2 ids: wiki:<pageid>:<hash> for chunks, kb:<version>:<table>:<pageid> for lookups.
 _V2_PAGE = re.compile(r"^wiki:(\d+):|^kb:[^:]+:[^:]+:(\d+)$")
@@ -128,13 +130,21 @@ class SentTurn:
 
 
 def parse_sse(text: str) -> list[tuple[str, dict[str, object]]]:
+    """One (event, payload) per blank-line delimited block; its data lines form one JSON text."""
     events: list[tuple[str, dict[str, object]]] = []
     event = ""
-    for line in text.splitlines():
-        if line.startswith("event: "):
-            event = line.removeprefix("event: ")
-        elif line.startswith("data: "):
-            events.append((event, json.loads(line.removeprefix("data: "))))
+    data: list[str] = []
+    # The added blank line closes a last event the stream did not terminate.
+    for line in [*_SSE_LINE_END.split(text), ""]:
+        name, _, value = line.partition(":")
+        if name == "event":
+            event = value.removeprefix(" ")
+        elif name == "data":
+            data.append(value.removeprefix(" "))
+        elif not line:
+            if data:
+                events.append((event, json.loads("\n".join(data))))
+            event, data = "", []
     return events
 
 
@@ -164,18 +174,24 @@ class HttpChatV2Target:
         headers = {"Authorization": f"Bearer {self._bearer_token or await self.anonymous_token()}"}
         thread_id: object = None
         events: list[tuple[str, dict[str, object]]] = []
-        latency_ms = 0.0
+        latencies_ms: list[float] = []
         turn_ids: list[str] = []
         for turn in case.turns:
             started = time.perf_counter()
             sent = await self.send_turn(headers, turn.message, thread_id)
-            latency_ms = (time.perf_counter() - started) * 1000
+            latencies_ms.append((time.perf_counter() - started) * 1000)
             events = sent.events
             turn_ids.append(sent.turn_id)
             thread_id = next((d["thread_id"] for e, d in events if e == "turn.started"), thread_id)
-        observation = self.observe(events, latency_ms)
+        # The scored latency stays the last turn's; the others are kept for reading.
+        observation = self.observe(events, latencies_ms[-1])
         # The ids let a wrapper look up what the server stored for these turns (COST-001).
-        raw = {**observation.raw, "thread_id": str(thread_id), "turn_ids": turn_ids}
+        raw = {
+            **observation.raw,
+            "thread_id": str(thread_id),
+            "turn_ids": turn_ids,
+            "turn_latencies_ms": latencies_ms,
+        }
         return replace(observation, raw=raw)
 
     async def send_turn(

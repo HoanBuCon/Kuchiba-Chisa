@@ -152,3 +152,26 @@ async def test_turn_requests_carry_the_token_and_fields_in_order() -> None:
     assert list(second) == ["message", "turn_id", "thread_id", "mode_override"]
     assert observation.raw["thread_id"] == "th"
     assert observation.raw["turn_ids"] == [first["turn_id"], second["turn_id"]]
+
+
+def test_sse_joins_the_data_lines_of_one_event() -> None:
+    text = 'event: a\ndata: {"x":\ndata: 1}\n\nevent: b\r\ndata:{"y": 2}\r\n'
+
+    assert parse_sse(text) == [("a", {"x": 1}), ("b", {"y": 2})]
+
+
+def test_sse_keeps_unicode_line_separators_inside_a_reply() -> None:
+    reply = "một\u2028hai"
+    text = f"event: a\ndata: {json.dumps({'response': reply}, ensure_ascii=False)}\n\n"
+
+    assert parse_sse(text) == [("a", {"response": reply})]
+
+
+async def test_every_turn_latency_is_recorded() -> None:
+    client, _ = _client({"response": "Đáp.", "status": "answered", "citations": []})
+
+    observation = await HttpChatV2Target(client).answer(CASE)
+
+    latencies = observation.raw["turn_latencies_ms"]
+    assert len(latencies) == 2
+    assert observation.latency_ms == latencies[-1]
