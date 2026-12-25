@@ -6,7 +6,6 @@ from qdrant_client import AsyncQdrantClient
 
 from app.config.settings import settings
 from app.domain.interfaces.vector_store import IVectorStore
-from app.domain.services.guardrails import CorpusSafetyGate
 from app.infrastructure.logging.logger import get_logger
 from app.infrastructure.vector.qdrant.qdrant_aliases import QdrantAliases
 from app.infrastructure.vector.qdrant.qdrant_collections import (
@@ -85,14 +84,9 @@ class QdrantService(
     CRITICAL: All searches enforce user_id filtering for strict user isolation.
     """
 
-    def __init__(
-        self,
-        client: AsyncQdrantClient | None = None,
-        corpus_safety_gate: CorpusSafetyGate | None = None,
-    ) -> None:
+    def __init__(self, client: AsyncQdrantClient | None = None) -> None:
         self._client = client or get_qdrant_client()
         self._sparse_encoder = SparseTextEncoder()
-        self._corpus_safety_gate = corpus_safety_gate or CorpusSafetyGate()
 
     async def disconnect(self) -> None:
         await self._client.close()

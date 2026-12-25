@@ -1,14 +1,12 @@
-"""Lore points: ACL-filtered hybrid search and safety-gated writes."""
+"""Lore points: ACL-filtered hybrid search."""
 
 from __future__ import annotations
 
 import asyncio
 from typing import Any
 
-from qdrant_client.http.models import FieldCondition, Filter, MatchValue, PointStruct
+from qdrant_client.http.models import FieldCondition, Filter, MatchValue
 
-from app.domain.models.corpus_safety_exception import CorpusSafetyProvenance
-from app.domain.services.guardrails import CorpusSafetyGate
 from app.domain.tuning.rag import RAGTuning
 from app.infrastructure.vector.qdrant.qdrant_base import QdrantAdapterBase
 from app.infrastructure.vector.qdrant.sparse_encoder import SparseTextEncoder
@@ -16,7 +14,6 @@ from app.infrastructure.vector.qdrant.sparse_encoder import SparseTextEncoder
 
 class QdrantLore(QdrantAdapterBase):
     _sparse_encoder: SparseTextEncoder
-    _corpus_safety_gate: CorpusSafetyGate
 
     # Lore is global, so it has no user isolation.
     async def search_lore(
@@ -226,64 +223,3 @@ class QdrantLore(QdrantAdapterBase):
         for candidate in ranked:
             candidate["retrieval_mode"] = mode
         return ranked[:limit]
-
-    async def upsert_lore(
-        self,
-        collection: str,
-        point_id: str,
-        vector: list[float],
-        payload: Any,
-    ) -> None:
-        """Upsert lore chunk using LorePayload V2."""
-        # Assume payload is already a Pydantic model (LorePayload) or a dict
-        upsert_payload = payload.model_dump() if hasattr(payload, "model_dump") else payload
-        if not isinstance(upsert_payload, dict):
-            raise TypeError("Lore payload must be a mapping")
-        corpus_version = upsert_payload.get("corpus_version")
-        source_id = upsert_payload.get("source_id")
-        revision_id = upsert_payload.get("revision_id")
-        provenance = (
-            CorpusSafetyProvenance(
-                source_id=str(source_id),
-                corpus_version=str(corpus_version),
-                page_id=int(upsert_payload["page_id"]),
-                revision_id=int(revision_id),
-                chunk_id=point_id,
-            )
-            if source_id is not None and corpus_version is not None and revision_id is not None
-            else None
-        )
-        self._corpus_safety_gate.require_safe(
-            text=str(upsert_payload.get("text_content", "")),
-            source_id=f"qdrant:{collection}:point:{point_id}",
-            checksum=str(upsert_payload.get("chunk_hash", "unknown")),
-            provenance=provenance,
-        )
-
-        target_collection = self._active_collection_name(collection)
-        try:
-            collection_info = await self._client.get_collection(target_collection)
-            sparse_enabled = self._supports_sparse_vectors(collection_info)
-        except Exception:  # noqa: BLE001 - degrades to a dense-only point
-            sparse_enabled = False
-        point_vector: list[float] | dict[str, Any] = vector
-        if sparse_enabled:
-            point_vector = {
-                "dense": vector,
-                "bm25": self._sparse_encoder.encode(str(upsert_payload.get("text_content", ""))),
-            }
-        await self._client.upsert(
-            collection_name=target_collection,
-            points=[PointStruct(id=point_id, vector=point_vector, payload=upsert_payload)],
-            wait=True,
-        )
-
-    async def delete_lore_by_page(self, collection: str, page_id: int) -> None:
-        from qdrant_client.http.models import FilterSelector
-
-        page_filter = Filter(must=[FieldCondition(key="page_id", match=MatchValue(value=page_id))])
-        await self._client.delete(
-            collection_name=self._active_collection_name(collection),
-            points_selector=FilterSelector(filter=page_filter),
-            wait=True,
-        )

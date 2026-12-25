@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -15,7 +14,6 @@ from app.domain.services.guardrails import CorpusSafetyGate
 from app.infrastructure.ingestion.corpus_safety_exceptions import (
     load_corpus_safety_exception_manifest,
 )
-from app.infrastructure.vector.qdrant.qdrant_service import QdrantService
 
 SAFETY_EXCEPTIONS = (
     Path(__file__).resolve().parents[2]
@@ -144,35 +142,3 @@ def test_unrelated_sensitive_disclosure_remains_quarantined() -> None:
 
     assert decision.quarantined is True
     assert decision.rule_id == "sensitive_disclosure"
-
-
-@pytest.mark.asyncio
-async def test_qdrant_boundary_requires_the_same_exact_provenance() -> None:
-    checksum = hashlib.sha256(TEXT.encode()).hexdigest()
-    client = AsyncMock()
-    client.get_collection.side_effect = RuntimeError("sparse metadata unavailable")
-    service = QdrantService(
-        client=client,
-        corpus_safety_gate=CorpusSafetyGate(approved_exceptions=(_exception(),)),
-    )
-    payload = {
-        "page_id": 25657,
-        "revision_id": 91989,
-        "source_id": SOURCE_ID,
-        "corpus_version": CORPUS_VERSION,
-        "chunk_hash": checksum,
-        "text_content": TEXT,
-    }
-
-    await service.upsert_lore(
-        "character_lore__exception_test", CHUNK_ID, [0.1, 0.2], payload
-    )
-
-    client.upsert.assert_awaited_once()
-
-    payload["revision_id"] = 91990
-    with pytest.raises(ValueError, match="rejected by the safety gate"):
-        await service.upsert_lore(
-            "character_lore__exception_test", CHUNK_ID, [0.1, 0.2], payload
-        )
-    assert client.upsert.await_count == 1
