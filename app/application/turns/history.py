@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+
+from app.domain.models.thread import TurnRecord
+
+
+def exchanges(turns: Iterable[TurnRecord]) -> Iterator[tuple[str, str]]:
+    return ((turn.question, turn.answer) for turn in turns)
 
 
 def chat_history(exchanges: Iterable[tuple[str, str]]) -> list[dict[str, str]]:

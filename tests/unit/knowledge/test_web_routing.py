@@ -57,7 +57,7 @@ async def test_a_canon_question_with_a_maybe_need_and_a_strong_corpus_never_star
 
     assert search.calls == []
     assert _web_statuses(events) == []
-    assert composer.calls[0][2]["web"] == ()
+    assert composer.calls[0][2].get("web", ()) == ()
 
 
 async def test_a_deferred_maybe_need_searches_after_retrieval_when_the_corpus_is_weak() -> None:

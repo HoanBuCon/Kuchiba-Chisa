@@ -236,7 +236,8 @@ def _answer(abstained=False):
 
 def test_a_grounded_answer_about_one_entity_carries_its_image(service) -> None:
     turns = _turn_service(service)
-    image = turns._entity_image(_found(_evidence("Chisa"), _evidence("Chisa")), _answer())
+    found = _found(_evidence("Chisa"), _evidence("Chisa"))
+    image = turns._illustrator.entity_image(found, _answer())
     assert image is not None and image["source_page"] == FILE_PAGE
 
 
@@ -251,7 +252,7 @@ def test_a_grounded_answer_about_one_entity_carries_its_image(service) -> None:
     ],
 )
 def test_other_answers_carry_no_image(service, found, answer) -> None:
-    assert _turn_service(service)._entity_image(found, answer) is None
+    assert _turn_service(service)._illustrator.entity_image(found, answer) is None
 
 
 def test_main_image_prefers_name_match_then_infobox_rank(clock) -> None:

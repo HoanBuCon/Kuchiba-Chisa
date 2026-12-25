@@ -5,9 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 from contextlib import aclosing
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 from typing import Any
@@ -24,6 +24,14 @@ from app.application.turn_steps import (
     VERIFY,
     AdvancedSteps,
 )
+from app.application.turns.answers import (
+    ENTITY_COLLECTION,
+    EntityIllustrator,
+    agent_web_source,
+    bounded,
+    with_web_sources,
+)
+from app.application.turns.composing import TurnComposer
 from app.application.turns.contracts import (
     IAnswerComposer,
     IEvidenceFlow,
@@ -33,6 +41,7 @@ from app.application.turns.contracts import (
     TurnEvent,
     TurnRequest,
 )
+from app.application.turns.conversation import Conversation
 from app.application.turns.events import (
     EVENT_COMPLETED,
     EVENT_EVIDENCE,
@@ -53,8 +62,9 @@ from app.application.turns.events import (
     step_event,
 )
 from app.application.turns.gathering import EvidenceGatherer, Gathered
-from app.application.turns.history import chat_history
+from app.application.turns.history import chat_history, exchanges
 from app.application.turns.planning import TurnPlanner
+from app.application.turns.preparation import TurnPreparer
 from app.domain.entities.emotion import EmotionState
 from app.domain.ingestion.entity_linking import EntityLinker
 from app.domain.interfaces.agent_runtime import (
@@ -66,9 +76,9 @@ from app.domain.interfaces.agent_runtime import (
     IAgentRuntime,
 )
 from app.domain.interfaces.community_context import ICommunityContext
-from app.domain.interfaces.explicit_memory import IExplicitMemoryWriter, RememberOutcome
-from app.domain.interfaces.image_describer import IImageDescriber, ImageDescriptionError
-from app.domain.interfaces.llm_provider import LLMCallBudget, LLMError
+from app.domain.interfaces.explicit_memory import IExplicitMemoryWriter
+from app.domain.interfaces.image_describer import IImageDescriber
+from app.domain.interfaces.llm_provider import LLMCallBudget
 from app.domain.interfaces.observability import (
     BudgetKind,
     CounterSignal,
@@ -85,32 +95,19 @@ from app.domain.interfaces.threads import (
     ITurnCommit,
     ITurnLock,
 )
-from app.domain.models.community_context import (
-    ChannelState,
-    CommunityPrompt,
-)
-from app.domain.models.evidence import Evidence
 from app.domain.models.thread import (
     ChatMode,
     DowngradeReason,
     ModeDecision,
     Thread,
-    ThreadSummary,
     TurnRecord,
     resolve_mode,
 )
 from app.domain.observability.steps import StepKind, register_step
 from app.domain.services.agent_runtime.limits import AgentLimits
 from app.domain.services.agent_tools.tool_context import TurnScope, bind_turn_scope
-from app.domain.services.chisa_voice import (
-    INPUT_BLOCKED,
-    MEMORY_CONSENT_REQUIRED,
-    WEB_SOURCES_LEAD,
-)
 from app.domain.services.community.ambient_manager import (
-    LEGACY_LEVELS,
     AmbientMoodManager,
-    NoticeLevels,
 )
 from app.domain.services.community.context_block import CommunityContextBuilder
 from app.domain.services.conversation_window import (
@@ -122,37 +119,26 @@ from app.domain.services.conversation_window import (
     window_turns,
 )
 from app.domain.services.guardrails.injection_guard import (
-    ContentSource,
-    GuardAction,
     InjectionGuard,
 )
 from app.domain.services.guardrails.pii_redaction import PiiRedactor
-from app.domain.services.guardrails.safety_boundaries import apply_boundaries
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
 from app.domain.services.knowledge.composer import (
     CONVERSATIONAL_STATUSES,
     WEB_KIND,
     ComposedAnswer,
-    web_citation,
-    web_evidence_id,
 )
-from app.domain.services.knowledge.context_packer import ContextPacker, PackInput
+from app.domain.services.knowledge.context_packer import ContextPacker
 from app.domain.services.knowledge.lane_router import Lane, choose_lane
 from app.domain.services.knowledge.turn_budget import (
-    Extension,
     new_advanced_budget,
-    request_extension,
 )
 from app.domain.services.knowledge.understanding import (
     IQuestionUnderstander,
 )
 from app.domain.services.knowledge.web_context import (
-    TIER_WEB_OTHER,
     WebContext,
-    WebFindings,
-    WebSource,
 )
-from app.domain.services.remember_intent import remember_request
 from app.domain.services.state_manager import StateManager
 from app.domain.services.token_cost import TokenPrices, estimate_cost_usd
 from app.shared.utils.token_estimator import TokenEstimator
@@ -184,15 +170,12 @@ PREPARE_STEP = register_step("prepare", StepKind.PREPARE)
 LOAD_CONVERSATION_STEP = register_step("load_conversation", StepKind.PREPARE)
 LOAD_PERSONAL_STEP = register_step("load_personal", StepKind.RETRIEVE)
 UNDERSTAND_STEP = register_step("understand", StepKind.ROUTE)
-COMPOSE_STEP = register_step("compose", StepKind.GENERATE)
-CONTEXT_PACK_STEP = register_step("context_pack", StepKind.PREPARE)
 PERSIST_STEP = register_step("persist", StepKind.PERSIST)
 # Token streaming crosses yields, so only the emotion read before completion is a span.
 LOAD_EMOTION_STEP = register_step("load_emotion", StepKind.DELIVER)
 ADVANCED_DEADLINE_SECONDS = 30.0
 HISTORY_TOKEN_BUDGET = 1_500
 SUMMARY_TRIGGER_TOKENS = 1_200
-IMAGE_UNREADABLE_NOTE = "The user attached an image, but it could not be read; say so honestly."
 _STOP_BUDGET_KIND = {
     AgentStopReason.BUDGET_LLM_CALLS: BudgetKind.CALLS,
     AgentStopReason.BUDGET_TOOL_CALLS: BudgetKind.CALLS,
@@ -208,7 +191,6 @@ _CLEAN_STOPS = frozenset(
 OUTCOME_RESUMED = "resumed"
 OUTCOME_CANCELLED = "cancelled"
 DEFAULT_INTERRUPT_TTL_SECONDS = 600
-ENTITY_COLLECTION = "kb_entities"
 # Keeps the whitespace, so the deltas of a turn join back into its exact text.
 _SENTENCE = re.compile(r"(?<=[.!?]\s)")
 
@@ -220,76 +202,14 @@ def _agent_span_status(reason: AgentStopReason) -> str:
     return "ok" if reason in _CLEAN_STOPS else "degraded"
 
 
-def _exchanges(turns: list[TurnRecord]) -> Iterator[tuple[str, str]]:
-    return ((turn.question, turn.answer) for turn in turns)
-
-
 def _worth_remembering(request: TurnRequest, record: TurnRecord) -> bool:
     """Guests have no long-term memory, and only conversation carries facts about the person."""
     return not request.is_guest and record.lane == Lane.COMPANION.value
 
 
-@dataclass(frozen=True)
-class _Conversation:
-    """The thread so far: turns the summary lacks, the part of them that fits, and the summary."""
-
-    uncovered: list[TurnRecord]
-    uncovered_tokens: int
-    history: list[TurnRecord]
-    summary: ThreadSummary | None
-    # The message's label in flight, when the turn appraises before it replies (EMO-002).
-    labelling: TurnLabelling | None = None
-
-
-@dataclass(frozen=True)
-class _ComposeContext:
-    """What the Composer is given besides the question; the Context Packer may shrink it."""
-
-    evidence: Sequence[Evidence]
-    history: list[dict[str, str]]
-    memories: list[str]
-    summary: str | None
-    web: Sequence[str]
-    attachments: Sequence[str]
-    reference: str | None
-
-
-def _with_web_sources(
-    answer: ComposedAnswer, sources: Sequence[WebSource], *, structured: bool = False
-) -> ComposedAnswer:
-    """Lists the web sources the answer did not cite, so none is hidden from the user (ADV-013)."""
-    if not sources or answer.abstained or answer.status == STATUS_BOUNDARY_REFUSED:
-        return answer
-    if structured:
-        cited = {citation.evidence_id for citation in answer.citations}
-        rest = [source for source in sources if web_evidence_id(source) not in cited]
-        # Cited sources already hold 1..n by first appearance; the rest continue after them.
-        extra = tuple(
-            web_citation(source, number)
-            for number, source in enumerate(rest, start=len(answer.citations) + 1)
-        )
-        return replace(answer, citations=(*answer.citations, *extra))
-    lines = (f"- {' '.join(source.title.split())}: {source.url}" for source in sources)
-    return replace(answer, text="\n\n".join((answer.text, "\n".join((WEB_SOURCES_LEAD, *lines)))))
-
-
-def _agent_web_source(item: Evidence) -> WebSource:
-    """The agent's search has no tier policy, so its pages carry the neutral web tier."""
-    url = item.provenance.source_id
-    return WebSource(item.provenance.source_title or url, url, TIER_WEB_OTHER)
-
-
 MEMORY_KIND = "memory"
 # Personal and web text reach the Composer as context, never as lore, so neither is checkpointed.
 CONTEXT_KINDS = frozenset({MEMORY_KIND, WEB_KIND})
-
-
-def _bounded(message: str, answer: ComposedAnswer) -> ComposedAnswer:
-    """A refused reply keeps no sentiment, so it cannot move Chisa's emotions (EMO-002)."""
-    check = apply_boundaries(message, answer.text, answer.intimacy)
-    if check.replaced:
-        return ComposedAnswer(check.text, abstained=False, status=STATUS_BOUNDARY_REFUSED)
-    return replace(answer, text=check.text)
 
 
 class AdvancedTurnService:
@@ -333,26 +253,16 @@ class AdvancedTurnService:
         appraisal: TurnAppraisal | None = None,
     ) -> None:
         self._appraisal = appraisal
-        self._ambient_blend_weights = ambient_blend_weights
         self._ambient_stimulus_gain = ambient_stimulus_gain
-        self._citations_v2 = citations_v2
-        self._context_packer = context_packer
-        self._image_describer = image_describer
         self._community = community_context
-        self._community_builder = community_builder or CommunityContextBuilder()
         self._agent = agent
-        self._explicit_memory = explicit_memory
         self._agent_limits = agent_limits or AgentLimits()
         self._bulkhead = agent_bulkhead
         self._checkpoints = agent_checkpoints
         self._interrupt_ttl = interrupt_ttl_seconds
         self._threads = threads
-        self._composer = composer
-        self._injection_guard = injection_guard or InjectionGuard()
-        self._pii = pii or PiiRedactor()
         self._personal = personal
         self._linker = linker
-        self._images = images
         self._commit = commit
         self._lock = lock
         if summaries is not None:
@@ -365,6 +275,22 @@ class AdvancedTurnService:
         self._telemetry = telemetry or NoopOperationalTelemetry()
         self._planner = TurnPlanner(linker, understander, self._telemetry)
         self._gatherer = EvidenceGatherer(flow, web, corrective, self._telemetry)
+        self._preparer = TurnPreparer(
+            injection_guard or InjectionGuard(),
+            pii or PiiRedactor(),
+            explicit_memory,
+            image_describer,
+        )
+        self._composing = TurnComposer(
+            composer,
+            context_packer,
+            community_context,
+            community_builder or CommunityContextBuilder(),
+            ambient_blend_weights,
+            self._telemetry,
+        )
+        self._illustrator = EntityIllustrator(images, citations_v2)
+        self._citations_v2 = citations_v2
 
     async def run(self, request: TurnRequest) -> AsyncIterator[TurnEvent]:
         """Runs the turn in its own task, which holds the `chat.turn` span as current."""
@@ -457,7 +383,7 @@ class AdvancedTurnService:
     ) -> AsyncIterator[TurnEvent]:
         budget = self._new_budget(decision)
         with self._telemetry.step(PREPARE_STEP):
-            request, refusal = await self._prepare(request, thread, budget)
+            request, refusal = await self._preparer.prepare(request, thread, budget)
         if refusal is not None:
             async for event in self._refuse(request, thread, decision, budget, refusal):
                 yield event
@@ -481,60 +407,12 @@ class AdvancedTurnService:
             await asyncio.gather(personal, return_exceptions=True)
 
     def _begin_labelling(
-        self, request: TurnRequest, conversation: _Conversation, budget: LLMCallBudget
+        self, request: TurnRequest, conversation: Conversation, budget: LLMCallBudget
     ) -> TurnLabelling | None:
         if self._appraisal is None or self._personal is None:
             return None
-        history = chat_history(_exchanges(conversation.history))
+        history = chat_history(exchanges(conversation.history))
         return self._appraisal.begin(request.message, history, budget)
-
-    async def _prepare(
-        self, request: TurnRequest, thread: Thread, budget: LLMCallBudget
-    ) -> tuple[TurnRequest, ComposedAnswer | None]:
-        """The masked, guarded request, or the refusal that replaces the turn."""
-        # Everything below reaches providers or storage, so it sees only the masked text.
-        request = replace(request, message=self._pii.redact(request.message).value)
-        assessment = self._injection_guard.assess(request.message, ContentSource.USER)
-        if assessment.action is GuardAction.BLOCK:
-            blocked = ComposedAnswer(INPUT_BLOCKED, abstained=True, status=STATUS_INPUT_BLOCKED)
-            return request, blocked
-        if await self._unable_to_remember(request, thread):
-            declined = ComposedAnswer(
-                MEMORY_CONSENT_REQUIRED, abstained=True, status=STATUS_MEMORY_CONSENT_REQUIRED
-            )
-            return request, declined
-        return self._referenced(await self._attached(request, budget)), None
-
-    def _referenced(self, request: TurnRequest) -> TurnRequest:
-        """Masks the replied-to text like the message and drops it when it looks like an attack."""
-        reference = request.reference
-        if reference is None:
-            return request
-        author = " ".join(self._pii.redact(reference.author).value.split())
-        content = " ".join(self._pii.redact(reference.content).value.split())
-        verdict = self._injection_guard.assess(content, ContentSource.WEB)
-        if verdict.action is not GuardAction.ALLOW:
-            content = ""
-        note = f'{author}: "{content}"' if content else author
-        return replace(request, reference=None, reference_note=note)
-
-    async def _attached(self, request: TurnRequest, budget: LLMCallBudget) -> TurnRequest:
-        """Images become fenced per-turn notes; a failure degrades the turn, never fails it."""
-        if not request.images:
-            return request
-        note = IMAGE_UNREADABLE_NOTE
-        # Without its own call the vision step would spend the Composer's (ADV-009).
-        if self._image_describer is not None and request_extension(budget, Extension.VISION):
-            try:
-                described = await self._image_describer.describe(request.images, budget)
-            except (ImageDescriptionError, LLMError):
-                log.warning("Image description failed", exc_info=True)
-            else:
-                safe = self._pii.redact(described).value
-                verdict = self._injection_guard.assess(safe, ContentSource.IMAGE_DERIVED)
-                if verdict.action is GuardAction.ALLOW:
-                    note = safe
-        return replace(request, images=(), attachment_notes=(note,))
 
     async def _refuse(
         self,
@@ -550,22 +428,6 @@ class AdvancedTurnService:
             await self._threads.save_turn(record)
         yield await self._completed(request.owner, record, replayed=False)
 
-    async def _unable_to_remember(self, request: TurnRequest, thread: Thread) -> bool:
-        """Writes an explicit "remember this" now (MEM-006); True when consent is missing."""
-        content = remember_request(request.message)
-        if content is None or self._explicit_memory is None:
-            return False
-        if request.is_guest:
-            return True
-        try:
-            outcome = await self._explicit_memory.remember(
-                request.owner, str(thread.id), content, str(request.turn_id)
-            )
-        except Exception:  # noqa: BLE001 - a failed write must not cost the person their answer
-            log.warning("Explicit memory write failed", exc_info=True)
-            return False
-        return outcome is RememberOutcome.NO_CONSENT
-
     def _runs_agent(self, decision: ModeDecision) -> bool:
         return self._agent is not None and decision.effective is ChatMode.AGENTIC
 
@@ -580,7 +442,7 @@ class AdvancedTurnService:
         thread: Thread,
         decision: ModeDecision,
         budget: LLMCallBudget,
-        conversation: _Conversation,
+        conversation: Conversation,
         personal: asyncio.Task[PersonalContext],
     ) -> AsyncIterator[TurnEvent]:
         if self._runs_agent(decision):
@@ -615,30 +477,7 @@ class AdvancedTurnService:
         for event in evidence_events(found.evidence):
             yield event
         yield advanced_step(steps.started(COMPOSE))
-        composed = await self._compose_grounded(
-            request, conversation, found, web, personal, budget
-        )
-        answer = _with_web_sources(
-            _bounded(request.message, composed), web.sources, structured=self._citations_v2
-        )
-        answer = self._with_citation_images(answer, found)
-        yield advanced_step(steps.done(VERIFY))
-        record = self._record(request, thread, decision, answer, degraded, budget, Lane.ADVANCED)
-        image = self._entity_image(found, answer)
-        async for event in self._deliver(request, record, answer, conversation, budget, image):
-            yield event
-
-    async def _compose_grounded(
-        self,
-        request: TurnRequest,
-        conversation: _Conversation,
-        found: AdvancedEvidence,
-        web: WebFindings,
-        personal: asyncio.Task[PersonalContext],
-        budget: LLMCallBudget,
-    ) -> ComposedAnswer:
-        """One natural answer from the corpus, the web or both; the citations show each tier."""
-        return await self._compose(
+        composed = await self._composing.compose(
             request,
             conversation,
             found,
@@ -647,6 +486,15 @@ class AdvancedTurnService:
             web=web.texts,
             web_sources=web.sources,
         )
+        answer = with_web_sources(
+            bounded(request.message, composed), web.sources, structured=self._citations_v2
+        )
+        answer = self._illustrator.with_citation_images(answer, found)
+        yield advanced_step(steps.done(VERIFY))
+        record = self._record(request, thread, decision, answer, degraded, budget, Lane.ADVANCED)
+        image = self._illustrator.entity_image(found, answer)
+        async for event in self._deliver(request, record, answer, conversation, budget, image):
+            yield event
 
     async def _companion_turn(
         self,
@@ -654,11 +502,11 @@ class AdvancedTurnService:
         thread: Thread,
         decision: ModeDecision,
         budget: LLMCallBudget,
-        conversation: _Conversation,
+        conversation: Conversation,
         personal: asyncio.Task[PersonalContext],
     ) -> AsyncIterator[TurnEvent]:
-        companion = await self._companion(request, conversation, personal, budget)
-        answer = _bounded(request.message, companion)
+        companion = await self._composing.companion(request, conversation, personal, budget)
+        answer = bounded(request.message, companion)
         record = self._record(request, thread, decision, answer, (), budget, Lane.COMPANION)
         async for event in self._deliver(request, record, answer, conversation, budget):
             yield event
@@ -669,7 +517,7 @@ class AdvancedTurnService:
         thread: Thread,
         decision: ModeDecision,
         budget: LLMCallBudget,
-        conversation: _Conversation,
+        conversation: Conversation,
         personal: asyncio.Task[PersonalContext],
     ) -> AsyncIterator[TurnEvent]:
         assert self._agent is not None
@@ -740,7 +588,7 @@ class AdvancedTurnService:
         asked_about = (
             replace(request, message=f"{resume.question}\n{request.message}") if resume else request
         )
-        composed = await self._compose(
+        composed = await self._composing.compose(
             asked_about,
             conversation,
             found,
@@ -748,9 +596,9 @@ class AdvancedTurnService:
             budget,
             recalled=recalled,
             web=tuple(item.text for item in found_web),
-            web_sources=tuple(_agent_web_source(item) for item in found_web),
+            web_sources=tuple(agent_web_source(item) for item in found_web),
         )
-        answer = _bounded(request.message, composed)
+        answer = bounded(request.message, composed)
         record = self._record(
             request,
             thread,
@@ -761,7 +609,7 @@ class AdvancedTurnService:
             Lane.AGENTIC,
             tool_calls=run.tool_calls,
         )
-        image = self._entity_image(found, answer)
+        image = self._illustrator.entity_image(found, answer)
         async for event in self._deliver(request, record, answer, conversation, budget, image):
             yield event
 
@@ -799,7 +647,7 @@ class AdvancedTurnService:
         if self._checkpoints is None or checkpoint is None:
             return None
         asked = ComposedAnswer(checkpoint.ask, abstained=False, status=STATUS_INTERRUPTED)
-        asked = _bounded(request.message, asked)
+        asked = bounded(request.message, asked)
         # A question the boundaries rewrote is not one to wait on.
         if asked.status != STATUS_INTERRUPTED:
             return None
@@ -840,7 +688,7 @@ class AdvancedTurnService:
             return ()
         return (f"agent_{run.stop_reason.value}",)
 
-    async def _conversation(self, thread_id: UUID) -> _Conversation:
+    async def _conversation(self, thread_id: UUID) -> Conversation:
         summary = await self._summaries.get(thread_id) if self._summaries else None
         uncovered = await self._threads.recent_turns(
             thread_id,
@@ -850,14 +698,14 @@ class AdvancedTurnService:
         # Counted once here: the window and the summary trigger both read these costs.
         costs = [turn_tokens(turn, self._count_tokens) for turn in uncovered]
         history = window_turns(uncovered, costs, self._history_budget)
-        return _Conversation(uncovered, sum(costs), history, summary)
+        return Conversation(uncovered, sum(costs), history, summary)
 
     async def _deliver(
         self,
         request: TurnRequest,
         record: TurnRecord,
         answer: ComposedAnswer,
-        conversation: _Conversation,
+        conversation: Conversation,
         budget: LLMCallBudget,
         image: dict[str, Any] | None = None,
     ) -> AsyncIterator[TurnEvent]:
@@ -887,7 +735,7 @@ class AdvancedTurnService:
         request: TurnRequest,
         record: TurnRecord,
         answer: ComposedAnswer,
-        conversation: _Conversation,
+        conversation: Conversation,
     ) -> None:
         answer = self._appraised(answer, conversation.labelling)
         before = await self._emotion_before(request, answer)
@@ -910,7 +758,7 @@ class AdvancedTurnService:
         request: TurnRequest,
         record: TurnRecord,
         answer: ComposedAnswer,
-        conversation: _Conversation,
+        conversation: Conversation,
     ) -> bool:
         if self._commit is not None:
             return await self._commit.commit(
@@ -963,7 +811,7 @@ class AdvancedTurnService:
         )
 
     def _summary_version(
-        self, request: TurnRequest, record: TurnRecord, conversation: _Conversation
+        self, request: TurnRequest, record: TurnRecord, conversation: Conversation
     ) -> int | None:
         """The stored summary version when one is due; guests have no users row for the job."""
         if self._summaries is None or request.is_guest:
@@ -977,40 +825,6 @@ class AdvancedTurnService:
         if not due:
             return None
         return conversation.summary.version if conversation.summary else 0
-
-    def _with_citation_images(
-        self, answer: ComposedAnswer, found: AdvancedEvidence
-    ) -> ComposedAnswer:
-        """Entity pages get their main image on the citation card; every other source has none."""
-        if not self._citations_v2 or self._images is None or not answer.citations:
-            return answer
-        entities = {
-            item.evidence_id: item.provenance.source_id
-            for item in found.evidence
-            if item.provenance.collection == ENTITY_COLLECTION
-        }
-        return replace(
-            answer,
-            citations=tuple(
-                replace(citation, image=self._images.for_entity(entities[citation.evidence_id]))
-                if citation.evidence_id in entities
-                else citation
-                for citation in answer.citations
-            ),
-        )
-
-    def _entity_image(
-        self, found: AdvancedEvidence, answer: ComposedAnswer
-    ) -> dict[str, Any] | None:
-        """Only a grounded answer about exactly one entity shows an image (KNW-010)."""
-        if self._images is None or answer.abstained or found.abstain or found.listed:
-            return None
-        titles = {
-            item.provenance.source_id
-            for item in found.evidence
-            if item.provenance.collection == ENTITY_COLLECTION
-        }
-        return self._images.for_entity(next(iter(titles))) if len(titles) == 1 else None
 
     async def _completed(
         self,
@@ -1040,31 +854,6 @@ class AdvancedTurnService:
             },
         )
 
-    async def _companion(
-        self,
-        request: TurnRequest,
-        conversation: _Conversation,
-        personal: asyncio.Task[PersonalContext],
-        budget: LLMCallBudget,
-        recalled: tuple[str, ...] = (),
-        web: tuple[str, ...] = (),
-    ) -> ComposedAnswer:
-        loaded = await personal
-        community, emotion = await self._community_prompt(request, loaded.emotion)
-        with self._telemetry.step(COMPOSE_STEP):
-            return await self._composer.compose_companion(
-                request.message,
-                emotion=emotion,
-                history=chat_history(_exchanges(conversation.history)),
-                memories=[*loaded.memories, *recalled],
-                summary=conversation.summary.summary if conversation.summary else None,
-                budget=budget,
-                web=web,
-                attachments=request.attachment_notes,
-                reference=request.reference_note,
-                community=community,
-            )
-
     async def _thread(self, request: TurnRequest) -> Thread:
         if request.thread_id is None and request.channel_thread_id is not None:
             return await self._threads.get_or_create(
@@ -1082,120 +871,6 @@ class AdvancedTurnService:
         if thread is None:
             raise ThreadNotFoundError(str(request.thread_id))
         return thread
-
-    async def _compose(
-        self,
-        request: TurnRequest,
-        conversation: _Conversation,
-        found: AdvancedEvidence,
-        personal: asyncio.Task[PersonalContext],
-        budget: LLMCallBudget,
-        recalled: tuple[str, ...] = (),
-        web: tuple[str, ...] = (),
-        web_sources: tuple[WebSource, ...] = (),
-    ) -> ComposedAnswer:
-        if found.listed:
-            return self._composer.compose_list(found.listed)
-        loaded = await personal
-        community, emotion = await self._community_prompt(request, loaded.emotion)
-        context = _ComposeContext(
-            evidence=() if found.abstain else found.evidence,
-            history=chat_history(_exchanges(conversation.history)),
-            memories=[*loaded.memories, *recalled],
-            summary=conversation.summary.summary if conversation.summary else None,
-            web=web,
-            attachments=request.attachment_notes,
-            reference=request.reference_note,
-        )
-        if self._context_packer is not None and context.evidence:
-            context = await self._packed(found, context)
-        with self._telemetry.step(COMPOSE_STEP):
-            return await self._composer.compose(
-                request.message,
-                context.evidence,
-                emotion=emotion,
-                history=context.history,
-                memories=context.memories,
-                summary=context.summary,
-                budget=budget,
-                web=context.web,
-                web_sources=web_sources,
-                attachments=context.attachments,
-                reference=context.reference,
-                community=community,
-            )
-
-    async def _packed(self, found: AdvancedEvidence, context: _ComposeContext) -> _ComposeContext:
-        """Fits every prompt section to its budget; only the token counts reach the trace."""
-        assert self._context_packer is not None
-        with self._telemetry.step(CONTEXT_PACK_STEP) as span:
-            packed = await self._context_packer.pack(
-                PackInput(
-                    # English, like the evidence it ranks sentences against.
-                    question=found.query,
-                    sub_queries=found.subqueries,
-                    evidence=context.evidence,
-                    history=context.history,
-                    memories=context.memories,
-                    summary=context.summary,
-                    web=context.web,
-                    attachments=context.attachments,
-                    reference=context.reference,
-                )
-            )
-            span.set_section_tokens({section.value: n for section, n in packed.tokens.items()})
-            if packed.degraded:
-                # Fell back to plain truncation; the turn still answers, but the trace shows it.
-                span.set_status("degraded")
-        return _ComposeContext(
-            evidence=packed.evidence,
-            history=list(packed.history),
-            memories=list(packed.memories),
-            summary=packed.summary,
-            web=packed.web,
-            attachments=packed.attachments,
-            reference=packed.reference,
-        )
-
-    async def _community_prompt(
-        self, request: TurnRequest, emotion: EmotionState
-    ) -> tuple[CommunityPrompt | None, EmotionState]:
-        """Fenced channel context, plus the speaker's mood blended with the room's (CONV-005)."""
-        channel = request.community
-        if channel is None:
-            return None, emotion
-        state = (
-            await self._community.load(channel.guild_id, channel.channel_id)
-            if self._community is not None
-            else ChannelState()
-        )
-        blended = emotion.read_with(speaker=emotion)
-        self._blend_ambient(blended, state.ambient or {})
-        prompt = self._community_builder.prompt(
-            channel.lines,
-            speaker_name=channel.speaker_name,
-            channel_name=channel.channel_name,
-            guild_name=channel.guild_name,
-            topic_summary=state.topic_summary,
-            ambient=AmbientMoodManager.describe_ambient_mood(
-                state.ambient, self._notice_levels()
-            ),
-        )
-        return prompt, blended
-
-    def _notice_levels(self) -> NoticeLevels:
-        """The blend flag also moves the room note's levels from absolute to baseline-relative."""
-        if self._ambient_blend_weights is None:
-            return LEGACY_LEVELS
-        return AmbientMoodManager.SHIFT_LEVELS
-
-    def _blend_ambient(self, emotion: EmotionState, ambient: Mapping[str, float]) -> None:
-        if self._ambient_blend_weights is None:
-            AmbientMoodManager.synthesize_ambient_into_emotion(emotion, dict(ambient))
-            return
-        AmbientMoodManager.blend_ambient_into_emotion(
-            emotion, ambient, self._ambient_blend_weights
-        )
 
     async def _personal_context(
         self, request: TurnRequest, labelling: TurnLabelling | None

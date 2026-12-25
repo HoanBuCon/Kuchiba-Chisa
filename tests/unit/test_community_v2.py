@@ -584,8 +584,8 @@ async def test_the_blend_flag_also_moves_the_room_note_to_baseline_relative_leve
     request = _request(_community())
     emotion = off_service._personal.emotion
 
-    off_prompt, _ = await off_service._community_prompt(request, emotion)
-    on_prompt, _ = await on_service._community_prompt(request, emotion)
+    off_prompt, _ = await off_service._composing.community_prompt(request, emotion)
+    on_prompt, _ = await on_service._composing.community_prompt(request, emotion)
 
     assert off_prompt.ambient == AmbientMoodManager.describe_ambient_mood(lively.ambient)
     assert on_prompt.ambient == AmbientMoodManager.describe_ambient_mood(

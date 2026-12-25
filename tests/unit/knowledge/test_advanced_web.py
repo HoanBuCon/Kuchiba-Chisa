@@ -10,8 +10,8 @@ from app.application.chat_turns import (
     STATUS_BOUNDARY_REFUSED,
     AdvancedTurnService,
     TurnRequest,
-    _with_web_sources,
 )
+from app.application.turns.answers import with_web_sources
 from app.domain.interfaces.web_search import WebSearchHit
 from app.domain.services.chisa_voice import WEB_SOURCES_LEAD
 from app.domain.services.knowledge.advanced_retrieval import AdvancedEvidence
@@ -403,6 +403,6 @@ async def test_a_refine_web_decision_searches_the_web_after_retrieval() -> None:
 def test_a_boundary_refusal_gets_no_web_sources() -> None:
     refused = ComposedAnswer("Không được đâu.", False, status=STATUS_BOUNDARY_REFUSED)
 
-    shown = _with_web_sources(refused, (WebSource("News", OFFICIAL),))
+    shown = with_web_sources(refused, (WebSource("News", OFFICIAL),))
 
     assert shown.text == "Không được đâu."
