@@ -33,6 +33,8 @@ volumes:
   qdrant_data:
   redis_data:
   uploads_data:
+  # Short-lived data exports; left out of backups because they expire after 48 hours.
+  exports_data:
   model_cache:
   caddy_data:
   caddy_config:
@@ -216,12 +218,14 @@ services:
       # Head sampling keeps everything; the collector tail-samples (MON-014).
       OTEL_TRACE_SAMPLE_RATIO: "1.0"
       OTEL_SERVICE_NAME: chisa-api
+      DATA_EXPORT_DIR: /app/exports
     secrets:
       - postgres_password
       - redis_password
     volumes:
       # Persistent image memory files (survive redeploys).
       - uploads_data:/app/app/static/uploads
+      - exports_data:/app/exports:ro
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     networks:
@@ -278,6 +282,9 @@ services:
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
       APP_LOG_FILE: ""
       INFERENCE_URL: http://inference:8090
+      DATA_EXPORT_DIR: /app/exports
+    volumes:
+      - exports_data:/app/exports
     # Longer than WORKER_SHUTDOWN_GRACE_SECONDS (30s) so leases drain cleanly.
     stop_grace_period: 40s
     secrets:

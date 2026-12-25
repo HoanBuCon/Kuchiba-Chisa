@@ -29,10 +29,15 @@ class AdminSessionModel(Base):
         UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False
     )
     token_hash: Mapped[str] = mapped_column(
-        String(DIGEST_LENGTH), nullable=False, unique=True, info={"pii": True}
+        String(DIGEST_LENGTH),
+        nullable=False,
+        unique=True,
+        info={"pii": True, "export": False, "export_reason": "credential verifier"},
     )
     csrf_hash: Mapped[str] = mapped_column(
-        String(DIGEST_LENGTH), nullable=False, info={"pii": True}
+        String(DIGEST_LENGTH),
+        nullable=False,
+        info={"pii": True, "export": False, "export_reason": "credential verifier"},
     )
     authz_ver: Mapped[int] = mapped_column(Integer, nullable=False)
     enrollment_only: Mapped[bool] = mapped_column(

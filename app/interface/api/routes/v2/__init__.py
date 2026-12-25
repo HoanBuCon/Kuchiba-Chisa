@@ -2,6 +2,17 @@
 
 from __future__ import annotations
 
-from app.interface.api.routes.v2 import channels, images, memory, preferences, threads, turns
+from app.interface.api.routes.v2 import (
+    channels,
+    exports,
+    images,
+    memory,
+    preferences,
+    threads,
+    turns,
+)
 
-ROUTERS = tuple(module.router for module in (turns, channels, images, threads, preferences, memory))
+ROUTERS = tuple(
+    module.router
+    for module in (turns, channels, images, threads, preferences, memory, exports)
+)

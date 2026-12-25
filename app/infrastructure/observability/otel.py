@@ -47,7 +47,7 @@ _ROUTES = frozenset(
         "/health", "/ready", "/api/v1/chat", "/api/v1/chat/stream",
         "/api/v1/community/chat", "/api/v1/auth/other", "/api/v1/chat/other",
         "/api/v1/community/other", "/api/v1/admin/other", "/api/v2/chat/turns", "/api/v2/me/memory",
-        "/api/v2/other",
+        "/api/v2/me/exports", "/api/v2/other",
         "/assets/*", "/static/*", "other",
     }
 )
@@ -82,6 +82,7 @@ _JOB_TYPES = frozenset(
         "community_summary.v1",
         "visual_memory.v1", "user_state_cache.v1", "private_summary_cache.v1",
         "community_state.v1", "core_memory_consolidation.v1", "memory_reflection.v1",
+        "data_export.v1",
     }
 )
 _ALLOWED_VALUES: dict[str, frozenset[str]] = {

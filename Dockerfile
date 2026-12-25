@@ -40,10 +40,10 @@ COPY --chown=chisa:chisa app/ ./app/
 COPY --chown=chisa:chisa alembic.ini ./
 COPY --chown=chisa:chisa alembic_migrations/ ./alembic_migrations/
 
-# Mount points for persistent volumes (uploads, embedding model cache). Creating
+# Mount points for persistent volumes (uploads, exports, embedding model cache). Creating
 # them here gives fresh named volumes the non-root owner.
-RUN mkdir -p /app/app/static/uploads /app/.cache/fastembed /app/.cache/huggingface \
-    && chown -R chisa:chisa /app/app/static /app/.cache
+RUN mkdir -p /app/app/static/uploads /app/exports /app/.cache/fastembed /app/.cache/huggingface \
+    && chown -R chisa:chisa /app/app/static /app/exports /app/.cache
 
 # Switch to non-root user
 USER chisa

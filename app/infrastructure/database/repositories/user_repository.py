@@ -14,7 +14,7 @@ from app.infrastructure.database.models.user import User as UserModel
 from app.infrastructure.database.models.user_stats import UserStats as UserStatsModel
 
 
-def _default_username(user_id: uuid.UUID) -> str:
+def default_username(user_id: uuid.UUID) -> str:
     return f"web_user_{str(user_id)[:6]}"
 
 
@@ -31,7 +31,7 @@ class SqlAlchemyUserRepository(IUserRepository):
         result = await self.session.execute(stmt)
         user_db = result.scalar_one_or_none()
         if not user_db:
-            user_db = UserModel(id=user_id, username=_default_username(user_id))
+            user_db = UserModel(id=user_id, username=default_username(user_id))
             self.session.add(user_db)
             await self.session.flush()
             await self.session.refresh(user_db)
@@ -46,7 +46,7 @@ class SqlAlchemyUserRepository(IUserRepository):
         # One statement, so two first requests of a channel cannot collide on the new row.
         await self.session.execute(
             insert(UserModel)
-            .values(id=user_id, username=_default_username(user_id), consent_parent_id=parent_id)
+            .values(id=user_id, username=default_username(user_id), consent_parent_id=parent_id)
             .on_conflict_do_update(
                 index_elements=[UserModel.id],
                 set_={"consent_parent_id": parent_id},
