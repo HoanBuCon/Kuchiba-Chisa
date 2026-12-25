@@ -248,3 +248,59 @@ học khối lượng. App của ta chạy trên VPS 4 vCPU và phục vụ máy
 | Chuyển cảnh bằng khối phẳng cắt nhanh, ít mẫu lặp lại | Vòng HUD xoay vô hạn, nhân vật "thở" liên tục |
 | Hai giọng chữ tương phản rõ | Font thiếu dấu tiếng Việt |
 | | Ảnh 1–5 MB, 44 MB một lượt xem |
+
+## 12. Vòng 2: hoa văn, khối màu và bố cục
+
+Sếp yêu cầu học cách Endfield tạo điểm nhấn bằng hoa văn, màu sắc và bố cục. Khảo sát lại khung hình video (`t_grid_01`,
+`t_grid_06`) và trang thật bằng trình duyệt tích hợp (chỉ đọc DOM và CSS tính toán, không đăng nhập, không nhận cookie
+phụ, không tải tệp). Mục này mô tả **cách làm**; không lấy hình, màu vàng, logo, font hay tài nguyên của Gryphline.
+
+### 12.1 Đo được trên trang
+
+| Hạng mục | Quan sát | Cách làm kỹ thuật |
+|---|---|---|
+| Sọc chéo | Sọc −45° trên băng và nút | `linear-gradient(-45deg, …)` hard stop, không ảnh |
+| Thanh nhận diện nhiều màu | Một thanh mảnh chia đoạn ba màu (hồng, vàng, xanh ngọc) cạnh logo và tiêu đề | `linear-gradient(90deg, …)` với điểm dừng cứng, không chuyển sắc |
+| Thước đoạn xám | Dải đoạn ngắn đều nhau như thước, cạnh tiêu đề và đáy ảnh | Gradient lặp hard stop |
+| Hoa văn nền | Tệp `block-bg.svg` lặp; `star.png` rải điểm; texture riêng cho nút phân trang | Ảnh nền nhỏ lặp |
+| Lộ ảnh | 16 phần tử dùng `mask-image`; nhiều `clip-path: polygon/inset` cho hiệu ứng quét | Mask và clip, không canvas |
+| Icon và nét | 138 SVG nội tuyến | SVG |
+| Tiêu đề section | Icon nhỏ + nhãn tiếng Anh nhỏ + tiêu đề tiếng Việt lớn + vạch mã vạch tí hon + dải màu dọc | Tổ hợp cố định, lặp mọi section |
+| Tab dọc | Một tab vàng đứng cạnh khung ảnh, tên section xoay 90° | `writing-mode` / `rotate` |
+| Chữ chạy | `// ENDFIELD` khổng lồ chạy ngang | marquee CSS |
+| Khối sau nhân vật | Mảng vàng cắt chéo một góc đặt sau hình nhân vật | `clip-path` |
+| Ranh giới section | Bản vẽ line-art isometric, băng "hazard" sọc, khối cột xám so le cạnh ảnh | SVG, gradient |
+
+### 12.2 Cách Endfield tạo điểm nhấn
+
+1. **Ít loại hoa văn, lặp rất nhất quán.** Khoảng sáu loại (sọc, thanh đoạn, thước, mã vạch, chữ chạy, khối cắt chéo),
+   mỗi loại xuất hiện ở cùng một vai trò trên mọi section. Người xem học "ngữ pháp" sau hai section.
+2. **Khối màu mang vật thể chính.** Mảng màu phẳng lớn, cắt chéo, đặt sau thứ quan trọng nhất (nhân vật, sản phẩm).
+   Mỗi khung nhìn thường chỉ có một mảng như vậy.
+3. **Đường kẻ dài dẫn mắt.** Tiêu đề luôn đi kèm một đường hoặc dải kéo dài tới mép, tạo trục ngang cho cả section.
+4. **Đo lường làm trang trí có lý do.** Thước, bộ đếm, mã: đồ hoạ "kỹ thuật" gắn với vị trí (trang thứ mấy, tiến độ).
+5. **Ranh giới section mạnh.** Đổi nền, cạnh chéo, bản vẽ line-art: mỗi section là một "phòng" riêng, không phải luồng
+   thẻ liên tục.
+6. **Bố cục bất đối xứng.** Chia 40/60 hoặc 30/70, khối tràn một mép, chữ căn trái theo lưới; hiếm khi căn giữa.
+
+### 12.3 Học và không học
+
+| Học (cách làm) | Chisa làm thế nào | Không học (hình, chữ ký) |
+|---|---|---|
+| Bộ hoa văn nhỏ, có tên, vai trò cố định | Bộ O1–O8 (spec 2.5): sợi chỉ, mũi khâu, vết cắt, thước vạch, sóng cộng hưởng, sọc chéo, khối màu, nút thắt | Hình cụ thể của Endfield: thanh ba màu, mã vạch, `block-bg.svg`, sao, băng hazard |
+| Một khối màu mang vật thể chính | O7: đen (sáng) / đỏ (tối), tối đa một mỗi khung nhìn, mang cảnh 3D hoặc thông tin quan trọng nhất | Màu vàng, khối sau nhân vật |
+| Đường kẻ dài ở tiêu đề | `SectionHead`: tiêu đề + sợi chỉ đỏ tới mép + mũi khâu | Nhãn tiếng Anh nhỏ trên tiêu đề, icon + mã |
+| Đo lường gắn vị trí | Gauge mũi khâu "2/3", thước tiến độ cảnh, "Bước n/3" | Bộ đếm giả, mã kiểu `SEC-02` |
+| Ranh giới section mạnh | Cạnh chéo O3 + đổi nền | Bản vẽ isometric, chữ chạy `// TÊN` |
+| Bất đối xứng | Hero 46/54, showcase sân khấu/bước, lưới 7/5 | Tab dọc xoay chữ |
+| Cảnh 3D dính khi cuộn qua bước | Showcase ở Giới thiệu | Model, nhân vật, hiệu ứng mưa điểm |
+
+### 12.4 Màu: vì sao đen tuyền và đỏ
+
+- Endfield dùng nền sáng/tối luân phiên với **một** màu nhận diện bão hoà (vàng) làm khối, còn lại là đen, trắng, xám.
+  Điểm nhấn đến từ **diện tích** của màu (khối lớn), không từ số lượng màu.
+- Chisa áp cùng nguyên tắc với màu của mình: đỏ là khối ở chế độ tối, đen là khối ở chế độ sáng (đỏ lúc đó là tín hiệu).
+  Nền tối là đen tuyền `#000000`, không xám than: bản vòng 1 (`#1B2026`) bị Sếp đánh giá là "AI slop" vì đọc như mọi
+  dashboard tối.
+- Không dùng màu thứ hai làm điểm nhấn. Màu trạng thái (xanh thành công, vàng cảnh báo) chỉ xuất hiện kèm icon và chữ, ở
+  diện tích nhỏ.

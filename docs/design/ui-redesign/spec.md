@@ -1,80 +1,121 @@
 # Đặc tả thiết kế: giao diện web Chisa, bản làm lại
 
-Ngày: 2026-12-26. Trạng thái: **bản nháp chờ Sếp duyệt** (giai đoạn 1). Chưa sửa `frontend/src`.
-Phạm vi: toàn bộ web (`frontend/`), gồm chat, tài khoản, trí nhớ, quyền riêng tư, Admin Console, và gói **WP-6** của
-[thiết kế xoá tài khoản và xuất dữ liệu](../2026-12-26_account-deletion-and-data-export.md).
-Tài liệu đi kèm: [phân tích tham chiếu](reference-analysis.md), [công nghệ](tech.md),
-[hướng dẫn chống AI slop](ai-slop-guide.md) (PR #225).
+Ngày: 2026-12-26. Trạng thái: **bản sửa vòng 2, chờ Sếp duyệt** (giai đoạn 1). Chưa sửa `frontend/src`.
+Phạm vi: toàn bộ web (`frontend/`). Đây là một **website nhiều trang** cuộn theo section, theo hướng trang Arknights:
+Endfield, không phải một khung chat kiểu ChatGPT. Gồm Trang chủ, Giới thiệu, Trò chuyện, Discord (giữ chỗ), Tài khoản,
+Admin Console, và gói **WP-6** của [thiết kế xoá tài khoản và xuất dữ liệu](../2026-12-26_account-deletion-and-data-export.md).
+Tài liệu đi kèm: [phân tích tham chiếu](reference-analysis.md) (mục 12 là nghiên cứu hoa văn, màu khối, bố cục),
+[công nghệ](tech.md), [hướng dẫn chống AI slop](ai-slop-guide.md).
+
+Sếp đã duyệt ở vòng 1: hệ token, quy tắc chống slop, motif sợi chỉ đỏ và cái kéo, Q3 tới Q13 theo đề xuất. Vòng 2 đổi:
+hình dạng sản phẩm (mục 6.6 trở đi), màu (mục 3.1), hệ hoa văn (mục 2.5), độ "ngầu" (mục 7.4, 10), kiến trúc module
+(`tech.md` mục 4).
 
 Ràng buộc không đổi: mọi API contract, luồng xác thực và quyền giữ nguyên (`docs/api/openapi.json` không trôi). Lời
-thoại persona của Chisa (lời chào, câu tóm tắt tâm trạng, lời Chisa khi lỗi) giữ nguyên chữ (CON-001, W6); chỗ nào thiết
-kế muốn đổi thì nằm ở mục 14 thành câu hỏi cho Sếp.
+thoại persona của Chisa (lời chào, câu tóm tắt tâm trạng, lời Chisa khi lỗi) giữ nguyên chữ (CON-001, W6). Không dùng
+logo, hình, model, font, âm thanh hay mã của Gryphline/Hypergryph; không làm giống bản sao.
 
 ---
 
 ## 1. Nguyên tắc thiết kế
 
-1. **Cuộc trò chuyện là sân khấu.** Màn mở đầu là chính cuộc trò chuyện với Chisa, không phải landing page. Khách vào là
-   chat được ngay (giữ luồng phiên vãng lai hiện tại).
-2. **Kỹ thuật thì phải mang dữ liệu.** Mọi chi tiết "industrial" (vạch đo, mã, khung góc, bộ đếm) chứa một dữ liệu thật
-   của Chisa: thời gian trả lời, số nguồn đã tra, bậc nguồn, chỉ số cảm xúc, vị trí trong danh sách. Không có thì không vẽ.
-3. **Một điểm táo bạo: sợi chỉ.** Toàn bộ cá tính dồn vào một motif, "sợi chỉ tín hiệu" (mục 2.2). Mọi thứ khác yên,
-   kỷ luật, trung tính.
-4. **Chuyển động trả lời hành động.** Không có gì tự chuyển động khi không có tiến trình thật. Chỉ một khoảnh khắc dàn
-   dựng: lần mở app đầu tiên của phiên.
-5. **Tiếng Việt trước tiên.** Font, dòng, thang chữ chọn vì dấu chồng tiếng Việt; câu chữ viết thẳng bằng tiếng Việt.
-6. **Máy yếu vẫn dùng tốt.** 3D là phần thêm, nạp lười, có phương án 2D tương đương. Không có WebGL, bật giảm chuyển
+1. **Một website có nhiều nơi để đến.** Chisa có trang chủ, trang giới thiệu, trang trò chuyện, trang Discord, trang
+   tài khoản. Trang chủ và trang giới thiệu là trang cuộn kể chuyện theo section; trang trò chuyện là công cụ làm việc,
+   yên và dày thông tin. Khách vẫn bấm một lần là vào trò chuyện (giữ luồng phiên vãng lai).
+2. **Mỗi trang ghép từ module.** Thêm một trang là thêm một module và một dòng trong registry (`tech.md` mục 4). Trang
+   cuộn ghép từ các section dùng lại được. Module không import lẫn nhau.
+3. **Hoa văn phải mang nghĩa.** Mỗi hoa văn trong bộ O1 tới O8 (mục 2.5) có một nghĩa cố định và chỗ dùng cố định. Không
+   có nghĩa thì không vẽ. Không trang trí ngẫu nhiên.
+4. **Màu đen đỏ là bản sắc, khối màu là điểm nhấn.** Đỏ của Chisa là màu bản sắc. Mỗi khung nhìn có tối đa một khối màu
+   lớn (đen ở chế độ sáng, đỏ ở chế độ tối), và khối đó mang thứ quan trọng nhất của khung nhìn.
+5. **Táo bạo ở trang kể chuyện, kỷ luật ở trang công cụ.** Hero dàn dựng và cảnh 3D theo cuộn chỉ ở Trang chủ và Giới
+   thiệu. Trang trò chuyện, Tài khoản, Admin không có hiệu ứng ngoài phản hồi hành động.
+6. **Chuyển động trả lời hành động hoặc vị trí cuộn.** Không có gì tự chuyển động khi rảnh. Mỗi trang kể chuyện có đúng
+   một khoảnh khắc dàn dựng.
+7. **Tiếng Việt trước tiên.** Font, dòng, thang chữ chọn vì dấu chồng tiếng Việt; câu chữ viết thẳng bằng tiếng Việt.
+8. **Máy yếu vẫn dùng tốt.** 3D nạp lười theo từng cảnh, có phương án 2D cùng thông tin. Không WebGL, bật giảm chuyển
    động hay máy yếu thì không mất thông tin nào.
-7. **Phá huỷ thì phải rõ.** Mọi thao tác xoá dùng hộp thoại riêng nói rõ cái gì mất, cái gì còn, có hoàn tác được không,
+9. **Phá huỷ thì phải rõ.** Mọi thao tác xoá dùng hộp thoại riêng nói rõ cái gì mất, cái gì còn, có hoàn tác được không,
    với nút đúng tên hành động.
 
 ## 2. Bản sắc thị giác
 
 ### 2.1 Chủ đề
 
-Chisa (Kuchiba Chisa, Wuthering Waves) trong dự án này là một bạn trò chuyện kiểu kuudere: điềm tĩnh, ít lời, quan sát
-kỹ, và có trí nhớ. Chủ đề thiết kế: **"bàn đo tín hiệu"**, một mặt bàn kỹ thuật sạch, nơi mỗi câu trả lời được khâu vào
-một sợi chỉ đỏ liên tục.
+Chisa (Kuchiba Chisa, Wuthering Waves) trong dự án này là bạn trò chuyện kiểu kuudere: điềm tĩnh, ít lời, quan sát kỹ,
+và có trí nhớ. Chủ đề thiết kế: **"bàn đo tín hiệu, sợi chỉ đỏ"**. Một mặt bàn kỹ thuật sạch, đen tuyền hoặc trắng
+tinh; trên đó có thước đo, mũi khâu, và một sợi chỉ đỏ liên tục nối mọi thứ Chisa nhớ.
 
-- **Học từ tham chiếu (cấu trúc):** bề mặt sáng/tối luân phiên theo vai trò; rail icon mở rộng có nhãn; nhãn kỹ thuật
-  mang dữ liệu (bộ đếm, khoá–giá trị); khối màu phẳng cắt nhanh khi chuyển cảnh; một canvas 3D duy nhất, dữ liệu điểm.
-- **Không lấy:** vàng chanh, chữ nền khổng lồ, ngoặc `[ ]` và `//` trang trí, "mưa điểm", vòng HUD xoay, loader dài.
+- **Học từ Endfield (cấu trúc):** mỗi section có một khối màu lớn cắt chéo; tiêu đề section kèm một đường kẻ dài và một
+  dấu vị trí; thước vạch làm chỉ báo tiến độ; chỉ báo vị trí trang ở rail; cảnh 3D dính khi cuộn qua các bước; ranh giới
+  section là đường cắt chéo. Chi tiết ở `reference-analysis.md` mục 12.
+- **Không lấy:** màu vàng, logo, font, hình, model của Gryphline; chữ `// TÊN` khổng lồ; ngoặc `[ ]`; dải màu ba sắc
+  hồng vàng xanh; băng sọc vàng đen; mưa sao; nhãn tiếng Anh nhỏ trên mọi tiêu đề.
 
-### 2.2 Motif chính: sợi chỉ tín hiệu
+### 2.2 Motif chính: sợi chỉ
 
-Một đường đỏ mảnh (2 px) chạy dọc mép trái của cột hội thoại.
+Sợi chỉ là hình ảnh của **mạch nhớ liên tục**; cắt chỉ là hình ảnh trung thực của việc xoá ký ức (`/clear`). Sếp đã
+duyệt motif ở vòng 1. Vòng 2 đưa sợi chỉ ra khỏi trang trò chuyện để nối cả website:
 
 | Chỗ | Sợi chỉ làm gì | Dữ liệu nó mang |
 |---|---|---|
-| Mỗi câu trả lời của Chisa | Một **mũi khâu** (nút vát góc 8 px) gắn câu trả lời vào sợi chỉ; cạnh nút là nhãn nhỏ thời gian trả lời và số nguồn | `elapsedMs`, số citation |
-| Khi Chisa đang trả lời | Đầu sợi chỉ **kéo dài theo luồng token** thật; dừng khi luồng dừng | Tiến trình stream thật |
-| Bước truy xuất (StepTimeline) | Các bước là **mũi khâu phụ** nhỏ trên cùng sợi chỉ | `agent.step` |
-| `/clear` và xoá cuộc trò chuyện | Sợi chỉ bị **cắt**: một khoảng hở 24 px với hai đầu sờn, rồi phần dưới biến mất | Sự kiện xoá thành công |
-| Câu trả lời lỗi | Mũi khâu rỗng (viền, không tô) và nét đứt | `turn.failed` |
-| Danh sách cuộc trò chuyện | Cuộc trò chuyện đang mở có một đoạn chỉ ngắn ở mép trái | Mục đang chọn |
-
-Vì sao cho Chisa: Chisa nhớ. Sợi chỉ là hình ảnh của **mạch nhớ liên tục**; cắt chỉ là hình ảnh trung thực của việc xoá
-ký ức. Motif này gắn với chức năng (trí nhớ, xoá ký ức) chứ không chỉ là trang trí. Chọn sợi chỉ và kéo còn vì ảnh động
-`chisa_cutting.gif` đang có trong dự án. **Câu hỏi Q2** xin Sếp xác nhận motif hợp với nhân vật.
+| Hero Trang chủ | Một sợi chỉ chạy ngang từ cột chữ vào khối màu, kết thúc ở nút thắt nơi mọi sợi gặp nhau | Ý nghĩa: mọi cuộc trò chuyện nối về Chisa |
+| Tiêu đề section | Một đường kẻ dài từ tiêu đề tới mép phải, kết thúc bằng mũi khâu | Ranh giới nội dung |
+| Rail điều hướng | Đoạn chỉ dọc cạnh trang đang mở | `aria-current="page"` |
+| Showcase 3D ở Giới thiệu | Sợi chỉ quấn dần vào cuộn khi cuộn qua các bước | Vị trí cuộn thật |
+| Mỗi câu trả lời của Chisa | Một **mũi khâu** gắn câu trả lời vào sợi chỉ dọc cột hội thoại; cạnh nút là thời gian trả lời và số nguồn | `elapsedMs`, số citation |
+| Khi Chisa đang trả lời | Đầu sợi chỉ là nét đứt kéo dài theo luồng token thật | Tiến trình stream thật |
+| `/clear`, xoá cuộc trò chuyện | Sợi chỉ bị **cắt** (hoa văn O3) | Sự kiện xoá thành công |
+| Câu trả lời lỗi | Mũi khâu rỗng và nét đứt | `turn.failed` |
 
 ### 2.3 Hình khối
 
-- **Góc vát 45° (chamfer)** ở góc trên trái và dưới phải cho "vật thể": câu trả lời của Chisa, hộp thoại, thẻ nguồn.
-  Cỡ vát theo vai trò: 8 px (vật thể nhỏ), 12 px (hộp thoại).
-- **Góc vuông 0** cho khung cấu trúc (panel, rail, header).
+- **Góc vát 45° (chamfer)** cho "vật thể": câu trả lời của Chisa, thẻ tính năng, hộp thoại, khối màu. Cỡ theo vai trò:
+  10 px (`--chamfer-sm`), 16 px (`--chamfer-lg`), 64 px (`--cut`, chỉ cho khối màu và ranh giới section).
+- **Góc vuông 0** cho khung cấu trúc (rail, panel, header).
 - **Bo 2 px** cho control (ô nhập, nút, công tắc).
 - **Tròn** chỉ cho avatar.
-- **Sọc chéo cảnh báo** (hatch 45°, 6 px) chỉ cho vùng và nút phá huỷ. Đây là ký hiệu công nghiệp mang nghĩa "nguy
-  hiểm", nên nó được dùng như thông tin, không như trang trí.
+- **Sọc chéo** chỉ cho phá huỷ (O6).
 
-### 2.4 Hai bề mặt
+### 2.4 Hai chế độ màu
 
-| Bề mặt | Dùng cho | Lý do |
-|---|---|---|
-| **Sáng "tờ đo"** | Mặc định theo hệ thống khi hệ thống sáng: chat, cài đặt, admin | Đọc lâu, dấu tiếng Việt rõ hơn trên nền sáng |
-| **Tối "trường sâu"** | Mặc định khi hệ thống tối; luôn dùng cho panel 3D trong hộp thoại đăng nhập và cho màn "Đã lên lịch xoá" | Học cách luân phiên sáng/tối của tham chiếu: chỗ có 3D là chỗ tối |
+| Chế độ | Nền | Khối màu (O7) | Điểm nhấn |
+|---|---|---|---|
+| **Tối "đen đỏ"** | Đen tuyền `#000000`, bề mặt phụ đen ánh đỏ | Đỏ Chisa `#C0122C`, chữ trên khối là trắng ngà | Đỏ sáng `#FF3B53` cho hành động, sợi chỉ, trạng thái |
+| **Sáng "trắng đen đỏ"** | Trắng `#FFFFFF`, bề mặt phụ xám ấm rất nhạt | Đen `#0B0B0C`, chữ trên khối trắng, chỉ trên khối đỏ | Đỏ `#C0122C` cho hành động, sợi chỉ, trạng thái |
 
-Người dùng đổi được trong Tài khoản → Giao diện (Hệ thống / Sáng / Tối), lưu ở `localStorage`. Câu hỏi Q3.
+Theo hệ thống, có công tắc ở rail và ở Tài khoản (Q3 đã duyệt), lưu ở `localStorage`. Admin Console theo cùng chế độ.
+
+Vì sao không còn xám than: Sếp nhận xét chế độ tối vòng 1 (xanh than `#1B2026`) "rất AI slop". Đen tuyền đi với đỏ
+Chisa có bản sắc rõ hơn. Rủi ro "nền gần đen + một màu chói" (mẫu 2 của hướng dẫn chống slop) được xử lý ở mục 15.3.
+
+### 2.5 Hệ hoa văn
+
+Tám hoa văn có tên, nguyên bản cho Chisa, mỗi cái là một lớp CSS (`.o-*`) hoặc một component SVG dùng token. Học cách
+Endfield **dùng** hoa văn (ít loại, lặp nhất quán, gắn vai trò), không học **hình** của nó.
+
+| Mã | Tên | Hình | Nghĩa (cố định) | Chỗ dùng | Không dùng ở |
+|---|---|---|---|---|---|
+| **O1** | Sợi chỉ | Đường 2 px (`--orn-thread`), màu `--accent` (trên khối màu: `--block-thread`) | Liên tục, ký ức, "đang ở đây" | Rail trang đang mở; đường kẻ tiêu đề section; hero; cột hội thoại; cuộn chỉ 3D | Viền thẻ, gạch chân trang trí |
+| **O2** | Mũi khâu | Hình vuông 12 px vát hai góc. Đặc = xong / vị trí hiện tại. Rỗng xoay 45° = chưa xong, đang chạy, "chưa mở" | Một điểm đã khâu vào chỉ | Cuối đường kẻ tiêu đề; gauge vị trí trang; câu trả lời xong; bước của showcase; đầu dòng danh sách có ý nghĩa (liên kết quyền riêng tư) | Đầu dòng trang trí, bullet chung |
+| **O3** | Vết cắt | Cạnh chéo bằng `clip-path` (`--cut` 64 px); góc vát lớn của khối màu; khe hở trên sợi chỉ | Ranh giới, chuyển đoạn, xoá | Mép trên của section mới; khối màu; hiệu ứng `/clear` | Thẻ nhỏ, nút |
+| **O4** | Thước vạch | Vạch nhỏ 8 px, vạch lớn 16 px, lặp bằng `repeating-linear-gradient` | Đo: tiến độ, vị trí, số lượng | Thanh tiến độ cảnh 3D; thước dọc trong khối màu (một vạch lớn mỗi bước); chân hero (độ dài trang); vạch lượt trong cột hội thoại | Nền trang, viền khung |
+| **O5** | Sóng cộng hưởng | Đường sin biên độ theo dữ liệu | Cảm xúc, tín hiệu sống | Thẻ "cảm xúc"; panel cảm xúc khi có lượt đang chạy | Mọi chỗ không nói về cảm xúc |
+| **O6** | Sọc chéo | Sọc −45°, nét 2 px, chu kỳ 8 px (`--orn-hatch`), màu `--accent` | Nguy hiểm, phá huỷ | Nút và vùng xoá tài khoản, xoá ký ức | Mọi chỗ khác (không dùng làm "băng cảnh báo" trang trí) |
+| **O7** | Khối màu | Mảng đen (sáng) hoặc đỏ (tối), có vết cắt O3 | Thứ quan trọng nhất của khung nhìn | Hero; sân khấu showcase; dải quyền riêng tư; panel cảm xúc; màn "Đã lên lịch xoá" | Tối đa **một khối mỗi khung nhìn** |
+| **O8** | Nút thắt | Dấu hiệu thương hiệu: một vòng chỉ, một mũi khâu, đuôi chỉ (SVG) | Chisa | Rail, thanh trên mobile, favicon | Nội dung |
+
+Quy tắc chung:
+
+- **Đánh số chỉ cho vị trí thật.** Gauge "2/3" là section đang xem trên tổng số section; mục lục Giới thiệu dùng số vị
+  trí của section trong trang (02 tới 05, vì 01 là phần mở đầu); "Bước 1/3" là bước thật của showcase. Không đánh số
+  thẻ tính năng.
+- **Không nhãn eyebrow.** Không có chữ nhỏ viết hoa trên tiêu đề. Tiêu đề section là chữ to + sợi chỉ + mũi khâu.
+- **Không ký hiệu mượn:** không `//`, không ngoặc vuông, không vàng, không mã giả kiểu `SEC-02`.
+- **Mật độ:** mỗi section tối đa ba loại hoa văn, trong đó O1 và O2 gần như luôn có; O4 chỉ khi có số đo; O5, O6 chỉ
+  khi đúng nghĩa.
+- **Token:** `--orn-thread`, `--orn-stitch` (12 px), `--orn-tick-minor` (8 px), `--orn-tick-major` (16 px),
+  `--orn-hatch` (8 px), `--cut` (64 px). Màu lấy từ token màu, không có màu riêng cho hoa văn.
 
 ## 3. Design tokens
 
@@ -83,59 +124,71 @@ lượng, easing, z-index trong CSS/JSX đều là `var(--…)`. Lint chặn lit
 
 ### 3.1 Màu
 
-Đặt tên theo chức năng, không theo sắc. Tương phản tính theo công thức WCAG (script trong PR, giá trị bên dưới).
+Đặt tên theo chức năng, không theo sắc. Tương phản tính theo công thức WCAG 2.x (script kiểm ở PR; số dưới đây là kết
+quả). Ngưỡng: chữ ≥ 4,5:1, viền control và đồ hoạ mang nghĩa ≥ 3:1.
 
-**Sáng**
+**Sáng (trắng, đen điểm nhấn, đỏ điểm nhấn)**
 
 | Token | Hex | Dùng cho | Tương phản trên `surface-0` / `-1` / `-2` |
 |---|---|---|---|
-| `--surface-0` | `#E6E8E6` | Nền app | |
-| `--surface-1` | `#F5F6F4` | Panel nổi, bong bóng Chisa, hộp thoại | |
-| `--surface-2` | `#D8DCDA` | Vùng lõm: ô nhập, thanh tiến độ rỗng | |
-| `--ink` | `#16191C` | Chữ chính, icon | 14,3 / 16,3 / 12,8 |
-| `--ink-muted` | `#4A5258` | Chữ phụ, placeholder, nhãn | 6,5 / 7,3 / 5,8 |
-| `--line` | `#6E777E` | Viền control, đường kẻ mang nghĩa | 3,7 / 4,2 / 3,3 |
-| `--line-subtle` | `#C3C8C6` | Phân cách không mang nghĩa (không dùng cho viền control) | trang trí, miễn 1.4.11 |
-| `--thread` | `#B0102C` | Sợi chỉ, hành động chính, link, trạng thái "đang chạy" | 5,8 / 6,6 / 5,1 |
-| `--on-thread` | `#FFFFFF` | Chữ trên nền `--thread` | 7,1 |
-| `--thread-tint` | `#F3D9DD` | Nền vùng phá huỷ, chọn | `--ink` trên nó 13,3 |
-| `--ok` | `#19664C` | Thành công (luôn kèm icon) | 5,6 / 6,4 / 5,0 |
-| `--warn` | `#7A5200` | Cảnh báo (luôn kèm icon) | 5,6 / 6,4 / 5,0 |
-| `--danger` | `= --thread` | Lỗi, phá huỷ (luôn kèm icon + sọc chéo cho nút) | như trên |
-| `--focus` | `#16191C` | Vòng focus 2 px + khe 2 px màu `--surface-1` | 14,3 |
+| `--surface-0` | `#FFFFFF` | Nền trang | |
+| `--surface-1` | `#F3F2F2` | Section phụ (Trang chủ "Chisa làm được gì"), câu trả lời của Chisa | |
+| `--surface-2` | `#E6E4E4` | Vùng lõm: ô nhập, rãnh thanh, tin của người dùng | |
+| `--ink` | `#0B0B0C` | Chữ chính, icon | 19,67 / 17,61 / 15,54 |
+| `--ink-muted` | `#55504F` | Chữ phụ, placeholder, nhãn | 7,93 / 7,10 / 6,27 |
+| `--line` | `#7A7474` | Viền control, đường kẻ mang nghĩa | 4,59 / 4,11 / 3,62 |
+| `--line-subtle` | `#DCD9D9` | Phân cách không mang nghĩa | trang trí, miễn 1.4.11 |
+| `--accent` | `#C0122C` | Đỏ Chisa: sợi chỉ, mũi khâu, hành động chính, link đang mở, trạng thái chạy, phá huỷ | 6,24 / 5,59 / 4,93 |
+| `--on-accent` | `#FFFFFF` | Chữ trên nền `--accent` | 6,24 |
+| `--accent-tint` | `#F8E1E4` | Nền vùng chọn, vùng phá huỷ | `--ink` 15,82; `--ink-muted` 6,38; `--accent` 5,02 |
+| `--block` | `#0B0B0C` | Khối màu O7 | |
+| `--on-block` | `#FFFFFF` | Chữ trên khối | 19,67 |
+| `--on-block-muted` | `#BDB6B6` | Chữ phụ trên khối | 9,87 |
+| `--block-thread` | `#C0122C` | Sợi chỉ, mũi khâu, thanh tiến độ trên khối | 3,15 (đồ hoạ, không dùng cho chữ) |
+| `--ok` | `#17694D` | Thành công (luôn kèm icon) | 6,64 / 5,94 / 5,24 |
+| `--warn` | `#7A5000` | Cảnh báo (luôn kèm icon) | 7,06 / 6,32 / 5,57 |
+| `--focus` | `#0B0B0C` | Vòng focus 2 px + khe 2 px | 19,67 |
 
-**Tối**
+**Tối (đen, đỏ bản sắc)**
 
-| Token | Hex | Tương phản trên `surface-0` / `-1` / `-2` |
-|---|---|---|
-| `--surface-0` | `#1B2026` | |
-| `--surface-1` | `#242B33` | |
-| `--surface-2` | `#141920` | |
-| `--ink` | `#E8ECEA` | 13,8 / 12,0 / 14,8 |
-| `--ink-muted` | `#A2ACB4` | 7,1 / 6,2 / 7,7 |
-| `--line` | `#6F7B86` | 3,8 / 3,3 / 4,1 |
-| `--line-subtle` | `#323B45` | trang trí |
-| `--thread` | `#FF5A6E` | 5,4 / 4,7 / 5,8 |
-| `--on-thread` | `#1B0A0E` | 6,3 |
-| `--thread-tint` | `#3A1F27` | |
-| `--ok` | `#52C9A0` | 8,0 / 7,0 / 8,6 |
-| `--warn` | `#E6B04A` | 8,3 / 7,3 / 9,0 |
-| `--focus` | `#E8ECEA` | 13,8 |
+| Token | Hex | Dùng cho | Tương phản trên `surface-0` / `-1` / `-2` |
+|---|---|---|---|
+| `--surface-0` | `#000000` | Nền trang | |
+| `--surface-1` | `#0F0A0B` | Section phụ, câu trả lời của Chisa | |
+| `--surface-2` | `#1C1114` | Vùng lõm | |
+| `--ink` | `#F5F1F1` | Chữ chính | 18,73 / 17,53 / 16,44 |
+| `--ink-muted` | `#B4A7A9` | Chữ phụ | 9,04 / 8,46 / 7,93 |
+| `--line` | `#7E6468` | Viền control | 3,91 / 3,66 / 3,43 |
+| `--line-subtle` | `#2A1C1F` | Phân cách, viền trong của thẻ | trang trí |
+| `--accent` | `#FF3B53` | Đỏ sáng: sợi chỉ, hành động chính, trạng thái | 6,00 / 5,62 / 5,27 |
+| `--on-accent` | `#000000` | Chữ trên `--accent` | 6,00 |
+| `--accent-tint` | `#2A0C12` | Nền vùng chọn, phá huỷ | `--ink` 16,15; `--ink-muted` 7,80; `--accent` 5,18 |
+| `--block` | `#C0122C` | Khối màu O7: đỏ Chisa | |
+| `--on-block` | `#F5F1F1` | Chữ trên khối | 5,57 |
+| `--on-block-muted` | `#F5F1F1` | Chữ phụ trên khối (cùng màu; phân cấp bằng cỡ và độ đậm) | 5,57 |
+| `--block-thread` | `#000000` | Sợi chỉ, mũi khâu trên khối | 3,36 (đồ hoạ) |
+| `--ok` | `#4FD1A1` | Thành công | 10,97 / 10,26 / 9,62 |
+| `--warn` | `#F0B44C` | Cảnh báo | 11,34 / 10,61 / 9,95 |
+| `--focus` | `#F5F1F1` | Vòng focus | 18,73 |
 
 Ghi chú:
 
-- Nền tối là xanh than `#1B2026`, không phải gần đen `#0B0B0B`. Sáng là xám khoáng lạnh, không phải kem.
-- Đỏ là màu **chức năng duy nhất có sắc độ mạnh**. Đỏ trùng màu phá huỷ là chủ ý: Chisa là người "cắt chỉ". Để không
-  nhầm, nút phá huỷ luôn có sọc chéo, icon kéo và động từ "Xoá"; nút chính thường không bao giờ có sọc.
-- Không có gradient, không có tím, không có glow. Bóng chỉ ở 3 bậc cao độ (3.6).
-- Biểu đồ cảm xúc dùng **một sắc** (`--ink` cho thanh, `--thread` cho thanh đang thay đổi), không dùng 8 màu cầu vồng
-  như hiện nay (mục 6.4).
+- Hai đỏ, hai vai trò. `--block` (`#C0122C`) là **mảng** bản sắc; `--accent` (`#FF3B53` ở tối) là **tín hiệu** (nút,
+  chỉ, trạng thái). Ở chế độ tối, nút chính không bao giờ đặt trên khối đỏ; trên khối chỉ có chữ trắng ngà, chỉ đen và
+  nút viền (`btn--on-block`).
+- Chữ phụ trên khối đỏ: xám hồng `#B4A7A9` chỉ đạt 2,69:1 nên **không dùng**; chữ phụ trên khối dùng trắng ngà, phân cấp
+  bằng cỡ chữ và độ đậm.
+- Đỏ trùng màu phá huỷ là chủ ý (Q12 đã duyệt): nút phá huỷ luôn có sọc O6, icon kéo và động từ "Xoá"; nút chính không
+  bao giờ có sọc.
+- Không gradient trang trí, không tím, không glow, không `backdrop-filter`. Gradient chỉ dùng để vẽ thước vạch O4 và sọc
+  O6 (hard stop, không chuyển sắc).
+- Biểu đồ cảm xúc dùng một sắc (`--ink` cho thanh, `--accent` cho vạch giá trị cũ), không 8 màu cầu vồng.
 
 ### 3.2 Chữ
 
 | Vai trò | Font | Độ đậm | Lý do |
 |---|---|---|---|
-| Hiển thị: tiêu đề, tên chế độ, số lớn | **Chakra Petch** (OFL-1.1) | 600 | Góc vát của chữ khớp hình khối vát; có subset tiếng Việt |
+| Hiển thị: tiêu đề, tên chế độ, số lớn | **Chakra Petch** (OFL-1.1) | 600; 700 chỉ cho hero | Góc vát của chữ khớp hình khối vát; có subset tiếng Việt |
 | Thân và UI | **Be Vietnam Pro** (OFL-1.1) | 400, 600 | Thiết kế cho tiếng Việt, dấu chồng rõ; có số dạng bảng (`tnum`) cho dữ liệu |
 
 - Tối đa 2 họ chữ (F1). Không dùng font mono; dữ liệu máy (ID, thời gian, %) dùng Be Vietnam Pro với
@@ -145,7 +198,7 @@ Ghi chú:
   Bỏ `@import` Google Fonts (lợi cả riêng tư và CSP).
 - Phép thử F2: chuỗi "Ấp ậm, ỗ ổ, Thượng Đức ữ — Kuchiba Chisa" phải hiện không fallback, không đè dòng, ở mọi cỡ.
 
-**Thang chữ (7 bậc, F3):**
+**Thang chữ (7 bậc + 1 bậc hero, F3):**
 
 | Token | Cỡ / dòng | Font | Dùng cho |
 |---|---|---|---|
@@ -155,7 +208,8 @@ Ghi chú:
 | `--text-lg` | 20 / 30 px | Chakra Petch 600 | Tiêu đề hộp thoại, tiêu đề cuộc trò chuyện |
 | `--text-xl` | 28 / 36 px | Chakra Petch 600 | Tiêu đề màn (Tài khoản, Admin) |
 | `--text-2xl` | 40 / 48 px | Chakra Petch 600 | Số lớn (ngày xoá trên màn "Đã lên lịch xoá") |
-| `--text-3xl` | 56 / 60 px | Chakra Petch 600 | Chỉ ở panel đăng nhập desktop |
+| `--text-3xl` | 56 / 60 px | Chakra Petch 600 | h1 của trang kể chuyện (Giới thiệu, Discord), panel đăng nhập desktop |
+| `--text-hero` | `clamp(72px, 11vw, 160px)` / 0,9 | Chakra Petch 700 | Chỉ chữ "Chisa" ở hero Trang chủ (một chỗ duy nhất) |
 
 Dòng tin nhắn tối đa **68 ký tự** (`max-inline-size: 68ch`), thấp hơn 80 vì dấu chồng làm chữ dày hơn.
 Không viết hoa toàn bộ cho nhãn; viết hoa chỉ cho mã ngắn có nghĩa (ví dụ `TOTP`).
@@ -176,18 +230,30 @@ Quy tắc: gần trong nhóm (4–8), xa giữa nhóm (24–32). Khoảng giữa
 
 ### 3.5 Lưới và vùng
 
-Ứng dụng dùng **vùng có tên** (CSS grid areas), không dùng lưới 12 cột của trang web.
+Hai loại bố cục, cùng một khung site (`SiteShell`, mục 6.7).
 
-| Bề rộng | Vùng | Ghi chú |
+**Trang kể chuyện (Trang chủ, Giới thiệu, Discord):** rail 72 px bên trái + vùng nội dung. Trong vùng nội dung, section
+dùng lưới 12 cột, lề ngoài `--space-7` (48 px) desktop, `--space-5` (24 px) mobile; bề rộng chữ tối đa 60ch.
+
+| Bề rộng | Khung | Section |
 |---|---|---|
-| ≥ 1280 px | `list 288` · `chat 1fr` · `context 320` | Cột chat: nội dung tối đa 760 px, căn trái theo sợi chỉ |
-| 1024–1279 | `rail 64` · `chat 1fr` · `context 320` | Danh sách thu thành rail icon, mở rộng thành ngăn kéo 288 khi bấm/rê/focus |
-| 768–1023 | `rail 64` · `chat 1fr` | Panel cảm xúc thành ngăn trượt từ phải (overlay) |
-| < 768 | `top 56` · `chat 1fr` · `composer` | Danh sách là trang toàn màn trượt từ trái; panel cảm xúc là bottom sheet |
+| ≥ 1280 px | `rail 72` · `main 1fr` | Bố cục chia đôi (46/54), khối màu tràn mép phải |
+| 1024–1279 | như trên | Chia đôi 50/50 |
+| 768–1023 | như trên | Một cột; khối màu tràn hai mép |
+| < 768 | `mobilebar 56` trên, `main` | Một cột; rail thành ngăn kéo từ trái mở bằng nút menu; khối màu lên trên chữ |
 | 320 | như trên | Không cuộn ngang (X6) |
 
+**Trang công cụ (Trò chuyện, Tài khoản, Admin):** rail 72 px + vùng có tên (CSS grid areas).
+
+| Bề rộng | Trò chuyện | Tài khoản |
+|---|---|---|
+| ≥ 1280 | `rail 72` · `list 280` · `chat 1fr` · `context 320` | `rail 72` · `nav 240` · `content 1fr` (tối đa 760) |
+| 1024–1279 | `rail 72` · `chat 1fr` · `context 320`; danh sách là ngăn kéo | như trên |
+| 768–1023 | `rail 72` · `chat 1fr`; cảm xúc là ngăn trượt phải | `rail 72` · `content`; mục là danh sách trên cùng |
+| < 768 | `top 56` · `chat` · `composer`; danh sách và cảm xúc là sheet | `top 56` · `content`; mục là trang con |
+
 - Căn trái mọi nội dung đọc. Căn giữa chỉ cho màn trống và màn "Đã lên lịch xoá".
-- Lưới nền 8 px chỉ hiện ở **vạch đo** của sợi chỉ (mỗi vạch là một lượt), không phủ cả trang.
+- Lưới 8 px chỉ hiện qua thước vạch O4, không phủ cả trang.
 
 ### 3.6 Bán kính, viền, cao độ
 
@@ -195,14 +261,16 @@ Quy tắc: gần trong nhóm (4–8), xa giữa nhóm (24–32). Khoảng giữa
 |---|---|---|
 | `--radius-0` | 0 | Khung cấu trúc |
 | `--radius-control` | 2 px | Ô nhập, nút, công tắc |
-| `--chamfer-sm` | 8 px | Câu trả lời của Chisa, thẻ nguồn, mũi khâu |
-| `--chamfer-lg` | 12 px | Hộp thoại, sheet |
+| `--chamfer-sm` | 10 px | Câu trả lời của Chisa, thẻ nguồn, mũi khâu |
+| `--chamfer-lg` | 16 px | Thẻ tính năng, hộp thoại, sheet |
+| `--cut` | 64 px | Khối màu O7, mép chéo của section (O3) |
+| `--rail` | 72 px | Bề rộng rail |
 | `--radius-round` | 50 % | Avatar |
 | `--border-1` | 1 px | Đường kẻ |
 | `--border-control` | 1 px `--line` | Viền control (≥ 3:1) |
 | `--elev-0` | không bóng, viền `--line-subtle` | Panel phẳng |
-| `--elev-1` | `0 1px 0 rgb(22 25 28 / .12)` | Bong bóng, thẻ nổi nhẹ |
-| `--elev-2` | `0 16px 40px rgb(22 25 28 / .24)` | Hộp thoại, sheet, ngăn trượt |
+| `--elev-1` | sáng `0 1px 0 rgb(11 11 12 / .1)`; tối `0 1px 0 rgb(255 59 83 / .12)` | Thẻ nổi nhẹ |
+| `--elev-2` | sáng `0 16px 40px rgb(11 11 12 / .24)`; tối viền `--line` 1 px, không bóng | Hộp thoại, sheet, ngăn trượt |
 
 Góc vát làm bằng `clip-path: polygon(…)` qua một lớp tiện ích `.u-chamfer-sm` / `.u-chamfer-lg`; viền của vật thể vát
 vẽ bằng `::before` để không bị cắt.
@@ -293,7 +361,7 @@ thái mặc định, hover (chỉ khi `any-hover`), focus, đang chạy, vô hi�
 | `MessageUser` | Khối chữ căn phải trong cột, nền `--surface-2`, không bong bóng tròn |
 | `MessageChisa` | Vật thể vát `--chamfer-sm` nền `--surface-1`; gồm: `StepTimeline` gập, nội dung markdown có `CitationPill`, caption tâm trạng, `EntityImage`, `SourceList`; nhãn dữ liệu trên sợi chỉ: thời gian, số nguồn |
 | `StreamingMessage` | Như trên khi đang chạy; nội dung lớn dần; đầu sợi chỉ kéo dài; không có dấu nháy nhấp nháy |
-| `StepTimeline` | Đang chạy: danh sách bước mở; xong: một dòng "Đã tra 5 nguồn · 3,2 s" bấm để mở. Giữ logic `steps.js` |
+| `StepTimeline` | Đang chạy: danh sách bước mở; xong: một dòng "Đã tra 5 nguồn trong 3,2 giây" bấm để mở. Giữ logic `steps.js` |
 | `CitationPill` | Số nguồn trong câu, `<button>` 24 × 24 tối thiểu; xem trước khi hover/focus; mở `CitationDialog` khi bấm |
 | `CitationDialog` | `Dialog md`: tiêu đề, mục, bậc nguồn, trích đoạn, ảnh, link nguồn |
 | `SourceList` | Nhóm theo bậc nguồn; mỗi nguồn là một hàng dày (số, tiêu đề, mục, tên miền), không phải lưới thẻ |
@@ -310,7 +378,7 @@ thái mặc định, hover (chỉ khi `any-hover`), focus, đang chạy, vô hi�
 | `ContextPanel` | Panel phải: `ResonanceScene` (3D) trên cùng, `MoodCaption`, `EmotionMeter` |
 | `EmotionMeter` | 8 hàng: icon nét, nhãn, thanh ngang một sắc, số % dạng bảng; thanh vừa đổi có vạch `--thread` ở giá trị cũ để thấy hướng thay đổi |
 | `MoodCaption` | Câu tâm trạng của Chisa (persona, giữ nguyên chữ), khung trích dẫn có vạch chỉ |
-| `AccountSheet` | Một hộp thoại `lg` (mobile: trang toàn màn) có mục bên trái: Hồ sơ, Phương thức đăng nhập, Trí nhớ dài hạn, Quyền riêng tư, Giao diện. Thay cho 4 modal rời hiện nay |
+| `AccountPage` | Trang `/tai-khoan` có 5 mục con: Hồ sơ, Phương thức đăng nhập, Trí nhớ dài hạn, Quyền riêng tư, Giao diện (mục 6.11). Thay cho 4 modal rời hiện nay |
 | `AuthDialog` | `split` trên desktop (panel tối 3D trái, form phải), `md` trên tablet, toàn màn trên mobile; mọi chế độ của `AuthModal` hiện tại |
 | `ProviderButton` | Google theo màu trung tính, Discord theo màu thương hiệu (giữ quy tắc brand hiện tại) |
 | `ExportPanel` | Trạng thái tải dữ liệu (mục 8.4) |
@@ -326,56 +394,93 @@ thái mặc định, hover (chỉ khi `any-hover`), focus, đang chạy, vô hi�
 
 ### 5.5 3D
 
-`SceneSlot` bọc mọi cảnh 3D: giữ chỗ đúng kích thước, nạp lười, hiện phương án 2D khi không có WebGL, khi
-`prefers-reduced-motion`, khi `saveData`, hoặc khi `deviceMemory ≤ 2` (mục 10.4).
+| Component | Mô tả |
+|---|---|
+| `SceneSlot` | Bọc mọi cảnh 3D: giữ chỗ đúng kích thước, hiện phương án 2D ngay, nạp lười chunk của cảnh khi vùng sắp vào khung nhìn, thay 2D bằng canvas khi cảnh sẵn sàng và đủ điều kiện (mục 10.4) |
+| `SceneHost` | Một renderer WebGL2 và **một** canvas dùng chung cho cả app; cảnh mới mượn canvas, cảnh cũ nhả (`tech.md` mục 2.6) |
+| `ScrollScene` | Cảnh 3D điều khiển bằng vị trí cuộn: nhận `progress ∈ [0,1]` và `step` từ `ScrollSteps`, chỉ vẽ lại khi giá trị đổi |
 
-## 6. Màn hình và trạng thái
+### 5.6 Khung site, section và hoa văn
 
-Ký hiệu trong khung ASCII: `│` sợi chỉ, `◆` mũi khâu, `◇` mũi khâu lỗi.
+| Component | Mô tả | Truy cập |
+|---|---|---|
+| `SiteShell` | Rail + vùng nội dung + `StatusRegion`; đọc registry để vẽ điều hướng | landmark `nav`, `main`; link "Bỏ qua tới nội dung" |
+| `Rail` | Dấu O8 trên cùng; một `RailLink` cho mỗi trang có `nav: true` trong registry; `SectionGauge` của trang hiện tại; nút đổi chế độ màu dưới cùng | `nav aria-label="Các trang"` |
+| `RailLink` | Icon 22 px trong ô 48 px; nhãn hiện khi hover và focus; trang đang mở có sợi chỉ O1 dọc mép trái | `aria-current="page"`; tên truy cập là nhãn trang |
+| `MobileBar` | 56 px: nút menu, dấu O8 + tên trang, thanh tiến độ cuộn 2 px (O1) ở mép dưới | nút menu `aria-expanded` |
+| `SectionGauge` | Cột mũi khâu O2, mỗi section một mũi; section đang xem là mũi đặc; dưới là "2/3" | `aria-label="Vị trí trong trang"`; chữ "Phần 2 trên 3" ẩn trực quan |
+| `ScrollPage` | Trang cuộn ghép từ danh sách `SectionModule` (mục 6.6); theo dõi section đang xem bằng IntersectionObserver (dải giữa khung nhìn) | mỗi section là `section aria-labelledby` |
+| `SectionHead` | Tiêu đề h2 + sợi chỉ O1 dài tới mép phải + mũi khâu O2 cuối | tiêu đề thật, không eyebrow |
+| `ColourBlock` | Khối màu O7 có vết cắt O3; nhận `cut="tl|tr|bl|br"` | chữ trong khối dùng `--on-block` |
+| `CutEdge` | Mép trên chéo của section (O3) | `aria-hidden` |
+| `Ruler` | Thước vạch O4 ngang/dọc; `value` tô phần đã qua bằng `--block-thread` hoặc `--accent` | `aria-hidden`; số liệu đọc ở chỗ khác |
+| `Stitch` | Mũi khâu O2 `filled | open` | `aria-hidden` |
+| `ResonanceWave` | Sóng O5 vẽ từ dữ liệu | `aria-hidden` |
+| `KnotMark` | Dấu O8 | `role="img"` + "Chisa" khi đứng một mình |
+| `FactList` | Bộ khoá–giá trị lớn trên khối màu (ví dụ "Trí nhớ mặc định / 365 ngày") | `<dl>` |
+| `ScrollSteps` | Danh sách bước của showcase; mỗi bước có "Bước n/N", tiêu đề, đoạn chữ; bước đang xem có mũi khâu đặc | `aria-current="step"` |
+| `ComingSoonSlot` | Ô giữ chỗ cho module chưa mở: viền đứt, mũi khâu rỗng, "Chưa mở", danh sách điều sẽ có | không có nút giả |
 
-### 6.1 Chat (desktop ≥ 1280)
+## 6. Kiến trúc thông tin, trang và trạng thái
+
+Đọc theo thứ tự: sitemap và registry (6.6), khung site (6.7), rồi từng trang: Trang chủ (6.8), Giới thiệu (6.9),
+Trò chuyện (6.1 tới 6.4), Discord (6.10), Tài khoản (6.11), Admin (6.5). Các mục 6.1 tới 6.5 giữ số cũ để tham chiếu
+từ vòng 1 không gãy.
+
+Ký hiệu trong khung ASCII: `│` sợi chỉ, `◆` mũi khâu, `◇` mũi khâu rỗng, `▓` khối màu.
+
+### 6.1 Trò chuyện (desktop ≥ 1280)
+
+Route `/tro-chuyen` và `/tro-chuyen/:conversationId`. Trang công cụ: không hero, không cảnh cuộn. Bản sắc đến từ sợi
+chỉ, mũi khâu và khối màu duy nhất là panel cảm xúc.
 
 ```
-┌──────────────┬──────────────────────────────────────────────┬──────────────────┐
-│ Chisa        │ Tên cuộc trò chuyện                [Cảm xúc] │  ResonanceScene   │
-│ [+ Cuộc trò  │──────────────────────────────────────────────│  (3D, 288×240)    │
-│   chuyện mới]│                                              │                   │
-│              │  │                    Câu hỏi của người dùng │  "Câu tâm trạng"  │
-│ ▌Lore Rover  │  │                                           │                   │
-│  Trà chiều   │  ◆ 3,2 s · 4 nguồn                            │  Tin tưởng ▬▬▬ 62 │
-│  …           │  │ ┌◸ Câu trả lời của Chisa, có [1] [2] ─────┐│  Gắn bó   ▬▬  41  │
-│              │  │ │ Đã tra 4 nguồn · 3,2 s  ›                ││  …                │
-│              │  │ │ Nguồn: Tư liệu gốc (2) · Wiki (2)        ││                   │
-│              │  │ └──────────────────────────────────────◿─┘│                   │
-│ ──────────── │  │                                           │                   │
-│ Tài khoản    │──────────────────────────────────────────────│                   │
-│ Quyền riêng  │ [ Nhắn cho Chisa…                      ] [➤] │                   │
-│ tư           │ Enter để gửi · Shift+Enter xuống dòng · /clear│                   │
-└──────────────┴──────────────────────────────────────────────┴──────────────────┘
+┌────┬──────────────┬─────────────────────────────────────────┬────────────────────┐
+│ O8 │ Trò chuyện   │ Hỏi về Rover                     3 lượt │▓ Cảm xúc của Chisa▓│
+│    │[+ Cuộc trò   │─────────────────────────────────────────│▓  (cuộn chỉ 3D /  ▓│
+│ ⌂  │  chuyện mới] │ │                    Câu hỏi người dùng │▓   vòng cung 2D)  ▓│
+│ ⬡  │ Gần đây      │ ◆ 3,2 s  4 nguồn                        │▓        Sau lượt 3▓│
+│▌✉  │▌Hỏi về Rover✂│ │ ┌◸ Câu trả lời, có [1] [2] ─────────┐ │╲───────────────────│
+│ ▭  │ Trà chiều  ✂ │ │ │ › Đã tra 4 nguồn trong 3,2 giây    │ │ │ Câu tâm trạng    │
+│ ◯  │ …            │ │ │ Tư liệu gốc: 1, 2. Wiki: 3, 4      │ │ Tin tưởng ▬▬▬  62 │
+│    │              │ │ └─────────────────────────────────◿─┘ │ Gắn bó    ▬▬   41 │
+│ ◆  │              │ ◇ Chisa đang trả lời                    │ …                 │
+│2/5 │              │ ┆ (nét đứt kéo dài theo token)          │                   │
+│ ◐  │              │ [ Nhắn cho Chisa…                 ] [➤] │                   │
+│    │              │ Enter để gửi  Shift+Enter xuống dòng    │                   │
+└────┴──────────────┴─────────────────────────────────────────┴────────────────────┘
 ```
 
-- Header: tên cuộc trò chuyện (`--text-lg`), nút "Cảm xúc" (chỉ hiện khi panel bị ẩn ở bề rộng nhỏ hơn).
-- Chân danh sách: tài khoản (tên hiển thị hoặc nút "Đăng nhập"), không còn chấm "Backend kết nối" giả (S3).
-- Gợi ý dưới ô nhập là dữ liệu thật về phím tắt, kèm link "Quyền riêng tư".
+- Rail của site vẫn ở trái (đi trang khác không cần rời chat). Gauge ở rail không hiện trên trang công cụ.
+- Danh sách: tiêu đề trang "Trò chuyện" (h1), nút chính "Cuộc trò chuyện mới", nhóm "Gần đây"; mục đang mở có sợi chỉ ở
+  mép trái; mỗi mục có nút kéo (icon `scissors`) "Xoá cuộc trò chuyện …".
+- Header cột chat: tên cuộc trò chuyện (h2), số lượt (dữ liệu thật).
+- Panel cảm xúc: khối màu O7 cắt góc dưới trái, chứa `ResonanceScene` và nhãn "Sau lượt n"; dưới khối là câu tâm trạng
+  (giữ nguyên chữ, bỏ emoji đầu câu theo Q4) và `EmotionMeter`.
+- Gợi ý dưới ô nhập là phím tắt thật và link "Quyền riêng tư"; các mục cách nhau bằng khoảng trắng, không dùng `·`.
 
-### 6.2 Chat (mobile < 768)
+### 6.2 Trò chuyện (mobile < 768)
 
 ```
 ┌──────────────────────────────┐
-│ ☰  Tên cuộc trò chuyện    ♡  │  top 56: mở danh sách / mở cảm xúc (bottom sheet)
+│ ☰      O8 Chisa           ∿  │  top 56: danh sách (sheet trái) / cảm xúc (sheet dưới)
 ├──────────────────────────────┤
+│ Hỏi về Rover          3 lượt │
 │ │          Câu hỏi người dùng│
-│ ◆ 3,2 s · 4 nguồn            │
+│ ◆ 3,2 s  4 nguồn             │
 │ │┌◸ Câu trả lời ──────────┐  │
 │ ││ …                       │  │
 │ │└──────────────────────◿─┘  │
 ├──────────────────────────────┤
 │ [ Nhắn cho Chisa…      ] [➤] │  composer dính đáy, tôn trọng safe-area
+│ /clear để xoá ký ức  Quyền…  │  ẩn gợi ý Enter trên thiết bị cảm ứng
 └──────────────────────────────┘
 ```
 
-- Sợi chỉ thu còn cột 16 px. Bàn phím ảo mở thì composer nằm trên bàn phím (`interactive-widget=resizes-content`).
-- Không có 3D trong luồng chat mobile; bottom sheet cảm xúc có 3D nếu thiết bị đủ điều kiện (10.4), không thì 2D.
+- Sợi chỉ thu còn cột 28 px. Bàn phím ảo mở thì composer nằm trên bàn phím (`interactive-widget=resizes-content`).
+- Nút icon 44 × 44. Rail site nằm trong ngăn kéo của nút ☰ (phần trên là các trang, phần dưới là danh sách cuộc trò
+  chuyện).
+- Không có 3D trong luồng chat mobile; sheet cảm xúc có 3D nếu đủ điều kiện (10.4), không thì 2D.
 
 ### 6.3 Trạng thái của chat
 
@@ -453,34 +558,260 @@ Bề mặt sáng, mật độ dày, không 3D, không sợi chỉ (đây là mà
 24 cột, có tooltip khi hover/focus và chú thích "50 dòng đang xem, không phải toàn bộ". Không có API thống kê, nên không
 vẽ số liệu toàn cục. Nếu Sếp thấy không cần: bỏ (Q10).
 
+### 6.6 Sitemap và registry trang
+
+```
+/                         Trang chủ            (trang kể chuyện)
+├── /gioi-thieu           Giới thiệu           (trang kể chuyện, showcase 3D)
+│     #tri-nho  #dan-nguon  #cam-xuc  #discord  (section, có trong mục lục)
+├── /tro-chuyen           Trò chuyện           (trang công cụ; khách vào được)
+│     /tro-chuyen/:conversationId
+├── /discord              Discord              (module giữ chỗ, chưa có API)
+├── /tai-khoan            Tài khoản            (cần đăng nhập; khách thấy lời mời đăng nhập)
+│     /tai-khoan/ho-so
+│     /tai-khoan/dang-nhap        Phương thức đăng nhập
+│     /tai-khoan/tri-nho          Trí nhớ dài hạn
+│     /tai-khoan/quyen-rieng-tu   Tải dữ liệu, xoá tài khoản
+│     /tai-khoan/giao-dien        Chế độ màu, hiệu ứng 3D
+├── /admin                Admin Console        (khu riêng, cùng hệ thiết kế, không có rail site)
+├── /privacy.html         Thông báo quyền riêng tư (tệp tĩnh có sẵn, giữ nguyên)
+└── *                     Không tìm thấy trang
+```
+
+- Slug tiếng Việt không dấu: dễ đọc, khớp ngôn ngữ giao diện. `/admin` giữ nguyên đường dẫn hiện tại.
+- Caddy đã có `try_files {path} /index.html` cho mọi đường không phải `/api/*`, nên route phía client chạy được mà không
+  sửa máy chủ. Vite dev server cũng trả `index.html` cho mọi đường.
+- **Đích của luồng xác thực.** Máy chủ luôn đưa người dùng về gốc `/`: OAuth về `/?auth=…` hoặc `/?auth_error=…`
+  (query), email về `/#verify-email=…` và `/#reset-password=…` (fragment), xoá tài khoản về
+  `/#auth_error=account_pending_deletion&cancel_token=…&erase_after=…` (fragment). Vì vậy app đọc và xoá các tham số
+  này **trước khi** router chạy (module `auth-landing`, `tech.md` mục 4.4), bất kể trang nào. Trước khi chuyển sang
+  OAuth, app lưu route đang đứng vào `sessionStorage` (`chisa.returnTo`, chỉ đường dẫn nội bộ bắt đầu bằng `/`), rồi đưa
+  người dùng về đó sau khi đọc xong kết quả. Không đổi API.
+- **Registry.** Mỗi trang là một module khai báo một mục:
+
+| Trường | Ý nghĩa | Ví dụ (Discord) |
+|---|---|---|
+| `id` | Khoá duy nhất | `discord` |
+| `path` | Mẫu đường dẫn | `/discord` |
+| `label` | Nhãn tiếng Việt trên rail và tiêu đề tab | `Discord` |
+| `icon` | Icon lucide | `Bot` |
+| `nav` | Có hiện trên rail không, thứ tự | `{ order: 40 }` |
+| `layout` | `story` hoặc `tool` | `story` |
+| `access` | `public`, `account`, `admin` | `public` |
+| `feature` | Cờ bật/tắt (từ capability hoặc build) | `discordConsole` |
+| `load` | `() => import('./DiscordPage')` (lazy) | |
+| `sections` | Với trang `story`: danh sách section để vẽ gauge và mục lục | `[intro, planned]` |
+
+Thêm một trang mới = thêm thư mục module + một dòng `registry.ts`. Rail, gauge, tiêu đề tab, trang 404 và bảo vệ quyền
+tự đọc registry, không sửa file nào khác.
+
+### 6.7 Khung site
+
+- **Rail** (desktop/tablet): 72 px, dính trái, nền `--surface-0`, viền phải `--line-subtle`. Từ trên xuống: dấu O8 (về
+  Trang chủ); các `RailLink` theo `nav.order` (Trang chủ, Giới thiệu, Trò chuyện, Discord, Tài khoản); khoảng trống;
+  `SectionGauge` của trang kể chuyện; nút đổi chế độ màu.
+- **Nút đăng nhập** ở góc trên phải của trang kể chuyện (nút viền, trên khối màu là `btn--on-block`); ở trang công cụ
+  nằm trong rail mục Tài khoản. Đã đăng nhập: chữ cái đầu tên hiển thị trong ô vuông vát.
+- **Mobile:** `MobileBar` 56 px dính trên: nút menu (mở ngăn kéo chứa các trang), dấu O8 + tên trang, và thanh tiến độ
+  cuộn 2 px màu `--accent` ở mép dưới (chỉ trang kể chuyện).
+- **Chuyển trang:** route mới nạp lười; trong lúc nạp > 300 ms, một vạch đỏ chạy ở mép trên (O1, tiến độ thật của
+  chunk). Không có màn chờ toàn trang.
+- **Trang 404:** tiêu đề "Không có trang này", đoạn "Đường dẫn có thể đã đổi.", hai nút "Về Trang chủ", "Trò chuyện với
+  Chisa". Sợi chỉ bị cắt (O3) làm hình minh hoạ.
+
+### 6.8 Trang chủ `/`
+
+Mục tiêu: trong 3 giây người xem biết đây là Chisa, Chisa làm gì, và bấm được vào trò chuyện. Ba section.
+
+**Section 1: Hero (khoảnh khắc dàn dựng của trang)**
+
+```
+┌────┬──────────────────────────────┬──────────────────────────────────┐
+│ O8 │                              ╱▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓[Đăng nhập]│
+│ ⌂▌ │  Chisa                      ╱▓▓  ╲  │  ╱  sợi chỉ hội tụ   ▓▓▓│
+│ ⬡  │  (chữ hiển thị rất lớn)    │▓▓▓▓▓╲ │ ╱     về nút thắt   ▓▓║│
+│ ✉  │                            │▓▓▓▓▓▓╲│╱                    ▓▓║│
+│ ▭  │  Trò chuyện với Kuchiba    │▓▓▓▓▓▓▓◆▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓║│ ← thước dọc O4
+│ ◯  │  Chisa. Chisa nhớ…         │▓▓▓▓▓╱ │ ╲                   ▓▓║│
+│    │  [Trò chuyện với Chisa]    │▓▓▓▓╱  │  ╲                  ▓▓▓│
+│    │  [Xem Chisa làm được gì]   │▓▓▓                              ▓│
+│ ◆  │ ───────────────────────────◆▓▓ (sợi chỉ O1 chạy vào khối)    ▓│
+│ ◇  │  ◯ Chisa: lời chào (GREETING)│▓ Trí nhớ mặc định  Bậc nguồn  Xoá│
+│1/3 │  ╷╷╷╷╷╷╷╷╷╷ (thước O4)       │▓ 365 ngày          7    /clear  │
+└────┴──────────────────────────────┴──────────────────────────────────┘
+```
+
+- Trái: h1 "Chisa" (`--text-hero`, Chakra Petch 700); đoạn dẫn "Trò chuyện với Kuchiba Chisa. Chisa nhớ những gì hai
+  người đã kể và dẫn nguồn khi nói về lore Wuthering Waves."; nút chính "Trò chuyện với Chisa" (`/tro-chuyen`), nút phụ
+  "Xem Chisa làm được gì" (`/gioi-thieu`); sợi chỉ O1 chạy ngang từ lề trái vào khối màu, có mũi khâu ở mép khối; dưới
+  sợi chỉ là lời chào của Chisa (avatar tĩnh + `GREETING` giữ nguyên chữ).
+- Phải: khối màu O7 tràn tới mép phải và mép trên, mép trái cắt chéo O3. Trong khối là cảnh **khung chỉ** (3D-1, mục
+  10): khoảng 64 sợi chỉ căng từ mép khối hội tụ về một nút thắt nằm **đúng độ cao của sợi chỉ bên trái**, nên sợi chỉ
+  ở cột chữ như đi tiếp vào trong khối. Góc dưới khối là `FactList` ba số thật: "Trí nhớ mặc định 365 ngày", "Bậc nguồn
+  7", "Xoá ký ức /clear". Mép phải có thước dọc O4.
+- **Dàn dựng** (một lần mỗi lần tải trang, không lặp khi quay lại bằng router): khối màu quét vào từ phải theo đường cắt
+  chéo (480 ms, `--ease-cut`); sợi chỉ kéo từ trái sang (420 ms, trễ 200 ms); chữ "Chisa" lộ ra bằng `clip-path` từ dưới
+  lên (trễ 320 ms); phần còn lại hiện bằng opacity (trễ 560 ms). Tổng < 1,1 s, không chặn bấm. Các sợi trong khối căng ra
+  từ nút thắt (3D) cùng lúc với khối quét vào. Giảm chuyển động: hiện ngay trạng thái cuối.
+- Mobile: khối màu lên trên (cao 56 % khung nhìn), cắt chéo ở mép dưới; nút thắt đặt ở 36 % chiều cao khối để không đè
+  `FactList`; chữ bên dưới; hai nút xếp dọc, rộng theo nội dung, tối thiểu 44 px.
+
+**Section 2: "Chisa làm được gì"** (`#tinh-nang`)
+
+- Nền `--surface-1`, mép trên cắt chéo O3 (ranh giới section). `SectionHead` "Chisa làm được gì".
+- Lưới 7/5: một thẻ lớn (trí nhớ) và hai thẻ nhỏ xếp dọc (dẫn nguồn, cảm xúc). Thẻ: nền `--surface-0`, viền trong
+  `--line-subtle`, góc vát `--chamfer-lg` ở góc trên trái và dưới phải. Không đánh số.
+  - Trí nhớ: hình cuộn chỉ nét (SVG 2D, sợi đỏ quấn quanh lõi, một đầu chỉ thả ra), tiêu đề "Nhớ những gì hai người đã
+    kể", đoạn "Mỗi cuộc trò chuyện được khâu vào trí nhớ của Chisa. Bạn xem, xoá từng mục, hoặc cắt hết bằng /clear.",
+    link "Trí nhớ hoạt động thế nào" (`/gioi-thieu#tri-nho`).
+  - Dẫn nguồn: icon sách, "Nói về lore có dẫn nguồn", "Câu trả lời đánh số nguồn ngay trong câu. Nguồn không phải tư
+    liệu gốc được ghi rõ.", link "Xem cách dẫn nguồn".
+  - Cảm xúc: sóng O5, "Có cảm xúc thật sự thay đổi", "Tám chiều cảm xúc của Chisa đổi theo từng lượt trò chuyện, và bạn
+    luôn xem được con số.", link "Tám chiều cảm xúc".
+- Mobile: một cột, thẻ lớn trước.
+
+**Section 3: Discord và dữ liệu** (`#du-lieu`)
+
+- Hai nửa. Trái: `ComingSoonSlot` "Chisa trên Discord" (mục 6.10 tóm tắt), link sang `/discord`. Phải: khối màu O7 cắt
+  chéo mép trái, "Dữ liệu là của bạn", "Tải toàn bộ dữ liệu về máy, hoặc xoá tài khoản. Sau khi bấm xoá, bạn có 7 ngày
+  để huỷ.", danh sách ba link có mũi khâu đặc: "Tải dữ liệu của bạn", "Xoá tài khoản" (cả hai tới
+  `/tai-khoan/quyen-rieng-tu`), "Đọc thông báo quyền riêng tư" (`/privacy.html`).
+- Chân trang (trong section): "Dự án cá nhân, không liên kết với Kuro Games." + link quyền riêng tư.
+- Mobile: xếp dọc, khối màu sau ô Discord.
+
+Trạng thái của Trang chủ: trang tĩnh, không gọi API ngoài `capabilities` (để biết có nút đăng nhập Google/Discord). Lỗi
+capabilities: vẫn hiện trang, nút "Đăng nhập" mở hộp với phương thức mật khẩu. Không có WebGL: khung chỉ vẽ bằng
+canvas 2D tĩnh (cùng hình, không chuyển động), không có canvas 2D thì SVG tĩnh.
+
+### 6.9 Giới thiệu `/gioi-thieu`
+
+Mục tiêu: nơi "khoe" 3D. Mỗi tính năng là một **showcase**: sân khấu 3D dính ở nửa trái, các bước cuộn qua ở nửa phải,
+cảnh đổi theo bước. Năm section.
+
+**Section 1: Mở đầu**
+
+- h1 "Chisa làm được gì" (cân dòng bằng `text-wrap: balance`), đoạn "Bốn khả năng, mỗi khả năng một phần bên dưới. Cuộn
+  để xem từng khả năng vận hành."
+- Mục lục bên phải: bốn hàng "02 Trí nhớ", "03 Dẫn nguồn", "04 Cảm xúc", "05 Discord" (số là vị trí section trong trang),
+  hàng của section đang xem có chữ `--accent` và mũi khâu đặc. Mỗi hàng là link tới anchor.
+
+**Section 2 tới 5: Showcase** (cùng một `ShowcaseSection`, khác dữ liệu)
+
+```
+┌────┬──────────────────────────────────┬──────────────────────────────┐
+│    │▓ Trí nhớ                       ╲ │ │                            │
+│    │▓                                ║│ │                            │
+│    │▓      (cảnh 3D dính, cao 100vh  ║│ ◆ Bước 2/3                   │
+│    │▓       trừ lề; đổi theo bước)   ║│ │ Kéo ra khi cần             │
+│    │▓                                ║│ │ Đoạn mô tả 2–3 câu         │
+│    │▓ Mặc định     Thời hạn  Phiên…  ║│ │                            │
+│    │╲▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│ ◇ Bước 3/3 (chưa tới)        │
+└────┴──────────────────────────────────┴──────────────────────────────┘
+```
+
+- Sân khấu: khối màu O7, cắt góc trên phải và dưới trái; nhãn tính năng (h2) góc trên trái; thước dọc O4 bên phải, phần
+  đã cuộn qua tô `--block-thread` (một vạch lớn mỗi bước); `FactList` ở chân với số thật của tính năng.
+- Bước: mỗi bước cao tối thiểu 80vh; "Bước n/N" (chữ nhỏ, không viết hoa), tiêu đề h3, đoạn chữ; sợi chỉ dọc nối các
+  bước, mũi khâu đặc ở bước đang xem.
+- Bước đổi khi bước đó đi qua dải 55–75 % chiều cao khung nhìn (IntersectionObserver), không phụ thuộc tốc độ cuộn.
+
+| Section | Cảnh (mục 10) | Bước 1 | Bước 2 | Bước 3 | `FactList` |
+|---|---|---|---|---|---|
+| 02 Trí nhớ `#tri-nho` | 3D-2 cuộn chỉ | "Khâu vào trí nhớ": chỉ quấn tới 1/3 | "Kéo ra khi cần": quấn 2/3, một vòng sáng lên | "Cắt bằng /clear": kéo khép, chỉ rời cuộn | Mặc định: Bật cho tài khoản; Thời hạn: 365 ngày; Phiên vãng lai: Không ghi nhớ |
+| 03 Dẫn nguồn `#dan-nguon` | 3D-4 sách mở | "Tra tư liệu": trang sách lật, điểm sáng ở trang có câu trả lời | "Đánh số trong câu": các sợi chỉ nối trang tới số nguồn | "Ghi rõ nguồn ngoài": một sợi nét đứt tới trang wiki | Số bậc nguồn: 7; Nguồn ngoài: ghi rõ |
+| 04 Cảm xúc `#cam-xuc` | 3D-5 âm thoa và sóng | "Tám chiều": 8 dải sóng quanh âm thoa | "Đổi theo lượt": một dải đổi biên độ | "Luôn xem được số": sóng dừng, hiện thang | Số chiều: 8; Cập nhật: mỗi lượt |
+| 05 Discord `#discord` | 3D-6 mạng chỉ | "Một Chisa, nhiều máy chủ" | "Ký ức riêng mỗi máy chủ" | "Sắp có trang quản lý" + link `/discord` | Trạng thái: Chưa mở |
+
+- Câu chữ của section 03 tới 05 viết ở giai đoạn 2 theo cùng mẫu; số trong `FactList` lấy từ cấu hình thật hoặc capability,
+  không gõ cứng con số chưa kiểm chứng.
+- Mobile: sân khấu dính ở trên (cao 56vh), các bước cuộn dưới; `FactList` chỉ hiện hai mục đầu; chữ bước `--text-md`.
+- Không WebGL hoặc giảm chuyển động: sân khấu hiện SVG tĩnh của trạng thái mỗi bước (đổi tức thì theo bước), thước và
+  mũi khâu vẫn chạy.
+- Ranh giới giữa hai showcase: mép trên chéo O3 và đổi nền `--surface-0`/`--surface-1` xen kẽ; sân khấu đổi bên (trái,
+  phải, trái…) để nhịp không đơn điệu.
+
+### 6.10 Discord `/discord` (module giữ chỗ)
+
+Chưa có API. Trang và slot module có sẵn để sau này cắm module thật vào mà không sửa module khác (`tech.md` mục 4.5).
+
+- Section 1: h1 "Chisa trên Discord", đoạn "Trang quản lý bot Discord đang được chuẩn bị. Khi mở, bạn sẽ thêm Chisa vào
+  máy chủ và chỉnh cách Chisa trả lời từ đây."; trạng thái "Chưa mở" (mũi khâu rỗng).
+- Section 2: `ComingSoonSlot` liệt kê điều sẽ có, mỗi dòng mũi khâu rỗng: "Máy chủ đang có Chisa", "Hạn mức tin nhắn mỗi
+  ngày", "Liên kết với tài khoản web". Không có nút giả, không ô nhập giả.
+- Nếu tài khoản đã liên kết Discord: thêm dòng "Tài khoản của bạn đã liên kết Discord." và link
+  `/tai-khoan/dang-nhap`.
+- Khi module thật bật (cờ `discordConsole`), registry trỏ `load` sang module thật; trạng thái của module thật: đang tải
+  danh sách máy chủ, trống ("Chưa có máy chủ nào có Chisa."), lỗi, chưa đăng nhập (mời đăng nhập), chưa liên kết Discord
+  (mời liên kết). Thiết kế chi tiết làm khi có API.
+
+### 6.11 Tài khoản `/tai-khoan`
+
+Thay hộp thoại `AccountSheet` của vòng 1 bằng một **trang** có mục con (đường dẫn riêng, chia sẻ được, nút back hoạt
+động). Trang công cụ: không hero, mật độ dày.
+
+```
+┌────┬──────────────────┬──────────────────────────────────────────────┐
+│ O8 │ Tài khoản        │ Quyền riêng tư                               │
+│    │ ▌Hồ sơ           │ ───────────────────────────────────────────◆ │
+│    │  Đăng nhập       │ Tải dữ liệu của bạn                          │
+│    │  Trí nhớ dài hạn │ Tệp ZIP gồm … Tệp được giữ 48 giờ…           │
+│    │ ▌Quyền riêng tư  │ [Tạo tệp dữ liệu]                            │
+│    │  Giao diện       │                                              │
+│    │                  │ ▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨▨ │
+│    │                  │ Xoá tài khoản                                │
+│    │                  │ Sau khi bấm xoá, bạn có 7 ngày để huỷ…       │
+│    │                  │ [✂ Xoá tài khoản… ▨]                         │
+└────┴──────────────────┴──────────────────────────────────────────────┘
+```
+
+| Mục | Nội dung | Luồng |
+|---|---|---|
+| Hồ sơ `/tai-khoan/ho-so` | Tên hiển thị, email (nếu có), ngày tạo; nút "Đăng xuất" | Giữ API hiện có |
+| Đăng nhập `/tai-khoan/dang-nhap` | Phương thức đăng nhập (Google, Discord, Mật khẩu), đổi mật khẩu | 8.2 |
+| Trí nhớ dài hạn `/tai-khoan/tri-nho` | Công tắc, danh sách mục, xoá từng mục, xoá hết | 8.3 |
+| Quyền riêng tư `/tai-khoan/quyen-rieng-tu` | Tải dữ liệu, xoá tài khoản, link thông báo quyền riêng tư | 8.4, 8.5 |
+| Giao diện `/tai-khoan/giao-dien` | Chế độ màu (Hệ thống / Sáng / Tối), "Hiệu ứng 3D" (bật/tắt) | lưu `localStorage` |
+
+- Khách (phiên vãng lai) vào `/tai-khoan`: trang hiện "Đăng nhập để có tài khoản" + đoạn giải thích (giữ ký ức lâu dài,
+  tải dữ liệu) + nút "Đăng nhập" / "Tạo tài khoản". Mục Giao diện vẫn dùng được cho khách.
+- Vùng phá huỷ: ngăn cách bằng dải sọc O6 mảnh phía trên, tiêu đề "Xoá tài khoản", nút `danger` có icon kéo.
+- Mobile: danh sách mục là trang `/tai-khoan`; bấm một mục mở trang con có nút quay lại.
+- Trạng thái chung mỗi mục: đang tải (skeleton dạng hàng), lỗi (`ErrorState` + "Thử lại"), phiên hết hạn (mời đăng
+  nhập lại, giữ route để quay về).
+
 ## 7. Ngôn ngữ chuyển động
 
 ### 7.1 Được phép tự chuyển động
 
-Chỉ ba thứ, và mỗi thứ gắn với tiến trình thật (A1):
+Chỉ những thứ sau, mỗi thứ gắn với tiến trình thật hoặc một lần tải trang (A1):
 
-1. Đầu sợi chỉ khi đang nhận token.
-2. Icon bước "đang chạy" trong `StepTimeline` (xoay chậm) khi có `agent.step` đang chạy.
-3. `ResonanceScene` khi **đang có lượt trả lời** (các sợi rung nhẹ) và trong 400 ms sau khi chỉ số cảm xúc đổi.
+1. Dàn dựng hero của Trang chủ, một lần mỗi lần tải trang (mục 6.8).
+2. Đầu sợi chỉ khi đang nhận token; icon bước "đang chạy" khi có `agent.step` đang chạy.
+3. `ResonanceScene` khi **đang có lượt trả lời** (các dải rung nhẹ) và trong 400 ms sau khi chỉ số cảm xúc đổi.
+4. Vạch đỏ ở mép trên khi chunk của trang đang nạp quá 300 ms.
 
-Không có: chấm nảy vô hạn, shimmer, pulse, vòng HUD xoay, 3D xoay khi rảnh, nền chuyển động.
+Cảnh cuộn ở Giới thiệu **không** tự chạy: nó chỉ chuyển khi người dùng cuộn qua một bước (chuyển động do người dùng gây
+ra), rồi đứng yên. Không có: chấm nảy vô hạn, shimmer, pulse, vòng HUD xoay, 3D xoay khi rảnh, nền chuyển động, chữ
+chạy (marquee).
 
 ### 7.2 Bảng chuyển động
 
 | Sự kiện | Chuyển động | Thời lượng / easing |
 |---|---|---|
-| **Mở app lần đầu trong phiên** (khoảnh khắc dàn dựng duy nhất) | Sợi chỉ vẽ từ trên xuống dọc cột chat (320 ms), rồi nội dung hiện bằng opacity (240 ms); không chặn nhập liệu; không chạy lại khi đổi cuộc trò chuyện | 320 + 240 ms, `--ease-out` |
+| **Tải Trang chủ** (khoảnh khắc dàn dựng của trang) | Khối màu quét vào theo cạnh chéo; sợi chỉ kéo ngang; "Chisa" lộ bằng `clip-path`; phần còn lại hiện bằng opacity; các sợi 3D căng ra từ nút thắt | 480 / 420 (+200) / 360 (+320) / 240 (+560) ms; `--ease-cut` cho khối và sợi chỉ, `--ease-out` cho chữ |
+| **Tải Giới thiệu** (khoảnh khắc dàn dựng của trang) | Sân khấu showcase đầu tiên quét vào khi lần đầu vào khung nhìn; cuộn chỉ hiện từ điểm | 480 ms, `--ease-cut` |
+| Bước showcase đổi | Cảnh nội suy tới trạng thái của bước; thước O4 tô thêm một đoạn; mũi khâu bước mới đặc lại | 400 ms, `--ease-out`; vẽ lại chỉ trong 400 ms đó rồi dừng vòng vẽ |
+| Vào section mới (cuộn) | Không có hiệu ứng vào. Ranh giới chéo O3 và đổi nền là chuyển tiếp | Tĩnh |
+| Chuyển trang (router) | Trang cũ mờ 120 ms; trang mới hiện 200 ms; trang kể chuyện chạy dàn dựng riêng của nó | `--ease-in` / `--ease-out` |
 | Gửi tin | Tin người dùng vào bằng opacity + dịch 4 px | `--dur-2`, `--ease-out` |
 | Câu trả lời xong | Mũi khâu từ rỗng thành đặc | `--dur-2` |
-| Mở/đóng hộp thoại | Vào: opacity + scale 0,98 → 1; ra ngắn hơn | `--dur-3` / `--dur-exit`, `--ease-out` / `--ease-in` |
+| Mở/đóng hộp thoại | Vào: opacity + scale 0,98 → 1; ra ngắn hơn | `--dur-3` / `--dur-exit` |
 | Mở ngăn kéo, sheet | Trượt từ cạnh | `--dur-3`, `--ease-out` |
-| Rail mở rộng | Bề rộng 64 → 288, nhãn hiện sau 80 ms | `--dur-3` |
-| **Cắt chỉ** (`/clear`, xoá cuộc trò chuyện) | Khoảng hở mở trên sợi chỉ (`--ease-cut`), phần bên dưới mờ đi; sau đó nội dung thay thế hiện | 320 ms + 200 ms |
-| **Chuyển màn bằng khối phẳng** (học từ tham chiếu, dùng cho: đăng nhập thành công → chat, gửi yêu cầu xoá → màn "Đã lên lịch xoá") | Một khối `--surface-0` quét ngang che màn cũ rồi rút, kiểu "nén rồi bung" | 360 ms tổng, `--ease-cut` |
-| Mở rộng `StepTimeline`, nhóm nguồn | Chiều cao (dùng `grid-template-rows: 0fr → 1fr`) | `--dur-2` |
-| Tooltip, xem trước nguồn | Opacity | `--dur-1`, trễ 300 ms khi hover |
+| **Cắt chỉ** (`/clear`, xoá cuộc trò chuyện) | Khe hở mở trên sợi chỉ, phần dưới mờ đi, rồi nội dung thay thế hiện | 320 + 200 ms, `--ease-cut` |
+| **Chuyển màn bằng khối** (đăng nhập thành công, gửi yêu cầu xoá → "Đã lên lịch xoá") | Khối O7 quét ngang theo cạnh chéo che màn cũ rồi rút | 360 ms tổng, `--ease-cut` |
+| Mở rộng `StepTimeline`, nhóm nguồn | `grid-template-rows: 0fr → 1fr` | `--dur-2` |
+| Tooltip, nhãn rail | Opacity | `--dur-1`, trễ 300 ms khi hover, không trễ khi focus |
 | Đổi giá trị thanh cảm xúc | Bề rộng thanh | `--dur-3`, `--ease-out` |
-| 3D đổi trạng thái | Nội suy vị trí điểm trên GPU | 400 ms, `--ease-out` |
 | Hover (chỉ `any-hover`) | Đổi màu nền/viền | `--dur-1` |
 
 Không có fade/slide hàng loạt cho từng khối khi cuộn (A4).
@@ -494,6 +825,18 @@ Khi `prefers-reduced-motion: reduce` (A3):
 - Đầu sợi chỉ không kéo dài; hiện chữ "Chisa đang trả lời" tĩnh.
 - `ResonanceScene` thay bằng phương án 2D tĩnh (10.4).
 - `scroll-behavior: auto`.
+- Dàn dựng hero: hiện ngay trạng thái cuối. Showcase: sân khấu đổi tức thì theo bước, dùng SVG tĩnh thay 3D.
+- Thanh tiến độ cuộn trên mobile vẫn chạy (nó là vị trí, không phải trang trí) nhưng không có easing.
+
+### 7.4 Chuyển tiếp section và ngân sách chuyển động
+
+- **Ranh giới section** là đường cắt chéo O3 (`clip-path` cố định, không chạy) cộng đổi nền. Đây là cách tạo nhịp mạnh
+  như Endfield mà không cần hiệu ứng khi cuộn.
+- **Khối màu theo cuộn:** chỉ sân khấu showcase dính (`position: sticky`); không parallax, không phóng to theo cuộn.
+- **Một vòng vẽ:** cảnh 3D chỉ có `requestAnimationFrame` khi đang nội suy (≤ 400 ms sau mỗi thay đổi) hoặc khi có lượt
+  trả lời; ngoài ra canvas đứng yên, GPU nghỉ. Tab ẩn (`visibilitychange`) thì dừng hẳn.
+- **Ngân sách:** mỗi khung hình ≤ 4 ms JS cho cảnh; không layout thrash khi cuộn (đọc vị trí bằng IntersectionObserver,
+  không `scroll` listener đọc `getBoundingClientRect` mỗi khung); INP ≤ 200 ms giữ nguyên (`tech.md` mục 3).
 
 ## 8. Luồng tài khoản, trí nhớ và quyền riêng tư
 
@@ -514,14 +857,14 @@ Trạng thái thêm: đang gửi (nút busy), lỗi trường (dưới ô), lỗ
 
 ### 8.2 Phương thức đăng nhập, chuyển phiên vãng lai
 
-- Mục "Phương thức đăng nhập" trong `AccountSheet`: một hàng cho mỗi cách (Google, Discord, Mật khẩu), trạng thái chữ
+- Mục "Phương thức đăng nhập" ở `/tai-khoan/dang-nhap`: một hàng cho mỗi cách (Google, Discord, Mật khẩu), trạng thái chữ
   "Đã liên kết" / "Chưa liên kết", nút "Liên kết" / "Huỷ liên kết"; xác nhận huỷ liên kết ngay trong hàng (giữ cách hiện
   tại, đã đúng mẫu), lỗi hiện trong mục.
 - `GuestTransferPrompt` giữ nguyên quy tắc IAM-008: nút mặc định và được focus là "Không, giữ nguyên".
 
 ### 8.3 Trí nhớ dài hạn và `/clear`
 
-**Trí nhớ dài hạn** (mục trong `AccountSheet`):
+**Trí nhớ dài hạn** (`/tai-khoan/tri-nho`):
 
 | Trạng thái | Hiển thị |
 |---|---|
@@ -551,38 +894,52 @@ lại đúng `CONFIRM_DISABLE`, `CONFIRM_ERASE` của `memoryApi.js` làm thân,
 - Ranh giới phạm vi P-5 (chỉ xoá ký ức, không xoá nguồn ingestion) do server quyết; UI không nhắc tới nguồn.
 - Nếu Sếp giữ đường v1 làm rollback (`VITE_CHAT_V2=false`): lớp dữ liệu giữ nhánh v1 như hiện nay; UI không đổi (Q11).
 
-### 8.4 Tải dữ liệu (P-2)
+### 8.4 Tải dữ liệu (P-2, WP-5 đã merge ở #226)
 
-Mục "Quyền riêng tư" trong `AccountSheet`. Chỉ hiện với phiên tài khoản. API: `POST /api/v2/me/exports`,
-`GET /api/v2/me/exports`, `GET /api/v2/me/exports/{id}/download` (blob, bearer). Hiện nút theo cờ capability mà WP-5
-công bố (nếu WP-5 không thêm cờ: hiện khi `GET /me/exports` trả 200; 404/403 thì ẩn mục).
+Ở `/tai-khoan/quyen-rieng-tu`. Chỉ phiên tài khoản (Bearer của tài khoản). Hợp đồng lấy từ `docs/api/openapi.json` của
+`HBC`:
+
+| Gọi | Kết quả |
+|---|---|
+| `POST /api/v2/me/exports` | 202 → `DataExportView`; 429 "One export per 24 hours" kèm header `Retry-After` (giây) |
+| `GET /api/v2/me/exports` | 200 → mảng `DataExportView` (mới nhất trước) |
+| `GET /api/v2/me/exports/{export_id}/download` | 200 tệp ZIP; 404 không còn tệp; 409 chưa sẵn sàng; 422 id sai dạng |
+
+`DataExportView` = `{ id: uuid, status: "running" | "ready" | "failed", created_at: ISO, expires_at: ISO | null,
+size_bytes: int | null }`. Tệp sống 48 giờ. Tệp là ZIP chứa JSON.
+
+Không có cờ capability riêng cho tải dữ liệu: mục hiện cho mọi phiên tài khoản; nếu `GET /me/exports` trả 401/403 thì
+ẩn khối và hiện lời mời đăng nhập lại.
 
 ```
 Tải dữ liệu của bạn
-Tệp ZIP gồm cuộc trò chuyện, ký ức, trí nhớ dài hạn và thông tin tài khoản.
+Tệp ZIP (định dạng JSON) gồm cuộc trò chuyện, ký ức, trí nhớ dài hạn và thông tin tài khoản.
 Tệp được giữ 48 giờ. Mỗi tài khoản tạo được một tệp mỗi 24 giờ.
 
 [ Tạo tệp dữ liệu ]
 ```
 
-| Trạng thái (từ `GET /me/exports`) | Hiển thị | Hành động |
+| Trạng thái (bản ghi mới nhất từ `GET /me/exports`) | Hiển thị | Hành động |
 |---|---|---|
-| Không có tệp còn hạn | Đoạn giới thiệu trên | "Tạo tệp dữ liệu" (`primary`) |
-| Đang chờ / đang tạo | `ProgressBar` không xác định + "Đang tạo tệp. Có thể đóng cửa sổ này, tệp vẫn được tạo." + thời điểm yêu cầu | Không có nút; hỏi lại trạng thái mỗi 10 s **chỉ khi mục đang mở**, dừng khi đóng |
-| Xong | "Tệp sẵn sàng · 2,4 MB · hết hạn 14:30, 28/12/2026" | "Tải tệp ZIP" → `fetch` blob, tên `chisa-du-lieu-2026-12-26.zip` |
-| Đang tải xuống | Nút busy "Đang tải…" | |
-| Hết hạn | "Tệp đã hết hạn." | "Tạo tệp dữ liệu" (nếu chưa tới hạn mức) |
-| 429 | "Mỗi tài khoản tạo được một tệp mỗi 24 giờ. Có thể tạo lại sau 09:15, 27/12/2026." (tính từ `Retry-After`) | Nút vô hiệu |
-| Lỗi job (`export_too_large` hay lỗi khác) | "Chưa tạo được tệp. Tệp vượt giới hạn 100 MB hoặc máy chủ gặp lỗi. Thử lại sau, hoặc liên hệ người vận hành." | "Thử lại" |
-| Tải xuống 404 | "Tệp không còn nữa (đã hết hạn hoặc đã xoá). Tạo tệp mới nếu cần." | |
-| Tải xuống 409 | "Tệp chưa tạo xong." | Quay về trạng thái đang tạo |
+| Đang tải danh sách | Skeleton hai hàng | |
+| Không có bản ghi, hoặc bản mới nhất đã hết hạn (`expires_at` < bây giờ) | Đoạn giới thiệu | "Tạo tệp dữ liệu" (`primary`) |
+| `running` | Thanh tiến độ không xác định + "Đang tạo tệp. Có thể rời trang này, tệp vẫn được tạo." + "Yêu cầu lúc 14:02, 26/12/2026" (`created_at`) | Không nút; hỏi lại `GET /me/exports` mỗi 10 s **chỉ khi trang đang mở và tab đang hiện**; dừng khi rời trang |
+| `ready` | "Tệp đã sẵn sàng." + kích thước (`size_bytes`, ví dụ "2,4 MB"; null thì bỏ) + "Tải được tới 14:30, 28/12/2026" (`expires_at`; null thì bỏ câu) | "Tải tệp ZIP" → `fetch` có Bearer → blob → tên `chisa-du-lieu-2026-12-26.zip` |
+| Đang tải xuống | Nút busy "Đang tải…", giữ bề rộng | |
+| `failed` | "Chưa tạo được tệp. Tệp có thể vượt giới hạn 100 MB, hoặc máy chủ gặp lỗi. Thử tạo lại sau." | "Tạo lại" (nếu chưa tới hạn mức; nếu tới thì như 429) |
+| `POST` 429 | "Mỗi tài khoản tạo được một tệp mỗi 24 giờ. Tạo lại được sau 09:15, 27/12/2026." (bây giờ + `Retry-After`; thiếu header thì bỏ giờ) | Nút vô hiệu tới giờ đó |
+| Tải xuống 404 | "Tệp không còn nữa (đã hết hạn hoặc đã xoá). Tạo tệp mới nếu cần." | Làm mới danh sách |
+| Tải xuống 409 | "Tệp chưa tạo xong." | Về trạng thái `running` |
+| Tải xuống 422 hoặc lỗi mạng | "Chưa tải được tệp. Thử lại." | "Thử lại" |
 
-Thời gian hiển thị theo giờ máy người dùng, định dạng `HH:mm, dd/MM/yyyy`.
+Thời gian theo giờ máy người dùng, định dạng `HH:mm, dd/MM/yyyy`; dung lượng dùng dấu phẩy thập phân. Email (nếu có)
+chỉ báo tệp đã sẵn sàng; tải chỉ trong phiên đăng nhập (Q7 thiết kế WP đã duyệt), nên không có URL tải nào ngoài phiên.
 
-### 8.5 Xoá tài khoản (P-1)
+### 8.5 Xoá tài khoản (P-1, WP-4)
 
-Nút "Xoá tài khoản…" (`danger`) ở cuối mục Quyền riêng tư, chỉ hiện khi `capabilities.account_deletion === true` và phiên
-là tài khoản. Bấm mở `DeleteAccountDialog` (`lg`, viền phá huỷ, sọc chéo ở dải đầu).
+Nút "Xoá tài khoản…" (`danger`, icon kéo, sọc O6) ở cuối `/tai-khoan/quyen-rieng-tu`. **Chỉ hiện khi**
+`GET /api/v1/auth/capabilities` có `account_deletion: true` và phiên là tài khoản (khách không thấy; server cũng trả
+403 cho khách). Bấm mở `DeleteAccountDialog` (`lg`, dải sọc O6 ở mép trên).
 
 **Bước 1: hiểu hệ quả**
 
@@ -590,80 +947,94 @@ là tài khoản. Bấm mở `DeleteAccountDialog` (`lg`, viền phá huỷ, s�
 Xoá tài khoản?
 
 Sẽ bị xoá vĩnh viễn sau 7 ngày:
-  · mọi cuộc trò chuyện, ký ức và trí nhớ dài hạn
-  · trạng thái cảm xúc của Chisa với tài khoản này
-  · email, mật khẩu và các phương thức đăng nhập
-  · liên kết với Discord
+  ◆ mọi cuộc trò chuyện, ký ức và trí nhớ dài hạn
+  ◆ trạng thái cảm xúc của Chisa với tài khoản này
+  ◆ email, mật khẩu và các phương thức đăng nhập
+  ◆ liên kết với Discord
 
 Được giữ lại:
-  · nhật ký audit của hệ thống (bắt buộc giữ, không chứa nội dung trò chuyện)
-  · ký ức trên Discord: dùng /clear trong từng máy chủ và trong tin nhắn riêng để xoá
+  ◇ nhật ký audit của hệ thống (bắt buộc giữ, không chứa nội dung trò chuyện)
+  ◇ ký ức trên Discord: dùng /clear trong từng máy chủ và trong tin nhắn riêng để xoá
 
 Trong 7 ngày chờ, tài khoản bị khoá và mọi thiết bị bị đăng xuất.
 Muốn huỷ: đăng nhập lại trước ngày xoá.
 
-Nên tải dữ liệu trước khi xoá.  [Tải dữ liệu]
+Nên tải dữ liệu trước khi xoá.  [Tải dữ liệu]   (cuộn tới khối 8.4)
 ```
-
-- Danh sách gạch đầu dòng là thông tin thật nên dùng dấu `·` như ký hiệu liệt kê hợp lệ (không phải chuỗi meta).
-- "7 ngày" lấy từ cờ capability nếu WP-4 công bố số ngày; nếu không, dùng 7 (đã duyệt) và sau khi gửi thì hiện đúng
-  ngày `erase_after` server trả.
-- Tài khoản đang giữ vai trò Admin: nút gửi bị thay bằng `InlineAlert` khi server trả 409 `admin_role_active`: "Tài khoản
-  đang giữ vai trò Admin nên không xoá được trên web. Người vận hành cần thu hồi vai trò bằng công cụ máy chủ trước."
 
 **Bước 2: xác thực lại và xác nhận** (cùng hộp)
 
-| Tài khoản | Xác thực lại |
-|---|---|
-| Có mật khẩu | `PasswordField` "Mật khẩu hiện tại" → gửi `current_password` |
-| Chỉ OAuth | Nút "Đăng nhập lại bằng Google/Discord để xác nhận" → OAuth `intent=reauth`; quay lại thì hộp mở lại ở bước 2, sẵn sàng gửi |
+| Tài khoản | Xác thực lại | Gửi |
+|---|---|---|
+| Có mật khẩu | `PasswordField` "Mật khẩu hiện tại" (`autocomplete="current-password"`, cho dán) | `current_password: "<mật khẩu>"` |
+| Chỉ OAuth | Không có ô. Server yêu cầu lần đăng nhập gần nhất trong 10 phút. Nếu không, server trả 401 `reauth_required` và hộp hiện nút "Đăng nhập lại bằng Google" / "… Discord" | `current_password: null` |
 
-- Xác nhận ý định: ô `Checkbox` "Tôi hiểu tài khoản sẽ bị xoá vĩnh viễn sau 7 ngày." Khi tick thì nút "Xoá tài khoản"
-  mới bật. SPA gửi `confirm: "delete my account"` (chuỗi cố định).
-  Không bắt gõ lại email: tài khoản Discord có thể không có email (Q7).
+- Checkbox (Q7 đã duyệt): "Tôi hiểu tài khoản sẽ bị xoá vĩnh viễn sau 7 ngày." Tick mới bật nút.
 - Nút: "Xoá tài khoản" (`danger`) / "Giữ tài khoản" (`secondary`, focus mặc định).
-- Gửi kèm header `Idempotency-Key` (UUID tạo khi mở hộp, giữ nguyên khi bấm lại).
+- Request: `POST /api/v2/me/account/deletion`, Bearer của tài khoản, body **đúng hai trường**:
+  `{"confirm": "delete my account", "current_password": string | null}`. Không gửi trường nào khác.
+- "Đăng nhập lại" (OAuth): lưu `chisa.returnTo = "/tai-khoan/quyen-rieng-tu?xoa=1"` rồi đi luồng OAuth đăng nhập bình
+  thường. Quay về (đã đăng nhập mới) thì trang mở lại hộp ở bước 2; người dùng tick và bấm lại trong 10 phút. Tham số
+  `xoa=1` bị xoá khỏi URL ngay khi đọc.
 
 | Phản hồi | UI |
 |---|---|
-| 202 `{status, erase_after}` | Xoá phiên cục bộ (`forgetGuestToken`, bỏ session trong bộ nhớ), chuyển màn bằng khối → `ScheduledDeletionPage` |
-| 401 `reauth_required` | Bước 2 hiện `InlineAlert` "Cần xác nhận lại danh tính." và nút đăng nhập lại |
-| 401 sai mật khẩu | Lỗi dưới ô mật khẩu "Mật khẩu không đúng." |
-| 409 `admin_role_active` | Như trên |
-| 409 `deletion_pending` | Hiện `ScheduledDeletionPage` với `erase_after` trả về |
-| Lỗi mạng / 5xx | `InlineAlert` "Chưa gửi được yêu cầu. Tài khoản chưa bị thay đổi. Thử lại." |
+| 202 `{"status": "scheduled", "erase_after": ISO}` | Server đã xoá cookie refresh. App xoá phiên trong bộ nhớ, quên token khách cũ, rồi chuyển màn bằng khối tới `ScheduledDeletionPage` với ngày `erase_after`. Người dùng đã bị đăng xuất |
+| 401 `{"detail": {"code": "reauth_required"}}` | `InlineAlert` "Cần đăng nhập lại để xác nhận. Lần đăng nhập gần nhất đã quá 10 phút." + nút đăng nhập lại (OAuth) |
+| 401 khác (tài khoản có mật khẩu) | Lỗi dưới ô "Mật khẩu không đúng." |
+| 403 | "Phiên vãng lai không có tài khoản để xoá." (trường hợp hiếm: nút vốn đã ẩn) |
+| 409 `admin_role_active` | `InlineAlert`: "Tài khoản đang giữ vai trò Admin nên không xoá được trên web. Người vận hành cần thu hồi vai trò trước." Nút gửi bị vô hiệu |
+| 409 `{"detail": {"code": "deletion_pending", "erase_after": ISO \| null}}` | Đã có yêu cầu trước đó: chuyển tới `ScheduledDeletionPage`; `erase_after` null thì trang nói "Tài khoản đã có yêu cầu xoá." không có ngày |
+| 422 | "Yêu cầu không hợp lệ. Tải lại trang rồi thử lại." (không hiện chi tiết kỹ thuật) |
+| 429 | "Thử quá nhiều lần. Chờ một lát rồi thử lại." (+ giờ từ `Retry-After` nếu có) |
+| Lỗi mạng / 5xx | "Chưa gửi được yêu cầu. Tài khoản chưa bị thay đổi. Thử lại." |
 
-**`ScheduledDeletionPage`** (bề mặt tối, căn giữa, không 3D):
+**`ScheduledDeletionPage`** (route `/tai-khoan/da-len-lich-xoa`, không cần phiên; khối màu O7 toàn màn, căn giữa,
+không 3D):
 
 ```
 Đã lên lịch xoá tài khoản
         02/01/2027            (--text-2xl, ngày từ erase_after)
 Tài khoản bị khoá và đã đăng xuất trên mọi thiết bị.
 Muốn giữ tài khoản: đăng nhập lại trước ngày này.
-[ Về trang trò chuyện ]   (phiên vãng lai mới)
+[ Về Trang chủ ]  [ Trò chuyện với tư cách khách ]
 ```
 
-### 8.6 Đăng nhập khi tài khoản đang chờ xoá (409)
+Ngày truyền qua `history.state` (không qua URL). Vào thẳng route mà không có state: hiện bản không ngày.
 
-Nguồn: `POST /api/v1/auth/login` trả 409 `account_pending_deletion` + `cancel_token`; OAuth về bằng fragment
-`#auth_error=account_pending_deletion&cancel_token=…` (đọc trong `consumeOAuthRedirect`, xoá fragment ngay).
+### 8.6 Đăng nhập khi tài khoản đang chờ xoá
 
-`PendingDeletionDialog`:
+**Nguồn tín hiệu:**
 
-```
-Tài khoản đang chờ xoá
-Tài khoản sẽ bị xoá vĩnh viễn vào 02/01/2027.
-Huỷ xoá để đăng nhập và dùng tiếp như cũ.
-[ Huỷ xoá và đăng nhập ]   [ Giữ lịch xoá ]
-```
+| Đường | Tín hiệu |
+|---|---|
+| Mật khẩu: `POST /api/v1/auth/login` | 409 `{"detail": {"code": "account_pending_deletion", "cancel_token": string \| null, "erase_after": ISO \| null}}` |
+| OAuth callback | Chuyển hướng tới `PUBLIC_APP_URL/#auth_error=account_pending_deletion&cancel_token=…&erase_after=…` (**fragment**, không phải query) |
 
-- Nếu server không trả ngày (fragment OAuth không có `erase_after`): câu thứ hai thành "Tài khoản đã có yêu cầu xoá."
-  Đề nghị WP-4 thêm `erase_after` vào body 409 (ghi ở `tech.md` mục 9).
-- "Huỷ xoá và đăng nhập" → `POST /api/v1/auth/deletion/cancel {cancel_token}` → 200 + phiên mới → `StatusRegion` "Đã huỷ
-  yêu cầu xoá. Tài khoản dùng được như cũ." → chuyển màn bằng khối về chat.
-- 400 (token sai/hết hạn, sống 10 phút): "Yêu cầu huỷ đã hết hạn. Đăng nhập lại để huỷ xoá." → quay về form đăng nhập.
-- "Giữ lịch xoá" → đóng hộp, vẫn là phiên vãng lai; không gọi API nào.
-- `cancel_token` chỉ giữ trong bộ nhớ của hộp, không ghi storage, không log.
+Hàm `consumeOAuthRedirect` hiện chỉ đọc query; module `auth-landing` mới đọc **cả query lẫn fragment**, lấy
+`auth_error`, `cancel_token`, `erase_after`, rồi `history.replaceState` xoá fragment ngay (token không ở lại thanh địa
+chỉ, lịch sử hay log). Các fragment email hiện có (`#verify-email=`, `#reset-password=`) vẫn đi qua
+`consumeAuthFragment` như cũ.
+
+**`PendingDeletionDialog`** (mở trên trang đang đứng, hoặc Trang chủ nếu đến từ OAuth):
+
+| Dữ liệu | Hiển thị | Nút |
+|---|---|---|
+| `cancel_token` có, `erase_after` có | "Tài khoản đang chờ xoá" / "Tài khoản sẽ bị xoá vĩnh viễn vào 02/01/2027. Huỷ xoá để đăng nhập và dùng tiếp như cũ." | "Huỷ xoá và đăng nhập" (`primary`), "Giữ lịch xoá" |
+| `cancel_token` có, `erase_after` null | Câu thứ hai thành "Tài khoản đã có yêu cầu xoá. Huỷ xoá để đăng nhập và dùng tiếp như cũ." | như trên |
+| `cancel_token` null | "Không huỷ được nữa" / "Tài khoản đang được xoá vĩnh viễn, nên không thể huỷ hay đăng nhập nữa." | "Đóng" |
+
+- "Huỷ xoá và đăng nhập" → `POST /api/v1/auth/deletion/cancel`, header `X-Chisa-Client: web`, body
+  `{"cancel_token": "…"}`.
+  - 200: body là phản hồi phiên như đăng nhập, kèm cookie refresh → app nhận phiên như đăng nhập thường → `StatusRegion`
+    "Đã huỷ yêu cầu xoá. Tài khoản dùng được như cũ." → về route đã lưu (`chisa.returnTo`) hoặc trang đang đứng.
+  - 400 (token sai, hết hạn, đã dùng, hoặc việc xoá đã bắt đầu): "Không huỷ được bằng yêu cầu này. Yêu cầu chỉ có hiệu
+    lực 10 phút. Đăng nhập lại để thử huỷ lần nữa." + nút "Đăng nhập lại". Nếu việc xoá đã bắt đầu, lần đăng nhập sau sẽ
+    nhận `cancel_token: null` và hiện trạng thái "Không huỷ được nữa".
+  - Lỗi mạng: "Chưa gửi được. Thử lại." (token còn trong bộ nhớ, còn hạn thì thử lại được).
+- Token sống 10 phút: hộp không đếm ngược (tránh áp lực), chỉ nói hạn khi lỗi.
+- "Giữ lịch xoá" → đóng hộp, giữ phiên vãng lai; không gọi API.
+- `cancel_token` chỉ giữ trong state của hộp: không `localStorage`, không `sessionStorage`, không log, không telemetry.
 
 ## 9. Trạng thái trống, lỗi, đang tải
 
@@ -692,50 +1063,54 @@ Mọi vùng dữ liệu có đủ 4 trạng thái (S1, S2). Quy tắc chung:
 
 ### 10.1 Danh sách
 
+Mọi cảnh là **đám mây điểm và đường chỉ** (không mesh tô bóng, không texture), cùng ngôn ngữ "bản vẽ kỹ thuật" và cùng
+một renderer. Không có model nhân vật.
+
 | Mã | Cảnh | Ở đâu | Vì sao | Loại |
 |---|---|---|---|---|
-| **3D-1** | `ResonanceScene`: **cuộn chỉ cộng hưởng** | Đầu `ContextPanel` (desktop/tablet), bottom sheet cảm xúc (mobile, nếu đủ điều kiện), màn trống của cuộc trò chuyện mới | Thể hiện 8 chiều cảm xúc của Chisa thành **một hình nhìn được trong một liếc**: 8 dải chỉ quấn quanh một lõi; độ căng (bán kính) và độ sáng mỗi dải theo giá trị một chiều. Bổ trợ cho `EmotionMeter`, không thay nó | **procedural** |
-| **3D-2** | `ShearsScene`: **kéo và sợi chỉ** | Panel tối trái của `AuthDialog` (≥ 1024 px) | Màn đăng nhập là lúc duy nhất app "giới thiệu" mình; hình kéo đang giữ một sợi chỉ là motif của bản sắc. Khi đăng nhập thành công, kéo khép lại cắt chỉ (400 ms) ngay trước chuyển màn | **needs model** (có placeholder procedural) |
+| **3D-1** | `LoomScene`: **khung chỉ** (khoảng 64 sợi căng hội tụ về một nút thắt) | Hero Trang chủ | Hình ảnh đầu tiên của site: mọi sợi chỉ (mọi cuộc trò chuyện) nối về Chisa; nút thắt nằm đúng độ cao sợi chỉ của cột chữ | **procedural** |
+| **3D-2** | `SpoolScene`: **cuộn chỉ** (lõi, hai vành, chỉ quấn) | Showcase "Trí nhớ" ở Giới thiệu | Ký ức là chỉ quấn vào cuộn; cuộn qua bước là quấn thêm; bước 3 cắt chỉ | **procedural** (prototype đã chạy) |
+| **3D-3** | `ResonanceScene`: **cuộn chỉ cộng hưởng** (8 dải xoắn quanh lõi) | Panel cảm xúc ở Trò chuyện; sheet cảm xúc mobile | 8 chiều cảm xúc RESONA thành một hình nhìn một liếc; bổ trợ `EmotionMeter` | **procedural** |
+| **3D-4** | `BookScene`: **sách cũ mở** | Showcase "Dẫn nguồn" | Tư liệu gốc; sợi chỉ nối trang sách tới số nguồn | **needs model** (placeholder procedural) |
+| **3D-5** | `ForkScene`: **âm thoa** và sóng | Showcase "Cảm xúc" | Cộng hưởng là ngôn ngữ của Wuthering Waves; âm thoa phát 8 dải sóng | **needs model** hoặc procedural (âm thoa là hình đơn giản, dựng bằng code được) |
+| **3D-6** | `NetworkScene`: **mạng chỉ** nối nhiều nút | Showcase "Discord" | Một Chisa, nhiều máy chủ, ký ức riêng mỗi máy chủ | **procedural** |
+| **3D-7** | `ShearsScene`: **kéo thợ may** | Showcase "Trí nhớ" bước 3 (kéo khép cắt chỉ); panel trái hộp đăng nhập ≥ 1024 px | Motif cắt chỉ = xoá ký ức (đã duyệt) | **needs model** (placeholder procedural) |
 
-Chỉ hai cảnh, dùng chung **một** module kết xuất đám mây điểm và **một** canvas tại một thời điểm (không bao giờ có hai
-canvas cùng lúc: khi `AuthDialog` mở, `ResonanceScene` dừng và nhả context).
+Tại một thời điểm chỉ có **một** canvas WebGL (`SceneHost`): cảnh trong khung nhìn mượn canvas, cảnh rời khung nhìn nhả.
+Trang Trò chuyện chỉ nạp 3D-3; Trang chủ chỉ 3D-1; Giới thiệu nạp từng cảnh khi section của nó sắp vào khung nhìn.
 
-### 10.2 3D-1: cuộn chỉ cộng hưởng (procedural)
+### 10.2 Cảnh procedural
 
-- Hình học sinh bằng code: 8 đường xoắn (helix) quấn quanh một trục đứng, mỗi đường khoảng 1 500 điểm (tổng ≤ 12 000);
-  một lõi trụ mờ khoảng 1 000 điểm. Không cần tệp model.
-- Ánh xạ dữ liệu: chiều `i` có giá trị `v ∈ [0,1]` → bán kính dải `r = r0 + v·Δr`, độ sáng điểm `0.35 + 0.65·v`. Dải có
-  giá trị đổi gần nhất tô `--thread` 400 ms rồi về `--ink`.
-- Camera cố định, nhìn chéo 20°. Kéo chuột/ngón tay xoay được (người dùng chủ động). Không tự xoay khi rảnh.
-- Khi đang có lượt trả lời: các dải rung biên độ rất nhỏ (gắn tiến trình thật, A1); hết lượt thì đứng yên.
-- Màu lấy từ token qua `getComputedStyle` để khớp chủ đề sáng/tối.
-- Có nhãn truy cập: canvas `aria-hidden`, vì `EmotionMeter` bên dưới đã đọc được đầy đủ.
-- Phương án 2D: SVG tĩnh 8 vòng cung đồng tâm có độ dày theo giá trị, cùng ánh xạ, vẽ từ cùng dữ liệu.
+| Cảnh | Hình học | Ánh xạ dữ liệu / bước | Số điểm |
+|---|---|---|---|
+| 3D-1 khung chỉ | 64 đường cong bậc hai từ điểm trên mép khung tới nút thắt; 1 trong 5 sợi màu `--block-thread`, còn lại `--on-block` độ mờ 0,35 | Không dữ liệu; vị trí nút thắt theo bố cục | ≤ 64 × 96 đỉnh đường |
+| 3D-2 cuộn chỉ | Lõi trụ (bán kính 0,5) và hai vành (đĩa rải điểm, bán kính 0,5 tới 0,95) khoảng 5 000 điểm; chỉ quấn là đường xoắn 6 000 điểm bán kính 0,54 | Uniform `wound ∈ [0,1]` cắt chỉ phía trên độ cao đã quấn: bước 1 = 0,33, bước 2 = 0,66; bước 3 = chỉ rời cuộn theo đường cong | 11 000 |
+| 3D-3 cộng hưởng | 8 đường xoắn, mỗi đường khoảng 1 500 điểm; lõi mờ 1 000 điểm | Chiều `i`, giá trị `v` → bán kính `r0 + v·Δr`, độ sáng `0,35 + 0,65·v`; dải vừa đổi tô `--accent` 400 ms | ≤ 13 000 |
+| 3D-5 âm thoa (fallback) | Hai nhánh trụ dẹt, cuống, đế, rải điểm trên mặt; 8 vòng sóng đồng tâm | Biên độ vòng `i` theo chiều cảm xúc mẫu | ≤ 8 000 |
+| 3D-6 mạng chỉ | 7 nút (vòng điểm) đặt trên mặt cầu, sợi chỉ cong nối nút trung tâm tới từng nút | Bước 2 tách mỗi nút thành vòng ký ức riêng | ≤ 6 000 |
 
-### 10.3 3D-2: kéo và sợi chỉ (needs model)
+- Màu lấy từ token qua `getComputedStyle` để khớp chế độ màu; đổi chế độ thì cảnh vẽ lại một lần.
+- Camera cố định, nghiêng 20 tới 25°. Kéo chuột/ngón tay xoay được ở Giới thiệu (người dùng chủ động, có giới hạn ±25°).
+  Không tự xoay.
+- Canvas `aria-hidden`; nội dung đọc được nằm ở chữ của bước và `FactList`.
 
-**Model cần tìm** (agent khác sẽ tìm ở nguồn có giấy phép miễn phí):
+### 10.3 Model cần tìm (giao agent khác tìm)
 
-| Thuộc tính | Yêu cầu |
-|---|---|
-| Vật thể | **Kéo may / kéo thợ may (tailor's shears)** kiểu cổ điển, hai lưỡi dài, tay cầm vòng; không gắn thương hiệu |
-| Dạng | Mesh tĩnh, hai lưỡi là hai đối tượng (hoặc tách được) để xoay quanh chốt; glTF/GLB, OBJ hoặc FBX đều được (chỉ dùng offline) |
-| Độ chi tiết | 2 000–50 000 tam giác; không cần texture, chỉ cần hình |
-| Giấy phép | Ưu tiên **CC0**; chấp nhận **CC-BY 4.0** (ghi công trong `docs/design/ui-redesign/CREDITS.md` và trong mục "Giới thiệu" của app). Không dùng CC-BY-NC, "Editorial", hay model trích từ game |
-| Nguồn gợi ý | Poly Haven, Kenney, ambientCG, Smithsonian 3D (CC0), Sketchfab (lọc CC0/CC-BY), Quaternius |
-| Không dùng | Bất kỳ model nào của Wuthering Waves, Kuro Games, Gryphline/Hypergryph, hay fan-rip từ game |
+Quy tắc chung cho mọi model: giấy phép **CC0** (ưu tiên) hoặc **CC-BY 4.0** (ghi công trong
+`docs/design/ui-redesign/CREDITS.md` và trang Giới thiệu); không CC-BY-NC, không "Editorial", không model trích từ game,
+không gì của Kuro Games, Gryphline, Hypergryph. Định dạng glTF/GLB, OBJ hoặc FBX (chỉ dùng lúc build). Không cần
+texture. Nguồn gợi ý: Poly Haven, Kenney, ambientCG, Smithsonian 3D (CC0), Sketchfab lọc CC0/CC-BY, Quaternius, Poly Pizza.
 
-**Xử lý:** script dev-only (`scripts/` của frontend, chạy bằng node) lấy mẫu bề mặt mesh thành khoảng 8 000 điểm mỗi
-lưỡi, lượng tử hoá Int16, ghi `public/scenes/shears.bin` (mục tiêu ≤ 64 kB). Runtime không nạp glTF.
+| Mã | Vật thể | Yêu cầu hình | Polycount | Phong cách | Nếu không tìm được |
+|---|---|---|---|---|---|
+| **M1** (3D-7) | **Kéo thợ may (tailor's shears)** cổ điển, hai lưỡi dài, tay cầm vòng, không thương hiệu | Hai lưỡi là hai đối tượng hoặc tách được để xoay quanh chốt | 2 000–50 000 tam giác | Thực tế hoặc low-poly sạch; không hoạt hình | Placeholder procedural: hai lưỡi là tam giác dài rải điểm, hai vòng tay cầm, một chốt |
+| **M2** (3D-4) | **Sách bìa cứng cũ, đang mở** khoảng 90–120°, thấy gáy và mép trang | Một mesh; trang có độ cong; tốt nhất có vài trang rời để lật (không bắt buộc) | 1 000–30 000 tam giác | Thực tế, không chữ, không logo trên bìa | Placeholder procedural: hai mặt cong (trang) + hộp mỏng (bìa), rải điểm |
+| **M3** (3D-5, tuỳ chọn) | **Âm thoa** kim loại có đế cộng hưởng hoặc không | Hai nhánh song song, cuống | 500–10 000 tam giác | Thực tế | Dựng procedural (10.2), không cần tìm |
 
-**Hành vi:** sợi chỉ (procedural, khoảng 600 điểm theo đường cong Bézier) chạy ngang qua giữa hai lưỡi đang mở 30°.
-Đứng yên khi rảnh. Rê/kéo chuột làm camera nghiêng ±8° (người dùng chủ động). Đăng nhập thành công: hai lưỡi khép
-(400 ms, `--ease-cut`), sợi chỉ đứt làm hai và rơi nhẹ, rồi chuyển màn.
-
-**Placeholder nếu không tìm được model:** kéo procedural gồm hai lưỡi là hai tam giác dài kéo dãn (điểm rải đều trên
-mặt), hai vòng tròn làm tay cầm, một chốt. Nhìn kỹ thuật, kiểu bản vẽ, vẫn đúng motif.
-
-**Phương án 2D:** SVG nét đơn của cùng hình kéo và sợi chỉ (vẽ tay trong repo).
+**Xử lý offline:** script dev-only (`frontend/scripts/bake-points.mjs`, chạy bằng Node với three.js là devDependency)
+đọc model, lấy mẫu bề mặt (`MeshSurfaceSampler`) thành 6 000–12 000 điểm, lượng tử hoá Int16, ghi
+`public/scenes/<tên>.bin` (mục tiêu ≤ 64 kB mỗi cảnh, nén gzip/br bởi Caddy). Runtime không nạp glTF và không có
+three.js (`tech.md` mục 2.6).
 
 ### 10.4 Điều kiện bật 3D và phương án thay
 
@@ -745,12 +1120,12 @@ mặt), hai vòng tròn làm tay cầm, một chốt. Nhìn kỹ thuật, kiểu
 - Không `prefers-reduced-motion: reduce`;
 - Không `navigator.connection.saveData`;
 - `navigator.deviceMemory` không có hoặc > 2;
-- Vùng chứa đang hiển thị (IntersectionObserver) và tab đang mở (`visibilitychange`).
+- Công tắc "Hiệu ứng 3D" ở `/tai-khoan/giao-dien` đang bật (mặc định bật);
+- Vùng chứa đang hoặc sắp hiển thị (IntersectionObserver, lề 50 % khung nhìn) và tab đang mở.
 
-Ngược lại: SVG 2D tĩnh, cùng kích thước, cùng dữ liệu. Thông tin không mất vì `EmotionMeter` luôn có. Có thêm công tắc
-"Hiệu ứng 3D" trong Tài khoản → Giao diện (mặc định bật nếu đủ điều kiện).
-
-Mất context WebGL (`webglcontextlost`): chuyển ngay sang 2D, không thử lại trong phiên.
+Ngược lại: SVG 2D tĩnh, cùng kích thước, cùng dữ liệu, đổi theo bước như 3D (không nội suy). Mất context WebGL
+(`webglcontextlost`): chuyển ngay sang 2D, không thử lại trong phiên. Phương án 2D luôn hiện trước, cảnh 3D thay vào khi
+sẵn sàng, nên không có ô trống lúc nạp.
 
 ## 11. Hướng dẫn câu chữ tiếng Việt
 
@@ -784,14 +1159,14 @@ sẽ được viết lại trung tính: xin duyệt ở Q6.
 | Chỗ | Chuỗi |
 |---|---|
 | Placeholder ô nhập | Nhắn cho Chisa… |
-| Gợi ý dưới ô nhập | Enter để gửi · Shift+Enter xuống dòng · /clear để xoá ký ức · Quyền riêng tư |
+| Gợi ý dưới ô nhập | Enter để gửi, Shift+Enter xuống dòng, /clear để xoá ký ức, Quyền riêng tư (bốn mục tách bằng khoảng trắng; mobile bỏ hai mục đầu) |
 | Nút gửi (tên truy cập) | Gửi tin nhắn |
 | Cuộc trò chuyện mới | Cuộc trò chuyện mới |
-| Xoá cuộc trò chuyện: tiêu đề / thân / nút | Xoá cuộc trò chuyện này? / Chisa sẽ quên nội dung cuộc trò chuyện này. Không hoàn tác được. / Xoá cuộc trò chuyện · Giữ lại |
+| Xoá cuộc trò chuyện: tiêu đề / thân / nút | Xoá cuộc trò chuyện này? / Chisa sẽ quên nội dung cuộc trò chuyện này. Không hoàn tác được. / Xoá cuộc trò chuyện, Giữ lại |
 | Sau khi xoá | Đã xoá cuộc trò chuyện. |
 | Danh sách trống | Chưa có cuộc trò chuyện nào. Nhắn cho Chisa để bắt đầu. |
 | Lỗi tải danh sách | Không tải được danh sách cuộc trò chuyện. Thử lại. |
-| Nhãn dữ liệu trên sợi chỉ | 3,2 s · 4 nguồn |
+| Nhãn dữ liệu trên sợi chỉ | 3,2 s và 4 nguồn (hai nhãn tách bằng khoảng trắng) |
 | Panel cảm xúc trống | Chisa chưa có số liệu cảm xúc cho phiên này. |
 | Mất mạng | Mất kết nối mạng. Tin nhắn sẽ gửi được khi có mạng lại. |
 | Phiên hết hạn | Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục với tài khoản. |
@@ -821,7 +1196,7 @@ Chuỗi của luồng xoá tài khoản, tải dữ liệu và `/clear` nằm �
 | 2.5.7 Kéo | Kéo sheet, xoay 3D đều có cách khác không cần kéo |
 | 2.5.8 Vùng chạm | ≥ 24 × 24 px mọi nơi; mobile 44 × 44 cho nút chính |
 | 3.1.1 Ngôn ngữ | `<html lang="vi">`; tên riêng tiếng Anh không cần `lang` riêng |
-| 3.2.6 Trợ giúp nhất quán | Link "Quyền riêng tư" luôn ở cùng chỗ (gợi ý dưới ô nhập, chân `AccountSheet`) |
+| 3.2.6 Trợ giúp nhất quán | Link "Quyền riêng tư" luôn ở cùng chỗ (gợi ý dưới ô nhập, chân trang Tài khoản) |
 | 3.3.1 / 3.3.3 Lỗi | Lỗi trường gắn `aria-describedby`, nêu cách sửa |
 | 3.3.7 Nhập lại | Không bắt gõ lại email để xác nhận xoá (dùng checkbox) |
 | 3.3.8 Xác thực dễ tiếp cận | Cho dán mật khẩu, `autocomplete` đúng, không câu đố nhận thức ngoài Turnstile của server |
@@ -874,7 +1249,7 @@ desktop 1440 + mobile 375 cho các trạng thái trống, có dữ liệu, lỗi
 **AC-AUTH (đăng nhập và tài khoản)**
 1. Mọi chế độ và nhánh lỗi của `AuthModal` hiện tại còn nguyên (test `authUi`, `identityUi` qua).
 2. OAuth, liên kết, huỷ liên kết, chuyển phiên vãng lai (IAM-008: mặc định "không") hoạt động như cũ.
-3. `AccountSheet` thay 4 modal rời; mỗi mục có trạng thái đang tải/lỗi.
+3. Trang Tài khoản thay 4 modal rời; mỗi mục có trạng thái đang tải/lỗi.
 4. 3D-2 chỉ ở ≥ 1024 px và chỉ khi đủ điều kiện.
 
 **AC-MEM (trí nhớ dài hạn và `/clear`)**
@@ -907,34 +1282,75 @@ desktop 1440 + mobile 375 cho các trạng thái trống, có dữ liệu, lỗi
 2. JS ban đầu, CSS, font, LCP, INP trong ngân sách `tech.md` mục 3.
 3. axe-core 0 lỗi nghiêm trọng/nặng ở mọi màn và trạng thái đã liệt kê.
 
+**AC-SHELL (khung site và router)**
+1. Mọi route ở 6.6 mở được bằng đường dẫn trực tiếp (tải lại trang không 404) và bằng rail; nút back/forward đúng.
+2. Rail, tiêu đề tab, gauge, trang 404 sinh từ registry; thêm một trang thử nghiệm chỉ cần một module + một dòng registry
+   (có test chứng minh).
+3. Mỗi trang là một chunk riêng; Trang chủ không tải mã của Trò chuyện, Admin hay cảnh 3D của trang khác.
+4. Tham số xác thực ở query và fragment được đọc và xoá trước khi router chạy; `chisa.returnTo` chỉ nhận đường dẫn nội bộ.
+
+**AC-HOME (Trang chủ)**
+1. Hero đúng 6.8: khối màu, sợi chỉ nối vào nút thắt cùng độ cao, `FactList` ba số thật, hai nút.
+2. Dàn dựng < 1,1 s, chạy một lần mỗi lần tải; giảm chuyển động thì hiện ngay trạng thái cuối.
+3. Mỗi khung nhìn có tối đa một khối màu (kiểm bằng ảnh chụp 1440 và 375 ở mọi vị trí cuộn có section).
+4. LCP ≤ 2,5 s trên mobile giả lập 4G chậm; chữ hero là LCP, không phải canvas.
+
+**AC-ABOUT (Giới thiệu)**
+1. Bốn showcase; bước đổi đúng khi đi qua dải 55–75 % khung nhìn; cảnh chỉ vẽ khi đổi bước.
+2. Mục lục và gauge chỉ đúng section đang xem; link anchor cuộn tới đúng section, focus vào tiêu đề.
+3. Không WebGL: SVG đổi theo bước, không mất chữ hay số.
+4. Chunk 3D của từng cảnh chỉ tải khi section sắp vào khung nhìn.
+
+**AC-DISCORD**
+1. Trang hiện trạng thái "Chưa mở" và danh sách điều sẽ có; không có nút hay ô nhập giả.
+2. Đổi `load` trong registry sang module khác không cần sửa module nào khác.
+
+**AC-ACCOUNT (Tài khoản)**
+1. Năm mục con có đường dẫn riêng; khách thấy lời mời đăng nhập, mục Giao diện vẫn dùng được.
+2. Phiên hết hạn ở bất kỳ mục nào: mời đăng nhập lại, quay về đúng mục.
+
 ## 14. Câu hỏi cho Sếp
 
-Xem bản tóm tắt có đề xuất trong báo cáo PR. Danh sách đầy đủ:
+Đã duyệt ở vòng 1 (không hỏi lại): Q1 hướng thị giác (giữ hệ, tăng độ ngầu), Q2 motif sợi chỉ và kéo, Q3 theo hệ thống có
+công tắc, Q4 bỏ emoji đầu câu tâm trạng, Q5 giữ câu Chisa khi lỗi + thêm ô báo trung tính có "Thử lại", Q6 viết lại
+trung tính chuỗi chrome, Q7 xác nhận xoá bằng checkbox, Q8 xoá ảnh không dùng và Sếp chọn avatar, Q9 mã QR TOTP, Q10 chưa
+làm biểu đồ audit, Q11 không vẽ UI riêng cho v1, Q12 đỏ dùng chung với sọc và icon kéo, Q13 component mới viết TypeScript.
 
-- **Q1.** Duyệt hướng thị giác "bàn đo tín hiệu + sợi chỉ đỏ" (mục 2)? Đề xuất: duyệt.
-- **Q2.** Motif sợi chỉ và kéo có hợp với Chisa không (mục 2.2)? Đề xuất: giữ; nếu không hợp, Sếp cho một vật/biểu tượng
-  khác của nhân vật, hệ thống giữ nguyên chỉ đổi motif.
-- **Q3.** Chủ đề sáng/tối: theo hệ thống, có công tắc (mục 2.4)? Đề xuất: theo hệ thống + công tắc.
-- **Q4.** Câu tâm trạng dự phòng trong `getEmotionStatusSummary` bắt đầu bằng emoji. Bỏ emoji đầu câu khi hiển thị
-  (chữ giữ nguyên)? Đề xuất: bỏ emoji, giữ chữ.
-- **Q5.** Các câu Chisa khi lỗi ở client ("(Lỗi kết nối) Xin lỗi Senpai…", "(Lỗi) Em không thể xóa ký ức…") là persona
-  nhưng vi phạm C5. Đề xuất: giữ câu Chisa như lời của Chisa trong log, và thêm `InlineAlert` trung tính có nút
-  "Gửi lại"/"Thử lại" bên dưới; không sửa chữ.
-- **Q6.** Viết lại trung tính (bỏ "Senpai") các chuỗi chrome và hộp xác nhận không phải persona server: câu
-  `window.confirm` xoá cuộc trò chuyện và `/clear`, `LAST_METHOD_HINT`, câu trong `MemorySettings`, `AuthModal`? Đề xuất:
-  viết lại trung tính theo mục 11.
-- **Q7.** Xác nhận xoá tài khoản bằng checkbox thay vì gõ email (mục 8.5)? Đề xuất: checkbox.
-- **Q8.** Ảnh Chisa: avatar hiện là GIF 5,4 MB lặp vô hạn; thư mục `public/` có nhiều ảnh nặng và vài ảnh tên nhạy cảm, tất
-  cả **đều tải công khai được** qua Caddy. Đề xuất: Sếp chọn một ảnh tĩnh làm avatar (WebP ≤ 20 kB, tác giả/giấy phép rõ),
-  bỏ ảnh không dùng khỏi `public/`.
-- **Q9.** Thêm mã QR cho đăng ký TOTP (đang là nợ R3)? Đề xuất: thêm, sinh QR ở client bằng thư viện nhỏ hoặc tự viết.
-- **Q10.** `AuditActivityStrip` (biểu đồ hoạt động của trang audit đang xem)? Đề xuất: bỏ ở đợt đầu, làm khi có API
-  thống kê.
-- **Q11.** Bỏ đường v1 (`VITE_CHAT_V2=false`) khỏi UI mới? Đề xuất: giữ ở lớp dữ liệu tới khi R6 xoá v1, UI không vẽ gì
-  riêng cho v1.
-- **Q12.** Chấp nhận `--danger` trùng `--thread` (đỏ) với quy ước sọc chéo + icon kéo cho phá huỷ? Đề xuất: chấp nhận.
-- **Q13.** Component mới viết TypeScript (`.tsx`), lớp dữ liệu `.js` cũ giữ nguyên (STD-JS-001, `tech.md` 2.3)? Đề xuất:
-  duyệt.
+Câu hỏi mới của vòng 2:
+
+- **Q14. Đường dẫn tiếng Việt** (`/gioi-thieu`, `/tro-chuyen`, `/tai-khoan/quyen-rieng-tu`) hay tiếng Anh (`/about`,
+  `/chat`, `/account/privacy`)? Đề xuất: tiếng Việt không dấu, khớp ngôn ngữ giao diện. `/admin` giữ nguyên.
+- **Q15. Tài khoản là một trang** có 5 mục con (mục 6.11) thay cho hộp thoại `AccountSheet` của vòng 1? Đề xuất: trang
+  (có đường dẫn, back hoạt động, đủ chỗ cho xoá tài khoản và tải dữ liệu).
+- **Q16. Ảnh trong `frontend/public`** (Q8 đã duyệt hướng). Danh sách 8 ảnh **không được tham chiếu** ở `frontend/src`
+  và `index.html` (README dùng bản riêng trong `assets/`), đề xuất xoá ở WP-UI-0:
+
+  | Tệp | Dung lượng |
+  |---|---|
+  | `chisa_kiss.gif` | 5,69 MB |
+  | `chisa_beauty.gif` | 4,80 MB |
+  | `chisa_cat_spin.gif` | 3,22 MB |
+  | `chisa_ahegao.gif` | 2,68 MB |
+  | `play_chisa.gif` | 1,53 MB |
+  | `Chisa_eat.jpg` | 0,28 MB |
+  | `chisa_cutting.gif` | 0,26 MB |
+  | `chisa_black_pussy.jpg` | 0,13 MB |
+
+  Tổng 18,6 MB. Bốn ảnh **đang dùng** (`Chisa_lewd1.png` 8,47 MB làm nền, `dance_chisa.gif` 5,17 MB,
+  `chisa_drink.gif` 2,48 MB, `pet_chisa_gif.gif` 26 kB làm avatar) sẽ hết được dùng khi giao diện mới thay xong; đề xuất
+  xoá chúng ở WP cuối cùng gỡ code cũ. Sếp chọn **một** ảnh làm nguồn cho avatar WebP tĩnh (≤ 20 kB, 2 cỡ 64/128 px):
+  một khung hình của `pet_chisa_gif.gif` hay ảnh khác Sếp gửi?
+- **Q17. Router `wouter`** (Unlicense, 3,15 kB gzip) thay vì `react-router` (MIT, 34,4 kB gzip)? Đề xuất: `wouter` +
+  registry tự viết (`tech.md` mục 2.9).
+- **Q18. 3D chạy bằng OGL** (Unlicense, khoảng 14 kB gzip, lazy theo cảnh) và **three.js chỉ dùng lúc build** để nướng
+  model thành tệp điểm? Đề xuất: duyệt. three.js ở runtime nặng 137 kB gzip cho bản tối thiểu, gấp 10 lần ngân sách.
+- **Q19. Model CC-BY** (phải ghi công) có được dùng nếu không tìm được CC0 cho kéo và sách? Đề xuất: được, ghi công ở
+  trang Giới thiệu và `CREDITS.md`.
+- **Q20. Câu chữ hero và chân trang:** "Trò chuyện với Kuchiba Chisa. Chisa nhớ những gì hai người đã kể và dẫn nguồn khi
+  nói về lore Wuthering Waves." và "Dự án cá nhân, không liên kết với Kuro Games." Đề xuất: duyệt (chrome, không phải
+  persona).
+- **Q21. Ba dòng "sẽ có" ở trang Discord** ("Máy chủ đang có Chisa", "Hạn mức tin nhắn mỗi ngày", "Liên kết với tài
+  khoản web") có đúng ý định của Sếp cho trang quản lý bot không? Đề xuất: giữ, sửa khi có thiết kế API.
 
 ## 15. Đối chiếu checklist chống slop
 
@@ -1004,37 +1420,58 @@ Nguồn: [ai-slop-guide.md](ai-slop-guide.md) mục 4 và 5.
 | 16 | Bo 20 px, pill 999 px, `CHISA.AI` viết hoa, badge tia sét | Bán kính theo vai trò (3.6); wordmark "Chisa" chữ thường-hoa đầu; bỏ badge |
 | 17 | Không bố cục mobile, một `prefers-reduced-motion` | Lưới 4 bậc (3.5), mobile (6.2), giảm chuyển động toàn cục (7.3) |
 
+### 15.3 Ngoại lệ do Sếp chỉ định: nền đen + đỏ
+
+Hướng dẫn chống slop liệt kê "nền gần đen + một màu chói" là mẫu mặc định của thiết kế AI (mẫu 2). Chế độ tối vòng 2 là
+đen + đỏ theo yêu cầu trực tiếp của Sếp (đỏ là màu của Chisa). Spec giữ yêu cầu đó và giảm rủi ro như sau:
+
+| Rủi ro của mẫu 2 | Cách giảm |
+|---|---|
+| Màu nhấn chỉ là "vệt sáng" rải khắp nơi | Đỏ có hai vai trò tách bạch: khối (mảng bản sắc, tối đa một mỗi khung nhìn) và tín hiệu (chỉ, nút, trạng thái). Mỗi chỗ dùng đỏ có trong bảng O1–O8 |
+| Đen ám xám (`#0B0B0B`, `#111`) thay cho đen | Đen tuyền `#000000`; bề mặt phụ ánh đỏ (`#0F0A0B`, `#1C1114`), không xám trung tính |
+| Không có bố cục, chỉ có nền và chữ sáng | Khối màu lớn cắt chéo, ranh giới section chéo, sân khấu showcase: bố cục mang bản sắc, không chỉ màu |
+| Glow, neon | Không glow, không gradient, không bóng màu |
+| Áp cho mọi đề tài | Đỏ gắn với nhân vật (màu của Chisa) và với motif (sợi chỉ đỏ); chế độ sáng trắng đen đỏ dùng cùng hệ |
+
+Mục F4 của checklist (đánh số) được làm rõ: số chỉ xuất hiện khi là vị trí thật (gauge "2/3", mục lục theo vị trí
+section, "Bước n/3", số nguồn do server đánh, phân trang).
+
 ## 16. Skill đã dùng và kết quả
 
-| Skill | Dùng để | Kết quả trong tài liệu |
+Vòng 1 (giữ nguyên kết quả, xem lịch sử PR): `frontend-design`, `ui-compare`, `design-system`, `ux-copy`,
+`accessibility-review`, `frontend-ui-engineering`, `performance-optimization`, `dataviz`, `design-critique`, `ui-review`,
+`design-handoff`, `built-in-browser`.
+
+Vòng 2:
+
+| Skill | Dùng để | Đã đổi gì |
 |---|---|---|
-| `frontend-design:frontend-design` | Chọn hướng thị giác, kiểm tra kế hoạch với các mặc định của thiết kế AI | Hướng "bàn đo tín hiệu + sợi chỉ" (2); tránh nền gần đen + một màu chói, kem + đất nung; chọn font vì tiếng Việt; một điểm táo bạo |
-| `ui-design-review:ui-compare` | So với cách các sản phẩm chat/tài khoản thường giải quyết | Không có công cụ UXKIN, nên so với quy ước công khai (HIG, Material, mẫu web phổ biến). Mẫu phổ biến được giữ: danh sách cuộc trò chuyện bên trái, ô nhập dính đáy, nguồn đánh số trong câu, xoá tài khoản có thời gian chờ + huỷ bằng đăng nhập lại, tải dữ liệu bất đồng bộ có hạn tải. Khác biệt có chủ đích: sợi chỉ thay bong bóng tròn, panel cảm xúc cố định |
-| `design:design-system` | Kiểm kê hệ thống hiện có, dựng token và danh mục component | Kiểm kê: 42 hex + 37 rgba literal, 43 cỡ chữ px lẻ, 8 inline style, 4 `window.confirm`, 0 media query ở `index.css`. Kết quả: mục 3, 5 |
-| `design:ux-copy` | Câu chữ tiếng Việt cho xoá tài khoản, tải dữ liệu, `/clear`, trống/lỗi | Mục 8, 11; quy tắc giọng theo bề mặt |
-| `design:accessibility-review` | Kiểm truy cập UI hiện tại và đặt yêu cầu WCAG 2.2 AA | Mục 12; phát hiện thêm: `<div onClick>` không vào được bằng phím, modal không bẫy focus/Esc, log không `aria-live`, không skip link, không reflow ở 320 px |
-| `agent-skills:frontend-ui-engineering` | Kiến trúc component, trạng thái, truy cập | Danh mục component (5), tách dữ liệu/hiển thị, cấu trúc thư mục (`tech.md` 4) |
-| `agent-skills:performance-optimization` | Ngân sách và đo trước | Đo gốc: JS 142 kB gzip, CSS 37,9 kB gzip, avatar GIF 5,4 MB; ngân sách ở `tech.md` 3 |
-| `dataviz` | Hình thức cho 8 chiều cảm xúc và biểu đồ audit | Thanh ngang một sắc có nhãn trực tiếp thay radar/cầu vồng (6.4); biểu đồ audit tuỳ chọn, một sắc, chú thích phạm vi (6.5) |
-| `design:design-critique` | Phê bình prototype | Mục 17 |
-| `ui-design-review:ui-review` | Rà prototype, liệt kê việc sửa theo độ quan trọng | Mục 17 |
-| `design:design-handoff` | Đóng gói cho giai đoạn xây dựng | Mục 18 |
-| `anthropic-skills:built-in-browser` | Mở trang tham chiếu, chụp prototype | `reference-analysis.md`; ảnh prototype |
+| `anthropic-skills:built-in-browser` | Mở lại trang Endfield (không đăng nhập, không nhận cookie phụ, không tải gì), kiểm tra DOM để đo hoa văn; chạy prototype và chụp ảnh | `reference-analysis.md` mục 12; 13 ảnh trong `prototype/screens/` |
+| `frontend-design:frontend-design` | Rà hướng mới so với các mặc định của thiết kế AI | Bỏ chuỗi meta nối bằng `·` ở chat ("Đã tra 4 nguồn trong 3,2 giây"); bỏ dải nhãn trên tiêu đề thẻ trí nhớ (lặp số 365 ngày của hero, đọc như eyebrow); giữ một điểm táo bạo mỗi trang (hero, sân khấu showcase) |
+| `ui-design-review:ui-review` | Rà 13 ảnh chụp, xếp việc sửa theo độ quan trọng | Gợi ý "Enter để gửi" bị ẩn trên mobile, thay bằng "/clear" và "Quyền riêng tư"; nút icon mobile 36 → 44 px; ô Discord trống nửa dưới được thêm danh sách điều sẽ có; nút thắt mobile dời lên 36 % để không đè `FactList`; vòng cung cảm xúc dời xuống dưới tiêu đề khối |
+| `design:design-critique` | Phê bình thứ bậc, nhất quán, khả dụng | Tiêu đề Giới thiệu bị gãy dòng và đè đoạn dẫn: giảm cỡ, `text-wrap: balance`; cuộn chỉ 3D méo phối cảnh: lùi camera; mobile showcase bỏ mục `FactList` thứ ba; xác nhận vai trò hai đỏ (khối và tín hiệu) |
+| `design:accessibility-review` | Kiểm WCAG 2.2 AA của prototype và bảng màu | Tính lại mọi cặp tương phản (3.1); phát hiện chữ phụ trên khối đỏ 2,69:1 nên đổi thành trắng ngà; canvas hero thêm `aria-hidden`; nhãn rail hiện cả khi focus; skip link mỗi trang |
+| `design:ux-copy` | Câu chữ hero, Discord, xoá tài khoản, tải dữ liệu, chờ xoá | "Có 7 ngày để đổi ý" → "Sau khi bấm xoá, bạn có 7 ngày để huỷ"; trạng thái `cancel_token: null` có câu riêng "Không huỷ được nữa"; mọi câu lỗi WP-4/WP-5 nêu điều gì hỏng và bước tiếp (8.4–8.6) |
 
 ## 17. Prototype và tự phê bình
 
-Prototype một màn (chat desktop sáng, có panel cảm xúc và trạng thái đang trả lời) ở
-`docs/design/ui-redesign/prototype/chat.html`; ảnh ở `prototype/screens/`. Prototype là HTML/CSS tĩnh, dùng đúng token
-của mục 3, không dùng asset của bên thứ ba ngoài 2 font OFL (nạp từ Google Fonts chỉ trong prototype; bản thật tự host).
+Ba trang HTML/CSS tĩnh trong `docs/design/ui-redesign/prototype/`, dùng chung `proto.css` (token và hoa văn của mục 2.5
+và 3), font tự host trong `prototype/fonts/` (OFL, kèm giấy phép):
 
-Kết quả phê bình (`design:design-critique`, `ui-design-review:ui-review`) và những gì đã sửa nằm ở
-[prototype/README.md](prototype/README.md).
+| Tệp | Nội dung | Ảnh (`prototype/screens/`) |
+|---|---|---|
+| `home.html` | Hero dàn dựng + khung chỉ (canvas 2D, đại diện 3D-1), section "Chisa làm được gì", section Discord và dữ liệu | `home-light-hero-1440`, `home-light-features-1440`, `home-light-band-1440`, `home-dark-hero-1440`, `home-dark-features-1440`, `home-dark-band-1440`, `home-dark-375` |
+| `about.html` | Mở đầu + mục lục, showcase "Trí nhớ" với cuộn chỉ WebGL2 procedural (3D-2) đổi theo 3 bước cuộn, fallback SVG | `about-light-showcase-1440`, `about-dark-showcase-1440`, `about-light-375` |
+| `chat.html` | Trò chuyện trong khung site: danh sách, sợi chỉ, câu trả lời có nguồn, lượt đang chạy, panel cảm xúc khối màu | `chat-light-1440`, `chat-dark-1440`, `chat-dark-375` |
+
+Mở bằng một máy chủ tĩnh bất kỳ trong thư mục prototype (font cần http, không mở bằng `file://`); `?theme=dark` hoặc
+`?theme=light` ép chế độ màu. Kết quả phê bình chi tiết ở [prototype/README.md](prototype/README.md).
 
 ## 18. Bàn giao cho giai đoạn 2
 
-- Thứ tự xây dựng và gói việc: `tech.md` mục 8.
-- Nguồn sự thật: mục 3 (token) và mục 5 (component). Mọi giá trị trong PR phải trỏ về đây.
-- Mỗi PR: ảnh trước/sau (R2), câu trả lời R3, axe-core, `npm test`, ngân sách bundle.
+- Thứ tự xây dựng và gói việc: `tech.md` mục 8. Kiến trúc module: `tech.md` mục 4.
+- Nguồn sự thật: mục 2.5 (hoa văn), 3 (token), 5 (component), 6.6 (registry). Mọi giá trị trong PR phải trỏ về đây.
+- Mỗi PR: ảnh trước/sau (R2), câu trả lời R3, axe-core, `npm test`, ngân sách bundle theo route.
 - Trường hợp biên phải xử lý:
   - Tên cuộc trò chuyện dài: một dòng, cắt bằng dấu ba chấm, tên đầy đủ trong tooltip và tên truy cập.
   - URL, từ dài trong câu trả lời: `overflow-wrap: anywhere`; khối code cuộn ngang trong khung riêng.
@@ -1042,7 +1479,10 @@ Kết quả phê bình (`design:design-critique`, `ui-design-review:ui-review`) 
     (hiện nút "Tới tin mới nhất").
   - Nhiều nguồn (> 8): nhóm bậc nguồn gập, hiện 3 nguồn đầu mỗi nhóm + "Xem thêm n nguồn".
   - Danh sách cuộc trò chuyện dài: phân trang theo API hiện có, không tải hết.
-  - Mạng chậm: stream vẫn hiện từng phần; mọi nút busy giữ nguyên bề rộng.
-  - Thiếu dữ liệu: không có `elapsedMs` thì bỏ nhãn thời gian, không hiện "0 s".
-- Phụ thuộc backend: WP-4 (409 có `erase_after`, `intent=reauth`, `cancel` endpoint, capability `account_deletion`),
-  WP-5 (route export, cờ capability nếu có). PR WP-6 chỉ merge sau khi OpenAPI của WP-4/5 có trong `HBC`.
+  - Mạng chậm: stream vẫn hiện từng phần; mọi nút busy giữ nguyên bề rộng; chunk trang chậm có vạch tiến độ.
+  - Thiếu dữ liệu: không có `elapsedMs` thì bỏ nhãn thời gian; `size_bytes`/`expires_at`/`erase_after` null thì bỏ câu
+    tương ứng, không hiện "0" hay "null".
+  - Cuộn rất nhanh qua showcase: chỉ bước cuối cùng được vẽ (không xếp hàng hoạt cảnh).
+  - Đổi chế độ màu khi cảnh 3D đang mở: vẽ lại một lần với màu mới.
+- Phụ thuộc backend: WP-4 (capability `account_deletion`, các route xoá/huỷ, 409 khi đăng nhập, fragment OAuth). PR
+  WP-UI có luồng xoá chỉ merge sau khi OpenAPI của WP-4 có trong `HBC`. WP-5 (tải dữ liệu) đã có trong `HBC` (#226).

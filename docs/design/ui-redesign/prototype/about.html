@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chisa: Giới thiệu (prototype)</title>
+<script>
+  const q = new URLSearchParams(location.search).get('theme');
+  document.documentElement.dataset.theme = q || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
+<link rel="stylesheet" href="proto.css">
+<style>
+@layer pages {
+  .intro { padding: var(--space-9) var(--space-8) var(--space-7); display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-7); align-items: end; }
+  .intro h1 { font-size: clamp(2.5rem, 5vw, 4.5rem); line-height: 1.1; font-weight: 700; text-wrap: balance; margin-block-end: var(--space-4); }
+  .intro p { color: var(--ink-muted); font-size: var(--text-lg); line-height: var(--lh-lg); max-inline-size: 40ch; }
+  .toc { display: flex; flex-direction: column; border-block-start: 1px solid var(--line); }
+  .toc a { display: grid; grid-template-columns: 2.5rem 1fr auto; align-items: center; gap: var(--space-3); padding-block: var(--space-3); border-block-end: 1px solid var(--line-subtle); text-decoration: none; font-weight: 600; }
+  .toc a[aria-current="true"] { color: var(--accent); }
+  .toc .n { font-family: var(--font-display); color: var(--ink-muted); }
+  .toc a[aria-current="true"] .n { color: var(--accent); }
+
+  /* showcase: sticky scene in a colour block, steps scroll beside it */
+  .showcase { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0; padding-inline-end: var(--space-8); }
+  .stage-wrap { position: sticky; inset-block-start: 0; block-size: 100dvh; padding: var(--space-6) var(--space-6) var(--space-6) 0; }
+  .stage { position: relative; block-size: 100%; background: var(--block); color: var(--on-block);
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+  .stage canvas, .stage svg.fallback { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+  .stage svg.fallback { display: none; }
+  .no-webgl .stage canvas { display: none; } .no-webgl .stage svg.fallback { display: block; }
+  .stage .label { position: absolute; inset-block-start: var(--space-6); inset-inline-start: var(--space-6); font-family: var(--font-display); font-size: var(--text-xl); line-height: var(--lh-xl); }
+  .stage .readout { position: absolute; inset-inline-start: var(--space-6); inset-block-end: var(--space-6); }
+  .stage .readout dt { color: var(--on-block-muted); } .stage .readout dd { color: var(--on-block); }
+  .stage .meter { position: absolute; inset-block: var(--space-8); inset-inline-end: var(--space-5); display: flex; gap: var(--space-2); }
+  .stage .meter .o-ruler--v { color: var(--on-block); opacity: .5; }
+  .stage .meter .fill { inline-size: var(--orn-thread); background: var(--block-thread); align-self: flex-start; block-size: 50%; transition: block-size var(--dur-3) var(--ease-out); }
+  .steps { display: flex; flex-direction: column; }
+  .step { min-block-size: 90dvh; display: flex; flex-direction: column; justify-content: center; gap: var(--space-4); padding-inline-start: var(--space-6); border-inline-start: 1px solid var(--line-subtle); position: relative; }
+  .step::before { content: ""; position: absolute; inset-inline-start: -7px; inset-block-start: calc(50% - 60px); inline-size: 12px; block-size: 12px; background: var(--surface-0); box-shadow: inset 0 0 0 1px var(--line); }
+  .step[aria-current="true"]::before { background: var(--accent); box-shadow: none; clip-path: polygon(30% 0, 100% 0, 100% 70%, 70% 100%, 0 100%, 0 30%); }
+  .step[aria-current="true"] { border-inline-start-color: var(--accent); border-inline-start-width: 2px; }
+  .step .pos { font-size: var(--text-sm); font-weight: 600; color: var(--ink-muted); }
+  .step h2 { font-size: var(--text-2xl); line-height: var(--lh-2xl); }
+  .step p { color: var(--ink-muted); max-inline-size: 40ch; }
+  .step:not([aria-current="true"]) h2 { color: var(--ink-muted); }
+
+  @media (max-width: 767px) {
+    .intro { grid-template-columns: 1fr; padding: var(--space-7) var(--space-4) var(--space-6); gap: var(--space-5); }
+    .showcase { grid-template-columns: 1fr; padding: 0; }
+    .stage-wrap { block-size: 56dvh; padding: 0; inset-block-start: 56px; z-index: 5; }
+    .stage { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--space-6)), calc(100% - var(--space-6)) 100%, 0 100%); }
+    .stage .label { inset-block-start: var(--space-4); inset-inline-start: var(--space-4); font-size: var(--text-lg); }
+    .stage .readout { inset-inline-start: var(--space-4); inset-block-end: var(--space-4); gap: var(--space-4); }
+    .stage .readout div:last-child { display: none; }
+    .stage .readout dd { font-size: var(--text-md); line-height: var(--lh-md); }
+    .steps { padding: 0 var(--space-4); }
+    .step { min-block-size: 60dvh; padding-inline-start: var(--space-5); }
+    .step h2 { font-size: var(--text-xl); line-height: var(--lh-xl); }
+  }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Bỏ qua tới nội dung</a>
+<div class="site">
+  <aside class="rail" aria-label="Điều hướng chính">
+    <a class="brand" href="home.html" aria-label="Chisa, trang chủ">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 22h12" stroke="var(--accent)" stroke-width="2"/><path d="M18 22c9 0 9-14 0-14s-9 14 0 14h12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 18h4l2 2v4h-4l-2-2Z" fill="var(--accent)"/></svg>
+    </a>
+    <nav><ul>
+      <li><a class="rail-link" href="home.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3Z"/><path d="M9 21v-6h6v6"/></svg><span class="tip">Trang chủ</span><span class="u-hidden">Trang chủ</span></a></li>
+      <li><a class="rail-link" href="about.html" aria-current="page"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg><span class="tip">Giới thiệu</span><span class="u-hidden">Giới thiệu</span></a></li>
+      <li><a class="rail-link" href="chat.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span class="tip">Trò chuyện</span><span class="u-hidden">Trò chuyện</span></a></li>
+      <li><a class="rail-link" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></svg><span class="tip">Bot Discord</span><span class="u-hidden">Bot Discord</span></a></li>
+      <li><a class="rail-link" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="tip">Tài khoản</span><span class="u-hidden">Tài khoản</span></a></li>
+    </ul></nav>
+    <div class="gauge" aria-label="Vị trí trong trang">
+      <ol>
+        <li><a href="#top" aria-label="Phần 1: Mở đầu"></a><span></span></li>
+        <li aria-current="true"><a href="#memory" aria-label="Phần 2: Trí nhớ"></a><span></span></li>
+        <li><a href="#" aria-label="Phần 3: Dẫn nguồn"></a><span></span></li>
+        <li><a href="#" aria-label="Phần 4: Cảm xúc"></a><span></span></li>
+        <li><a href="#" aria-label="Phần 5: Discord"></a><span></span></li>
+      </ol>
+      <span class="u-num">2/5</span>
+      <button class="theme-btn" type="button" aria-label="Đổi giao diện sáng hoặc tối" onclick="flip()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg></button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div class="mobilebar">
+      <a class="brand" href="home.html"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 22h12" stroke="var(--accent)" stroke-width="2"/><path d="M18 22c9 0 9-14 0-14s-9 14 0 14h12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 18h4l2 2v4h-4l-2-2Z" fill="var(--accent)"/></svg>Giới thiệu</a>
+      <button class="icon-btn" type="button" aria-label="Mở menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h12"/></svg></button>
+      <span class="progress" style="transform: scaleX(.4)" aria-hidden="true"></span>
+    </div>
+
+    <section class="intro" id="top" aria-labelledby="about-title">
+      <div>
+        <h1 id="about-title">Chisa làm được gì</h1>
+        <p>Bốn khả năng, mỗi khả năng một phần bên dưới. Cuộn để xem từng khả năng vận hành.</p>
+      </div>
+      <nav class="toc" aria-label="Các phần của trang">
+        <a href="#memory" aria-current="true"><span class="n u-num">02</span>Trí nhớ<span class="o-stitch" aria-hidden="true"></span></a>
+        <a href="#"><span class="n u-num">03</span>Dẫn nguồn</a>
+        <a href="#"><span class="n u-num">04</span>Cảm xúc</a>
+        <a href="#"><span class="n u-num">05</span>Discord</a>
+      </nav>
+    </section>
+
+    <section class="showcase" id="memory" aria-labelledby="mem-title">
+      <div class="stage-wrap">
+        <div class="stage">
+          <canvas id="spool" aria-hidden="true"></canvas>
+          <svg class="fallback" viewBox="0 0 400 400" aria-hidden="true"><g fill="none" stroke="var(--on-block)" stroke-width="1.5"><ellipse cx="200" cy="110" rx="90" ry="24"/><ellipse cx="200" cy="290" rx="90" ry="24"/><path d="M110 110v180M290 110v180"/></g><g fill="none" stroke="var(--block-thread)" stroke-width="2.5"><path d="M112 150c40 18 136 18 176 0M112 180c40 18 136 18 176 0M112 210c40 18 136 18 176 0M112 240c40 18 136 18 176 0"/></g></svg>
+          <h2 class="label" id="mem-title">Trí nhớ</h2>
+          <div class="meter" aria-hidden="true"><div class="fill"></div><div class="o-ruler--v"></div></div>
+          <dl class="kv readout">
+            <div><dt>Mặc định</dt><dd>Bật cho tài khoản</dd></div>
+            <div><dt>Thời hạn</dt><dd class="u-num">365 ngày</dd></div>
+            <div><dt>Phiên vãng lai</dt><dd>Không ghi nhớ</dd></div>
+          </dl>
+        </div>
+      </div>
+      <div class="steps">
+        <article class="step" data-step="0">
+          <span class="pos u-num">Bước 1/3</span>
+          <h2>Khâu vào trí nhớ</h2>
+          <p>Sau mỗi lượt, Chisa giữ lại điều đáng nhớ: tên bạn, điều bạn thích, chuyện bạn kể. Mỗi điều là một vòng chỉ quấn thêm vào cuộn.</p>
+        </article>
+        <article class="step" data-step="1" aria-current="true">
+          <span class="pos u-num">Bước 2/3</span>
+          <h2>Kéo ra khi cần</h2>
+          <p>Khi câu chuyện chạm tới điều cũ, Chisa kéo đúng sợi đó ra để nhắc lại. Bạn xem được từng mục Chisa đang nhớ trong Tài khoản.</p>
+        </article>
+        <article class="step" data-step="2">
+          <span class="pos u-num">Bước 3/3</span>
+          <h2>Cắt bằng /clear</h2>
+          <p>Gõ /clear là cắt toàn bộ ký ức và cuộc trò chuyện. Trí nhớ dài hạn có công tắc riêng, tắt là xoá luôn.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+function flip() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }
+// Procedural placeholder for 3D-2 (spool): points on a cylinder core plus a red helix whose wound length follows scroll.
+(function () {
+  const c = document.getElementById('spool');
+  const gl = c.getContext('webgl2', { antialias: false, alpha: true });
+  if (!gl || matchMedia('(prefers-reduced-motion: reduce)').matches) { document.documentElement.classList.add('no-webgl'); return; }
+  const vs = `#version 300 es
+  in vec3 p; in float k; uniform float wound; uniform float rot; uniform vec2 asp; uniform float size; out float vk; out float vis;
+  void main(){ float a = rot; mat3 r = mat3(cos(a),0.,-sin(a), 0.,1.,0., sin(a),0.,cos(a));
+    vec3 q = r * p; float tilt = .42; q = vec3(q.x, q.y*cos(tilt) - q.z*sin(tilt), q.y*sin(tilt) + q.z*cos(tilt));
+    float persp = 1.0 / (4.2 - q.z); gl_Position = vec4(q.x * persp * asp.x, q.y * persp * asp.y, 0., 1.);
+    vk = k; vis = (k > .5) ? step(p.y, mix(-0.9, 0.9, wound)) : 1.0; gl_PointSize = size * persp * (k > .5 ? 1.6 : 1.0); }`;
+  const fs = `#version 300 es
+  precision mediump float; in float vk; in float vis; uniform vec3 ink; uniform vec3 red; out vec4 o;
+  void main(){ if (vis < .5) discard; o = vk > .5 ? vec4(red, 1.) : vec4(ink, .55); }`;
+  const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
+  const pts = [], ks = []; let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 5000; i++) { const a = rnd() * 6.283, y = rnd() * 2 - 1, cap = i % 5 === 0; const r = cap ? .5 + Math.sqrt(rnd()) * .45 : .5;
+    pts.push(Math.cos(a) * r, cap ? (rnd() > .5 ? 1 : -1) * 1.02 : y * .98, Math.sin(a) * r); ks.push(0); }
+  for (let i = 0; i < 6000; i++) { const t = i / 6000, a = t * 6.283 * 22; pts.push(Math.cos(a) * .54, -.9 + t * 1.8, Math.sin(a) * .54); ks.push(1); }
+  const buf = (data, loc, n) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0); };
+  buf(pts, gl.getAttribLocation(pr, 'p'), 3); buf(ks, gl.getAttribLocation(pr, 'k'), 1);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  const hex = (h) => { h = h.trim().replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); };
+  let wound = .66, target = .66;
+  function draw() {
+    const dpr = Math.min(devicePixelRatio, 1.5), w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+    gl.viewport(0, 0, c.width, c.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    const cs = getComputedStyle(document.documentElement), m = Math.min(w, h);
+    gl.uniform3fv(gl.getUniformLocation(pr, 'ink'), hex(cs.getPropertyValue('--on-block')));
+    gl.uniform3fv(gl.getUniformLocation(pr, 'red'), hex(cs.getPropertyValue('--block-thread')));
+    gl.uniform2f(gl.getUniformLocation(pr, 'asp'), 2.7 * m / w, 2.7 * m / h);
+    gl.uniform1f(gl.getUniformLocation(pr, 'size'), 3.2 * dpr);
+    gl.uniform1f(gl.getUniformLocation(pr, 'rot'), .5 + wound * 1.2);
+    gl.uniform1f(gl.getUniformLocation(pr, 'wound'), wound);
+    gl.drawArrays(gl.POINTS, 0, ks.length);
+  }
+  // Renders only when the scroll target changes; no idle animation (A1).
+  function tick() { wound += (target - wound) * .18; draw(); if (Math.abs(target - wound) > .002) requestAnimationFrame(tick); }
+  const steps = [...document.querySelectorAll('.step')], fill = document.querySelector('.meter .fill');
+  // The step crossing the lower part of the viewport drives the scene (scroll-driven, no idle motion).
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; const i = +e.target.dataset.step;
+    steps.forEach((x, j) => x.setAttribute('aria-current', String(j === i))); target = [.33, .66, 0][i]; fill.style.blockSize = `${(i + 1) / 3 * 100}%`; requestAnimationFrame(tick); }),
+    { rootMargin: '-55% 0px -25% 0px' });
+  steps.forEach((s) => io.observe(s));
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  addEventListener('resize', draw); fill.style.blockSize = '66%'; draw();
+})();
+</script>
+</body>
+</html>

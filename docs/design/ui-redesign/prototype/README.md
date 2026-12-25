@@ -1,35 +1,46 @@
-# Prototype màn chat (giai đoạn 1)
+# Prototype vòng 2
 
-Tệp dùng một lần để kiểm hướng thị giác của [spec.md](../spec.md), không phải code sản phẩm. Mở `chat.html` trực tiếp
-trong trình duyệt. Nút "Đổi sáng/tối" ở góc phải dưới chỉ có trong prototype.
+HTML/CSS tĩnh để Sếp duyệt hướng thị giác. Không phải mã sản phẩm: không gọi API, dữ liệu là mẫu, chữ "(Nội dung mẫu.)"
+đánh dấu nội dung giả.
 
-Ảnh (1440 × 900, chụp bằng trình duyệt tích hợp): `screens/chat-light-1440.jpg`, `screens/chat-dark-1440.jpg`.
-Môi trường chụp không có mạng nên hai font OFL không tải được; ảnh hiện font hệ thống. Phải kiểm lại chữ hiển thị
-Chakra Petch khi font tự host ở WP-UI-1.
+| Tệp | Nội dung |
+|---|---|
+| `proto.css` | Token màu (spec 3.1), thang chữ, khoảng cách, hoa văn O1–O8 (spec 2.5), khung site (rail, gauge, mobile bar), nút |
+| `home.html` | Trang chủ: hero dàn dựng + khung chỉ (canvas 2D đại diện cho 3D-1), "Chisa làm được gì", Discord và dữ liệu |
+| `about.html` | Giới thiệu: mở đầu + mục lục, showcase "Trí nhớ" với cuộn chỉ WebGL2 procedural (3D-2) đổi theo 3 bước cuộn, fallback SVG |
+| `chat.html` | Trò chuyện trong khung site: danh sách, sợi chỉ, câu trả lời có nguồn, lượt đang chạy, panel cảm xúc khối màu |
+| `fonts/` | Be Vietnam Pro 400/600, Chakra Petch 600/700 (subset `latin`, `vietnamese`) từ `@fontsource` 6.0.0, kèm giấy phép OFL |
+| `screens/` | 13 ảnh: 1440×900 hai chế độ màu cho mỗi trang, 375×812 một chế độ cho mỗi trang |
 
-Nội dung: lời chào là `GREETING` nguyên chữ; câu tâm trạng là một câu của `getEmotionStatusSummary`, nguyên chữ, bỏ emoji
-đầu câu theo đề xuất Q4; câu trả lời của Chisa là nội dung mẫu, có ghi "(Nội dung mẫu)".
+Cách xem: chạy một máy chủ tĩnh trong thư mục này (ví dụ `python -m http.server 8765 --bind 127.0.0.1`) rồi mở
+`http://127.0.0.1:8765/home.html`. Thêm `?theme=dark` hoặc `?theme=light` để ép chế độ màu. Không mở bằng `file://`
+(font không nạp).
 
-## Phê bình (design-critique + ui-review)
+## Tự phê bình và đã sửa
 
-Ấn tượng đầu: mắt vào sợi chỉ đỏ và mũi khâu trước, rồi tới câu trả lời. Đúng thứ tự mong muốn. Giao diện đọc như một
-bảng đo yên tĩnh, không giống trang tham chiếu (không vàng, không chữ nền khổng lồ, không ngoặc trang trí).
-
-| Mức | Phát hiện | Xử lý |
+| Nguồn | Phát hiện | Đã sửa |
 |---|---|---|
-| Phải sửa (đã sửa) | Tin của người dùng hiện số "1." "2." do `<ol>` giữ kiểu danh sách mặc định: đúng kiểu đánh số trang trí F4 | Reset `ol` trong prototype; spec yêu cầu `ChatLog` không hiện số |
-| Phải sửa (ghi vào spec) | Prototype chỉ có bố cục desktop; ở 375 px sẽ cuộn ngang | Bố cục mobile ở spec 6.2, AC-CHAT 6; không làm trong prototype |
-| Nên sửa | Góc vát 8 px của câu trả lời khó thấy ở tỉ lệ thu nhỏ; nhìn gần như bo góc | WP-UI-1 thử 8 và 12 px trên màn thật, chọn mức thấy được mà không thô; nếu đổi thì cập nhật token `--chamfer-sm` |
-| Nên sửa | Nút "Tài khoản" viền đầy bề rộng ở chân danh sách nặng hơn nút "Cuộc trò chuyện mới" | Dùng hàng tài khoản dạng `ghost` (avatar + tên), giữ "Cuộc trò chuyện mới" là nút duy nhất có viền |
-| Nên sửa | Câu trả lời đang stream: chỉ có mũi khâu rỗng, đầu sợi chỉ kéo dài chưa thấy rõ vì sợi chỉ chạy suốt chiều cao | Sợi chỉ dừng ở mũi khâu cuối cùng đã xong; đoạn đang chạy vẽ riêng, dài theo nội dung |
-| Nên sửa | Dấu `·` trong dòng gợi ý và tóm tắt bước dễ thành chuỗi meta kiểu mẫu | Giữ ở "Đã tra 4 nguồn · 3,2 s" (chuỗi hiện có của `steps.js`); dòng gợi ý dùng khoảng cách thay vì `·` khi làm thật |
-| Đẹp hơn | Avatar trống | Chờ Q8 |
-| Đẹp hơn | Bản 2D cảnh cộng hưởng: 8 cung đọc được nhưng không có nhãn | Đúng chủ ý (thông tin nằm ở `EmotionMeter`), giữ `aria-hidden` |
+| Tự kiểm ảnh | Sợi chỉ hero cắt ngang hai nút | Đưa sợi chỉ vào luồng, nằm giữa nút và lời chào |
+| Tự kiểm ảnh | Nút "Đăng nhập" mất trên khối đen | Thêm biến thể `btn--on-block` |
+| Tự kiểm ảnh | Nút thắt không cùng độ cao với sợi chỉ | Tính độ cao từ vị trí thật của sợi chỉ, vẽ lại sau khi font nạp |
+| `ui-review` | Thẻ tính năng lẫn vào nền ở chế độ tối | Viền trong `--line-subtle` |
+| `ui-review` | Gauge section nhảy sai khi section cao hơn khung nhìn | Observer dùng dải giữa khung nhìn |
+| `ui-review` | Mobile: nút thắt đè `FactList` | Nút thắt dời lên 36 % chiều cao khối khi khối nằm trên chữ |
+| `ui-review` | Mobile chat: gợi ý "Enter để gửi" vô nghĩa trên cảm ứng; nút icon 36 px | Ẩn hai gợi ý phím; nút 44 px |
+| `ui-review` | Ô Discord trống nửa dưới, trông dở dang | Thêm danh sách ba điều sẽ có, mũi khâu rỗng |
+| `ui-review` | Vòng cung cảm xúc đè tiêu đề khối | Dời xuống dưới tiêu đề |
+| `design-critique` | Tiêu đề Giới thiệu gãy dòng xấu, đè đoạn dẫn | Giảm cỡ, `text-wrap: balance`, thêm khoảng dưới |
+| `design-critique` | Cuộn chỉ méo phối cảnh, vành trên quá dẹt | Lùi camera, tăng góc nghiêng |
+| `design-critique` | Mobile showcase: ba mục `FactList` xuống hai dòng | Mobile chỉ hiện hai mục |
+| `design-critique` | Bước showcase đổi sai khi nhiều bước cùng nằm trong khung nhìn | Dải kích hoạt 55–75 % chiều cao |
+| `frontend-design` | Chuỗi meta nối bằng `·` (mẫu chrome của thiết kế AI) | "Đã tra 4 nguồn trong 3,2 giây"; bỏ `·` ở nhãn nguồn |
+| `frontend-design` | Dải nhãn "Bật mặc định / Giữ 365 ngày" trên tiêu đề thẻ đọc như eyebrow và lặp số hero | Bỏ |
+| `accessibility-review` | Canvas hero thiếu `aria-hidden` | Thêm |
+| `accessibility-review` | Chữ phụ xám hồng trên khối đỏ chỉ 2,69:1 | `--on-block-muted` ở chế độ tối dùng trắng ngà (5,57:1) |
+| `ux-copy` | "Có 7 ngày để đổi ý" không nói đổi ý bằng cách nào | "Sau khi bấm xoá, bạn có 7 ngày để huỷ." |
 
-Điều đã ổn:
+## Giới hạn đã biết
 
-- Tương phản: chữ phụ, nhãn bậc nguồn cảnh báo, số % đều trên 4,5:1 ở cả hai chủ đề (bảng ở spec 3.1); focus ring thấy rõ
-  trên ô nhập ở chủ đề tối.
-- Biểu đồ cảm xúc một sắc, vạch đỏ ở giá trị cũ cho thấy chiều thay đổi mà không cần màu cầu vồng.
-- Nguồn dạng hàng dày, bậc "không phải tư liệu gốc" có icon + chữ, không chỉ màu.
-- Mọi nút chỉ có icon có `aria-label`; log có `role="log"`; có link bỏ qua.
+- Khung chỉ ở hero là canvas 2D tĩnh, đại diện cho cảnh OGL thật (3D-1). Chỉ cuộn chỉ ở Giới thiệu là WebGL2 thật.
+- Avatar là ô tròn trống, chờ Sếp chọn ảnh (spec Q16).
+- Prototype không có trang Tài khoản, Discord, Admin; bố cục của chúng nằm ở spec 6.5, 6.10, 6.11.
