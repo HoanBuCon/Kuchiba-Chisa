@@ -264,6 +264,17 @@ async def test_account_token_cannot_be_downgraded_to_anonymous_session(env) -> N
 
 
 @pytest.mark.asyncio
+async def test_anonymous_session_rejects_a_bad_bearer_credential(env) -> None:
+    for authorization in ("", "Basic abc", "Bearer forged.token.value"):
+        response = await env["client"].post(
+            "/api/v1/auth/anonymous-session", headers={"Authorization": authorization}
+        )
+        assert response.status_code == 401, authorization
+        assert response.headers["www-authenticate"] == "Bearer"
+        assert response.json() == {"detail": "Authentication required"}
+
+
+@pytest.mark.asyncio
 async def test_me_reports_server_derived_identity(env) -> None:
     client = env["client"]
     body = (await signup(env)).json()
