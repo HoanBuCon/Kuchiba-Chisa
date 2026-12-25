@@ -680,7 +680,13 @@ async def _complete_oauth(
             session, identity, link_to_account_id=transaction.link_account_id
         )
     except tuple(_SIGN_IN_FAILURES) as sign_in_error:
-        return fail(_SIGN_IN_FAILURES[type(sign_in_error)])
+        return fail(
+            next(
+                reason
+                for failure, reason in _SIGN_IN_FAILURES.items()
+                if isinstance(sign_in_error, failure)
+            )
+        )
     await session.commit()
     log.info(
         "OAuth sign-in completed",
