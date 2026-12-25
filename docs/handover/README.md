@@ -29,6 +29,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 |---|---|---|
 | 2026-12-25 | Đánh giá | [Cổng golden, trí nhớ, E9 fail closed và mã thoát (QUAL-008, KNW-009, GRD-006)](2026-12-25_eval_cong-fail-closed.md) |
 | 2026-12-25 | Refactor | [Tổng kết refactor: release v2.0.0 và 3 đợt theo khảo sát (STD-PY-011, STD-PY-013)](2026-12-25_refactor_tong-ket-refactor.md) |
+| 2026-12-25 | Refactor | [Khảo sát lần 2: evals, ingestion, Alembic, auth, PII; việc còn lại và đề xuất (SEC-DATA-002, ING-008)](2026-12-25_refactor_khao-sat-lan-2.md) |
 | 2026-12-11 | Đánh giá | [Harness đo cổng R4 Agentic: QUAL-007, COST-002, AGT-008 (bộ agentic-v1, `python -m evals agentic`)](2026-12-11_eval-agentic-harness.md) |
 | 2026-12-11 | Đánh giá | [Bộ đo QUAL-008 (trí nhớ nhiều phiên) và E9 (entity linking có/không Hán-Việt) (QUAL-008, KNW-009)](2026-12-11_eval-memory-e9.md) |
 | 2026-12-11 | Đánh giá | [Bộ B: checkpoint "đã hồi phục" thay cho danh sách họ, một định nghĩa với chỉ số hồi phục (EMO-002, ADR-0010)](2026-12-11_emotion-eval-recovered.md) |

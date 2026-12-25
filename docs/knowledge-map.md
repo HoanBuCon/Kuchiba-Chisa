@@ -234,6 +234,8 @@ Chạy eval cần stack dev với `CHAT_V2_ENABLED=true KNOWLEDGE_CORPUS_VERSION
 
 Cập nhật 07/12/2026.
 
+- **Khảo sát lần 2 (25/12/2026, đã merge #193–#218):** việc còn lại và đề xuất (xoá tài khoản web, xuất dữ liệu, các lỗ hổng PII còn lại, đo có phí, nợ code) ghi ở [`handover/2026-12-25_refactor_khao-sat-lan-2.md`](handover/2026-12-25_refactor_khao-sat-lan-2.md) mục 7.
+
 - **Cổng R2 (nợ kỹ thuật, chủ dự án hoãn 01/12/2026):** chưa có lượt đo hợp lệ. Hai lượt 15/11 và 17/11 chạy khi key Jina hết số dư (403 `AUTHZ_INSUFFICIENT_BALANCE`), nên rerank rơi về thứ tự gộp. Đo dev, holdout và judge đúng một lần khi key Jina còn số dư; `python -m evals run` giờ dừng sớm nếu reranker hết tiền (#116). Holdout 0,97 (15/11) vẫn dùng được; `lore-226` là lỗi truy hồi đã biết.
 - **R3 còn thiếu:** thông báo cấp/thu hồi vai trò (ROLE-005, cần email), mã QR cho TOTP, allowlist Caddy cho Admin (cần VPS). MFA, phiên Admin, audit, Admin Console, đăng nhập và `/link` Discord đã xong (#112–#122). Ký ức cá nhân trên Discord tách theo (Discord ID, guild) (#125).
 - **Nợ kỹ thuật vì chưa có VPS và tên miền** (chủ dự án chưa thuê, 17/11/2026):
