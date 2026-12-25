@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from app.domain.interfaces.llm_provider import LLMCallBudget, LLMResponse, StructuredPrompt
 from app.shared.utils.token_estimator import TokenEstimator
@@ -22,7 +23,10 @@ from evals.cost import (
 )
 from evals.dataset import GoldenCase
 from evals.gates import AGENTIC_TURN_COST_CEILING_USD
-from evals.gateway import Generator
+
+if TYPE_CHECKING:
+    # evals.gateway needs app settings, which `python -m evals validate` must not require.
+    from evals.gateway import Generator
 
 DEFAULT_MAX_USD = 0.50
 EXIT_OVER_CAP = 3
