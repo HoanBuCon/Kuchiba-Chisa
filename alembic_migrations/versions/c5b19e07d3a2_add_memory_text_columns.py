@@ -2,6 +2,7 @@
 
 Additive and nullable: rows written before this revision have no text and are not rebuilt.
 
+Reversibility: conditional - discards memory text, so those rows can no longer be re-indexed.
 Revision ID: c5b19e07d3a2
 Revises: a7d2e5c91b48
 Create Date: 2026-12-03

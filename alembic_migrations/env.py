@@ -1,14 +1,12 @@
-import sys
-import os
-sys.path.append(os.getcwd())
-
 import asyncio
 from logging.config import fileConfig
-from sqlalchemy import pool
-from sqlalchemy.ext.asyncio import create_async_engine
+
 from alembic import context
+from sqlalchemy import Connection, pool
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config.settings import settings
+from app.infrastructure.database.models import Base
 
 # Alembic Config object
 config = context.config
@@ -19,8 +17,7 @@ config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Metadata for autogenerate support — import ALL models here in Phase 3
-from app.infrastructure.database.models import Base
+# Autogenerate compares against this metadata, so the models package must register every table.
 target_metadata = Base.metadata
 
 
@@ -37,7 +34,7 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
-def do_run_migrations(connection):  # type: ignore
+def do_run_migrations(connection: Connection) -> None:
     context.configure(
         connection=connection,
         target_metadata=target_metadata,

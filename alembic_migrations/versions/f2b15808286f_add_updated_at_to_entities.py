@@ -1,5 +1,6 @@
 """Add updated_at to entities
 
+Reversibility: conditional - discards entity update timestamps.
 Revision ID: f2b15808286f
 Revises: 0f3dabac11ac
 Create Date: 2026-07-16 05:39:21.789921

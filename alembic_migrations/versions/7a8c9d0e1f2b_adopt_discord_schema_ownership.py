@@ -1,5 +1,6 @@
 """Adopt the Discord adapter schema under Alembic ownership.
 
+Reversibility: restore-only - downgrade raises on purpose to protect the adopted Discord tables.
 Revision ID: 7a8c9d0e1f2b
 Revises: e5f3a7c9d102
 Create Date: 2026-09-08

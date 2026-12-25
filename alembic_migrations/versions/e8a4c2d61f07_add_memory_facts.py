@@ -2,6 +2,7 @@
 
 Additive only. At most one fact per claim is current; history rows stay until user erasure.
 
+Reversibility: conditional - discards all memory facts.
 Revision ID: e8a4c2d61f07
 Revises: c5b19e07d3a2
 Create Date: 2026-12-03

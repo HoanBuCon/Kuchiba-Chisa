@@ -2,6 +2,7 @@
 
 Additive only; rows start empty and are filled by the next sync.
 
+Reversibility: reversible - the next sync refills the redirects.
 Revision ID: c4e8a1d7f352
 Revises: 9b3f6d2a8c41
 Create Date: 2026-11-02

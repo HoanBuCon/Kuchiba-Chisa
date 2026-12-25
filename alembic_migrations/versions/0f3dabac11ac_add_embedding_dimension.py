@@ -1,5 +1,6 @@
 """add embedding_dimension
 
+Reversibility: conditional - discards the recorded embedding dimensions.
 Revision ID: 0f3dabac11ac
 Revises: 3b24b1dd93b3
 Create Date: 2026-07-16 05:26:27.304737

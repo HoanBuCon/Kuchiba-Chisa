@@ -2,6 +2,7 @@
 
 Additive only. Legacy conversations and messages stay until the old chat path is removed in R6.
 
+Reversibility: conditional - discards all v2 threads and turns.
 Revision ID: e5c1f7a93d20
 Revises: d7a2c5e8b914
 Create Date: 2026-11-04

@@ -1,5 +1,6 @@
 """Add additive corpus-version provenance to staged lore parents.
 
+Reversibility: conditional - discards the corpus version recorded on lore parents.
 Revision ID: f03b7a1c9e12
 Revises: d1e4a9f7c204
 Create Date: 2026-09-05

@@ -1,5 +1,6 @@
 """Add section metadata required by the lore parent ORM model.
 
+Reversibility: conditional - discards section metadata until the lore is ingested again.
 Revision ID: a17c8d4e91f2
 Revises: e81f21a479bc
 Create Date: 2026-09-01

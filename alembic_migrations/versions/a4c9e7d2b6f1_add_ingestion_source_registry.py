@@ -1,5 +1,6 @@
 """Add governed ingestion-source registry and parent source provenance.
 
+Reversibility: conditional - discards the source registry, its audit log and parent access scopes.
 Revision ID: a4c9e7d2b6f1
 Revises: f03b7a1c9e12
 Create Date: 2026-09-05

@@ -4,6 +4,7 @@ Additive only: no existing users, conversations or memories are modified, and no
 default/demo account is created. Accounts are created exclusively through the
 registration and sign-in APIs.
 
+Reversibility: conditional - discards all accounts, identities and sessions.
 Revision ID: 1a7c3e5f9b20
 Revises: 9c0e1f2a3b4d
 Create Date: 2026-10-05

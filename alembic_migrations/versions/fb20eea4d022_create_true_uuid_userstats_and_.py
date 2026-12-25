@@ -1,5 +1,6 @@
 """Create true UUID UserStats and EmotionState
 
+Reversibility: conditional - discards all user stats and emotion state.
 Revision ID: fb20eea4d022
 Revises: f4eea57ac3c7
 Create Date: 2026-03-05 03:17:17.426528
