@@ -52,6 +52,10 @@ def test_no_appraisal_service_when_appraisal_is_off() -> None:
     assert dependencies._turn_appraisal(cast(Any, None), None, ResonaFlags()) is None
 
 
-def test_rerank_thresholds_keep_their_calibrated_values(monkeypatch) -> None:
-    _use_defaults(monkeypatch, "RERANKER_MIN_SCORE_JINA", "RERANKER_MIN_SCORE_LOCAL")
-    assert dependencies._rerank_min_scores() == {"jina": 0.20, "local": -0.5}
+def test_rerank_thresholds_keep_their_calibrated_values() -> None:
+    assert _default("RERANKER_MIN_SCORE_JINA") == 0.20
+    assert _default("RERANKER_MIN_SCORE_LOCAL") == -0.5
+    assert dependencies.RERANK_MIN_SCORES == {
+        "jina": settings.RERANKER_MIN_SCORE_JINA,
+        "local": settings.RERANKER_MIN_SCORE_LOCAL,
+    }

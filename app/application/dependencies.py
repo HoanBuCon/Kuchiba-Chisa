@@ -80,10 +80,7 @@ def _build_composer(llm: Any, appraisal_enabled: bool) -> Any:
         pair = GroundedContextBuilder(), CompanionContextBuilder()
     grounded, companion = pair
     return GroundedComposer(
-        llm,
-        grounded,
-        companion_builder=companion,
-        citations_v2=settings.CHAT_CITATIONS_V2,
+        llm, grounded, companion_builder=companion, citations_v2=settings.CHAT_CITATIONS_V2
     )
 
 
@@ -833,14 +830,10 @@ log = logging.getLogger(__name__)
 
 _chat_turn_runtime: ChatTurnRuntime | None = None
 _chat_turn_runtime_lock = asyncio.Lock()
-
-
-def _rerank_min_scores() -> dict[str, float]:
-    """Abstain thresholds by reranker; providers without a calibrated one are not filtered."""
-    return {
-        "jina": settings.RERANKER_MIN_SCORE_JINA,
-        "local": settings.RERANKER_MIN_SCORE_LOCAL,
-    }
+RERANK_MIN_SCORES = {
+    "jina": settings.RERANKER_MIN_SCORE_JINA,
+    "local": settings.RERANKER_MIN_SCORE_LOCAL,
+}
 
 
 def _register_web_search(agent_tools: ToolRegistry) -> None:
@@ -973,7 +966,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         LlmQueryTranslator(container.llm, redis_service),
         linker,
         [reranker] if reranker is not None else [],
-        LoreSearchSettings(min_scores=_rerank_min_scores()),
+        LoreSearchSettings(min_scores=RERANK_MIN_SCORES),
     )
     advanced_web = _advanced_web_context()
     flow = AdvancedRetrieval(
