@@ -70,6 +70,19 @@ def _commit(monkeypatch, stored: EmotionState, **flags):
     return turn_commit_module.PostgresTurnCommit(sessions, flags=ResonaFlags(**flags)), repository
 
 
+def _record() -> TurnRecord:
+    return TurnRecord(
+        thread_id=uuid4(),
+        turn_id=uuid4(),
+        question="hôm nay trời đẹp",
+        answer="Dạ.",
+        mode_requested=ChatMode.ADVANCED,
+        mode_effective=ChatMode.ADVANCED,
+        lane="companion",
+        status="companion",
+    )
+
+
 def _stored(**values) -> EmotionState:
     defaults = {"trust": 0.6, "attachment": 0.3, "trust_peak": 0.6, "attachment_peak": 0.3}
     return EmotionState(user_id=USER, updated_at=int(time.time() * 1000), **(defaults | values))
@@ -77,8 +90,8 @@ def _stored(**values) -> EmotionState:
 
 @pytest.mark.asyncio
 async def test_flags_off_persist_the_legacy_mutation(monkeypatch) -> None:
-    loader, repository = _loader(monkeypatch, _stored())
-    await loader.apply_sentiment("owner", SENTIMENT)
+    commit, repository = _commit(monkeypatch, _stored())
+    await commit.commit(_record(), "owner", SENTIMENT)
     mutation = repository.apply_mutation.await_args.args[1]
     assert mutation.trust_peak is None
     assert mutation.last_directive is None
@@ -87,8 +100,8 @@ async def test_flags_off_persist_the_legacy_mutation(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_relationship_flag_persists_the_bond_columns(monkeypatch) -> None:
-    loader, repository = _loader(monkeypatch, _stored(), relationship_on=True)
-    await loader.apply_sentiment("owner", SENTIMENT)
+    commit, repository = _commit(monkeypatch, _stored(), relationship_on=True)
+    await commit.commit(_record(), "owner", SENTIMENT)
     mutation = repository.apply_mutation.await_args.args[1]
     assert mutation.trust_peak is not None and mutation.trust_peak > 0.6
     assert mutation.bond_bucket_trust > 0.0
@@ -97,8 +110,8 @@ async def test_relationship_flag_persists_the_bond_columns(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_mood_flag_persists_valence_and_directive(monkeypatch) -> None:
-    loader, repository = _loader(monkeypatch, _stored(), mood_on=True)
-    await loader.apply_sentiment("owner", SENTIMENT)
+    commit, repository = _commit(monkeypatch, _stored(), mood_on=True)
+    await commit.commit(_record(), "owner", SENTIMENT)
     mutation = repository.apply_mutation.await_args.args[1]
     assert mutation.mood_valence > 0.0
     assert mutation.last_directive is not None
@@ -123,21 +136,6 @@ async def test_mood_flag_holds_the_last_directive_on_read(monkeypatch) -> None:
     assert plain is cooled
 
 
-@pytest.mark.asyncio
-async def test_the_no_commit_path_passes_the_message_so_crisis_wording_is_seen(
-    monkeypatch,
-) -> None:
-    rude = {"user_act": "rude", "strength": "high"}
-    loader, repository = _loader(monkeypatch, _stored(), appraisal_enabled=True)
-
-    await loader.apply_sentiment("owner", rude, message="hôm nay trời đẹp")
-    plain = repository.apply_mutation.await_args.args[1]
-    await loader.apply_sentiment("owner", rude, message="mình chán sống quá")
-    crisis = repository.apply_mutation.await_args.args[1]
-
-    assert crisis.irritation != plain.irritation
-
-
 FROZEN_NOW = 1_800_000_000.0
 
 
@@ -155,18 +153,7 @@ async def test_a_turn_stores_the_same_emotion_row_and_moves_it_once(monkeypatch)
     commit, repository = _commit(
         monkeypatch, stored, relationship_on=True, mood_on=True, appraisal_enabled=True
     )
-    record = TurnRecord(
-        thread_id=uuid4(),
-        turn_id=uuid4(),
-        question="hôm nay trời đẹp",
-        answer="Dạ.",
-        mode_requested=ChatMode.ADVANCED,
-        mode_effective=ChatMode.ADVANCED,
-        lane="companion",
-        status="companion",
-    )
-
-    assert await commit.commit(record, "owner", {"user_act": "rude", "strength": "high"})
+    assert await commit.commit(_record(), "owner", {"user_act": "rude", "strength": "high"})
 
     repository.apply_mutation.assert_awaited_once()
     mutation = repository.apply_mutation.await_args.args[1]

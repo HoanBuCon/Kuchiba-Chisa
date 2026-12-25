@@ -837,9 +837,6 @@ class OverlapPersonal:
         self.finished.set()
         return PersonalContext(EmotionState(user_id=uuid4()), ("a memory",))
 
-    async def apply_sentiment(self, owner, sentiment, message=None) -> None:
-        return None
-
     async def current_emotion(self, owner):
         return None
 
