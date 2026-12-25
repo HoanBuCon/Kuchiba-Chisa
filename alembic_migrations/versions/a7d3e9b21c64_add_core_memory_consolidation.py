@@ -2,6 +2,7 @@
 
 Additive only.
 
+Reversibility: conditional - discards the consolidation state.
 Revision ID: a7d3e9b21c64
 Revises: a7d3e9b2c418
 Create Date: 2026-11-15

@@ -2,6 +2,7 @@
 
 Additive only.
 
+Reversibility: conditional - discards the stored thread summaries.
 Revision ID: a7d3e9b2c418
 Revises: f2a9c4e7b105
 Create Date: 2026-11-15

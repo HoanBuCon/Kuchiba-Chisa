@@ -1,5 +1,6 @@
 """Persist trusted corpus release quality receipts.
 
+Reversibility: conditional - discards the quality reports.
 Revision ID: c7e1a9d5b804
 Revises: b6d2f9c4e713
 Create Date: 2026-09-05

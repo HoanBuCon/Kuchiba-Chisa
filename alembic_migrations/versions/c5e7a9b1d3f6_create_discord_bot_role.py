@@ -4,6 +4,7 @@ The bot only touches four adapter tables, so it gets table-level grants on exact
 else. The role is NOLOGIN here: migrations read no secrets, and `python -m app.ops.ensure_db_roles`
 sets the login password from the Docker secret on every `migrate` run.
 
+Reversibility: reversible - no data is touched; `migrate` restores the grants and the login.
 Revision ID: c5e7a9b1d3f6
 Revises: b4d6f8a0c2e5
 Create Date: 2026-12-11

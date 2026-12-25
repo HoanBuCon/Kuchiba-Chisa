@@ -1,5 +1,6 @@
 """Add postgres ingestion models V3
 
+Reversibility: restore-only - downgrade recreates tables that upgrade never dropped, so it fails.
 Revision ID: 3b24b1dd93b3
 Revises: b7995c35a83d
 Create Date: 2026-07-16 05:12:26.393000

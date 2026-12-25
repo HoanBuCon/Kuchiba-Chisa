@@ -3,6 +3,7 @@
 Additive only. A trigger rejects UPDATE, DELETE and TRUNCATE because the application role
 owns the table and a REVOKE would not bind it.
 
+Reversibility: conditional - destroys the append-only admin audit log.
 Revision ID: d5e2b8f4a173
 Revises: c4d7a1e92b58
 Create Date: 2026-11-17

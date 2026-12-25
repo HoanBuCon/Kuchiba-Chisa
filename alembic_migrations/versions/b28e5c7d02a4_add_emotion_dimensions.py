@@ -1,5 +1,6 @@
 """Add persisted dimensions used by the emotion state ORM model.
 
+Reversibility: conditional - discards the stored shyness, curiosity and comfort values.
 Revision ID: b28e5c7d02a4
 Revises: a17c8d4e91f2
 Create Date: 2026-09-01

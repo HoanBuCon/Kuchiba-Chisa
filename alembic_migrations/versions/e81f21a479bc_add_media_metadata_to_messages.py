@@ -1,5 +1,6 @@
 """add media_metadata to messages
 
+Reversibility: conditional - discards message media metadata.
 Revision ID: e81f21a479bc
 Revises: 0f3dabac11ac
 Create Date: 2026-08-31 00:43:00.000000

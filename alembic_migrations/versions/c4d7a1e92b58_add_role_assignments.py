@@ -2,6 +2,7 @@
 
 Additive only: existing accounts start at authz_ver 1 and have no assignments.
 
+Reversibility: conditional - discards all role assignments and authorization versions.
 Revision ID: c4d7a1e92b58
 Revises: b3e8c1f5a926
 Create Date: 2026-11-17

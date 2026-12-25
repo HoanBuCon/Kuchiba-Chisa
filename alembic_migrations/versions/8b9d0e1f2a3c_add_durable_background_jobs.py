@@ -1,5 +1,6 @@
 """Add the PostgreSQL transactional outbox and durable job state.
 
+Reversibility: conditional - discards queued and finished background jobs.
 Revision ID: 8b9d0e1f2a3c
 Revises: 7a8c9d0e1f2b
 Create Date: 2026-09-08

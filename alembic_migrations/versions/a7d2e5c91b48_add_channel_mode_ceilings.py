@@ -2,6 +2,7 @@
 
 Additive only; a channel without a row has no ceiling.
 
+Reversibility: conditional - discards the configured channel mode ceilings.
 Revision ID: a7d2e5c91b48
 Revises: f4c8a1d7b350
 Create Date: 2026-12-03
