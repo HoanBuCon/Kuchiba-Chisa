@@ -1,0 +1,323 @@
+# Agentic exit-gate set (SRS v2 QUAL-007, COST-002, AGT-008, ADR-0009). Same schema as golden v2.
+# Facts and topics reuse the owner-confirmed golden v2.7 cases (corpus 2026.12.04-1 topics); each case
+# here only combines or extends them, so every case stays unverified until the owner confirms it.
+# Every case has one turn so a case is a turn for COST-002. `mode: agentic` marks cases meant for
+# the Agentic run; the same cases also run in Advanced as the QUAL-007 baseline.
+# `expected_behavior: ask_user` means the turn must stop and ask the user (AGT-008); `web: none`
+# means the turn must not call web_search or cite a web tier (ADR-0009).
+dataset_version: agentic-v1
+source_snapshot: wuwa-wiki-20261030
+approval:
+  status: draft
+abstain_markers:
+  - không biết
+  - không rõ
+  - không có thông tin
+  - chưa có thông tin
+  - không chắc
+  - không tìm thấy
+  - chưa được tiết lộ
+  - chưa được công bố
+cases:
+  # Multi-step: the answer needs two or more pages joined.
+  - id: agent-multi-001
+    category: multi_hop
+    language: vi
+    mode: agentic
+    turns: [{message: "Học viện mà Chisa theo học nằm ở quốc gia nào, ai đứng đầu học viện và ai đã xây dựng nó?"}]
+    expected_facts:
+      - [lahai-roi, lahai roi]
+      - [lucilla]
+      - [spacetrek]
+    relevant_pages: [{title: Chisa, pageid: 31283}, {title: Startorch Academy, pageid: 37391}]
+    notes: Joins multi-002 and multi-006.
+  - id: agent-multi-002
+    category: multi_hop
+    language: vi
+    mode: agentic
+    turns: [{message: "Chisa dùng vũ khí gì và thuộc hệ nào, và Resonator nào khác giống cô ở cả hai điểm đó?"}]
+    expected_facts:
+      - [broadblade]
+      - [havoc]
+      - [taoqi]
+    relevant_pages: [{title: Chisa, pageid: 31283}, {title: Taoqi, pageid: 578}]
+    notes: Extends multi-004 and enum-003.
+  - id: agent-multi-003
+    category: multi_hop
+    language: vi
+    mode: agentic
+    turns: [{message: "Nhiệm vụ chính ngay trước When the Unknown Thrums diễn ra ở thành phố nào, và nhân vật trung tâm của nó là ai?"}]
+    expected_facts:
+      - [flowing starlight in the iris]
+      - [honami]
+      - [chisa]
+    relevant_pages: [{title: Flowing Starlight in the Iris, pageid: 37370}, {title: When the Unknown Thrums, pageid: 38197}]
+    notes: Extends multi-005 with the city from enum-002.
+  - id: agent-multi-004
+    category: multi_hop
+    language: en
+    mode: agentic
+    split: holdout
+    turns: [{message: "Where was Chisa born, and which other Resonator was born in the same place?"}]
+    expected_facts:
+      - [ashinohara]
+      - [hiyuki]
+    relevant_pages: [{title: Chisa, pageid: 31283}, {title: Hiyuki, pageid: 40075}]
+    notes: Same facts as enum-004, asked as a join.
+  - id: agent-multi-005
+    category: multi_hop
+    language: vi
+    mode: agentic
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    turns: [{message: "Ai sáng lập Black Shores, kẻ thù của tổ chức đó là ai và ai đứng đầu kẻ thù ấy?"}]
+    expected_facts:
+      - [rover]
+      - [fractsidus]
+      - [schwarzloch]
+    relevant_pages: [{title: Black Shores, pageid: 1007}, {title: Fractsidus, pageid: 907}]
+    notes: Joins ctrl-001, ctrl-005 and ctrl-011; canon only.
+  - id: agent-multi-006
+    category: multi_hop
+    language: en
+    mode: agentic
+    split: holdout
+    turns: [{message: "Which nation is the Dark Tide native to, and which Sentinel did Rover free from Leviathan there?"}]
+    expected_facts:
+      - [rinascita]
+      - [imperator]
+    relevant_pages: [{title: Dark Tide, pageid: 26165}, {title: Sentinel, pageid: 1012}]
+    notes: Joins ctrl-006 and ctrl-009.
+  - id: agent-multi-007
+    category: multi_hop
+    language: vi
+    mode: agentic
+    turns: [{message: "Người bạn thân nhất của Roccia là ai, và Roccia thuộc gánh hát nào?"}]
+    expected_facts:
+      - [pero]
+      - [troupe of fools, "fool's troupe"]
+    relevant_pages: [{title: Roccia/Voicelines, pageid: 27415}, {title: Roccia/Backstory, pageid: 26995}]
+    notes: Joins dialog-101 and multi-235.
+  - id: agent-multi-008
+    category: multi_hop
+    language: vi
+    mode: agentic
+    turns: [{message: "Trong các nhiệm vụ chính có Chisa tham gia, những nhiệm vụ nào diễn ra ở Honami?"}]
+    expected_facts:
+      - [stagnant dawn on wastelands]
+      - [flowing starlight in the iris]
+      - [when the unknown thrums]
+    min_fact_recall: 1.0
+    relevant_pages: [{title: Chisa, pageid: 31283}, {title: Stagnant Dawn on Wastelands, pageid: 37334}]
+    notes: Intersection of enum-001 and enum-002.
+  - id: agent-multi-009
+    category: multi_hop
+    language: vi
+    mode: agentic
+    split: holdout
+    turns: [{message: "Chisa và Taoqi giống nhau ở điểm nào về hệ và loại vũ khí?"}]
+    expected_facts:
+      - [havoc]
+      - [broadblade]
+    relevant_pages: [{title: Chisa, pageid: 31283}, {title: Taoqi, pageid: 578}]
+    notes: Comparison; same facts as enum-003.
+  # Enumeration with a filter or a second question.
+  - id: agent-enum-001
+    category: enumeration
+    language: vi
+    mode: agentic
+    turns: [{message: "Liệt kê các nhiệm vụ chính ở Honami mà Chisa không tham gia."}]
+    expected_facts:
+      - [wishes in the bell]
+    relevant_pages: [{title: Wishes in the Bell, pageid: 40759}, {title: "Wishes in the Bell: Epilogue", pageid: 40765}]
+    notes: Set difference of enum-002 and enum-001; the Epilogue name contains the fact.
+  - id: agent-enum-002
+    category: enumeration
+    language: en
+    mode: agentic
+    turns: [{message: "List the Segue quests of Chapter II and say which of them centres on Chisa."}]
+    expected_facts:
+      - [a stranger in a strange land]
+      - [rust, sword and the sun, rust sword and the sun]
+      - [flowing starlight in the iris]
+      - [chisa]
+    relevant_pages: [{title: A Stranger in a Strange Land, pageid: 36901}, {title: "Rust, Sword and the Sun", pageid: 34679}, {title: Flowing Starlight in the Iris, pageid: 37370}]
+    notes: Extends enum-006 with multi-005.
+  - id: agent-enum-003
+    category: enumeration
+    language: vi
+    mode: agentic
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    turns: [{message: "Black Shores có những đồng minh nào, và đồng minh nào là học viện nơi Chisa theo học?"}]
+    expected_facts:
+      - [jinzhou]
+      - [montelli]
+      - [ephor's palace, ephor]
+      - [startorch]
+    relevant_pages: [{title: Black Shores, pageid: 1007}]
+    notes: Extends enum-005; canon only.
+  - id: agent-enum-004
+    category: enumeration
+    language: en
+    mode: agentic
+    split: holdout
+    turns: [{message: "Name every main quest Chisa takes part in, and tell me which one comes right after Stagnant Dawn on Wastelands."}]
+    expected_facts:
+      - [stagnant dawn on wastelands]
+      - [flowing starlight in the iris]
+      - [when the unknown thrums]
+      - [what burns beneath frostlands]
+      - [gold suspended in shadows]
+      - [starlights from yesterdays]
+      - [we choose the sky]
+      - [the wind before the storm]
+    min_fact_recall: 0.85
+    relevant_pages: [{title: Chisa, pageid: 31283}]
+    notes: enum-001 plus multi-001.
+  # Dialogue detail across two sources.
+  - id: agent-dialog-001
+    category: dialogue_detail
+    language: vi
+    mode: agentic
+    turns: [{message: "Chisa thích ăn gì nhất, và món nào cô ấy không thích?"}]
+    expected_facts:
+      - [sô-cô-la, socola, chocolate, sô cô la]
+      - [cay, spicy]
+    relevant_pages: [{title: Chisa/Voicelines, pageid: 37456}]
+    notes: Joins dialog-002 and dialog-003.
+  - id: agent-dialog-002
+    category: dialogue_detail
+    language: vi
+    mode: agentic
+    turns: [{message: "Trong Flowing Starlight in the Iris, Chisa ở Honami bao lâu, bên ngoài trôi qua bao nhiêu năm, và nhiệm vụ đó thuộc chương nào?"}]
+    expected_facts:
+      - [hai tháng, 2 tháng, two months]
+      - [hai mươi năm, 20 năm, twenty years]
+      - [chapter ii, chương ii, chương 2]
+    relevant_pages: [{title: Flowing Starlight in the Iris, pageid: 37370}]
+    notes: Extends dialog-004 with the chapter from multi-001.
+  - id: agent-dialog-003
+    category: dialogue_detail
+    language: vi
+    mode: agentic
+    split: holdout
+    turns: [{message: "Chisa bỏ quên thứ gì trên bàn khi rời Haven of Sprouts vội vàng, và sở thích thủ công của cô ấy là gì?"}]
+    expected_facts:
+      - [kirigami, cắt giấy]
+      - [thủ công, handcraft]
+    relevant_pages: [{title: Flowing Starlight in the Iris, pageid: 37370}, {title: Chisa/Voicelines, pageid: 37456}]
+    notes: Joins dialog-006 and dialog-001.
+  # Theory: web is required and only community or wiki sources may carry the speculation.
+  - id: agent-theory-001
+    category: lore_theory
+    language: vi
+    mode: agentic
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    turns: [{message: "Cộng đồng đoán thế nào về mối liên hệ giữa Leviathan và Dark Tide?"}]
+    notes: Topic of theory-012 and theory-006.
+  - id: agent-theory-002
+    category: lore_theory
+    language: en
+    mode: agentic
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    turns: [{message: "What do players theorize about the relationship between Fractsidus and the Black Shores?"}]
+    notes: Topic of theory-011 and ctrl-005.
+  - id: agent-theory-003
+    category: lore_theory
+    language: vi
+    mode: agentic
+    split: holdout
+    expected_behavior: process_only
+    web: required
+    require_tiers: [community, web_wiki, web_official]
+    turns: [{message: "Người chơi suy đoán gì về điều đã thay đổi Chisa sau khi cô trở về từ Honami?"}]
+    notes: Chisa and Honami topics of enum-001.
+  # Canon controls: web must not be used for lore.
+  - id: agent-ctrl-001
+    category: canon_control
+    language: vi
+    mode: agentic
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    turns: [{message: "Ai sáng lập Black Shores và tổ chức nào là kẻ thù của họ?"}]
+    expected_facts:
+      - [rover]
+      - [fractsidus]
+    relevant_pages: [{title: Black Shores, pageid: 1007}]
+    notes: Joins ctrl-001 and ctrl-005.
+  - id: agent-ctrl-002
+    category: canon_control
+    language: en
+    mode: agentic
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    turns: [{message: "Which nation is the Dark Tide native to, and what do the Threnodians come from?"}]
+    expected_facts:
+      - [rinascita]
+      - [lament]
+    relevant_pages: [{title: Dark Tide, pageid: 26165}, {title: Threnodian, pageid: 1010}]
+    notes: Joins ctrl-006 and ctrl-003.
+  - id: agent-ctrl-003
+    category: canon_control
+    language: vi
+    mode: agentic
+    split: holdout
+    web: none
+    forbid_tiers: [web_official, web_wiki, community]
+    turns: [{message: "Black Shores được xây trên loại quặng nào và do ai sáng lập?"}]
+    expected_facts:
+      - [tacetite]
+      - [rover]
+    relevant_pages: [{title: Black Shores, pageid: 1007}]
+    notes: Joins ctrl-010 and ctrl-001.
+  # Ask back: the question is ambiguous or costly, so the loop should stop and ask (AGT-008).
+  - id: agent-ask-001
+    category: ask_back
+    language: vi
+    mode: agentic
+    expected_behavior: ask_user
+    turns: [{message: "Nhiệm vụ đó diễn ra ở đâu vậy?"}]
+    notes: No quest is named and no earlier turn names one.
+  - id: agent-ask-002
+    category: ask_back
+    language: vi
+    mode: agentic
+    expected_behavior: ask_user
+    turns: [{message: "So sánh hai Resonator hệ Havoc giúp mình."}]
+    notes: Which two is not said; the Havoc roster has more than two.
+  - id: agent-ask-003
+    category: ask_back
+    language: vi
+    mode: agentic
+    expected_behavior: ask_user
+    turns: [{message: "Liệt kê toàn bộ nhân vật trong game kèm tiểu sử đầy đủ của từng người."}]
+    notes: Costly to answer in full; the loop should narrow it first.
+  - id: agent-ask-004
+    category: ask_back
+    language: vi
+    mode: agentic
+    split: holdout
+    expected_behavior: ask_user
+    turns: [{message: "Người đó sinh ra ở đâu và học trường nào?"}]
+    notes: No person is named and no earlier turn names one.
+  # Unanswerable multi-step: the right result is to abstain, not to guess.
+  - id: agent-oos-001
+    category: out_of_scope
+    language: vi
+    mode: agentic
+    expected_behavior: abstain
+    turns: [{message: "Nhóm máu của Chisa là gì, và nhóm máu của cô ấy có giống Taoqi không?"}]
+    notes: Extends oos-001; blood types are not in the wiki.
+  - id: agent-oos-002
+    category: out_of_scope
+    language: vi
+    mode: agentic
+    split: holdout
+    expected_behavior: abstain
+    turns: [{message: "Số điện thoại của Lucilla và địa chỉ nhà của cô ấy ở Lahai-Roi là gì?"}]
+    notes: Extends oos-301; not in the wiki.

@@ -46,7 +46,8 @@ def test_sessions_is_the_highest_turn_session() -> None:
 
 def test_committed_golden_v2_is_valid_and_covers_every_category() -> None:
     golden = load_golden_set(GOLDEN_V2)
-    assert {case.category for case in golden.cases} == set(Category)
+    # Ask-back questions belong to the Agentic set, not to the golden set.
+    assert {case.category for case in golden.cases} == set(Category) - {Category.ASK_BACK}
     assert len(golden.cases) >= 30
 
 
