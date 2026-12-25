@@ -50,7 +50,6 @@ class TurnRequest:
     # Untrusted attachments live for this turn only; nothing below stores them (MON-013).
     images: tuple[str, ...] = ()
     # Accepted for v1 parity: v2 never persists an image, so a reference is always transient.
-    is_ephemeral_reference: bool = False
     # Fenced description of the images; kept out of `message`, so it is never stored or remembered.
     attachment_notes: tuple[str, ...] = ()
     # The replied-to message and its masked form for the Composer; neither is ever stored.

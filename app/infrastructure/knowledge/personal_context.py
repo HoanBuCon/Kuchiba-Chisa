@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -22,7 +22,7 @@ from app.domain.services.emotion_engine import EmotionEngine
 from app.domain.services.guardrails import ContentSource, GuardAction, InjectionGuard
 from app.domain.services.memory_policy_resolution import resolve_memory_policy
 from app.domain.services.rag.retriever_memory import MemoryRetriever
-from app.domain.services.resona.turn_update import ResonaFlags, build_mutation, read_state
+from app.domain.services.resona.turn_update import ResonaFlags, read_state
 from app.infrastructure.database.repositories.emotion_repository import (
     SqlAlchemyEmotionRepository,
 )
@@ -149,25 +149,6 @@ class PostgresPersonalContext:
         if len(kept) < len(recalled):
             log.warning("Recalled memories dropped", dropped=len(recalled) - len(kept))
         return kept
-
-    async def apply_sentiment(
-        self, owner: str, sentiment: Mapping[str, Any], message: str | None = None
-    ) -> None:
-        user_id = normalize_user_id(owner)
-        async with self._sessions() as session:
-            repository = SqlAlchemyEmotionRepository(session)
-            emotion = await repository.get_emotion_state(user_id)
-            mutation = build_mutation(
-                self._engine,
-                emotion,
-                sentiment,
-                relationship_on=self._flags.relationship_on,
-                mood_on=self._flags.mood_on,
-                appraisal_on=self._flags.appraisal_enabled,
-                message=message,
-            )
-            await repository.apply_mutation(user_id, mutation, updated_at=emotion.updated_at)
-            await session.commit()
 
     async def current_emotion(self, owner: str) -> EmotionState | None:
         user_id = normalize_user_id(owner)
