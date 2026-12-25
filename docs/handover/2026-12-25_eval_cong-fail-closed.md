@@ -32,7 +32,7 @@ Cổng golden, trí nhớ và entity-link dùng chung `bounded_gate` với bộ 
 
 ## Sự cố
 
-`tests/unit/evals/test_v2_target.py` trên `HBC` gọi hàm `_sse` không còn tồn tại, chặn hook ratchet; đã sửa bằng một commit riêng.
+`test_v2_target.py` trên `HBC` từng gọi hàm `_sse` không còn tồn tại và chặn hook ratchet; PR #207 đã sửa, nhánh này rebase lên đó.
 
 ## Chưa kiểm tra
 
