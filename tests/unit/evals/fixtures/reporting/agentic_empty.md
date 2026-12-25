@@ -19,10 +19,10 @@ Web misuse on lore: n/a (n=0); calls by tool {'search_lore': 1}.
 | Category | Metric | Bound | Value | Verdict | Scope |
 |---|---|---|---|---|---|
 | canon | accuracy | ≥ 0.90 | 0.95 | pass | blocking |
-| web | web_expectation_rate | ≥ 0.90 | 0.50 | FAIL | report only (n=12) |
-| structured | accuracy | ≥ 0.80 | n/a | n/a | report only (n=0) |
+| web | web_expectation_rate | ≥ 0.90 | 0.50 | - | advisory (n=12) |
+| structured | accuracy | ≥ 0.80 | n/a | - | advisory (n=0) |
 | agentic | latency_p95_ms (PERF-006) | ≤ 3e+04 | 1.235e+04 | FAIL | blocking |
-| agentic | cost (COST-002) | ≤ 0.01 | n/a | FAIL | report only (n=0/3) |
+| agentic | cost (COST-002) | ≤ 0.01 | n/a | - | advisory (n=0/3) |
 
 ## Cases
 

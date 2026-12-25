@@ -1,11 +1,14 @@
 """`python -m evals agentic`: estimate, dry run and cap refusal stay off the network and LLMs."""
 
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
 from evals.__main__ import _parser, main
+from evals.agentic import cli
+from evals.gates import MIN_BLOCKING_SAMPLE, GateResult, bounded_gate
 
 
 @pytest.fixture(autouse=True)
@@ -98,3 +101,49 @@ def test_existing_run_command_still_defaults_to_the_golden_set() -> None:
     args = _parser().parse_args(["run", "--base-url", "http://x"])
 
     assert args.dataset is None
+
+
+def _gate(value: float, cases: int) -> GateResult:
+    return bounded_gate(
+        "latency",
+        "p95_ms",
+        10.0,
+        value,
+        cases,
+        n_expected=cases,
+        requirement="PERF-006",
+        ceiling=True,
+    )
+
+
+def _finish(gate: GateResult, monkeypatch, tmp_path) -> int:
+    paths = (tmp_path / "r.json", tmp_path / "r.md")
+    monkeypatch.setattr(cli, "write_agentic_report", lambda *_: paths)
+    report = SimpleNamespace(
+        dataset_version="v",
+        agentic=SimpleNamespace(target="t"),
+        gates=[gate],
+        spent_usd=0.0,
+        max_usd=1.0,
+    )
+    return cli._finish(report, SimpleNamespace(output=tmp_path))
+
+
+@pytest.mark.parametrize(
+    ("value", "cases", "exit_code"),
+    [(20.0, MIN_BLOCKING_SAMPLE, 6), (1.0, MIN_BLOCKING_SAMPLE, 0), (20.0, 5, 0)],
+)
+def test_only_a_failed_blocking_gate_exits_six(
+    monkeypatch, tmp_path, value: float, cases: int, exit_code: int
+) -> None:
+    assert _finish(_gate(value, cases), monkeypatch, tmp_path) == exit_code
+
+
+@pytest.mark.parametrize("value", [1.0, 20.0])
+def test_a_small_sample_is_printed_as_advisory_without_a_verdict(
+    capsys, monkeypatch, tmp_path, value: float
+) -> None:
+    _finish(_gate(value, 5), monkeypatch, tmp_path)
+
+    line = capsys.readouterr().out.splitlines()[0]
+    assert line == f"PERF-006: p95_ms {value} (need <= 10, n=5/5): advisory"

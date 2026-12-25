@@ -13,8 +13,8 @@ Evaluator `evals-memory-1.0.0`, generated 2026-12-25T00:00:00+00:00, estimated s
 | Metric | Floor | Value | Verdict | Scope |
 |---|---|---|---|---|
 | accuracy | >= 0.90 | 0.95 | pass | blocking |
-| web_expectation_rate | >= 0.90 | 0.50 | FAIL | report only (n=12) |
-| accuracy | >= 0.80 | n/a | n/a | report only (n=0) |
+| web_expectation_rate | >= 0.90 | 0.50 | - | advisory (n=12) |
+| accuracy | >= 0.80 | n/a | - | advisory (n=0) |
 
 Unverified scenarios: 1.
 

@@ -126,5 +126,5 @@ def test_report_lists_gates_and_the_new_columns() -> None:
     markdown = render_markdown(report)
 
     assert "Web as expected" in markdown
-    row = "| lore_theory | web_expectation_rate | ≥ 0.90 | 0.00 | FAIL | report only (n=1) |"
+    row = "| lore_theory | web_expectation_rate | ≥ 0.90 | 0.00 | - | advisory (n=1) |"
     assert row in markdown
