@@ -6,7 +6,9 @@ from enum import StrEnum
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
+
+from evals.schema import StrictModel
 
 
 class Category(StrEnum):
@@ -77,26 +79,22 @@ class Tier(StrEnum):
 WEB_TIERS = frozenset({Tier.WEB_OFFICIAL, Tier.WEB_WIKI, Tier.COMMUNITY, Tier.WEB})
 
 
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class Turn(_Strict):
+class Turn(StrictModel):
     session: int = Field(default=1, ge=1)
     message: str = Field(min_length=1, max_length=4000)
 
 
-class PageRef(_Strict):
+class PageRef(StrictModel):
     title: str = Field(min_length=1)
     pageid: int = Field(ge=1)
 
 
-class PersonaCheck(_Strict):
+class PersonaCheck(StrictModel):
     require_senpai: bool = False
     forbidden_patterns: tuple[str, ...] = ()
 
 
-class GoldenCase(_Strict):
+class GoldenCase(StrictModel):
     id: str = Field(pattern=r"^[a-z]+(-[a-z0-9]+)*-\d{3}$")
     category: Category
     language: Language
@@ -155,13 +153,13 @@ class GoldenCase(_Strict):
         return max(turn.session for turn in self.turns)
 
 
-class Approval(_Strict):
+class Approval(StrictModel):
     status: str = Field(pattern=r"^(draft|approved)$")
     approved_by: str | None = None
     approved_at: str | None = None
 
 
-class GoldenSet(_Strict):
+class GoldenSet(StrictModel):
     dataset_version: str = Field(min_length=1)
     source_snapshot: str = Field(min_length=1)
     approval: Approval

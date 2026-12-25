@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from evals.entity_link.measure import LinkGroup, RetrievalGroup
 from evals.gates import GateResult
+from evals.reporting import cell, floor_gate_row, write_report_pair
 
 EVALUATOR_VERSION = "evals-entity-link-1.0.0"
 APPROVE = "APPROVE_ON"
@@ -43,7 +43,7 @@ def verdict_for(gates: list[GateResult], variant_gain: float | None) -> tuple[st
 
 
 def _pct(value: float | None) -> str:
-    return "n/a" if value is None else f"{value:.3f}"
+    return cell(value, ".3f")
 
 
 def _link_rows(links: dict[str, LinkGroup]) -> list[str]:
@@ -93,12 +93,7 @@ def render_markdown(report: EntityLinkReport) -> str:
         "",
         "| Metric | Floor | Value | Verdict | Scope |",
         "|---|---|---|---|---|",
-        *[
-            f"| {g.metric} | >= {g.floor:.2f} | {_pct(g.value)} | "
-            f"{ {None: 'n/a', True: 'pass', False: 'FAIL'}[g.passed] } | "
-            f"{'blocking' if g.blocking else f'report only (n={g.n_scored})'} |"
-            for g in report.gates
-        ],
+        *[floor_gate_row(g, _pct(g.value)) for g in report.gates],
         "",
         "## New wrong links (first examples)",
         "",
@@ -111,8 +106,4 @@ def render_markdown(report: EntityLinkReport) -> str:
 
 
 def write_report(report: EntityLinkReport, directory: Path, stem: str) -> tuple[Path, Path]:
-    directory.mkdir(parents=True, exist_ok=True)
-    json_path, markdown_path = directory / f"{stem}.json", directory / f"{stem}.md"
-    json_path.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
-    markdown_path.write_text(render_markdown(report), encoding="utf-8")
-    return json_path, markdown_path
+    return write_report_pair(report, render_markdown(report), directory, stem)
