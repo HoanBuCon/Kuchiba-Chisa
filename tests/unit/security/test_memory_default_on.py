@@ -10,8 +10,8 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.application.chat_turns import _worth_remembering
 from app.application.privacy import MemoryPolicyService
+from app.application.turns.delivery import worth_remembering
 from app.domain.interfaces.embedding_provider import EmbeddingUnavailableError
 from app.domain.models.privacy import DEFAULT_MEMORY_RETENTION_DAYS, MemoryPrivacyPolicy
 from app.domain.services.chat_pipeline.context import ChatContext
@@ -117,14 +117,14 @@ async def test_extraction_job_is_accepted_for_default_member_and_refused_after_o
         await reader(user, _opted_out_row()).ensure_consent(member_id)
 
 
-def test_guest_turn_is_never_worth_remembering() -> None:
+def test_guest_turn_is_neverworth_remembering() -> None:
     record = SimpleNamespace(lane="companion")
 
     guest = SimpleNamespace(is_guest=True)
     member = SimpleNamespace(is_guest=False)
 
-    assert _worth_remembering(guest, record) is False
-    assert _worth_remembering(member, record) is True
+    assert worth_remembering(guest, record) is False
+    assert worth_remembering(member, record) is True
 
 
 def _personal_context(monkeypatch, policy_repo):

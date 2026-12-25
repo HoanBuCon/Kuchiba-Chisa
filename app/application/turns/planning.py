@@ -72,8 +72,7 @@ def _web_query(understood: Understanding) -> str:
 def _defers_web(understood: Understanding) -> bool:
     """A maybe-need on a canon question is decided by the corpus, so no search starts blindly."""
     return (
-        understood.question_type is QuestionType.LORE_CANON
-        and understood.web_need is WebNeed.MAYBE
+        understood.question_type is QuestionType.LORE_CANON and understood.web_need is WebNeed.MAYBE
     )
 
 
@@ -98,10 +97,10 @@ def late_web_query(plan: TurnPlan, found: AdvancedEvidence) -> str:
 
 def _asks_world(understood: Understanding, message: str) -> bool:
     """A theory, news or acquisition wording is never small talk, whatever the LLM guessed."""
-    return (
-        understood.question_type in (QuestionType.LORE_THEORY, QuestionType.META_CURRENT)
-        or asks_acquisition(message)
-    )
+    return understood.question_type in (
+        QuestionType.LORE_THEORY,
+        QuestionType.META_CURRENT,
+    ) or asks_acquisition(message)
 
 
 def _only_chisa(entities: Sequence[str]) -> bool:
@@ -136,9 +135,7 @@ class TurnPlanner:
             understood = await self._understander.understand(request.message, previous, budget)
         except UnderstandingError:
             # The message itself is the query, so retrieval does not spend a second call.
-            return self._rule_plan(
-                lane, request.message, (DEGRADED_UNDERSTANDING,), entities
-            )
+            return self._rule_plan(lane, request.message, (DEGRADED_UNDERSTANDING,), entities)
         understood = with_current_rule(
             with_theory_rule(understood, request.message, entities), request.message
         )

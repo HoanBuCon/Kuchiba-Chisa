@@ -15,6 +15,7 @@ from app.application.chat_turns import (
     TurnRequest,
 )
 from app.application.turn_appraisal import TurnAppraisal
+from app.application.turns.delivery import TurnDelivery
 from app.domain.entities.emotion import EmotionState
 from app.domain.interfaces.llm_provider import (
     LLMInvalidResponseError,
@@ -325,7 +326,7 @@ def test_only_an_answered_reply_carries_the_label_to_the_commit() -> None:
             Labelling.cancelled += 1
 
     labelling = Labelling()
-    appraised = AdvancedTurnService._appraised
+    appraised = TurnDelivery._appraised
     assert appraised(answered, labelling).sentiment == {"user_act": "rude"}
     for status in ("interrupted", "boundary_refused", "listed", "no_evidence"):
         assert appraised(replace(answered, status=status), labelling).sentiment == {}

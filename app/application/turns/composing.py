@@ -179,9 +179,7 @@ class TurnComposer:
             channel_name=channel.channel_name,
             guild_name=channel.guild_name,
             topic_summary=state.topic_summary,
-            ambient=AmbientMoodManager.describe_ambient_mood(
-                state.ambient, self._notice_levels()
-            ),
+            ambient=AmbientMoodManager.describe_ambient_mood(state.ambient, self._notice_levels()),
         )
         return prompt, blended
 
@@ -195,6 +193,4 @@ class TurnComposer:
         if self._ambient_blend_weights is None:
             AmbientMoodManager.synthesize_ambient_into_emotion(emotion, dict(ambient))
             return
-        AmbientMoodManager.blend_ambient_into_emotion(
-            emotion, ambient, self._ambient_blend_weights
-        )
+        AmbientMoodManager.blend_ambient_into_emotion(emotion, ambient, self._ambient_blend_weights)
