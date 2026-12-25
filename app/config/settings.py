@@ -240,6 +240,8 @@ class Settings(BaseSettings):
     # How long a turn waits, counted from its start, for that label before it answers on the stored
     # state; the label is still committed if it arrives before the turn is stored (PERF-002).
     RESONA_LABEL_WAIT_SECONDS: float = Field(default=1.0, ge=0.0, le=30.0)
+    # Wall-clock budget of one Advanced turn (ADV-004); it wins over LLM_REQUEST_DEADLINE_SECONDS.
+    ADV_TURN_DEADLINE_SECONDS: float = Field(default=30.0, gt=0, le=180.0)
     # Advanced RAG v2.1 S1+S2: the understanding call also plans sub-queries, searched in parallel.
     ADV_SUBQUERIES: bool = True
     # Advanced RAG v2.1 slice S3 (ADV-006, ADV-011): both off keeps the prompt byte-identical.

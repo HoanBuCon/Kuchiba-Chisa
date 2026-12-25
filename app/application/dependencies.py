@@ -1045,6 +1045,7 @@ async def _build_chat_turn_runtime() -> ChatTurnRuntime:
         summaries=PostgresThreadSummaryStore(AsyncSessionFactory),
         history_token_budget=settings.CHAT_HISTORY_TOKEN_BUDGET,
         summary_trigger_tokens=settings.CHAT_SUMMARY_TRIGGER_TOKENS,
+        advanced_deadline_seconds=settings.ADV_TURN_DEADLINE_SECONDS,
         prices=prices,
         telemetry=operational_telemetry,
         agent=LangGraphAgentRuntime(
