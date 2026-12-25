@@ -6,7 +6,7 @@ import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from evals.emotion.cost import BudgetExceededError, BudgetTracker
+from evals.cost import BudgetExceededError, BudgetTracker
 from evals.memory.backend import BackendError, MemoryBackend
 from evals.memory.dataset import (
     CheckExtraction,
@@ -35,8 +35,7 @@ class TurnSpend:
     turns: int = 0
 
     def before_turn(self) -> None:
-        self.tracker.ensure_room()
-        self.tracker.spent_usd += self.per_turn_usd
+        self.tracker.cap.reserve(self.per_turn_usd)
         self.turns += 1
 
 
