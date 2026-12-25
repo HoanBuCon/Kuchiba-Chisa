@@ -23,6 +23,7 @@ from app.domain.models.account import (
     ExternalProvider,
     VerifiedExternalIdentity,
 )
+from app.domain.models.background_job import BackgroundJobSubmission
 from app.infrastructure.security.jwt_authenticator import jwt_authenticator
 from app.infrastructure.security.password_hasher import PasswordHasher
 
@@ -34,6 +35,9 @@ class _Row:
     email_verified: bool
     password_hash: str | None
     is_active: bool = True
+    deletion_requested_at: datetime | None = None
+    deletion_ticket: uuid.UUID | None = None
+    authz_ver: int = 1
 
 
 @dataclass
@@ -42,6 +46,10 @@ class InMemoryAccountRepository(IAccountRepository):
     identities: dict[tuple[str, str], uuid.UUID] = field(default_factory=dict)
     sessions: dict[uuid.UUID, dict] = field(default_factory=dict)
     tokens: dict[str, dict] = field(default_factory=dict)
+    # Durable jobs by idempotency key; `started` marks one the worker has claimed.
+    jobs: dict[str, dict] = field(default_factory=dict)
+    job_owners: set[uuid.UUID] = field(default_factory=set)
+    clock: Clock | None = None
 
     def _account(self, row: _Row) -> Account:
         providers = tuple(
@@ -54,6 +62,8 @@ class InMemoryAccountRepository(IAccountRepository):
             has_password=row.password_hash is not None,
             linked_providers=providers,  # type: ignore[arg-type]
             is_active=row.is_active,
+            authz_ver=row.authz_ver,
+            deletion_requested_at=row.deletion_requested_at,
         )
 
     async def get_by_id(self, account_id: uuid.UUID) -> Account | None:
@@ -135,6 +145,7 @@ class InMemoryAccountRepository(IAccountRepository):
             "expires_at": expires_at,
             "revoked_at": None,
             "auth_method": auth_method,
+            "created_at": self.clock() if self.clock else datetime.now(UTC),
         }
         return self._record(session_id)
 
@@ -146,7 +157,37 @@ class InMemoryAccountRepository(IAccountRepository):
             expires_at=data["expires_at"],
             revoked_at=data["revoked_at"],
             auth_method=data["auth_method"],
+            created_at=data["created_at"],
         )
+
+    async def get_session(self, session_id: uuid.UUID) -> AuthSessionRecord | None:
+        return self._record(session_id) if session_id in self.sessions else None
+
+    async def schedule_deletion(
+        self, account_id: uuid.UUID, ticket: uuid.UUID, requested_at: datetime
+    ) -> None:
+        row = self.accounts[account_id]
+        row.deletion_requested_at, row.deletion_ticket = requested_at, ticket
+        row.authz_ver += 1
+
+    async def cancel_deletion(self, account_id: uuid.UUID) -> None:
+        row = self.accounts[account_id]
+        row.deletion_requested_at, row.deletion_ticket = None, None
+        row.authz_ver += 1
+
+    async def get_by_deletion_ticket(self, ticket: uuid.UUID) -> Account | None:
+        for row in self.accounts.values():
+            if row.deletion_ticket == ticket:
+                return self._account(row)
+        return None
+
+    async def unstarted_erasure_at(self, account_id: uuid.UUID) -> datetime | None:
+        ticket = self.accounts[account_id].deletion_ticket
+        job = self.jobs.get(f"account-erasure:{ticket}")
+        return None if job is None or job["started"] else job["submission"].available_at
+
+    async def ensure_erasure_job_owner(self, principal_id: uuid.UUID) -> None:
+        self.job_owners.add(principal_id)
 
     async def get_session_by_token_hash(self, token_hash: str) -> AuthSessionRecord | None:
         for session_id, data in self.sessions.items():
@@ -234,6 +275,20 @@ class InMemoryAccountRepository(IAccountRepository):
         return recent, latest
 
 
+class FakeJobQueue:
+    """Records submissions where the repository looks for them."""
+
+    def __init__(self, repo: InMemoryAccountRepository) -> None:
+        self.repo = repo
+
+    async def enqueue(self, _session: object, submission: BackgroundJobSubmission) -> uuid.UUID:
+        job = self.repo.jobs.setdefault(
+            submission.idempotency_key,
+            {"id": uuid.uuid4(), "submission": submission, "started": False},
+        )
+        return job["id"]
+
+
 class FakeDbSession:
     """Stands in for AsyncSession in route tests; the repository is in-memory."""
 
@@ -258,12 +313,13 @@ class Clock:
 def make_service(
     repo: InMemoryAccountRepository, clock: Clock | None = None
 ) -> AccountAuthService:
+    repo.clock = clock or repo.clock or Clock()
     return AccountAuthService(
         repo_factory=lambda _session: repo,
         password_hasher=PasswordHasher(),
         token_issuer=jwt_authenticator,
         refresh_ttl=timedelta(days=7),
-        clock=clock or Clock(),
+        clock=repo.clock,
     )
 
 

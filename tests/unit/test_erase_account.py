@@ -37,7 +37,11 @@ def _use_case(
 
     doubles = SimpleNamespace(
         calls=calls,
-        memory=SimpleNamespace(execute=step("memory", {"status": memory_status})),
+        memory=SimpleNamespace(
+            erase_stores=step(
+                "memory", SimpleNamespace(completed=memory_status == "completed")
+            )
+        ),
         records=SimpleNamespace(
             holds_admin_role=AsyncMock(return_value=admin),
             erase_records=step("records"),

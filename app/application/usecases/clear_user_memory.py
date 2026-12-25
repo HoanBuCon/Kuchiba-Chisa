@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -26,6 +27,18 @@ from app.shared.logging import get_logger
 from app.shared.utils.user_identity import normalize_user_id, normalize_user_id_str
 
 log = get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class MemoryErasure:
+    """What each store acknowledged; ``error_code`` is set when a retry is required."""
+
+    stores: dict[str, str]
+    error_code: str | None = None
+
+    @property
+    def completed(self) -> bool:
+        return self.error_code is None
 
 
 class ClearUserMemoryUseCase:
@@ -54,11 +67,19 @@ class ClearUserMemoryUseCase:
         self.checkpoint_store = checkpoint_store
 
     async def execute(self, session: AsyncSession, user_id: str) -> dict[str, Any]:
+        erasure_repo = self.erasure_repo_factory(session)
+        job = await erasure_repo.create(_subject_hash(normalize_user_id_str(user_id)))
+        outcome = await self.erase_stores(session, user_id)
+        status = "COMPLETED" if outcome.completed else "RETRY_REQUIRED"
+        await erasure_repo.finish(
+            job.id, status=status, store_results=outcome.stores, error_code=outcome.error_code
+        )
+        return {"job_id": str(job.id), "status": status.lower(), "stores": outcome.stores}
+
+    async def erase_stores(self, session: AsyncSession, user_id: str) -> MemoryErasure:
+        """The erasure without its record, for a caller that keeps its own."""
         user_uuid = normalize_user_id(user_id)
         canonical_user_id = normalize_user_id_str(user_id)
-        subject_hash = hashlib.sha256(canonical_user_id.encode()).hexdigest()
-        erasure_repo = self.erasure_repo_factory(session)
-        job = await erasure_repo.create(subject_hash)
         results: dict[str, str] = {}
         current_store = "postgres"
         try:
@@ -108,23 +129,19 @@ class ClearUserMemoryUseCase:
             results["failed_store"] = current_store
             log.warning(
                 "Erasure requires retry",
-                subject_hash=subject_hash,
+                subject_hash=_subject_hash(canonical_user_id),
                 failed_store=current_store,
                 error_type=type(error).__name__,
             )
-            await erasure_repo.finish(
-                job.id,
-                status="RETRY_REQUIRED",
-                store_results=results,
-                error_code=type(error).__name__,
-            )
-            return {"job_id": str(job.id), "status": "retry_required", "stores": results}
-
-        await erasure_repo.finish(job.id, status="COMPLETED", store_results=results)
-        return {"job_id": str(job.id), "status": "completed", "stores": results}
+            return MemoryErasure(results, type(error).__name__)
+        return MemoryErasure(results)
 
     async def _discard_checkpoints(self, thread_ids: Sequence[UUID]) -> None:
         if self.checkpoint_store is None:
             return
         for thread_id in thread_ids:
             await self.checkpoint_store.discard(thread_id)
+
+
+def _subject_hash(canonical_user_id: str) -> str:
+    return hashlib.sha256(canonical_user_id.encode()).hexdigest()

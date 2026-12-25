@@ -90,6 +90,32 @@ class IAccountRepository(ABC):
         """Revoke every active refresh session of the account; return how many."""
 
     @abstractmethod
+    async def get_session(self, session_id: uuid.UUID) -> AuthSessionRecord | None: ...
+
+    @abstractmethod
+    async def schedule_deletion(
+        self, account_id: uuid.UUID, ticket: uuid.UUID, requested_at: datetime
+    ) -> None:
+        """Mark the account deleted, bump its authz version and end its Admin sessions."""
+
+    @abstractmethod
+    async def cancel_deletion(self, account_id: uuid.UUID) -> None:
+        """Clear the request and bump the authz version."""
+
+    @abstractmethod
+    async def get_by_deletion_ticket(self, ticket: uuid.UUID) -> Account | None: ...
+
+    @abstractmethod
+    async def unstarted_erasure_at(self, account_id: uuid.UUID) -> datetime | None:
+        """When the queued erasure may first run; None once a worker has taken it.
+
+        Holds the job until the transaction ends, so cancel and claim cannot both win.
+        """
+
+    @abstractmethod
+    async def ensure_erasure_job_owner(self, principal_id: uuid.UUID) -> None: ...
+
+    @abstractmethod
     async def account_exists(self, account_id: uuid.UUID) -> bool: ...
 
     @abstractmethod

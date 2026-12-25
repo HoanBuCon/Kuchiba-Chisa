@@ -11,6 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from app.account_deletion_wiring import get_erase_account_use_case
 from app.application.background.worker import DurableBackgroundWorker
 from app.application.dependencies import container
 from app.application.security.role_expiry import RoleExpirySweeper
@@ -29,6 +30,7 @@ from app.domain.services.community.topic_summarizer import CommunityTopicSummari
 from app.domain.services.core_memory_consolidator import CoreMemoryConsolidator
 from app.domain.services.memory_reflection import MemoryReflector
 from app.domain.services.visual_memory_ingestion import VisualMemoryIngestionWorker
+from app.infrastructure.background.account_erasure_handler import AccountErasureJobHandler
 from app.infrastructure.background.core_memory_consolidation_handler import (
     ConsolidationJobScheduler,
     CoreMemoryConsolidationJobHandler,
@@ -73,6 +75,9 @@ from app.infrastructure.database.engine import (
     AsyncSessionFactory,
     connect_database,
     disconnect_database,
+)
+from app.infrastructure.database.repositories.account_repository import (
+    SqlAlchemyAccountRepository,
 )
 from app.infrastructure.database.repositories.core_memory_consolidation_store import (
     PostgresCoreMemoryConsolidationStore,
@@ -172,6 +177,12 @@ async def run_worker() -> None:
                 ExportPersonalDataUseCase(
                     SqlAlchemyPersonalDataReader, export_files, settings.DATA_EXPORT_MAX_BYTES
                 ),
+            ),
+            BackgroundJobType.ACCOUNT_ERASURE: AccountErasureJobHandler(
+                AsyncSessionFactory,
+                SqlAlchemyAccountRepository,
+                get_erase_account_use_case(),
+                container.account_email_dispatcher,
             ),
             BackgroundJobType.THREAD_SUMMARY: ThreadSummaryJobHandler(
                 AsyncSessionFactory,

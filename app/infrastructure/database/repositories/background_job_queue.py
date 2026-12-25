@@ -54,7 +54,7 @@ class PostgresDurableBackgroundJobQueue:
             status=BackgroundJobStatus.PENDING.value,
             attempt_count=0,
             max_attempts=submission.max_attempts,
-            available_at=now,
+            available_at=submission.available_at or now,
             replay_count=0,
         )
         try:

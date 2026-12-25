@@ -70,6 +70,13 @@ class AuthCapabilitiesResponse(BaseModel):
     discord: bool = False
     # Public Turnstile widget key; null means no human check is enforced.
     turnstile_site_key: str | None = None
+    account_deletion: bool = False
+
+
+class DeletionCancelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cancel_token: str = Field(min_length=16, max_length=256)
 
 
 class GuestTransferRequest(BaseModel):

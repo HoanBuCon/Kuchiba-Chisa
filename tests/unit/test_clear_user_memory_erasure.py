@@ -51,7 +51,6 @@ def _use_case(
         checkpoints=SimpleNamespace(discard=AsyncMock(return_value=True)),
         personal_data=SimpleNamespace(
             delete_threads=AsyncMock(return_value=thread_ids or []),
-            forget_source_references=AsyncMock(),
             delete_core_memory=AsyncMock(),
             delete_facts=AsyncMock(),
             delete_memory_texts=AsyncMock(),
@@ -161,8 +160,6 @@ async def test_user_erasure_reaches_v2_threads_and_core_memory() -> None:
     canonical = normalize_user_id_str(user_id)
     assert result["status"] == "completed"
     dependencies.personal_data.delete_threads.assert_awaited_once_with(canonical)
-    # Source references are account data: only account deletion may forget them.
-    dependencies.personal_data.forget_source_references.assert_not_awaited()
     dependencies.personal_data.delete_core_memory.assert_awaited_once_with(canonical)
     dependencies.personal_data.delete_facts.assert_awaited_once_with(canonical)
     dependencies.personal_data.delete_memory_texts.assert_awaited_once_with(canonical)
@@ -206,3 +203,14 @@ async def test_thread_purge_returns_the_ids_it_deleted() -> None:
 
     assert await SqlAlchemyPersonalDataPurge(session).delete_threads("web:subject-a") == thread_ids
     assert "RETURNING" in str(session.execute.await_args.args[0])
+
+
+@pytest.mark.asyncio
+async def test_erasing_the_stores_alone_records_no_job() -> None:
+    use_case, dependencies = _use_case(image_ids=[])
+
+    outcome = await use_case.erase_stores(SimpleNamespace(), "web:subject-a")
+
+    assert outcome.completed and outcome.stores["postgres"] == "acknowledged"
+    dependencies.erasure_repo.create.assert_not_awaited()
+    dependencies.erasure_repo.finish.assert_not_awaited()

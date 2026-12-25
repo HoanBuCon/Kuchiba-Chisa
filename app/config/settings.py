@@ -201,6 +201,10 @@ class Settings(BaseSettings):
     DISCORD_OAUTH_REDIRECT_URI: str | None = None
     DISCORD_OAUTH_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0, le=30.0)
 
+    # Days between a deletion request and erasure; signing in during them can cancel it (P-1).
+    # 0 erases as soon as one worker lease has passed.
+    ACCOUNT_DELETION_GRACE_DAYS: int = Field(default=7, ge=0, le=30)
+
     # Account e-mail (verification and password reset, SMTP).
     # E-mailed secrets are random 256-bit values; only SHA-256 is stored.
     EMAIL_VERIFICATION_TTL_HOURS: int = Field(default=24, ge=1, le=72)

@@ -81,7 +81,7 @@ class EraseAccountUseCase:
         return {"job_id": str(job_id), "status": "completed", "stores": results}
 
     async def _erase_memory(self, session: AsyncSession, owner: str) -> None:
-        # The memory erasure reports failure instead of raising, and keeps its own record.
-        outcome = await self.clear_user_memory.execute(session, owner)
-        if outcome["status"] != "completed":
+        # The memory erasure reports failure instead of raising; this run records it.
+        outcome = await self.clear_user_memory.erase_stores(session, owner)
+        if not outcome.completed:
             raise RuntimeError("memory erasure is incomplete")
