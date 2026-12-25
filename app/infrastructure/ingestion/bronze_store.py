@@ -5,12 +5,12 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
-import os
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
 from app.domain.interfaces.wiki_ingestion import ParsedPage
+from app.infrastructure.ingestion.files import atomic_write_bytes
 
 SCHEMA_VERSION = 1
 
@@ -35,10 +35,8 @@ class FileBronzeStore:
             **asdict(page),
             "fetched_at": page.fetched_at.isoformat(),
         }
-        target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = target.with_suffix(".tmp")
-        temporary.write_bytes(gzip.compress(json.dumps(record, ensure_ascii=False).encode("utf-8")))
-        os.replace(temporary, target)
+        payload = json.dumps(record, ensure_ascii=False).encode("utf-8")
+        atomic_write_bytes(target, gzip.compress(payload))
         return key
 
     def load(self, key: str) -> ParsedPage:

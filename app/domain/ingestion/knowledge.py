@@ -6,6 +6,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import chain
 
 from app.domain.ingestion.chunking import Chunk
 from app.domain.ingestion.documents import BlockKind, CanonicalDocument, TurnKind
@@ -249,30 +250,39 @@ def build_aliases(
     states: Mapping[int, PageState],
     edges: Sequence[LocationEdge],
 ) -> list[Alias]:
+    # The first source wins, and sources are chained from most to least trusted.
+    candidates = chain(
+        chain.from_iterable(_page_aliases(d, states.get(d.page_id)) for d in documents),
+        infer_prefix_aliases(edges, _common_words(documents)),
+        build_han_viet_aliases(documents),
+    )
     aliases: dict[tuple[str, str], Alias] = {}
-
-    def add(alias: Alias) -> None:
-        # The first source wins, and sources are added from most to least trusted.
+    for alias in candidates:
         if alias.alias and alias.alias != alias.target:
             aliases.setdefault((alias.alias.casefold(), alias.target), alias)
-
-    for document in documents:
-        state = states.get(document.page_id)
-        for title in state.redirects if state else ():
-            add(Alias(title, document.title, AliasKind.REDIRECT, "high"))
-        for title in state.aliases if state else ():
-            add(Alias(title, document.title, AliasKind.RENAME, "high"))
-        for language, name in document.other_names:
-            add(Alias(name, document.title, AliasKind.OTHER_LANGUAGE, "high", (language,)))
-        fields = _merged_fields(document)
-        for key in ALIAS_FIELDS:
-            for value in fields.get(key, "").split("\n"):
-                add(Alias(value.strip(), document.title, AliasKind.INFOBOX, "medium", (key,)))
-    for alias in infer_prefix_aliases(edges, _common_words(documents)):
-        add(alias)
-    for alias in build_han_viet_aliases(documents):
-        add(alias)
     return list(aliases.values())
+
+
+def _page_aliases(document: CanonicalDocument, state: PageState | None) -> Iterator[Alias]:
+    if state:
+        yield from _state_aliases(document.title, state)
+    for language, name in document.other_names:
+        yield Alias(name, document.title, AliasKind.OTHER_LANGUAGE, "high", (language,))
+    yield from _infobox_aliases(document)
+
+
+def _state_aliases(title: str, state: PageState) -> Iterator[Alias]:
+    for redirect in state.redirects:
+        yield Alias(redirect, title, AliasKind.REDIRECT, "high")
+    for former in state.aliases:
+        yield Alias(former, title, AliasKind.RENAME, "high")
+
+
+def _infobox_aliases(document: CanonicalDocument) -> Iterator[Alias]:
+    fields = _merged_fields(document)
+    for key in ALIAS_FIELDS:
+        for value in fields.get(key, "").split("\n"):
+            yield Alias(value.strip(), document.title, AliasKind.INFOBOX, "medium", (key,))
 
 
 def build_han_viet_aliases(documents: Iterable[CanonicalDocument]) -> list[Alias]:
