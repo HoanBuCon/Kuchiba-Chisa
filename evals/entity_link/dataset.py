@@ -6,16 +6,13 @@ from enum import StrEnum
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from evals.dataset import Split
+from evals.schema import StrictModel
 
 DEFAULT_PATH = Path("data/evaluations/entity_link_e9/entity_link_e9.yaml")
 NAME_SLOT = "{name}"
-
-
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class QueryKind(StrEnum):
@@ -32,7 +29,7 @@ class Style(StrEnum):
     CANONICAL = "canonical"
 
 
-class EntityQuery(_Strict):
+class EntityQuery(StrictModel):
     id: str = Field(pattern=r"^e9-(variant|canonical)-\d{3}$")
     kind: QueryKind
     style: Style
@@ -55,7 +52,7 @@ class EntityQuery(_Strict):
         return self
 
 
-class QuerySet(_Strict):
+class QuerySet(StrictModel):
     dataset_version: str = Field(min_length=1)
     corpus_version: str = Field(min_length=1)
     generated_by: str = Field(min_length=1)

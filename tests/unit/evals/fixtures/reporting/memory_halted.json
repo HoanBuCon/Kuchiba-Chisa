@@ -1,0 +1,108 @@
+{
+  "dataset_version": "mem-x",
+  "target": "http",
+  "generated_at": "2026-12-25T00:00:00+00:00",
+  "dry_run": true,
+  "judged": false,
+  "summary": {
+    "overall": {
+      "n": 5,
+      "passed": 3,
+      "failed": 1,
+      "inconclusive": 1,
+      "errors": 0,
+      "skipped": 2,
+      "rate": 0.6,
+      "ci95": [
+        0.2,
+        0.9
+      ]
+    },
+    "by_category": {
+      "recall": {
+        "n": 5,
+        "passed": 3,
+        "failed": 1,
+        "inconclusive": 1,
+        "errors": 0,
+        "skipped": 2,
+        "rate": 0.6,
+        "ci95": [
+          0.2,
+          0.9
+        ]
+      },
+      "guest": {
+        "n": 0,
+        "passed": 0,
+        "failed": 0,
+        "inconclusive": 0,
+        "errors": 0,
+        "skipped": 0,
+        "rate": null,
+        "ci95": [
+          0.0,
+          1.0
+        ]
+      }
+    }
+  },
+  "gates": [
+    {
+      "category": "canon",
+      "metric": "accuracy",
+      "floor": 0.9,
+      "value": 0.95,
+      "n_scored": 60,
+      "passed": true,
+      "blocking": true,
+      "ceiling": false,
+      "requirement": "",
+      "n_expected": 0
+    },
+    {
+      "category": "web",
+      "metric": "web_expectation_rate",
+      "floor": 0.9,
+      "value": 0.5,
+      "n_scored": 12,
+      "passed": false,
+      "blocking": false,
+      "ceiling": false,
+      "requirement": "",
+      "n_expected": 0
+    },
+    {
+      "category": "structured",
+      "metric": "accuracy",
+      "floor": 0.8,
+      "value": null,
+      "n_scored": 0,
+      "passed": null,
+      "blocking": false,
+      "ceiling": false,
+      "requirement": "",
+      "n_expected": 0
+    }
+  ],
+  "records": [
+    {
+      "scenario_id": "mem-a-001",
+      "category": "recall",
+      "step_id": "p1",
+      "kind": "probe",
+      "outcome": "passed",
+      "detail": "",
+      "answer": "Dạ",
+      "deterministic_ok": null,
+      "judge_ok": null,
+      "gap_seconds": 0
+    }
+  ],
+  "spent_usd_estimate": 0.0125,
+  "halted": "budget reached",
+  "unverified_scenarios": [
+    "mem-a-001"
+  ],
+  "evaluator_version": "evals-memory-1.0.0"
+}

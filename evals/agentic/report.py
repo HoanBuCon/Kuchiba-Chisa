@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import asdict
 from pathlib import Path
 
 from evals.agentic.metrics import tools_called
 from evals.agentic.runner import AgenticReport
-from evals.report import gate_row
+from evals.reporting import gate_row, write_report_pair
 from evals.scoring import CaseResult, Status
 
 
@@ -85,8 +83,4 @@ def render_markdown(report: AgenticReport) -> str:
 
 
 def write_agentic_report(report: AgenticReport, directory: Path, stem: str) -> tuple[Path, Path]:
-    directory.mkdir(parents=True, exist_ok=True)
-    json_path, markdown_path = directory / f"{stem}.json", directory / f"{stem}.md"
-    json_path.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
-    markdown_path.write_text(render_markdown(report), encoding="utf-8")
-    return json_path, markdown_path
+    return write_report_pair(report, render_markdown(report), directory, stem)
