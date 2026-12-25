@@ -539,7 +539,7 @@ def test_malformed_image_payload_is_rejected(client, monkeypatch) -> None:
     assert client.post("/api/v2/chat/turns", json=_turn(images=[too_long])).status_code == 422
 
 
-def test_images_and_reference_flag_reach_the_turn_request(client, monkeypatch) -> None:
+def test_images_reach_the_turn_and_v1_reference_flag_is_accepted(client, monkeypatch) -> None:
     _enable(monkeypatch, True)
     seen = []
 
@@ -557,7 +557,6 @@ def test_images_and_reference_flag_reach_the_turn_request(client, monkeypatch) -
 
     assert response.status_code == 200
     assert seen[0].images == (url,)
-    assert seen[0].is_ephemeral_reference is True
 
 
 class MemoryStore:

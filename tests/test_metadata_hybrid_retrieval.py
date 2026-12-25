@@ -3,6 +3,7 @@ import uuid
 from typing import Any
 
 import pytest
+from qdrant_client.http.models import PointStruct
 
 from app.application.dependencies import container
 from app.domain.entities.lore import LoreParent, LorePayload
@@ -205,11 +206,14 @@ async def isolated_lore_corpus(isolated_postgres, isolated_vector_store, test_em
                 entities=test_case["expected_entities"],
             )
             vector = await test_embedder.embed_text(text_content, prefix="passage: ")
-            await isolated_vector_store.upsert_lore(
-                collection=collection,
-                point_id=str(uuid.uuid5(fixture_namespace, f"point-{test_case['id']}")),
+            # The isolated collections are dense-only, so the point carries one unnamed vector.
+            point = PointStruct(
+                id=str(uuid.uuid5(fixture_namespace, f"point-{test_case['id']}")),
                 vector=vector,
-                payload=payload,
+                payload=payload.model_dump(),
+            )
+            await isolated_vector_store._client.upsert(
+                collection_name=collection, points=[point], wait=True
             )
         await session.commit()
 

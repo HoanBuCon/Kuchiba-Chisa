@@ -82,9 +82,6 @@ class Personal:
     async def load(self, owner, *, is_guest, question):
         return PersonalContext(self.emotion)
 
-    async def apply_sentiment(self, owner, sentiment, message=None):
-        return None
-
     async def current_emotion(self, owner):
         return self.emotion
 
