@@ -56,7 +56,8 @@ together with any expected lock effects:
 | `restore-only` | Refuses, fails, or leaves a database that cannot be upgraded again; restore the verified backup |
 
 `reversible` and `conditional` revisions must survive `upgrade`, `downgrade -1`, `upgrade` on an
-empty database.
+empty database. `tests/integration/test_alembic_roundtrip.py` runs that for each of them on a scratch
+database.
 
 Generate revision ids with `make migrate-new MSG="..."` (`alembic revision`); never pick them by
 hand, because look-alike ids are easy to confuse. Existing ids are not renamed.
