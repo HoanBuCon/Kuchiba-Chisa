@@ -4,7 +4,8 @@ Usage:
   python -m evals.persona run --base-url URL --output RUN.json [--repeat 3]
   python -m evals.persona score RUN.json
   python -m evals.persona compare BEFORE.json AFTER.json --output SHEET.md
-`run` and `score` spend LLM tokens. A score is a signal; people read the side-by-side sheet.
+`run` and `score` spend LLM tokens: both take `--max-usd` (0.50) and `--estimate-only`.
+A score is a signal; people read the side-by-side sheet.
 """
 
 from __future__ import annotations
@@ -24,7 +25,9 @@ import yaml
 
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
-from app.infrastructure.llm.gateway_factory import build_llm_gateway
+from evals import paid
+from evals.cost import BudgetExceededError, SpendCap, price_for
+from evals.gateway import Generator, build_gateway
 from evals.targets import HttpChatV2Target
 
 SCENARIOS_PATH = Path("data/evaluations/persona/scenarios.yaml")
@@ -171,18 +174,51 @@ async def _run(base_url: str, output: Path, repeat: int) -> None:
     output.write_text(json.dumps(samples, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-async def _score(path: Path) -> dict[str, Any]:
+async def _judge_samples(samples: list[dict[str, Any]], gateway: Generator) -> str | None:
+    """Sets every verdict; returns why the cap stopped the run, if it did."""
+    halted = None
+    for sample in samples:
+        sample["verdict"] = None
+        if halted:
+            continue
+        try:
+            response = await gateway.generate(judge_prompt(sample, sample["reply"]))
+            sample["verdict"] = response.parsed
+        except (LLMError, KeyError, TypeError):
+            pass
+        except BudgetExceededError as error:
+            halted = str(error)
+    return halted
+
+
+async def _score(path: Path, max_usd: float, estimate_only: bool) -> int:
     samples = json.loads(path.read_text(encoding="utf-8"))
+    price = price_for(settings.DEEPSEEK_MODEL)
+    worst_case = sum(
+        paid.call_ceiling_usd(judge_prompt(sample, sample["reply"]), price) for sample in samples
+    )
+    if not paid.within_cap(len(samples), worst_case, max_usd):
+        return paid.EXIT_OVER_CAP
+    if estimate_only:
+        return 0
     async with httpx.AsyncClient(timeout=HTTP_TIMEOUT_SECONDS) as http:
-        gateway = build_llm_gateway(config=settings, http_client=http)
-        for sample in samples:
-            try:
-                response = await gateway.generate(judge_prompt(sample, sample["reply"]))
-                sample["verdict"] = response.parsed
-            except (LLMError, KeyError, TypeError):
-                sample["verdict"] = None
+        gateway = paid.CappedGenerator(build_gateway(http), price, SpendCap(max_usd))
+        halted = await _judge_samples(samples, gateway)
     path.write_text(json.dumps(samples, ensure_ascii=False, indent=1), encoding="utf-8")
-    return summarize(samples)
+    sys.stdout.write(json.dumps(summarize(samples), ensure_ascii=False) + "\n")
+    if halted:
+        sys.stderr.write(f"Stopped: {halted}\n")
+        return paid.EXIT_OVER_CAP
+    return 0
+
+
+def _run_capped(args: argparse.Namespace) -> int:
+    turns = sum(len(scenario["turns"]) for scenario in load_scenarios()) * args.repeat
+    if not paid.turns_within_cap(turns, args.max_usd):
+        return paid.EXIT_OVER_CAP
+    if not args.estimate_only:
+        asyncio.run(_run(args.base_url, args.output, args.repeat))
+    return 0
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -194,6 +230,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--repeat", type=int, default=3)
     score = commands.add_parser("score")
     score.add_argument("run_file", type=Path)
+    for paid_command in (run, score):
+        paid.add_cap_arguments(paid_command)
     compare = commands.add_parser("compare")
     compare.add_argument("before", type=Path)
     compare.add_argument("after", type=Path)
@@ -204,13 +242,12 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "run":
-        asyncio.run(_run(args.base_url, args.output, args.repeat))
-    elif args.command == "score":
-        sys.stdout.write(json.dumps(asyncio.run(_score(args.run_file)), ensure_ascii=False) + "\n")
-    else:
-        before = json.loads(args.before.read_text(encoding="utf-8"))
-        after = json.loads(args.after.read_text(encoding="utf-8"))
-        args.output.write_text(compare_sheet(before, after), encoding="utf-8")
+        return _run_capped(args)
+    if args.command == "score":
+        return asyncio.run(_score(args.run_file, args.max_usd, args.estimate_only))
+    before = json.loads(args.before.read_text(encoding="utf-8"))
+    after = json.loads(args.after.read_text(encoding="utf-8"))
+    args.output.write_text(compare_sheet(before, after), encoding="utf-8")
     return 0
 
 

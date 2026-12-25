@@ -1,11 +1,12 @@
 """Judge groundedness and citation precision of a golden report with an LLM (QUAL-001, QUAL-002).
 
-Usage: python -m evals.judge REPORT.json
+Usage: python -m evals.judge REPORT.json [--dataset FILE] [--max-usd 0.50] [--estimate-only]
 This spends LLM tokens. Verdicts land beside the report so people can review them by hand.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import sys
@@ -18,11 +19,16 @@ import httpx
 
 from app.config.settings import settings
 from app.domain.interfaces.llm_provider import LLMError, LLMPurpose, StructuredPrompt
-from app.infrastructure.llm.gateway_factory import build_llm_gateway
+from evals import paid
+from evals.cost import BudgetExceededError, SpendCap, price_for
 from evals.dataset import WEB_TIERS, load_golden_set
+from evals.gateway import Generator, build_gateway
 from evals.retrieval import GOLDEN_PATH
 
+# The shipped sets a report can name; `--dataset` covers any other file.
+DATASETS = (GOLDEN_PATH, Path("data/evaluations/agentic_v1/agentic_v1.yaml"))
 HTTP_TIMEOUT_SECONDS = 60
+EXIT_USAGE = 2
 MAX_TOKENS = 1500
 MAX_QUOTE_CHARS = 4000
 CONTRACT_NAME = "grounding_verdict"
@@ -162,34 +168,91 @@ def summarize(
     )
 
 
-async def _judge_all(report: Mapping[str, Any]) -> tuple[list[Verdict], list[str]]:
-    questions = {case.id: case.turns[-1].message for case in load_golden_set(GOLDEN_PATH).cases}
+class DatasetMismatchError(ValueError):
+    """The report was not produced from the dataset the judge would read."""
+
+
+def report_questions(report: Mapping[str, Any], dataset: Path | None) -> dict[str, str]:
+    """The last question of every case, from the dataset version the report names."""
+    version = report.get("dataset_version")
+    for path in (dataset,) if dataset else DATASETS:
+        golden = load_golden_set(path)
+        if golden.dataset_version == version:
+            break
+    else:
+        raise DatasetMismatchError(f"no dataset of version {version!r}; pass --dataset")
+    questions = {case.id: case.turns[-1].message for case in golden.cases}
+    unknown = sorted({case["case_id"] for case in report["cases"]} - questions.keys())
+    if unknown:
+        raise DatasetMismatchError(f"cases missing from {version}: {', '.join(unknown)}")
+    return questions
+
+
+async def _judge_all(
+    pending: Sequence[tuple[Mapping[str, Any], StructuredPrompt]],
+    gateway: Generator,
+) -> tuple[list[Verdict], list[str], str | None]:
+    """Verdicts, the cases without one, and why the run stopped early if it did."""
     verdicts: list[Verdict] = []
     failed: list[str] = []
-    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT_SECONDS) as http:
-        gateway = build_llm_gateway(config=settings, http_client=http)
-        for case in filter(judgeable, report["cases"]):
-            prompt = judge_prompt(questions[case["case_id"]], case)
-            try:
-                response = await gateway.generate(prompt)
-                verdicts.append(parse_verdict(case, response.parsed))
-            except (LLMError, KeyError, TypeError):
-                # A failed judgement stays visible instead of silently shrinking the sample.
-                failed.append(case["case_id"])
-    return verdicts, failed
+    for position, (case, prompt) in enumerate(pending):
+        try:
+            response = await gateway.generate(prompt)
+            verdicts.append(parse_verdict(case, response.parsed))
+        except (LLMError, KeyError, TypeError):
+            # A failed judgement stays visible instead of silently shrinking the sample.
+            failed.append(case["case_id"])
+        except BudgetExceededError as error:
+            failed += [unjudged["case_id"] for unjudged, _ in pending[position:]]
+            return verdicts, failed, str(error)
+    return verdicts, failed, None
 
 
-async def _main(path: Path) -> int:
-    report = json.loads(path.read_text(encoding="utf-8"))
-    verdicts, failed = await _judge_all(report)
+def _write_verdicts(
+    path: Path, report: Mapping[str, Any], verdicts: list[Verdict], failed: list[str]
+) -> None:
     uncited = sum(map(is_uncited_answer, report["cases"]))
     summary = summarize(verdicts, uncited, failed)
     output = path.with_suffix(".judged.json")
     payload = {"summary": asdict(summary), "verdicts": [asdict(item) for item in verdicts]}
     output.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     sys.stdout.write(f"{json.dumps(asdict(summary))}\nVerdicts: {output}\n")
+
+
+async def _main(args: argparse.Namespace) -> int:
+    report = json.loads(args.report.read_text(encoding="utf-8"))
+    try:
+        questions = report_questions(report, args.dataset)
+    except DatasetMismatchError as error:
+        sys.stderr.write(f"Refused: {error}\n")
+        return EXIT_USAGE
+    pending = [
+        (case, judge_prompt(questions[case["case_id"]], case))
+        for case in filter(judgeable, report["cases"])
+    ]
+    price = price_for(settings.DEEPSEEK_MODEL)
+    worst_case = sum(paid.call_ceiling_usd(prompt, price) for _, prompt in pending)
+    if not paid.within_cap(len(pending), worst_case, args.max_usd):
+        return paid.EXIT_OVER_CAP
+    if args.estimate_only:
+        return 0
+    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT_SECONDS) as http:
+        gateway = paid.CappedGenerator(build_gateway(http), price, SpendCap(args.max_usd))
+        verdicts, failed, halted = await _judge_all(pending, gateway)
+    _write_verdicts(args.report, report, verdicts, failed)
+    if halted:
+        sys.stderr.write(f"Stopped: {halted}\n")
+        return paid.EXIT_OVER_CAP
     return 0
 
 
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="evals.judge")
+    parser.add_argument("report", type=Path)
+    parser.add_argument("--dataset", type=Path, help="default: the set the report names")
+    paid.add_cap_arguments(parser)
+    return asyncio.run(_main(parser.parse_args(argv)))
+
+
 if __name__ == "__main__":
-    raise SystemExit(asyncio.run(_main(Path(sys.argv[1]))))
+    raise SystemExit(main())
