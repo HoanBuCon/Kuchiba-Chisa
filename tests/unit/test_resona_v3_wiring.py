@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import time
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
 from app.domain.entities.emotion import EmotionState
-from app.domain.services.resona import mood
+from app.domain.models.thread import ChatMode, TurnRecord
+from app.domain.services.resona import mood, turn_update
 from app.domain.services.resona.turn_update import ResonaFlags, pick_directive
+from app.infrastructure.database.repositories import turn_commit as turn_commit_module
 from app.infrastructure.knowledge import personal_context as personal_context_module
 
 USER = UUID("00000000-0000-0000-0000-000000000042")
@@ -50,6 +53,21 @@ def _loader(monkeypatch, stored: EmotionState, **flags):
         sessions, MagicMock(), MagicMock(), MagicMock(), flags=ResonaFlags(**flags)
     )
     return loader, repository
+
+
+def _commit(monkeypatch, stored: EmotionState, **flags):
+    @asynccontextmanager
+    async def sessions():
+        yield SimpleNamespace(
+            execute=AsyncMock(return_value=SimpleNamespace(rowcount=1)), commit=AsyncMock()
+        )
+
+    repository = MagicMock(
+        get_emotion_state=AsyncMock(return_value=stored), apply_mutation=AsyncMock()
+    )
+    monkeypatch.setattr(turn_commit_module, "turn_insert", lambda record: record)
+    monkeypatch.setattr(turn_commit_module, "SqlAlchemyEmotionRepository", lambda _: repository)
+    return turn_commit_module.PostgresTurnCommit(sessions, flags=ResonaFlags(**flags)), repository
 
 
 def _stored(**values) -> EmotionState:
@@ -118,3 +136,60 @@ async def test_the_no_commit_path_passes_the_message_so_crisis_wording_is_seen(
     crisis = repository.apply_mutation.await_args.args[1]
 
     assert crisis.irritation != plain.irritation
+
+
+FROZEN_NOW = 1_800_000_000.0
+
+
+@pytest.mark.asyncio
+async def test_a_turn_stores_the_same_emotion_row_and_moves_it_once(monkeypatch) -> None:
+    monkeypatch.setattr(turn_update.time, "time", lambda: FROZEN_NOW)
+    stored = EmotionState(
+        user_id=USER,
+        updated_at=int(FROZEN_NOW * 1000) - 60_000,
+        trust=0.6,
+        attachment=0.3,
+        trust_peak=0.6,
+        attachment_peak=0.3,
+    )
+    commit, repository = _commit(
+        monkeypatch, stored, relationship_on=True, mood_on=True, appraisal_enabled=True
+    )
+    record = TurnRecord(
+        thread_id=uuid4(),
+        turn_id=uuid4(),
+        question="hôm nay trời đẹp",
+        answer="Dạ.",
+        mode_requested=ChatMode.ADVANCED,
+        mode_effective=ChatMode.ADVANCED,
+        lane="companion",
+        status="companion",
+    )
+
+    assert await commit.commit(record, "owner", {"user_act": "rude", "strength": "high"})
+
+    repository.apply_mutation.assert_awaited_once()
+    mutation = repository.apply_mutation.await_args.args[1]
+    assert repository.apply_mutation.await_args.kwargs == {"updated_at": int(FROZEN_NOW * 1000)}
+    assert asdict(mutation) == pytest.approx(
+        {
+            "joy": -0.03825,
+            "sadness": 0.085,
+            "trust": -0.0104,
+            "irritation": 0.3,
+            "attachment": -0.0039,
+            "shyness": 0.0,
+            "curiosity": -0.017,
+            "comfort": -0.17,
+            "trust_peak": 0.6,
+            "attachment_peak": 0.3,
+            "bond_bucket_trust": 0.0,
+            "bond_bucket_attachment": 0.0,
+            "negative_ratio": 0.15,
+            "mood_valence": -0.292356,
+            "last_directive": "emo:mild_annoyance",
+            "reunion_absence_hours": 0.0,
+            "reunion_messages": 0,
+        },
+        abs=1e-6,
+    )
