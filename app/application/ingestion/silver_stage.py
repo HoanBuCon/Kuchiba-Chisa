@@ -37,9 +37,9 @@ class SilverReport:
     unknown_markup: dict[str, int] = field(default_factory=dict)
 
 
-def silver_key(state: PageState, cleaner_version: str) -> str:
-    """Same bronze, family and cleaner always yield the same silver, so the key is their hash."""
-    source = f"{state.bronze_key}|{state.family}|{cleaner_version}"
+def silver_key(state: PageState, cleaner_version: str, safety_version: str) -> str:
+    """Hash of every input of the verdict, so a change to any of them re-checks the page."""
+    source = f"{state.bronze_key}|{state.family}|{cleaner_version}|{safety_version}"
     return hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
 
 
@@ -92,7 +92,7 @@ class SilverStage:
         for state in states.values():
             if not state.in_text_scope or state.bronze_key is None:
                 continue
-            key = silver_key(state, self._cleaner.version)
+            key = silver_key(state, self._cleaner.version, self._safety.version)
             previous = entries.get(state.page_id)
             if not _needs_check(previous, self._silver.path_for(state.page_id, key)):
                 stats["unchanged"] += 1

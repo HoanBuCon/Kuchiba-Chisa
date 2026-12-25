@@ -106,15 +106,38 @@ class InjectionGuard:
     _BASE64_CANDIDATE = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/=])")
     _UNICODE_ESCAPE_CANDIDATE = re.compile(r"(?:\\u[0-9a-fA-F]{4})+")
 
-    def assess(self, text: str, source: ContentSource) -> InjectionAssessment:
-        if not text:
-            return InjectionAssessment(action=GuardAction.ALLOW)
-        for candidate in (
+    @property
+    def ruleset_version(self) -> str:
+        """Changes with any rule or decoder pattern, so stored content can be re-checked."""
+        patterns = (*self._RULES, ("base64", self._BASE64_CANDIDATE))
+        patterns += (("unicode_escape", self._UNICODE_ESCAPE_CANDIDATE),)
+        source = repr([(name, p.pattern, p.flags) for name, p in patterns])
+        return hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
+
+    def findings(self, text: str) -> set[tuple[str, str]]:
+        """Every (rule, matched text) pair, so an approval can be bounded to its own wording."""
+        found: set[tuple[str, str]] = set()
+        for candidate in self._candidates(text):
+            for rule_id, pattern in self._RULES:
+                # Restart inside each match so an overlapping second match is not hidden.
+                match = pattern.search(candidate)
+                while match:
+                    found.add((rule_id, match.group()))
+                    match = pattern.search(candidate, match.start() + 1)
+        return found
+
+    def _candidates(self, text: str) -> tuple[str, ...]:
+        return (
             text,
             *self._normalized_candidates(text),
             *self._decoded_candidates(text),
             *self._unicode_escape_candidates(text),
-        ):
+        )
+
+    def assess(self, text: str, source: ContentSource) -> InjectionAssessment:
+        if not text:
+            return InjectionAssessment(action=GuardAction.ALLOW)
+        for candidate in self._candidates(text):
             for rule_id, pattern in self._RULES:
                 if pattern.search(candidate):
                     action = GuardAction.BLOCK if source is ContentSource.USER else GuardAction.QUARANTINE
@@ -248,6 +271,13 @@ class CorpusSafetyGate:
     ) -> None:
         self._injection_guard = injection_guard or InjectionGuard()
         self._approved_exceptions = approved_exceptions
+
+    @property
+    def ruleset_version(self) -> str:
+        return self._injection_guard.ruleset_version
+
+    def findings(self, text: str) -> set[tuple[str, str]]:
+        return self._injection_guard.findings(text)
 
     def inspect(
         self,

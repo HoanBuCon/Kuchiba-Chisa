@@ -12,7 +12,7 @@ import pytest
 
 from app.domain.entities.emotion import EmotionState
 from app.domain.services.resona import mood
-from app.domain.services.resona.turn_update import pick_directive
+from app.domain.services.resona.turn_update import ResonaFlags, pick_directive
 from app.infrastructure.knowledge import personal_context as personal_context_module
 
 USER = UUID("00000000-0000-0000-0000-000000000042")
@@ -47,7 +47,7 @@ def _loader(monkeypatch, stored: EmotionState, **flags):
         personal_context_module, "resolve_memory_policy", AsyncMock(return_value=memory_off)
     )
     loader = personal_context_module.PostgresPersonalContext(
-        sessions, MagicMock(), MagicMock(), MagicMock(), **flags
+        sessions, MagicMock(), MagicMock(), MagicMock(), flags=ResonaFlags(**flags)
     )
     return loader, repository
 
@@ -69,7 +69,7 @@ async def test_flags_off_persist_the_legacy_mutation(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_relationship_flag_persists_the_bond_columns(monkeypatch) -> None:
-    loader, repository = _loader(monkeypatch, _stored(), relationship=True)
+    loader, repository = _loader(monkeypatch, _stored(), relationship_on=True)
     await loader.apply_sentiment("owner", SENTIMENT)
     mutation = repository.apply_mutation.await_args.args[1]
     assert mutation.trust_peak is not None and mutation.trust_peak > 0.6
@@ -79,7 +79,7 @@ async def test_relationship_flag_persists_the_bond_columns(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_mood_flag_persists_valence_and_directive(monkeypatch) -> None:
-    loader, repository = _loader(monkeypatch, _stored(), mood=True)
+    loader, repository = _loader(monkeypatch, _stored(), mood_on=True)
     await loader.apply_sentiment("owner", SENTIMENT)
     mutation = repository.apply_mutation.await_args.args[1]
     assert mutation.mood_valence > 0.0
@@ -93,7 +93,9 @@ async def test_mood_flag_holds_the_last_directive_on_read(monkeypatch) -> None:
     cooled = _stored(irritation=0.38, trust=0.7, last_directive=last)
 
     shown = (
-        await _loader(monkeypatch, cooled, mood=True)[0].load("owner", is_guest=False, question="q")
+        await _loader(monkeypatch, cooled, mood_on=True)[0].load(
+            "owner", is_guest=False, question="q"
+        )
     ).emotion
     plain = (
         await _loader(monkeypatch, cooled)[0].load("owner", is_guest=False, question="q")
@@ -108,7 +110,7 @@ async def test_the_no_commit_path_passes_the_message_so_crisis_wording_is_seen(
     monkeypatch,
 ) -> None:
     rude = {"user_act": "rude", "strength": "high"}
-    loader, repository = _loader(monkeypatch, _stored(), appraisal=True)
+    loader, repository = _loader(monkeypatch, _stored(), appraisal_enabled=True)
 
     await loader.apply_sentiment("owner", rude, message="hôm nay trời đẹp")
     plain = repository.apply_mutation.await_args.args[1]

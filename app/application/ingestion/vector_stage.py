@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.domain.ingestion.chunking import Chunk
+from app.domain.ingestion.corpus_safety import CorpusSafetyPolicy
 from app.domain.ingestion.knowledge import knowledge_counts
 from app.domain.ingestion.units import Collection
 from app.domain.interfaces.gold import IGoldStore, IKnowledgeStore
@@ -96,6 +97,7 @@ class VectorStage:
         index: IStagingIndex,
         knowledge_store: IKnowledgeStore,
         settings: VectorSettings,
+        safety: CorpusSafetyPolicy | None = None,
     ) -> None:
         self._gold = gold
         self._embedder = embedder
@@ -103,6 +105,7 @@ class VectorStage:
         self._index = index
         self._knowledge_store = knowledge_store
         self._settings = settings
+        self._safety = safety or CorpusSafetyPolicy()
 
     async def embed(self, version: str) -> EmbedReport:
         chunks = self._gold.read_chunks(version)
@@ -129,6 +132,7 @@ class VectorStage:
 
     async def load(self, version: str, *, replace: bool = False) -> StagingReport:
         """Needs no embedding: every vector must already be in the cache."""
+        self._require_current_scan(version)
         chunks = self._gold.read_chunks(version)
         keys = {chunk.evidence_id: vector_key(self._embedder.model_id, chunk) for chunk in chunks}
         vectors = self._cache.load(keys.values())
@@ -143,6 +147,14 @@ class VectorStage:
             await self._index.verify(name, len(members))
             counts[name] = len(members)
         return StagingReport(version, counts, await self._load_knowledge(version))
+
+    def _require_current_scan(self, version: str) -> None:
+        """Fail closed: only the assembly scan sees the source pieces behind each approval."""
+        components = self._gold.read_manifest(version).get("components", {})
+        if components.get("safety_rules") != self._safety.version:
+            raise StagingError(
+                f"corpus {version} was not scanned with the current safety rules; assemble again"
+            )
 
     async def _load_knowledge(self, version: str) -> dict[str, int]:
         """Counts are read back, so a partial write cannot pass as a staged release (S7)."""

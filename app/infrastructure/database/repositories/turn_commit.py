@@ -15,7 +15,7 @@ from app.domain.models.background_job import (
 )
 from app.domain.models.thread import TurnRecord
 from app.domain.services.emotion_engine import EmotionEngine
-from app.domain.services.resona.turn_update import build_mutation
+from app.domain.services.resona.turn_update import ResonaFlags, build_mutation
 from app.domain.services.sentiment_telemetry import record_sentiment_labels
 from app.infrastructure.database.repositories.emotion_repository import (
     SqlAlchemyEmotionRepository,
@@ -52,13 +52,9 @@ class PostgresTurnCommit:
         queue: Any = None,
         engine: EmotionEngine | None = None,
         telemetry: IOperationalTelemetry | None = None,
-        relationship: bool = False,
-        mood: bool = False,
-        appraisal: bool = False,
+        flags: ResonaFlags | None = None,
     ) -> None:
-        self._appraisal = appraisal
-        self._relationship = relationship
-        self._mood = mood
+        self._flags = flags or ResonaFlags()
         self._sessions = session_factory
         self._queue = queue
         self._engine = engine or EmotionEngine()
@@ -112,9 +108,9 @@ class PostgresTurnCommit:
             self._engine,
             emotion,
             sentiment,
-            relationship_on=self._relationship,
-            mood_on=self._mood,
-            appraisal_on=self._appraisal,
+            relationship_on=self._flags.relationship_on,
+            mood_on=self._flags.mood_on,
+            appraisal_on=self._flags.appraisal_enabled,
             message=message,
         )
         await repository.apply_mutation(user_id, mutation, updated_at=emotion.updated_at)
