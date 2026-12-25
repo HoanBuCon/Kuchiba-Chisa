@@ -74,7 +74,7 @@ def test_gate_verdicts_follow_the_qual008_floors() -> None:
 
     assert gates["QUAL-008 pass rate"].passed is True  # 18 / 21 = 0.857
     assert gates["QUAL-008 forget rate"].passed is True
-    assert "MEM-008 isolation rate" not in gates  # no isolation probe was run
+    assert gates["MEM-008 isolation rate"].passed is False  # no isolation probe was run
 
 
 def test_one_forgotten_probe_that_leaks_fails_the_forget_gate() -> None:
