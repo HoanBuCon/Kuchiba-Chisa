@@ -334,6 +334,31 @@ test('community clear routes to v2 when the flag is on and keeps v1 when it is o
   assert.match(off.calls[0].url, /\/api\/v1\/community\/clear\/g1\?scope=all$/);
 });
 
+// Core accepts only Discord-shaped ids as the token subject (IAM-009).
+const SNOWFLAKE = /^[0-9]{1,20}$/;
+
+test('guild-wide erasure signs a numeric subject', async (t) => {
+  const { client, calls, restore } = guildClearClient({ jobStates: ['completed'] });
+  t.after(restore);
+
+  await client.clearGuildMemory({ guildId: '1001', mode: 'all', sleep: instantSleep });
+
+  assert.ok(calls.length > 0);
+  for (const call of calls) assert.match(call.claims.sub, SNOWFLAKE);
+});
+
+test('the v1 community routes sign the Discord user id, never the local UUID', async (t) => {
+  const { client, calls, restore } = clientWith('{"response":"v1"}', { enabled: false });
+  t.after(restore);
+  const who = { discordUserId: '3001', guildId: '1001', channelId: 'c1', coreUserId: 'core-1' };
+
+  await client.askCommunity({ ...COMMUNITY, ...who });
+  await client.clearCommunityMemory({ ...who, scope: 'self' });
+  await client.clearCommunityMemory({ guildId: '1001', scope: 'all' });
+
+  assert.deepEqual(calls.map((call) => call.claims.sub), ['3001', '3001', '0']);
+});
+
 test('a reply reference goes beside a clean message on v2', async (t) => {
   const { client, calls, restore } = clientWith(COMPLETED);
   t.after(restore);

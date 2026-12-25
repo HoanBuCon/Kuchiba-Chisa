@@ -173,7 +173,7 @@ def test_smoke_workload_token_satisfies_the_core_contract() -> None:
     # Core verifies with the settings secret; mint with the same value to prove shape/claims.
     token = dev_stack.mint_workload_token(
         {**env, "DISCORD_WORKLOAD_JWT_SECRET": settings.DISCORD_WORKLOAD_JWT_SECRET},
-        "11111111-2222-4333-8444-555555555555",
+        "3001",
         ["chat:write", "chat:clear"],
     )
     principal = jwt_authenticator.authenticate_bearer(f"Bearer {token}")
