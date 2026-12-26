@@ -341,6 +341,19 @@ Mô phỏng quăng −6 rad/s: chạm 0 sau 0,233 s, gần đủ tốc idle sau 
 khung. Dừng khi ngoài màn hoặc tab ẩn. Điểm hạt Kumokiri lấy mẫu lại từ GLB mới (`sample_points.py`, 16 000 điểm; tua là
 phần 3, đi theo lưỡi chính khi mở).
 
+**Hạt lấy mẫu từ GLB (vòng 9).** `point-sampler.js` nạp GLB qua `gltfLoader()` chung, lấy tam giác theo toạ độ thế giới,
+chọn điểm theo diện tích (tìm nhị phân trên tổng tích luỹ, toạ độ trọng tâm ngẫu nhiên, hạt giống cố định 7), nội suy
+pháp tuyến và gán màu vật liệu. Không dùng `MeshSurfaceSampler` vì bản three vendored không có `examples/jsm/math`.
+Chuẩn hoá về tâm hộp bao, nửa cạnh dài nhất = 1, giống tệp nướng sẵn. 48 000 điểm mất khoảng 61 ms. `point-colour.js`
+(thuần, có test) đổi màu tuyến tính sang sRGB, kéo về sắc theo độ bão hoà và nâng độ sáng tối thiểu 0,45 để lưỡi đen vẫn
+thấy được; `partFor` đọc tên node cha (`blade_secondary` 1, `pivot` 2, `tassel` 3, còn lại 0). Thứ tự nguồn điểm:
+`opts.sample` → tệp `.bin` → hình thay thế. Số hạt theo bậc 48 000 / 24 000 / 8 000; độ sáng nhân `(16000/N)^0.3`, cỡ
+hạt `(16000/N)^0.25`. Shader thêm `aNormal`, `aColor`: pháp tuyến xoay cùng swirl, yaw, pitch; viền sáng
+`rim = (1 − |n.z|)^1.5`, độ sáng `mix(0.8, 1.8, rim)`, nhạt dần khi đang xoáy đổi model. `STAGING` mỗi model: `scale`,
+`roll`, `rest`, `gain`, `shift`; `poseOf(name)` trả tư thế đó cho `kumokiri-live.js` (nhóm `tilt` xoay `roll`, dịch
+`shift`, camera đặt khoảng cách theo `fill` và góc nâng 0,32 để model đặc trùng khít đám hạt; đèn key 2,4, rim đỏ 3,2,
+fill xanh 0,6). Hai chế độ đồng bộ yaw hai chiều; chế độ ẩn dừng vẽ (`setEnabled`/`setActive`).
+
 ### 2.17 Chisa sống: dữ liệu RESONA, chuyển động cảm xúc, renderer (vòng 7)
 
 Hợp đồng chuẩn avatar ↔ RESONA: [avatar-resona-contract.md](../avatar-resona-contract.md); số liệu ở đây phải khớp tài liệu đó.

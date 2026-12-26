@@ -871,6 +871,42 @@ cảnh đổi theo bước. Năm section.
 - Mobile: sân khấu xếp chồng, model chiếm 62svh đầu (vẫn cận đầu tới hông, tâm 50 %), tiêu đề đè lên phần trên của
   canvas, cột thông tin xuống dưới, ngăn kéo cuối cùng.
 
+**Bố cục ghép của Sếp (vòng 9, mặc định, thay bố cục vòng 8)**
+
+Sếp chọn ghép ba phương án của `reference-analysis.md` §19. Không cần tham số; `?layout=A|B|C` vẫn giữ để so, `?layout=R8`
+trả về bố cục vòng 8.
+
+| Section | Phương án | Bố cục |
+|---|---|---|
+| Mở đầu | C | Tiêu đề rộng, mục lục 4 cột ngang |
+| Trí nhớ | B | Sân khấu tràn mép, hình cắt không gian ở giữa, các bước đè lên cột 10–12 bên phải |
+| Dấu ấn | A | Chữ trái, sân khấu hạt phải, mép chéo |
+| Cảm xúc | C | Chisa phải (`--emo-anchor` 0,62), thông tin trái |
+
+- Nhịp: Trí nhớ (giữa) → Dấu ấn (phải) → Cảm xúc (phải) có hai section liền nhau cùng đặt chủ thể bên phải. Không đổi
+  phương án; tách bằng điểm neo: chữ của Dấu ấn bám đỉnh cột (`padding-block-start: var(--space-9)`) còn Cảm xúc có tiêu
+  đề trên và thông tin giữa trang, và Kumokiri nằm chéo trong khi Chisa đứng thẳng, nên mắt đi theo đường chéo xuống.
+- Góc gradient đi theo chủ thể: mỗi `.stage-light` đặt `--glow-at` / `--cool-at` (Cảm xúc: đỏ ở `62% 100%`, lạnh ở
+  `0% 0%`), vòng `ResonanceRing` lấy tâm theo `--emo-anchor`; tâm cắt không gian chọn theo bố cục (ghép và B 0,5, C 0,66).
+- Trí nhớ: lớp mờ chỉ sau cột chữ bước (gradient tuyến tính `--stage-0` từ trong suốt tới 88 % ở 34 % rồi 94 %, mép mềm,
+  không phải hộp). Đo ở khung sáng nhất (bước 2 "Đi qua các lớp" và bước 3 "Vỡ lớp", 1440 và 1280): độ sáng nền lớn nhất
+  ở vùng không có chữ là 0,016, chữ phụ `#B4A7A9` đạt 6,8:1, chữ chính 14:1, qua AA.
+- Mobile 375: một cột theo thứ tự đọc (tiêu đề, sân khấu, chữ), như vòng 8.
+
+**Dấu ấn: hạt là chủ thể, kim loại là chế độ xem (vòng 9)**
+
+- Sếp 26/12: hai đám mây hạt (Kumokiri, Tacet Mark) là nhân vật chính như Endfield. Hạt lấy mẫu trực tiếp từ GLB theo
+  diện tích tam giác (48 000 điểm ở bậc cao, 24 000 bậc giữa, 8 000 bậc thấp; ảnh nướng sẵn 16 000 điểm là dự phòng),
+  mỗi điểm mang pháp tuyến và màu vật liệu thật, nên lưỡi đỏ ánh đỏ, chốt và tua trắng. Viền sáng theo pháp tuyến cho
+  khối có thể tích; độ sáng bù theo số hạt để ba bậc trông như nhau.
+- Kumokiri đặt chéo tự tin giữa sân khấu, dài khoảng 0,84 cạnh ngắn của sân khấu; Tacet Mark nằm gần ngang, sáng dịu hơn.
+- Kim loại không còn là hình nhỏ trong hộp trống. Công tắc "Hạt | Kim loại" nằm trong chính sân khấu: model đặc dùng cùng
+  tư thế, cỡ và góc xoay của đám hạt (`poseOf`), xoay đồng bộ hai chiều. Lý do: mỗi khung nhìn chỉ một tiêu điểm, đổi
+  chế độ không làm nhảy bố cục, không có ô trống. Chỉ Kumokiri có chế độ kim loại; Tacet Mark luôn là hạt.
+- Cột chữ: Tacet Mark có một dòng sự kiện canon "Vị trí: Bắp tay phải" (Chisa/Backstory). Kumokiri chưa có dòng nào vì
+  corpus chưa nói rõ chi tiết nào thuộc Kumokiri; không bịa.
+- Hiệu năng: sân khấu hạt và three.js nạp lười khi gần màn, dừng khi ra khỏi màn; bậc thấp dùng ảnh tĩnh cho kim loại.
+
 ### 6.10 Discord `/discord` (module giữ chỗ)
 
 Chưa có API. Trang và slot module có sẵn để sau này cắm module thật vào mà không sửa module khác (`tech.md` mục 4.5).
@@ -1902,6 +1938,14 @@ Endfield (video từ 0:40), và hiệu ứng mở sidebar khi rê (1:53). Đã l
 - Vòng đo kiểu thước O4: **không duyệt**. Thay bằng `ResonanceRing`: sợi chỉ đỏ thành sóng tần số, theo chủ đề cộng hưởng
   và tần số âm của Wuthering Waves, tự thiết kế, không dùng asset giao diện game.
 - Nhãn cột phải: "Tâm trạng".
+
+### Vòng 9: Sếp đã quyết (26/12)
+
+- Trang Giới thiệu mặc định là bố cục ghép: Mở đầu C, Trí nhớ B, Dấu ấn A, Cảm xúc C (6.9).
+- Dấu ấn: hai đám mây hạt là chủ thể; Kumokiri kim loại là chế độ xem trong cùng sân khấu, không phải hình riêng (6.9).
+- Tạm chặn cười nhắm mắt: renderer không đẩy `E_Smile_L/R` quá 0,35 khi `CLOSED_SMILE_ENABLED = false` (`tech.md`),
+  vì mắt nhắm hẳn nhìn đáng sợ. Bật lại khi agent 3D sửa xong mesh mắt.
+- Đồ bơi bỏ mắt trái tim (10.10b).
 
 ## 15. Đối chiếu checklist chống slop
 
