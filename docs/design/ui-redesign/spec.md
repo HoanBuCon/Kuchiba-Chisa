@@ -492,7 +492,7 @@ thái mặc định, hover (chỉ khi `any-hover`), focus, đang chạy, vô hi�
 | `StageHead` | Tiêu đề nhỏ-trên-lớn ở cột 1–6, cách mép trên 64 px: dòng nhỏ `--text-sm` màu phụ, h2 `--text-section` | h2 thật; dòng nhỏ là chữ thường, không chip |
 | `StageInfo` | Cột thông tin 9–12 căn giữa dọc: nhãn nhỏ, tên lớn `--text-3xl`, dòng phụ, `StagePager`, hàng gạch tiến độ, đoạn mô tả dưới một đường kẻ | tên lớn `aria-live="polite"` |
 | `StagePager` | Viên thuốc viền mảnh 44 px cao: nút trước, "n/N", nút sau (control duy nhất có khung trên sân khấu, Q22); hàng gạch 32×2 px bên dưới, gạch hiện tại `--stage-thread` | `role="group"`, nút có tên "Bước trước"/"Bước sau"; hàng gạch `aria-hidden` |
-| `StageRing` | Vòng đo quanh model: thước O4 uốn tròn (120 vạch nhỏ, 12 vạch lớn), vòng trong bán kính 1/φ của vòng ngoài (motif xoắn vàng của cắt không gian) chỉ vẽ 61,8 % chu vi; cung đỏ duy nhất là vị trí trong chuỗi. Không chạm cột thông tin | `aria-hidden` |
+| `ResonanceRing` | Vòng cộng hưởng quanh model (thay thước O4 uốn tròn mà Sếp không duyệt): sợi chỉ đỏ `--stage-thread` 1,25 px thành một sóng tần số khép kín, trên một vòng tròn mờ `--stage-ink` 12 %. Mỗi chiều cảm xúc trội có một tần số riêng (buồn 4 sóng, dễ chịu 5, tin tưởng 6, gắn bó 7, ngại 8, vui 9, tò mò 11, bực 15; bình thản 3), biên độ theo cường độ chiều đó (tối đa 5 % bán kính). Đứng yên khi tâm trạng không đổi (NM14); khi đổi, sóng cũ chuyển sang sóng mới trong 1,6 s và một gợn chạy một lần quanh vòng từ đỉnh. Giảm chuyển động: đổi tức thì. Không chạm cột thông tin, không đóng khung chữ | `aria-hidden`; `wave-ring.js` (5 test) |
 | `ComingSoonSlot` | Vùng giữ chỗ cho module chưa mở trên nền `--surface-1` (không viền đứt): "Chưa mở" có mũi khâu rỗng, danh sách điều sẽ có treo trên một sợi chỉ đứt nét dọc | không có nút giả |
 
 ## 6. Kiến trúc thông tin, trang và trạng thái
@@ -849,7 +849,7 @@ cảnh đổi theo bước. Năm section.
 ```
 ┌────┬──────────────────────────────────────────────────────────────────────┐
 │    │ Giới thiệu                    ╭──·─·─·─╮                              │
-│    │ Cảm xúc (h2 lớn)           ·╱    ◜◝     ╲·        Lúc này               │
+│    │ Cảm xúc (h2 lớn)           ·╱    ◜◝     ╲·        Tâm trạng             │
 │    │                           ·│   (Chisa,   │·       Vui (56 px)          │
 │    │                           ·│  đầu tới    │·       Trang phục Thường ngày│
 │    │                            ·╲  hông)    ╱·        ( ‹  1/5  › )         │
@@ -863,7 +863,7 @@ cảnh đổi theo bước. Năm section.
   (`--emo-anchor`, camera dịch bằng `setViewOffset`, không cắt canvas) để model nằm giữa cột 1–8.
 - Khung mặc định (zoom 1) là cận từ đỉnh đầu tới hông, mặt ở khoảng 1/3 trên (`home: { view: 0.48, look: 0.81 }`):
   model rộng khoảng 49 % bề rộng sân khấu, vùng của model (cột 1–8) chiếm 62 %. Zoom 0 vẫn là toàn thân, 1,5 cận mặt.
-- Cột thông tin: "Lúc này", tên cảm xúc trội (Vui, Buồn, Tin tưởng, Gắn bó, Bực bội, Ngại ngùng, Tò mò, Dễ chịu; không có
+- Cột thông tin: "Tâm trạng" (Sếp chọn 26/12), tên cảm xúc trội (Vui, Buồn, Tin tưởng, Gắn bó, Bực bội, Ngại ngùng, Tò mò, Dễ chịu; không có
   cảm xúc trội là "Bình thản"), "Trang phục" + tên (Thường ngày, Áo khoác sờn rách, Đồ bơi), `StagePager` đi tới lui
   trong chuỗi mẫu 5 bước, tên bước, đoạn mô tả giữ nguyên chữ, dòng gợi ý "Kéo để xoay, cuộn để phóng to".
 - Bảng thanh trượt chỉ có trong bản dựng thử: ngăn kéo `<details>` đóng sẵn ở góc dưới phải, mở ra đè lên sân khấu.
@@ -1893,6 +1893,15 @@ Endfield (video từ 0:40), và hiệu ứng mở sidebar khi rê (1:53). Đã l
   thử render Chisa trực tiếp với shader kiểu MToon và Kumokiri PBR? Chưa có bản sao nào trên máy, và agent không tự tải
   khi chưa có lời Sếp. Khi chưa có, ảnh tĩnh Blender 400×480 bị phóng to nên mờ và ánh sáng chưa phải toon.
 
+### Vòng 8: Sếp đã quyết (26/12)
+
+- Khung Chisa ở sân khấu Cảm xúc: giữ cận đầu tới hông (model khoảng 49 % bề rộng sân khấu).
+- Gradient: **duyệt** nền `--stage-bg` (đỏ nhẹ góc dưới trái, lạnh rất nhẹ góc trên phải, nhiễu chống vân) là ngoại lệ
+  duy nhất của NM12, chỉ cho nền sân khấu 3D. Các phần còn lại của NM4 và lệnh cấm lưới nền của NM13 giữ nguyên.
+- Vòng đo kiểu thước O4: **không duyệt**. Thay bằng `ResonanceRing`: sợi chỉ đỏ thành sóng tần số, theo chủ đề cộng hưởng
+  và tần số âm của Wuthering Waves, tự thiết kế, không dùng asset giao diện game.
+- Nhãn cột phải: "Tâm trạng".
+
 ## 15. Đối chiếu checklist chống slop
 
 Nguồn: [ai-slop-guide.md](ai-slop-guide.md) mục 4 và 5.
@@ -1987,7 +1996,7 @@ chỉ ra là mẫu cần né). Mỗi PR giao diện tự kiểm mọi dòng; m�
 | NM1 | Không vùng nội dung nào có viền bốn cạnh, nền mờ hoặc nền khác màu chỉ để "đóng hộp"; vùng được chia bằng đường kẻ tràn mép hoặc khối màu tràn mép | N1 |
 | NM2 | Không hộp lồng hộp: tối đa một cấp vùng; trong vùng là chữ, danh sách hàng kẻ, hình | N1, N15 |
 | NM3 | Vết cắt O3 chỉ ở khối màu tràn mép hoặc đường ráp chéo hết chiều cao; tối đa một vết mỗi khối; không vát cả bốn góc; nút và thẻ nhỏ không vát | N2 |
-| NM4 | Không dấu góc chữ L, không ngoặc góc, không khung HUD (vòng 8: `StageRing` là thước O4 uốn tròn quanh model, không đóng khung chữ hay nội dung nên không tính là khung HUD) | N3 |
+| NM4 | Không dấu góc chữ L, không ngoặc góc, không khung HUD (vòng 8: `ResonanceRing` là sợi chỉ thành sóng quanh model, không vạch đo, không đóng khung chữ hay nội dung) | N3 |
 | NM5 | Không lưới gồm 3 ô trở lên giống hệt nhau (cùng cỡ, cùng cấu trúc) cho nội dung; danh sách dài là hàng kẻ | N4 |
 | NM6 | Ít nhất một phần tử mỗi section chạm mép khung nhìn hoặc rail (khối màu, đường kẻ, hình tràn); bố cục không cân đối hai bên | N5 |
 | NM7 | Tiêu đề section không có chip mã (`[03_SPECS]`), không `//`, không icon đứng trước; không dùng kiểu "tiêu đề + một đường kẻ tới mép phải" làm khung section | N6 |

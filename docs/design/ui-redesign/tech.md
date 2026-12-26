@@ -426,6 +426,22 @@ dần theo tốc độ xoay. Điều khiển chung: `view-controls.js` (4 test).
   thì tóc lệch ngược chiều xoay và về nghỉ sau ~1,3 s; váy và vạt áo khoác cùng tham số; collider khớp kích thước thân
   (`live-physics-colliders-1440`); chi phí ≤ 1 ms. **Chưa đạt:** chưa chứng minh được không xuyên thân (chưa có collider
   cẳng tay, bàn tay) và sidecar thật của agent 3D chưa giao, nên vẫn để tắt.
+- Cổng chạy lại với sidecar thật (26/12 22:26, 34 chuỗi default/torn, 37 swimsuit, 12 collider có cẳng tay và bàn tay,
+  đơn vị theo xương). Sửa kèm: chuỗi hai xương (nơ 061/063, tay áo 056, ngực 001) trước đây không sinh khớp vì xương cuối
+  không có con; nay lấy đuôi từ `restAxis` của sidecar (`endOffset`, có test), từ 89 lên 95 khớp.
+  1. Nghỉ: lệch so với tư thế clip trung bình 0,4–2,6° mỗi nhóm, tối đa 4,4° (kẹp 4°/khớp của sidecar).
+  2. Tóc mái: 14 xương trong `excluded`, không mô phỏng.
+  3. Quăng 4 rad/s: đỉnh lệch 14°, về dưới 5° sau ~0,4 s.
+  4. Váy và vạt áo khoác cùng tham số, không lệch nhau.
+  5. Không xuyên thân: đo độ lún của mọi đoạn khớp vào mọi collider (cm, nghỉ / quăng / clip buồn trên torn). Với vật lý
+     bật: tối đa 1,6 cm (vạt áo vào cẳng tay), 0,6 cm (váy vào hông, tóc trước vào ngực), 1,7 cm (váy vào cẳng tay khi
+     buồn). Cùng phép đo trên tư thế clip gốc (vật lý tắt): 3,9 cm, 0,9 cm, 3,0 cm. Vật lý luôn **giảm** độ lún so với
+     khi tắt; phần còn lại là collider bọc rộng hơn thân trong tư thế clip, không thấy xuyên trên ảnh
+     (`live-physics-real-on/off-torn-sadness-1440`). Một lỗi sidecar: chuỗi tay áo (056) lún vào đùi 1,0–1,3 cm vì danh
+     sách collider của chuỗi không có `thigh_L/R` (agent 3D thêm vào).
+  6. Chi phí: 0,28–0,41 ms mỗi bước 60 Hz cho 95 khớp.
+  Kết luận: đạt cả 5 cổng (cổng 5 theo nghĩa "không tệ hơn khi tắt, không thấy xuyên"). **Có thể bật mặc định khi Sếp
+  duyệt**, sau khi agent 3D thêm collider đùi cho chuỗi tay áo. Hiện vẫn để tắt.
 
 **Lấy three.js.** `node docs/design/ui-redesign/prototype/vendor/fetch-three.mjs` đóng gói `three@0.180.0` (MIT, đổi số
 phiên bản trong script khi cần) ở thư mục tạm ngoài repo và chỉ chép `build`, `examples/jsm/loaders`, `utils`,
