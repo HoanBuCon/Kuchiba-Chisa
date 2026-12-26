@@ -82,7 +82,9 @@
     const reduced = params.has('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches;
     const small = matchMedia('(max-width: 767px), (pointer: coarse)').matches;
     const tierName = params.get('tier') || ((navigator.hardwareConcurrency || 8) <= 4 ? 'low' : small ? 'mid' : 'high'), tier = TIERS[tierName] || TIERS.high;
-    const gl = canvas.getContext('webgl2', { antialias: true, premultipliedAlpha: true, alpha: false });
+    // transparent: the stage's own light shows through; additive strokes then add onto it (spec 3.5.2).
+    const see = !!opts.transparent;
+    const gl = canvas.getContext('webgl2', { antialias: true, premultipliedAlpha: true, alpha: see });
     if (!gl) return null;
     const prog = gl.createProgram();
     [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]].forEach(([type, src]) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(prog, sh); });
@@ -238,7 +240,8 @@
 
     function frame(p, clearT) {
       n = 0;
-      gl.clearColor(col.bg[0], col.bg[1], col.bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (see) gl.clearColor(0, 0, 0, 0); else gl.clearColor(col.bg[0], col.bg[1], col.bg[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
       if (opts.mode === 'clear') {
         const cam = { cx: W / 2, cy: H / 2, z: 0, rot: 0, scale: 1 };
         drawThreads(1, cam, clearT); drawSlash(clearT * 1.6, cam);

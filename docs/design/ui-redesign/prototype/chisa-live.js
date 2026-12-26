@@ -228,7 +228,8 @@ function copyClipTimes(from, to) {
   for (const [name, a] of from.actions) { const b = to.actions.get(name); if (b) b.time = a.time; }
 }
 
-export async function mountChisaLive(root, { onChange, followEmotion = () => true } = {}) {
+// home is the zoom-1 framing; anchorX() is where the model's centre sits across the canvas (a stage puts it left of its info column).
+export async function mountChisaLive(root, { onChange, followEmotion = () => true, home = FRAMING.bust, anchorX = () => 0.5 } = {}) {
   const manifest = await fetch(ASSETS + 'manifest.json').then((r) => r.json());
   const spec = manifest.models.chisa;
   const canvas = document.createElement('canvas');
@@ -312,14 +313,15 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    camera.setViewOffset(w, h, (0.5 - anchorX()) * w, 0, w, h);
   };
   new ResizeObserver(resize).observe(canvas); resize();
 
   const lerp = (x, y, t) => x + (y - x) * t;
   const frame = () => {
     const z = clamp(view.zoom, ZOOM_LIMITS.min, ZOOM_LIMITS.max), H = current.size.y;
-    const [from, to, t] = z <= 1 ? [FRAMING.body, FRAMING.bust, z * z * (3 - 2 * z)] : [FRAMING.bust, FRAMING.face, (z - 1) / (ZOOM_LIMITS.max - 1)];
+    const [from, to, t] = z <= 1 ? [FRAMING.body, home, z * z * (3 - 2 * z)] : [home, FRAMING.face, (z - 1) / (ZOOM_LIMITS.max - 1)];
     const viewH = H * lerp(from.view, to.view, t), lookY = current.box.min.y + H * lerp(from.look, to.look, t);
     const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     camera.position.set(0, lookY, dist); camera.lookAt(0, lookY, 0);
