@@ -2,7 +2,7 @@
 // (`chisa_springs`) or the `chisa_<outfit>_springs.json` sidecar; with neither, the rig is inactive and costs nothing.
 import * as THREE from 'three';
 import {
-  STEP_S, SUBSTEPS, parseSpringSpec, chainsForTier, createClock, createJoint, resetJoint, stepJoint, idleWind, vec,
+  STEP_S, SUBSTEPS, endOffset, parseSpringSpec, chainsForTier, createClock, createJoint, resetJoint, stepJoint, idleWind, vec,
 } from './spring-bones.js';
 
 const COST_EASE = 0.05;   // EMA weight of the per-frame cost readout
@@ -27,10 +27,12 @@ function chainBones(root, chain) {
   return out;
 }
 
-// The tail is the next bone, else the first child bone, else the last segment extended.
-function tailOffset(bone, next, prevOffset) {
+// The tail is the next bone, else the first child bone, else the sidecar rest axis, else the last segment extended.
+function tailOffset(bone, next, prevOffset, restAxis) {
   const child = next ?? bone.children.find((c) => c.isBone);
   if (child) return child.position.clone();
+  const end = endOffset(restAxis?.[bone.name], bone.position.length());
+  if (end) return new THREE.Vector3().fromArray(end);
   return prevOffset ? prevOffset.clone() : null;
 }
 
@@ -39,7 +41,7 @@ function buildJoints(root, chain) {
   let prevOffset = null;
   bones.forEach((bone, i) => {
     if (i < chain.fixedRoots) return;
-    const offset = tailOffset(bone, bones[i + 1], prevOffset);
+    const offset = tailOffset(bone, bones[i + 1], prevOffset, chain.restAxis);
     if (!offset || offset.lengthSq() < 1e-12) return;
     prevOffset = offset;
     const head = bone.getWorldPosition(new THREE.Vector3()), tail = offset.clone().applyMatrix4(bone.matrixWorld);
@@ -69,7 +71,7 @@ function debugMarkers(colliders) {
 
 export function createSpringRig(root, spec, { tier = 'high' } = {}) {
   const chains = chainsForTier(spec, tier);
-  if (!root || !chains.length) return { active: false, joints: 0, restore() {}, update() {}, adopt() {}, list: () => [], setDebug() {}, cost: () => 0, stepCost: () => 0 };
+  if (!root || !chains.length) return { active: false, joints: 0, restore() {}, update() {}, adopt() {}, list: () => [], colliders: () => [], setDebug() {}, cost: () => 0, stepCost: () => 0 };
   root.updateMatrixWorld(true);
   const colliders = buildColliders(root, spec), byName = new Map(colliders.map((c) => [c.name, c]));
   const built = chains.map((c) => ({ p: c, joints: buildJoints(root, c), colliders: c.colliders.map((n) => byName.get(n)).filter(Boolean).map((k) => k.world) }))
@@ -134,6 +136,8 @@ export function createSpringRig(root, spec, { tier = 'high' } = {}) {
       for (const j of all) { const s = map.get(j.bone.name); if (s) { j.state.tail.set(s.tail); j.state.prev.set(s.prev); j.fresh = false; } }
     },
     list: () => all,
+    // World-space colliders as of the last update, for the penetration gate in the page.
+    colliders: () => colliders.map((c) => ({ name: c.name, ...c.world })),
     setDebug(on) {
       if (on && !markers) markers = debugMarkers(colliders);
       markers?.forEach((m) => { m.visible = on; });

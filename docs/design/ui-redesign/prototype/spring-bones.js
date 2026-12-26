@@ -36,6 +36,13 @@ export function parseSpringSpec(raw) {
   return parsed.length ? { colliders, chains: parsed } : null;
 }
 
+// Tail offset of a chain's end bone from the sidecar's bone-local rest axis, as long as the segment leading into it.
+export function endOffset(restAxis, segmentLength) {
+  const l = restAxis ? len(restAxis) : 0;
+  if (!(l > 0) || !(segmentLength > 0)) return null;
+  return restAxis.map((v) => (v / l) * segmentLength);
+}
+
 // High and standard tiers run every chain; the weak tier keeps only chains marked essential (none by default).
 export function chainsForTier(spec, tier) {
   if (!spec) return [];

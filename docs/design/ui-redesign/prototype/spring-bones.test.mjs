@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SPRING_DEFAULTS, STEP_S, SUBSTEPS, RESET_DT_S, MAX_STEPS,
-  vec, createJoint, stepJoint, collide, createClock, parseSpringSpec, chainsForTier, idleWind, WIND,
+  vec, createJoint, stepJoint, collide, createClock, parseSpringSpec, chainsForTier, idleWind, WIND, endOffset,
 } from './spring-bones.js';
 
 const h = STEP_S / SUBSTEPS;
@@ -102,4 +102,11 @@ test('the idle wind stays faint, bounded and zero-mean', () => {
 
 test('chain roots follow the clip by default', () => {
   assert.equal(parseSpringSpec({ chains: [{ root: 'a' }] }).chains[0].fixedRoots, 1);
+});
+
+test('an end bone without a child takes its tail from the rest axis and the incoming segment', () => {
+  assert.deepEqual(endOffset([0, 2, 0], 3), [0, 3, 0]);
+  assert.equal(endOffset(undefined, 3), null);
+  assert.equal(endOffset([0, 0, 0], 3), null);
+  assert.equal(endOffset([0, 1, 0], 0), null);
 });
