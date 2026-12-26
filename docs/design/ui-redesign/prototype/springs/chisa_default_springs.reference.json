@@ -1,0 +1,635 @@
+{
+ "_note": "Reference sidecar used to check the renderer (tech 2.17). Bone names from chisa_default_web.glb; units are bone-local (cm). Bangs Hair001_R/M/L, 004_R/M, 007_R, 011_L are left out on purpose. The asset pipeline owns the real chisa_<outfit>_springs.json.",
+ "version": 1,
+ "colliders": [
+  {
+   "name": "head",
+   "bone": "Bip001Head",
+   "offset": [
+    0,
+    8,
+    0
+   ],
+   "radius": 7.5
+  },
+  {
+   "name": "neck",
+   "bone": "Bip001Neck",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "radius": 4
+  },
+  {
+   "name": "chest",
+   "bone": "Bip001Spine2",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "tail": [
+    0,
+    12,
+    0
+   ],
+   "radius": 7
+  },
+  {
+   "name": "hips",
+   "bone": "Bip001Pelvis",
+   "offset": [
+    0,
+    -2,
+    -4
+   ],
+   "tail": [
+    0,
+    -2,
+    4
+   ],
+   "radius": 7
+  },
+  {
+   "name": "thigh_L",
+   "bone": "Bip001LThigh",
+   "offset": [
+    0,
+    4,
+    0
+   ],
+   "tail": [
+    0,
+    35,
+    0
+   ],
+   "radius": 5
+  },
+  {
+   "name": "thigh_R",
+   "bone": "Bip001RThigh",
+   "offset": [
+    0,
+    4,
+    0
+   ],
+   "tail": [
+    0,
+    35,
+    0
+   ],
+   "radius": 5
+  },
+  {
+   "name": "upperarm_L",
+   "bone": "Bip001LUpperArm",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "tail": [
+    0,
+    22,
+    0
+   ],
+   "radius": 3.5
+  },
+  {
+   "name": "upperarm_R",
+   "bone": "Bip001RUpperArm",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "tail": [
+    0,
+    22,
+    0
+   ],
+   "radius": 3.5
+  }
+ ],
+ "chains": [
+  {
+   "name": "Bone_Hair021_R",
+   "root": "Bone_Hair021_R",
+   "fixedRoots": 1,
+   "group": "hair_front_side",
+   "stiffness": 5,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.8,
+   "colliders": [
+    "head",
+    "neck",
+    "chest",
+    "upperarm_L",
+    "upperarm_R"
+   ]
+  },
+  {
+   "name": "Bone_Hair021_L",
+   "root": "Bone_Hair021_L",
+   "fixedRoots": 1,
+   "group": "hair_front_side",
+   "stiffness": 5,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.8,
+   "colliders": [
+    "head",
+    "neck",
+    "chest",
+    "upperarm_L",
+    "upperarm_R"
+   ]
+  },
+  {
+   "name": "Bone_Hair050_R",
+   "root": "Bone_Hair050_R",
+   "fixedRoots": 1,
+   "group": "hair_back",
+   "stiffness": 5,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.8,
+   "colliders": [
+    "head",
+    "neck",
+    "chest",
+    "upperarm_L",
+    "upperarm_R"
+   ]
+  },
+  {
+   "name": "Bone_Hair050_L",
+   "root": "Bone_Hair050_L",
+   "fixedRoots": 1,
+   "group": "hair_back",
+   "stiffness": 5,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.8,
+   "colliders": [
+    "head",
+    "neck",
+    "chest",
+    "upperarm_L",
+    "upperarm_R"
+   ]
+  },
+  {
+   "name": "Bone_Hair070_R",
+   "root": "Bone_Hair070_R",
+   "fixedRoots": 1,
+   "group": "hair_back",
+   "stiffness": 5,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.8,
+   "colliders": [
+    "head",
+    "neck",
+    "chest",
+    "upperarm_L",
+    "upperarm_R"
+   ],
+   "essential": true
+  },
+  {
+   "name": "Bone_Hair070_L",
+   "root": "Bone_Hair070_L",
+   "fixedRoots": 1,
+   "group": "hair_back",
+   "stiffness": 5,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.8,
+   "colliders": [
+    "head",
+    "neck",
+    "chest",
+    "upperarm_L",
+    "upperarm_R"
+   ],
+   "essential": true
+  },
+  {
+   "name": "Bone_Hair041_L",
+   "root": "Bone_Hair041_L",
+   "fixedRoots": 1,
+   "group": "hair_back",
+   "stiffness": 5,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.8,
+   "colliders": [
+    "head",
+    "neck",
+    "chest",
+    "upperarm_L",
+    "upperarm_R"
+   ]
+  },
+  {
+   "name": "Bone_Hair031_R",
+   "root": "Bone_Hair031_R",
+   "fixedRoots": 1,
+   "group": "hair_back",
+   "stiffness": 5,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.8,
+   "colliders": [
+    "head",
+    "neck",
+    "chest",
+    "upperarm_L",
+    "upperarm_R"
+   ]
+  },
+  {
+   "name": "Bone_Hair031_L",
+   "root": "Bone_Hair031_L",
+   "fixedRoots": 1,
+   "group": "hair_back",
+   "stiffness": 5,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.8,
+   "colliders": [
+    "head",
+    "neck",
+    "chest",
+    "upperarm_L",
+    "upperarm_R"
+   ]
+  },
+  {
+   "name": "Bone_Piao063_R",
+   "root": "Bone_Piao063_R",
+   "fixedRoots": 1,
+   "group": "hair_ribbon",
+   "stiffness": 4,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 8,
+   "hitRadius": 0.5,
+   "colliders": [
+    "head"
+   ]
+  },
+  {
+   "name": "Bone_Piao061_R",
+   "root": "Bone_Piao061_R",
+   "fixedRoots": 1,
+   "group": "hair_ribbon",
+   "stiffness": 4,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 8,
+   "hitRadius": 0.5,
+   "colliders": [
+    "head"
+   ]
+  },
+  {
+   "name": "Bone_Piao065_R",
+   "root": "Bone_Piao065_R",
+   "fixedRoots": 1,
+   "group": "hair_ribbon",
+   "stiffness": 4,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 8,
+   "hitRadius": 0.5,
+   "colliders": [
+    "head"
+   ]
+  },
+  {
+   "name": "Bone_Piao068_R",
+   "root": "Bone_Piao068_R",
+   "fixedRoots": 1,
+   "group": "hair_ribbon",
+   "stiffness": 4,
+   "drag": 0.45,
+   "gravity": 0,
+   "maxAngleDeg": 8,
+   "hitRadius": 0.5,
+   "colliders": [
+    "head"
+   ]
+  },
+  {
+   "name": "Bone_Skirt001_L",
+   "root": "Bone_Skirt001_L",
+   "fixedRoots": 1,
+   "group": "skirt",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R"
+   ]
+  },
+  {
+   "name": "Bone_Skirt011_L",
+   "root": "Bone_Skirt011_L",
+   "fixedRoots": 1,
+   "group": "skirt",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R"
+   ]
+  },
+  {
+   "name": "Bone_Skirt021_L",
+   "root": "Bone_Skirt021_L",
+   "fixedRoots": 1,
+   "group": "skirt",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R"
+   ]
+  },
+  {
+   "name": "Bone_Skirt031_L",
+   "root": "Bone_Skirt031_L",
+   "fixedRoots": 1,
+   "group": "skirt",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R"
+   ]
+  },
+  {
+   "name": "Bone_Skirt001_R",
+   "root": "Bone_Skirt001_R",
+   "fixedRoots": 1,
+   "group": "skirt",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R"
+   ]
+  },
+  {
+   "name": "Bone_Skirt011_R",
+   "root": "Bone_Skirt011_R",
+   "fixedRoots": 1,
+   "group": "skirt",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R"
+   ]
+  },
+  {
+   "name": "Bone_Skirt021_R",
+   "root": "Bone_Skirt021_R",
+   "fixedRoots": 1,
+   "group": "skirt",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R"
+   ]
+  },
+  {
+   "name": "Bone_Skirt031_R",
+   "root": "Bone_Skirt031_R",
+   "fixedRoots": 1,
+   "group": "skirt",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R"
+   ]
+  },
+  {
+   "name": "Bone_Piao001_L",
+   "root": "Bone_Piao001_L",
+   "fixedRoots": 1,
+   "group": "jacket_hem",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R",
+    "chest"
+   ]
+  },
+  {
+   "name": "Bone_Piao001_M",
+   "root": "Bone_Piao001_M",
+   "fixedRoots": 1,
+   "group": "jacket_hem",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R",
+    "chest"
+   ]
+  },
+  {
+   "name": "Bone_Piao001_R",
+   "root": "Bone_Piao001_R",
+   "fixedRoots": 1,
+   "group": "jacket_hem",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R",
+    "chest"
+   ]
+  },
+  {
+   "name": "Bone_Piao011_L",
+   "root": "Bone_Piao011_L",
+   "fixedRoots": 1,
+   "group": "jacket_hem",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R",
+    "chest"
+   ]
+  },
+  {
+   "name": "Bone_Piao011_R",
+   "root": "Bone_Piao011_R",
+   "fixedRoots": 1,
+   "group": "jacket_hem",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R",
+    "chest"
+   ]
+  },
+  {
+   "name": "Bone_Piao021_L",
+   "root": "Bone_Piao021_L",
+   "fixedRoots": 1,
+   "group": "jacket_hem",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R",
+    "chest"
+   ]
+  },
+  {
+   "name": "Bone_Piao021_R",
+   "root": "Bone_Piao021_R",
+   "fixedRoots": 1,
+   "group": "jacket_hem",
+   "stiffness": 6,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 3,
+   "hitRadius": 1,
+   "colliders": [
+    "hips",
+    "thigh_L",
+    "thigh_R",
+    "chest"
+   ]
+  },
+  {
+   "name": "Bone_Piao037_M",
+   "root": "Bone_Piao037_M",
+   "fixedRoots": 1,
+   "group": "collar_tie",
+   "stiffness": 8,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.5,
+   "colliders": [
+    "chest"
+   ]
+  },
+  {
+   "name": "Bone_Piao042_M",
+   "root": "Bone_Piao042_M",
+   "fixedRoots": 1,
+   "group": "collar_tie",
+   "stiffness": 8,
+   "drag": 0.5,
+   "gravity": 0,
+   "maxAngleDeg": 4,
+   "hitRadius": 0.5,
+   "colliders": [
+    "chest"
+   ]
+  },
+  {
+   "name": "chest_L",
+   "root": "Bone_Chest001_L",
+   "group": "soft",
+   "fixedRoots": 0,
+   "stiffness": 20,
+   "drag": 0.6,
+   "gravity": 0,
+   "maxAngleDeg": 2,
+   "colliders": []
+  },
+  {
+   "name": "chest_R",
+   "root": "Bone_Chest001_R",
+   "group": "soft",
+   "fixedRoots": 0,
+   "stiffness": 20,
+   "drag": 0.6,
+   "gravity": 0,
+   "maxAngleDeg": 2,
+   "colliders": []
+  }
+ ]
+}

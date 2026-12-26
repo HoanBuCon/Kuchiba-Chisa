@@ -1,0 +1,204 @@
+/* Throwaway prototype styles: tokens and ornaments follow spec.md sections 3 and 4. */
+@layer reset, tokens, base, ornaments, components, pages;
+
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-display: swap; src: url(fonts/be-vietnam-pro-vietnamese-400-normal.woff2) format("woff2"); unicode-range: U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-display: swap; src: url(fonts/be-vietnam-pro-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 600; font-display: swap; src: url(fonts/be-vietnam-pro-vietnamese-600-normal.woff2) format("woff2"); unicode-range: U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 600; font-display: swap; src: url(fonts/be-vietnam-pro-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url(fonts/chakra-petch-vietnamese-600-normal.woff2) format("woff2"); unicode-range: U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url(fonts/chakra-petch-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url(fonts/chakra-petch-vietnamese-700-normal.woff2) format("woff2"); unicode-range: U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url(fonts/chakra-petch-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; margin: 0; }
+  button, input, textarea { font: inherit; color: inherit; }
+  ul, ol { list-style: none; padding: 0; }
+  a { color: inherit; }
+  img, svg, canvas { display: block; }
+}
+
+@layer tokens {
+  :root {
+    color-scheme: light;
+    /* light whites follow the measured Endfield system: neutral R=G=B near-whites, depth from rules not tinted panels */
+    --surface-0: #FFFFFF; --surface-1: #FAFAFA; --surface-2: #F0F0F0;
+    --ink: #191919; --ink-muted: #5C5C5C; --line: #8F8F8F; --line-subtle: #D9D9D9; --rule: #191919; --ghost: #EDEDED; --lead-fill: #FFFFFF;
+    /* the 3D stage is the same black block in both themes, so additive particles always add light onto black */
+    --stage-0: #000000; --stage-ink: #F5F1F1; --stage-ink-muted: #B4A7A9; --stage-thread: #FF3B53; --stage-line: #3A2A2D;
+    /* space-cut tunnel depth ramp, measured from the ultimate video (reference-analysis 17.6): red outside, violet from mid-depth */
+    --cut-layer-outer: #FF3B53; --cut-layer-mid: #A23C8C; --cut-layer-inner: #5A5FD0; --cut-core: #E4DCFF;
+    --accent: #C0122C; --on-accent: #FFFFFF; --accent-tint: #F8E1E4;
+    --block: #101010; --on-block: #FFFFFF; --on-block-muted: #BDBDBD; --block-thread: #C0122C;
+    --ok: #17694D; --warn: #7A5000; --focus: #191919;
+    --font-display: "Chakra Petch", system-ui, sans-serif;
+    --font-body: "Be Vietnam Pro", system-ui, sans-serif;
+    --text-xs: .75rem; --lh-xs: 1rem;
+    --text-sm: .875rem; --lh-sm: 1.375rem;
+    --text-md: 1rem; --lh-md: 1.625rem;
+    --text-lg: 1.25rem; --lh-lg: 1.875rem;
+    --text-xl: 1.75rem; --lh-xl: 2.25rem;
+    --text-2xl: 2.5rem; --lh-2xl: 3rem;
+    --text-hero: clamp(4.5rem, 11vw, 10rem); --lh-hero: .9;
+    --space-1: .25rem; --space-2: .5rem; --space-3: .75rem; --space-4: 1rem;
+    --space-5: 1.5rem; --space-6: 2rem; --space-7: 3rem; --space-8: 4rem; --space-9: 6rem;
+    --radius-control: 2px; --chamfer-sm: 10px; --chamfer-lg: 16px; --cut: 64px;
+    --orn-thread: 2px; --orn-stitch: 12px; --orn-tick-minor: 8px; --orn-tick-major: 16px; --orn-hatch: 8px;
+    --elev-1: 0 1px 0 rgb(11 11 12 / .1);
+    --dur-1: 100ms; --dur-2: 200ms; --dur-3: 320ms;
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-cut: cubic-bezier(.9,0,.3,1); --ease-rail: cubic-bezier(.25,.1,.25,1); /* CSS 'ease', as measured on Endfield's rail */
+    --rail: 72px;
+    /* layout system (spec 3.5): one page margin and one 12-column gutter for every page and stage */
+    --page-margin: clamp(1rem, 4.444vw, 6rem); --grid-gap: clamp(1rem, 1.667vw, 2rem); --stage-min: 100svh;
+    --text-3xl: 3.5rem; --lh-3xl: 3.75rem;
+    --text-section: clamp(3rem, 6vw, 5.5rem); --lh-section: .95;
+    /* stage light (spec 3.5.2, owner 2026-12-26): Chisa red from one corner, a faint cool falloff from the opposite one */
+    --stage-glow: oklch(65.5% .225 18 / .16); --stage-glow-0: oklch(65.5% .225 18 / 0);
+    --stage-cool: oklch(55% .17 277 / .07); --stage-cool-0: oklch(55% .17 277 / 0);
+  }
+  /* the stage light is recomputed on each stage so a layout can move the red corner onto the subject (spec 3.5.2) */
+  :root, .stage-light {
+    /* noise tile dithers the 8-bit ramps so the faint gradients do not band */
+    --stage-bg:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+      radial-gradient(115% 95% at var(--glow-at, 0% 100%), var(--stage-glow), var(--stage-glow-0) 64%),
+      radial-gradient(80% 70% at var(--cool-at, 100% 0%), var(--stage-cool), var(--stage-cool-0) 60%),
+      var(--stage-0);
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --surface-0: #000000; --surface-1: #0F0A0B; --surface-2: #1C1114;
+    --ink: #F5F1F1; --ink-muted: #B4A7A9; --line: #7E6468; --line-subtle: #2A1C1F; --rule: #2A1C1F; --ghost: #1C1114; --lead-fill: #2A0C12; --stage-0: #0F0A0B;
+    --accent: #FF3B53; --on-accent: #000000; --accent-tint: #2A0C12;
+    --block: #C0122C; --on-block: #F5F1F1; --on-block-muted: #F5F1F1; --block-thread: #000000;
+    --ok: #4FD1A1; --warn: #F0B44C; --focus: #F5F1F1;
+    --elev-1: 0 1px 0 rgb(255 59 83 / .12);
+  }
+}
+
+@layer base {
+  html { font-family: var(--font-body); color: var(--ink); background: var(--surface-0); }
+  * { scrollbar-color: var(--line-subtle) transparent; }
+  body { font-size: var(--text-md); line-height: var(--lh-md); min-block-size: 100dvh; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .u-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .u-num { font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0ms !important; animation: none !important; } }
+}
+
+@layer ornaments {
+  /* O1 thread: memory and continuity */
+  .o-thread { block-size: var(--orn-thread); background: var(--accent); }
+  .o-thread--v { inline-size: var(--orn-thread); block-size: auto; }
+  /* O2 stitch: a finished item or the current position */
+  .o-stitch { inline-size: var(--orn-stitch); block-size: var(--orn-stitch); background: var(--accent); flex: none;
+    clip-path: polygon(30% 0, 100% 0, 100% 70%, 70% 100%, 0 100%, 0 30%); }
+  .o-stitch--open { background: transparent; box-shadow: inset 0 0 0 2px var(--accent); clip-path: none; transform: rotate(45deg) scale(.75); }
+  /* O3 cut: section boundary, a slanted edge */
+  .o-cut-top { clip-path: polygon(0 var(--cut), 100% 0, 100% 100%, 0 100%); padding-block-start: calc(var(--cut) + var(--space-7)); }
+  /* O4 measure marks: progress and position */
+  .o-ruler { block-size: var(--orn-tick-major); background:
+      repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 40px) bottom / 100% var(--orn-tick-major) no-repeat,
+      repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 8px) bottom / 100% var(--orn-tick-minor) no-repeat; opacity: .6; }
+  .o-ruler--v { inline-size: var(--orn-tick-major); block-size: auto; background:
+      repeating-linear-gradient(180deg, currentColor 0 1px, transparent 1px 40px) left / var(--orn-tick-major) 100% no-repeat,
+      repeating-linear-gradient(180deg, currentColor 0 1px, transparent 1px 8px) left / var(--orn-tick-minor) 100% no-repeat; }
+  /* O6 hatch: destructive only */
+  .o-hatch { background: repeating-linear-gradient(-45deg, var(--accent) 0 2px, transparent 2px var(--orn-hatch)); }
+}
+
+@layer components {
+  .skip { position: absolute; inset-inline-start: var(--space-4); inset-block-start: -100px; z-index: 50; background: var(--ink); color: var(--surface-0); padding: var(--space-2) var(--space-3); }
+  .skip:focus { inset-block-start: var(--space-2); }
+
+  /* site shell */
+  .site { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-block-size: 100dvh; }
+  .rail { position: sticky; inset-block-start: 0; block-size: 100dvh; display: flex; flex-direction: column; align-items: center;
+    gap: var(--space-2); padding-block: var(--space-4); border-inline-end: 1px solid var(--rule); background: var(--surface-0); z-index: 20; }
+  .brand { display: grid; place-items: center; inline-size: 48px; block-size: 48px; margin-block-end: var(--space-4); color: var(--ink); text-decoration: none; }
+  .rail nav ul { display: flex; flex-direction: column; gap: var(--space-1); }
+  /* Rail expands over the page (Endfield: 75 -> 225 px, 300 ms ease, labels fade 200 ms and slide 11 px, no stagger).
+     The grid column stays 72 px, so content never reflows; hover, focus inside, or the pinned state open it. */
+  .rail { inline-size: var(--rail); align-items: flex-start; padding-inline: 12px; overflow: hidden;
+    transition: inline-size 300ms var(--ease-rail) 150ms; }
+  .rail .brand { margin-inline-start: 0; }
+  .rail-link { position: relative; display: flex; align-items: center; gap: 14px; inline-size: 48px; block-size: 48px; padding-inline-start: 12px;
+    color: var(--ink-muted); border-radius: var(--radius-control); text-decoration: none; white-space: nowrap; transition: inline-size 300ms var(--ease-rail) 150ms; }
+  .rail-link > svg, .rail-link > .gicon { flex: none; }
+  .rail-link .tip { font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 600; opacity: 0; transform: translateX(-11px);
+    transition: opacity 200ms var(--ease-rail), transform 300ms var(--ease-rail); pointer-events: none; }
+  .rail:is(:focus-within, [data-open="true"]), .rail:is(:focus-within, [data-open="true"]) .rail-link { inline-size: 240px; transition-delay: 0s; }
+  .rail:is(:focus-within, [data-open="true"]) .rail-link { inline-size: 216px; }
+  .rail:is(:focus-within, [data-open="true"]) .tip { opacity: 1; transform: none; }
+  @media (any-hover: hover) {
+    .rail:hover, .rail:hover .rail-link { transition-delay: 0s; }
+    .rail:hover { inline-size: 240px; }
+    .rail:hover .rail-link { inline-size: 216px; }
+    .rail:hover .tip { opacity: 1; transform: none; }
+    .rail-link:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rail, .rail-link { transition: none; }
+    .rail-link .tip { transform: none; transition: opacity var(--dur-1) linear; }
+  }
+  /* Esc collapses the rail while focus stays inside it; leaving the rail clears the flag */
+  .rail[data-dismissed="true"]:focus-within { inline-size: var(--rail); }
+  .rail[data-dismissed="true"]:focus-within .rail-link { inline-size: 48px; }
+  .rail[data-dismissed="true"]:focus-within .tip { opacity: 0; }
+  .reduce-motion .rail, .reduce-motion .rail-link { transition: none; }
+  .reduce-motion .rail-link .tip { transform: none; transition: opacity var(--dur-1) linear; }
+  .rail-link[aria-current="page"] { color: var(--accent); }
+  .rail-link[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: -12px; inset-block: 12px; inline-size: var(--orn-thread); background: var(--accent); }
+  .gauge { margin-block-start: auto; inline-size: 48px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; }
+  .gauge ol { display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); position: relative; }
+  .gauge ol::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 5px; inline-size: 1px; background: var(--line); }
+  .gauge li { position: relative; inline-size: 12px; block-size: 12px; }
+  .gauge li a { position: absolute; inset: -6px; }
+  .gauge li span { position: absolute; inset: 3px; background: var(--surface-0); box-shadow: inset 0 0 0 1px var(--line); }
+  .gauge li[aria-current="true"] span { inset: 0; background: var(--accent); box-shadow: none; clip-path: polygon(30% 0, 100% 0, 100% 70%, 70% 100%, 0 100%, 0 30%); }
+  .theme-btn { inline-size: 40px; block-size: 40px; display: grid; place-items: center; border: 1px solid var(--line); background: transparent; border-radius: var(--radius-control); cursor: pointer; margin-block-start: var(--space-3); }
+
+  .topbar { position: absolute; inset-block-start: 0; inset-inline: 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6); z-index: 10; }
+  .mobilebar { display: none; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-block-size: 44px; padding: 0 var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; font-size: var(--text-sm); font-weight: 600; text-decoration: none; cursor: pointer; transition: background var(--dur-1) var(--ease-out); }
+  .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn--on-block { border: 0; border-block-end: var(--orn-thread) solid var(--on-block); border-radius: 0; padding-inline: 0; color: var(--on-block); }
+  @media (any-hover: hover) { .btn:not(.btn--on-block):not(.btn--primary):hover { border-color: var(--ink); } .btn--primary:hover { background: var(--accent); filter: brightness(1.08); } }
+
+  .kv { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-6); }
+  .kv div { display: flex; flex-direction: column; }
+  .kv dt { font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--ink-muted); font-weight: 600; }
+  .kv dd { font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--lh-lg); font-weight: 600; }
+
+  .gicon-art { display: block; inline-size: 48px; block-size: 48px; object-fit: contain; }
+  .gicon { display: block; inline-size: 28px; block-size: 28px; color: var(--ink); background: currentColor; -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+  .link { font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+  /* layout system: content snaps to one 12-column grid inside the page margin */
+  .l-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--grid-gap); padding-inline: var(--page-margin); }
+  /* a stage fills the viewport; its title sits top-left (columns 1-6) and its info column right (columns 9-12) */
+  .l-stage { position: relative; isolation: isolate; min-block-size: var(--stage-min); overflow: clip; background: var(--stage-0); color: var(--stage-ink); }
+  .stage-light { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--stage-bg); }
+  .stage-head { grid-column: 1 / span 6; align-self: start; display: flex; flex-direction: column; gap: var(--space-2); padding-block-start: var(--space-8); }
+  .stage-head .over { font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 600; color: var(--stage-ink-muted); }
+  .stage-head h2 { font-size: var(--text-section); line-height: var(--lh-section); font-weight: 700; letter-spacing: -.02em; }
+  .stage-info { grid-column: 9 / -1; align-self: center; display: flex; flex-direction: column; gap: var(--space-4); }
+  @media (max-width: 767px) {
+    .l-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .stage-head, .stage-info { grid-column: 1 / -1; }
+    .stage-head { padding-block-start: var(--space-6); }
+    .stage-head h2 { font-size: var(--text-2xl); line-height: 1; }
+  }
+}
+
+@media (max-width: 767px) {
+  .site { grid-template-columns: minmax(0, 1fr); }
+  .rail { display: none; }
+  .topbar { display: none; }
+  .mobilebar { display: flex; position: sticky; inset-block-start: 0; z-index: 20; align-items: center; justify-content: space-between; block-size: 56px; padding-inline: var(--space-4); background: var(--surface-0); border-block-end: 1px solid var(--rule); }
+  .mobilebar .brand { margin: 0; inline-size: auto; display: flex; gap: var(--space-2); font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); }
+  .mobilebar .progress { position: absolute; inset-inline: 0; inset-block-end: -1px; block-size: 2px; background: var(--accent); transform-origin: left; }
+  .icon-btn { inline-size: 44px; block-size: 44px; display: grid; place-items: center; border: 0; background: none; }
+}

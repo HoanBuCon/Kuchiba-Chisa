@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chisa: xác nhận /clear (prototype)</title>
+<script>
+  const q = new URLSearchParams(location.search).get('theme');
+  document.documentElement.dataset.theme = q || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
+<link rel="stylesheet" href="proto.css">
+<style>
+@layer pages {
+  body { display: grid; place-items: center; min-block-size: 100dvh; background: color-mix(in srgb, var(--ink) 55%, transparent); }
+  .confirm { inline-size: min(480px, calc(100vw - 32px)); background: var(--surface-0); border-block-start: 2px solid var(--accent); }
+  .confirm .cut { position: relative; block-size: 168px; background: var(--stage-0); }
+  .confirm canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+  .confirm .body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
+  .confirm h1 { font-size: var(--text-xl); line-height: var(--lh-xl); }
+  .confirm p { color: var(--ink-muted); }
+  .confirm .actions { display: flex; justify-content: flex-end; gap: var(--space-3); padding: 0 var(--space-5) var(--space-5); }
+  .confirm .done { color: var(--ink); font-weight: 600; }
+}
+  #go .gicon { inline-size: 24px; block-size: 24px; color: currentColor; }
+</style>
+</head>
+<body>
+<section class="confirm" role="dialog" aria-modal="true" aria-labelledby="t" aria-describedby="d">
+  <div class="cut"><canvas id="clear-cut" aria-hidden="true"></canvas></div>
+  <div class="body">
+    <h1 id="t">Xoá cuộc trò chuyện và ký ức?</h1>
+    <p id="d">Lệnh /clear xoá toàn bộ cuộc trò chuyện này và những điều Chisa đang nhớ về bạn. Không hoàn tác được.</p>
+    <p class="done" id="done" role="status" hidden>Đã xoá.</p>
+  </div>
+  <div class="actions">
+    <button class="btn" type="button">Huỷ</button>
+    <button class="btn btn--primary" type="button" id="go"><svg data-icon="chisa/intro" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20 20 4M9 20l11-11"/></svg>Xoá</button>
+  </div>
+</section>
+<script src="spacecut.js"></script>
+<script>
+  // The 1 s variant: one slash, the threads snap. The animation never delays the API call; it plays while the request runs.
+  const cut = window.SpaceCut(document.getElementById('clear-cut'), { mode: 'clear', threads: 5 });
+  window.__clear = cut;
+  document.getElementById('go').addEventListener('click', () => { cut && cut.play(); document.getElementById('done').hidden = false; });
+</script>
+<script src="proto-assets.js"></script>
+</body>
+</html>

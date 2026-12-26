@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Chisa: Trò chuyện (prototype)</title>
+<script>
+  const q = new URLSearchParams(location.search).get('theme');
+  document.documentElement.dataset.theme = q || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
+<link rel="stylesheet" href="proto.css">
+<style>
+@layer pages {
+  .site { block-size: 100dvh; }
+  .chat-page { display: grid; grid-template-columns: 280px minmax(0, 1fr) 320px; block-size: 100dvh; min-block-size: 0; }
+
+  .convs { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-5) var(--space-4); border-inline-end: 1px solid var(--rule); background: var(--surface-1); min-block-size: 0; }
+  .convs h1 { font-size: var(--text-xl); line-height: var(--lh-xl); }
+  .convs h2 { font-size: var(--text-xs); line-height: var(--lh-xs); font-family: var(--font-body); font-weight: 600; color: var(--ink-muted); }
+  .conv { display: flex; flex-direction: column; gap: var(--space-1); }
+  .conv li { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .conv .open { text-align: start; padding: var(--space-2) var(--space-3); border: 0; background: none; border-radius: var(--radius-control); cursor: pointer; font-size: var(--text-sm); line-height: var(--lh-sm); }
+  .conv .open small { display: block; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--ink-muted); }
+  .conv [aria-current="true"] .open { font-weight: 600; }
+  .conv [aria-current="true"]::before { content: ""; position: absolute; inset-inline-start: calc(-1 * var(--space-4)); inset-block: 6px; inline-size: var(--orn-thread); background: var(--accent); }
+  .icon-btn { inline-size: 36px; block-size: 36px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-muted); border-radius: var(--radius-control); cursor: pointer; }
+  @media (any-hover: hover) { .icon-btn:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); } }
+
+  .chat { display: grid; grid-template-rows: auto 1fr auto; min-block-size: 0; }
+  .chat header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-block-end: 1px solid var(--rule); }
+  .chat header h2 { font-size: var(--text-lg); line-height: var(--lh-lg); }
+  .chat header .meta { margin-inline-start: auto; font-size: var(--text-xs); font-weight: 600; color: var(--ink-muted); }
+  .log { overflow-y: auto; padding: var(--space-6) var(--space-6) var(--space-7); }
+  .turns { position: relative; max-inline-size: 760px; padding-inline-start: 40px; display: flex; flex-direction: column; gap: var(--space-6); }
+  .turns::before { content: ""; position: absolute; inset-block: 8px 96px; inset-inline-start: 11px; inline-size: var(--orn-thread); background: var(--accent); }
+  .turn { position: relative; display: flex; flex-direction: column; gap: var(--space-2); }
+  .turn > .o-stitch { position: absolute; inset-inline-start: -34px; inset-block-start: 2px; }
+  .turn.live::before { content: ""; position: absolute; inset-inline-start: -29px; inset-block: 14px 0; inline-size: var(--orn-thread); background: repeating-linear-gradient(180deg, var(--accent) 0 6px, transparent 6px 10px); }
+  .stamp { display: flex; gap: var(--space-3); margin-block-end: calc(-1 * var(--space-1)); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--ink-muted); }
+  /* no bubbles: the user's line hangs from an ink rule, Chisa's answer sits on the field under a measured rule */
+  .msg-user { align-self: flex-end; max-inline-size: 60ch; padding: var(--space-1) var(--space-4) var(--space-1) 0; border-inline-end: var(--orn-thread) solid var(--ink); text-align: end; font-weight: 600; }
+  .msg-chisa { max-inline-size: 68ch; padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); font-size: var(--text-md); }
+  .msg-chisa p + p { margin-block-start: var(--space-3); }
+  .steps-sum { display: inline-flex; align-items: center; gap: var(--space-2); margin-block-end: var(--space-3); padding: 0; border: 0; background: none; font-size: var(--text-sm); color: var(--ink-muted); cursor: pointer; }
+  .pill { display: inline-grid; place-items: center; min-inline-size: 24px; block-size: 24px; margin-inline: 2px; padding: 0 var(--space-1); vertical-align: 1px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-0); font-size: var(--text-xs); font-weight: 600; line-height: 1; cursor: pointer; }
+  .sources { margin-block-start: var(--space-4); padding-block-start: var(--space-3); border-block-start: 1px solid var(--line-subtle); font-size: var(--text-sm); line-height: var(--lh-sm); }
+  .sources h3 { font-family: var(--font-body); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--ink-muted); margin-block: var(--space-2) var(--space-1); }
+  .sources li { display: grid; grid-template-columns: 28px 1fr auto; gap: var(--space-2); padding-block: 2px; }
+  .sources .host { font-size: var(--text-xs); color: var(--ink-muted); }
+  .warn-note { display: inline-flex; gap: var(--space-1); align-items: center; color: var(--warn); }
+  .step-list { display: flex; flex-direction: column; gap: var(--space-1); margin-block-end: var(--space-3); font-size: var(--text-sm); color: var(--ink-muted); }
+  .step-list li { display: flex; gap: var(--space-2); align-items: center; }
+  .step-list .run { color: var(--accent); font-weight: 600; }
+  .spin { animation: spin 1.6s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+
+  .composer { padding: var(--space-3) var(--space-6) var(--space-4); border-block-start: 1px solid var(--rule); }
+  .composer form { max-inline-size: 800px; display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); }
+  .composer textarea { resize: none; min-block-size: 48px; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-0); line-height: var(--lh-md); }
+  .composer textarea::placeholder { color: var(--ink-muted); }
+  .send .gicon { inline-size: 26px; block-size: 26px; color: currentColor; }
+  .send { inline-size: 48px; block-size: 48px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--ink-muted); }
+  .hint { max-inline-size: 800px; margin-block-start: var(--space-2); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--ink-muted); }
+  kbd { font: inherit; font-weight: 600; color: var(--ink); }
+
+  /* Bust framing of the rigged Chisa (spec 10.10): only at >= 1280 px, the spool and meters stay below that (Q27). */
+  .context .bust { margin: 0; position: relative; background: var(--stage-bg); aspect-ratio: 400 / 480; max-block-size: 46dvh; display: none; }
+  .context .bust img { inline-size: 100%; block-size: 100%; object-fit: contain; object-position: bottom; }
+  .context .bust .outfit { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2); padding: 2px var(--space-2); background: var(--stage-0); color: var(--stage-ink-muted); font-size: var(--text-xs, 12px); border-inline-start: 2px solid var(--stage-thread); }
+  @media (min-width: 1280px) { .context .bust:not([hidden]) { display: block; } .context .bust:not([hidden]) ~ #resonance { display: none; } }
+  .context .debug label { display: grid; grid-template-columns: 9ch 1fr 4ch; gap: var(--space-2); align-items: center; font-size: var(--text-sm); min-block-size: 32px; }
+  .context { display: flex; flex-direction: column; border-inline-start: 1px solid var(--rule); overflow-y: auto; }
+  .reso { position: relative; aspect-ratio: 1 / .9; background: var(--block); color: var(--on-block); clip-path: polygon(0 0, 100% 0, 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+  .reso svg { position: absolute; inset: 20% 14% 12%; inline-size: 72%; block-size: 68%; }
+  .reso h2 { position: absolute; inset-block-start: var(--space-4); inset-inline-start: var(--space-5); font-size: var(--text-md); line-height: var(--lh-md); }
+  .reso .tip { position: absolute; pointer-events: none; padding: 2px var(--space-2); background: var(--on-block); color: var(--block); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 700; white-space: nowrap; transform: translate(12px, -50%); }
+  .reso .tip[hidden] { display: none; }
+  .reso path.hit { cursor: default; }
+  .reso .now { position: absolute; inset-block-end: var(--space-4); inset-inline-end: var(--space-5); font-size: var(--text-xs); font-weight: 600; color: var(--on-block-muted); }
+  .ctx-body { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-5); }
+  .caption { padding-inline-start: var(--space-3); border-inline-start: var(--orn-thread) solid var(--accent); font-size: var(--text-sm); line-height: var(--lh-sm); }
+  .meter { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--lh-sm); }
+  .meter li { display: grid; grid-template-columns: 88px 1fr 32px; align-items: center; gap: var(--space-2); position: relative; }
+  .bar { position: relative; block-size: 8px; background: repeating-linear-gradient(90deg, var(--line-subtle) 0 1px, transparent 1px 10%); box-shadow: inset 0 -1px 0 var(--line); }
+  .bar span { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--ink); }
+  .bar i { position: absolute; inset-block: -3px; inline-size: var(--orn-thread); background: var(--accent); }
+  .meter .v { text-align: end; font-weight: 600; }
+  .meter meter { position: absolute; opacity: 0; pointer-events: none; }
+
+  .mtabs { display: none; }
+  @media (max-width: 767px) {
+    .chat-page { grid-template-columns: 1fr; block-size: calc(100dvh - 56px); }
+    .site { block-size: auto; }
+    .convs, .context { display: none; }
+    .chat header { padding: var(--space-3) var(--space-4); }
+    .log { padding: var(--space-4) var(--space-4) var(--space-6); }
+    .turns { padding-inline-start: 28px; }
+    .turns::before { inset-inline-start: 5px; }
+    .turn > .o-stitch { inset-inline-start: -28px; }
+    .turn.live::before { inset-inline-start: -23px; }
+    .composer { padding: var(--space-2) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom)); }
+    .hint span:nth-child(-n+2) { display: none; }
+    .icon-btn { inline-size: 44px; block-size: 44px; }
+  }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#composer-input">Bỏ qua tới ô nhắn</a>
+<div class="site">
+  <aside class="rail" aria-label="Điều hướng chính">
+    <a class="brand" href="home.html" aria-label="Chisa, trang chủ">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 22h12" stroke="var(--accent)" stroke-width="2"/><path d="M18 22c9 0 9-14 0-14s-9 14 0 14h12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 18h4l2 2v4h-4l-2-2Z" fill="var(--accent)"/></svg>
+    </a>
+    <nav><ul>
+      <li><a class="rail-link" href="home.html"><svg data-icon="home" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3Z"/><path d="M9 21v-6h6v6"/></svg><span class="tip">Trang chủ</span><span class="u-hidden">Trang chủ</span></a></li>
+      <li><a class="rail-link" href="about.html"><svg data-icon="about" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg><span class="tip">Giới thiệu</span><span class="u-hidden">Giới thiệu</span></a></li>
+      <li><a class="rail-link" href="chat.html" aria-current="page"><svg data-icon="chat" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span class="tip">Trò chuyện</span><span class="u-hidden">Trò chuyện</span></a></li>
+      <li><a class="rail-link" href="#"><svg data-icon="discord" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></svg><span class="tip">Bot Discord</span><span class="u-hidden">Bot Discord</span></a></li>
+      <li><a class="rail-link" href="account.html"><svg data-icon="account" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="tip">Tài khoản</span><span class="u-hidden">Tài khoản</span></a></li>
+    </ul></nav>
+    <div class="gauge"><button class="theme-btn" type="button" aria-label="Đổi giao diện sáng hoặc tối" onclick="flip()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg></button></div>
+  </aside>
+
+  <div>
+  <div class="mobilebar">
+    <button class="icon-btn" type="button" aria-label="Mở danh sách cuộc trò chuyện"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h12"/></svg></button>
+    <a class="brand" href="home.html"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 22h12" stroke="var(--accent)" stroke-width="2"/><path d="M18 22c9 0 9-14 0-14s-9 14 0 14h12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 18h4l2 2v4h-4l-2-2Z" fill="var(--accent)"/></svg>Chisa</a>
+    <button class="icon-btn" type="button" aria-label="Xem cảm xúc của Chisa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h4l3-8 6 16 3-8h4"/></svg></button>
+  </div>
+  <div class="chat-page">
+    <nav class="convs" aria-labelledby="convs-title">
+      <h1 id="convs-title">Trò chuyện</h1>
+      <button class="btn btn--primary" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Cuộc trò chuyện mới</button>
+      <div>
+        <h2>Gần đây</h2>
+        <ul class="conv">
+          <li aria-current="true"><button class="open" type="button">Hỏi về Rover<small>14:02</small></button><button class="icon-btn" type="button" aria-label="Xoá cuộc trò chuyện Hỏi về Rover"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button></li>
+          <li><button class="open" type="button">Trà chiều ở Jinzhou<small>Hôm qua</small></button><button class="icon-btn" type="button" aria-label="Xoá cuộc trò chuyện Trà chiều ở Jinzhou"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button></li>
+          <li><button class="open" type="button">Ấp ậm, ỗ ổ, Thượng Đức ữ<small>22/12/2026</small></button><button class="icon-btn" type="button" aria-label="Xoá cuộc trò chuyện Ấp ậm, ỗ ổ, Thượng Đức ữ"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button></li>
+        </ul>
+      </div>
+    </nav>
+
+    <main class="chat" id="main">
+      <header><h2>Hỏi về Rover</h2><span class="meta u-num">3 lượt</span></header>
+      <div class="log" role="log" aria-live="polite" aria-relevant="additions">
+        <ol class="turns">
+          <li class="turn"><span class="o-stitch" aria-hidden="true"></span>
+            <div class="stamp"><span>Lời chào</span></div>
+            <div class="msg-chisa"><p>Chào Senpai~ Em là Chisa đây ♡  Hôm nay Senpai có gì muốn tâm sự với em không?</p></div></li>
+          <li class="msg-user">Rover là ai vậy em?</li>
+          <li class="turn"><span class="o-stitch" aria-hidden="true"></span>
+            <div class="stamp u-num"><span>3,2 s</span><span>4 nguồn</span></div>
+            <div class="msg-chisa">
+              <button class="steps-sum" type="button" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>Đã tra 4 nguồn trong 3,2 giây</button>
+              <p>(Nội dung mẫu.) Rover tỉnh dậy ở Đất Câm Lặng và không nhớ gì về quá khứ <button class="pill u-num" type="button" aria-label="Nguồn 1">1</button>. Hồ sơ ghi Rover cộng hưởng được với nhiều loại tần số <button class="pill u-num" type="button" aria-label="Nguồn 2">2</button><button class="pill u-num" type="button" aria-label="Nguồn 3">3</button>.</p>
+              <p>Em chỉ kể phần có trong tư liệu thôi, Senpai.</p>
+              <div class="sources">
+                <h3>Tư liệu gốc</h3>
+                <ul><li><span class="u-num">1</span><span>Hồ sơ nhân vật: Rover</span><span class="host">tư liệu nội bộ</span></li><li><span class="u-num">2</span><span>Lời thoại chương 1</span><span class="host">tư liệu nội bộ</span></li></ul>
+                <h3>Wiki trực tuyến <span class="warn-note"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>không phải tư liệu gốc</span></h3>
+                <ul><li><span class="u-num">3</span><span>Rover: tiểu sử</span><span class="host">wiki.example</span></li><li><span class="u-num">4</span><span>Danh sách tần số</span><span class="host">wiki.example</span></li></ul>
+              </div>
+            </div></li>
+          <li class="msg-user">Còn Chisa thì sao?</li>
+          <li class="turn live" aria-busy="true"><span class="o-stitch o-stitch--open" aria-hidden="true"></span>
+            <div class="stamp"><span>Chisa đang trả lời</span></div>
+            <div class="msg-chisa">
+              <ul class="step-list"><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Tìm trong tư liệu gốc: 2 kết quả</li>
+                <li class="run"><svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>Đọc hồ sơ nhân vật</li></ul>
+              <p>(Nội dung mẫu.) Em à… em</p>
+            </div></li>
+        </ol>
+      </div>
+      <div class="composer">
+        <form onsubmit="return false">
+          <label class="u-hidden" for="composer-input">Nhắn cho Chisa</label>
+          <textarea id="composer-input" rows="1" placeholder="Nhắn cho Chisa…"></textarea>
+          <button class="send" type="submit" aria-disabled="true" aria-label="Chisa đang trả lời, chưa gửi được"><svg data-icon="chisa/outro" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
+        </form>
+        <p class="hint"><span><kbd>Enter</kbd> để gửi</span><span><kbd>Shift+Enter</kbd> xuống dòng</span><span><kbd>/clear</kbd> để xoá ký ức</span><span><a href="#">Quyền riêng tư</a></span></p>
+      </div>
+    </main>
+
+    <aside class="context" aria-labelledby="ctx-title">
+      <div class="reso">
+        <h2 id="ctx-title">Cảm xúc của Chisa</h2>
+        <figure class="bust" id="chat-bust" hidden><img alt="Chisa, nét mặt theo cảm xúc hiện tại" width="400" height="480"><figcaption class="outfit u-num" id="chat-outfit">default</figcaption></figure>
+        <svg id="resonance" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+        <span class="tip" id="reso-tip" hidden></span>
+        <span class="now">Sau lượt 3</span>
+      </div>
+      <div class="ctx-body">
+        <p class="caption">Chisa đang say sưa cùng Senpai khám phá cấu trúc thế giới trong sự bình yên thanh thản.</p>
+        <ul class="meter" id="meter"></ul>
+        <details class="debug" id="chat-debug" hidden open><summary>Bảng thử (chỉ có trong bản dựng thử)</summary><div id="chat-sliders"></div><button class="btn" type="button" id="chat-turn">Lượt tiếp theo</button></details>
+      </div>
+    </aside>
+  </div>
+  </div>
+</div>
+<script>
+function flip() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }
+const DIMS = [['Tin tưởng', .62, .58], ['Gắn bó', .41, .41], ['Ngại ngùng', .22, .22], ['Hiếu kỳ', .68, .55], ['Bình yên', .74, .74], ['Vui vẻ', .35, .35], ['Buồn bã', .05, .05], ['Khó chịu', .03, .03]];
+const meter = document.getElementById('meter');
+for (const [label, v, prev] of DIMS) {
+  const pct = Math.round(v * 100), li = document.createElement('li');
+  li.innerHTML = `<span>${label}</span><span class="bar" aria-hidden="true"><span style="inline-size:${pct}%"></span>${prev !== v ? `<i style="inset-inline-start:${Math.round(prev * 100)}%"></i>` : ''}</span><span class="v u-num" aria-hidden="true">${pct}</span><meter min="0" max="100" value="${pct}" aria-label="${label} ${pct} phần trăm"></meter>`;
+  meter.append(li);
+}
+// 2D fallback of the resonance spool (spec 10, 3D-C): eight wound bands, radius and weight follow each value.
+const svg = document.getElementById('resonance'), ns = 'http://www.w3.org/2000/svg', bands = [];
+DIMS.forEach(([, v, prev], i) => {
+  const r = 22 + i * 10, sweep = 30 + v * 300, a0 = -Math.PI / 2, a1 = (sweep - 90) * Math.PI / 180;
+  const t = document.createElementNS(ns, 'circle'); t.setAttribute('r', r); t.setAttribute('fill', 'none'); t.setAttribute('stroke', 'var(--on-block)'); t.setAttribute('stroke-opacity', '.2'); svg.append(t);
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', `M ${r * Math.cos(a0)} ${r * Math.sin(a0)} A ${r} ${r} 0 ${sweep > 180 ? 1 : 0} 1 ${r * Math.cos(a1)} ${r * Math.sin(a1)}`);
+  p.setAttribute('fill', 'none'); p.setAttribute('stroke', prev !== v ? 'var(--block-thread)' : 'var(--on-block)'); p.setAttribute('stroke-width', 1.5 + v * 3.5); svg.append(p);
+  // Invisible ring wide enough to hit; hovering names the real dimension and value shown in the meter below.
+  const hit = document.createElementNS(ns, 'circle'); hit.setAttribute('r', r); hit.setAttribute('fill', 'none'); hit.setAttribute('stroke', 'transparent'); hit.setAttribute('stroke-width', 9); hit.setAttribute('pointer-events', 'stroke'); hit.classList.add('hit'); hit.dataset.i = i; svg.append(hit);
+  bands.push(p);
+});
+const tip = document.getElementById('reso-tip'), reso = svg.parentElement, hold = matchMedia('(pointer: coarse)');
+let tipTimer = 0;
+function showTip(e) {
+  const i = +e.target.dataset.i, [label, v] = DIMS[i], box = reso.getBoundingClientRect();
+  bands.forEach((b, j) => b.setAttribute('stroke-opacity', j === i ? '1' : '.45'));
+  tip.textContent = `${label} ${v.toFixed(2).replace('.', ',')}`; tip.hidden = false;
+  tip.style.insetInlineStart = `${e.clientX - box.left}px`; tip.style.insetBlockStart = `${e.clientY - box.top}px`;
+  clearTimeout(tipTimer); if (e.pointerType === 'touch' || hold.matches) tipTimer = setTimeout(hideTip, 3000);
+}
+function hideTip() { tip.hidden = true; bands.forEach((b) => b.setAttribute('stroke-opacity', '1')); }
+svg.addEventListener('pointerover', (e) => { if (e.target.classList.contains('hit')) showTip(e); });
+svg.addEventListener('pointermove', (e) => { if (e.target.classList.contains('hit')) showTip(e); });
+svg.addEventListener('pointerout', (e) => { if (e.target.classList.contains('hit') && e.pointerType !== 'touch') hideTip(); });
+</script>
+<script type="module">
+import { mountChisa } from './model-stills.js';
+const fig = document.getElementById('chat-bust');
+const chisa = await mountChisa(fig, { onChange: ({ outfit }) => { document.getElementById('chat-outfit').textContent = outfit; } });
+if (chisa) {
+  fig.hidden = false; window.__chisa = chisa;
+  // the meters above hold the current values: Tin tuong .62, Gan bo .41, Ngai ngung .22, Hieu ky .68, Binh yen .74, Vui ve .35, Buon ba .05, Kho chiu .03
+  chisa.setEmotions({ trust: 0.62, attachment: 0.41, shyness: 0.22, curiosity: 0.68, comfort: 0.74, joy: 0.35, sadness: 0.05, irritation: 0.03 });
+  if (new URLSearchParams(location.search).has('debug')) {
+    const dbg = document.getElementById('chat-debug'), box = document.getElementById('chat-sliders'); dbg.hidden = false;
+    ['sadness', 'irritation', 'attachment', 'joy', 'shyness'].forEach((d) => {
+      const v0 = chisa.state().emotions[d], row = document.createElement('label');
+      row.innerHTML = `<span>${d}</span><input type="range" min="0" max="100" step="1" value="${Math.round(v0 * 100)}"><output>${v0.toFixed(2)}</output>`;
+      const input = row.querySelector('input'), out = row.querySelector('output');
+      input.addEventListener('input', () => { const v = input.value / 100; out.textContent = v.toFixed(2); chisa.setEmotions({ [d]: v }); });
+      box.append(row);
+    });
+    document.getElementById('chat-turn').addEventListener('click', () => chisa.turn());
+  }
+}
+</script>
+<script src="proto-assets.js"></script>
+</body>
+</html>
