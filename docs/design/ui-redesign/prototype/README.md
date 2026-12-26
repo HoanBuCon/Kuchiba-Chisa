@@ -67,9 +67,37 @@ Cách xem: chạy một máy chủ tĩnh trong thư mục này (ví dụ `python
 | `ui-polish` | Nhãn số trên thước hero gãy dòng | `white-space: nowrap` |
 | `design-critique` | Nút số nguồn 24 px nhỏ hơn 44 px trên mobile | Ghi vào Q22; khi dựng thật mở rộng vùng chạm bằng `::after` |
 
-## Giới hạn đã biết
+## Vòng 5: sân khấu hạt và rail mở rộng
 
-- Khung chỉ ở hero là canvas 2D tĩnh, đại diện cho cảnh OGL thật (3D-1). Chỉ cuộn chỉ ở Giới thiệu là WebGL2 thật.
+Mở `about.html` qua máy chủ tĩnh ở **gốc repo** (để đọc được `frontend/public/game-assets/points/*.bin` nếu có). Tham số:
+`?theme=light|dark`, `?reduced` (giả lập giảm chuyển động), `?tier=high|mid|low`. Trong console: `__show.state()`,
+`__show.freezeAt(0.42)` (đóng băng giữa lúc đổi model, chỉ để chụp ảnh).
+
+Đã kiểm trong trình duyệt có sẵn (1440 × 900 và 375 × 812):
+
+| Kiểm | Kết quả |
+|---|---|
+| Đổi model cuộn chỉ → Kumokiri → Tacet Mark bằng nút trước/sau | Đạt; 3 khung ở 0,14 / 0,42 / 0,72 (`about-swap-*`) |
+| Kumokiri, Tacet Mark từ tệp điểm nướng bằng Blender | Đạt (`baked: kumokiri, tacet_mark`); thiếu tệp thì hình procedural |
+| Kéo: con trỏ `grabbing`, góc bám tay; thả: quán tính; rảnh 1,2 s: lò xo về góc nghỉ | Đạt; vận tốc còn lại chuyển cho lò xo |
+| ↑/↓ mở và khép lưỡi Kumokiri; nhãn nêu cách dùng | Đạt (0,30 → 0,41 sau hai lần ↑) |
+| 375 px: cấp vừa 8 000 điểm; vuốt dọc ngoài model cuộn trang; bộ chọn không đè model | Đạt |
+| `?reduced`: đổi model tức thì | Đạt (`progress` = 1 ngay sau khi bấm) |
+| Rail: rê mở 72 → 240 px phủ lên trang, nội dung không dịch (`main` vẫn ở x = 72) | Đạt |
+| Rail: Tab vào link mở rail (`:focus-within`), Esc thu lại, rời chuột thì đóng | Đạt |
+| Rail với `?reduced`: không transition bề rộng, nhãn không trượt | Đạt |
+
+| Nguồn | Phát hiện | Đã sửa |
+|---|---|---|
+| `ui-review` | Ở 0,42 vệt hạt chồng thành mảng hồng | Vệt chỉ 1/5 điểm, độ mờ 0,22, nhuộm đỏ × 0,55, độ cao rơi 2,4 → 1,3 |
+| `ui-review` | Kumokiri nhỏ, nằm cạnh; Tacet Mark đứng sai trục | Tỉ lệ, góc nghiêng, lệch tâm theo model; đổi trục Z-up → Y-up khi nướng |
+| `ui-review` | Model mảnh cháy trắng do cộng dồn | `gain` theo model, nội suy khi đổi |
+| `ui-review` | Chế độ tối: sân khấu đen trùng nền trang | Sân khấu tối #0F0A0B |
+| `ui-review` | 375 px: bộ chọn đè lên model | Dời bộ chọn dưới tiêu đề, bỏ hint, thu vùng kéo |
+
+
+- Khung chỉ ở hero là canvas 2D tĩnh, đại diện cho cảnh OGL thật (3D-1). Chỉ sân khấu hạt ở Giới thiệu là WebGL2 thật.
+- Hạ cấp tự động khi giật chỉ ghi log trong prototype; thời gian đo trong pane ẩn bị trình duyệt hãm nên ảnh giữa lúc đổi model chụp bằng `freezeAt`.
 - Ảnh `chat-dark-375` chụp trước khi thêm nhãn "Lời chào".
 - Avatar là dấu O8 (nút thắt) trong ô vuông 40 px, chờ Sếp gửi ảnh (spec mục 14).
 - Prototype không có trang Tài khoản, Discord, Admin; bố cục của chúng nằm ở spec 6.5, 6.10, 6.11.

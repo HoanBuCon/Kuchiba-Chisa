@@ -1,0 +1,288 @@
+// Particle showcase prototype (spec 10.8): one WebGL2 program morphs N points between sampled models on the GPU.
+// Production uses OGL with the same shaders (tech.md 2.12); this file stays dependency-free for review.
+(function () {
+  const params = new URLSearchParams(location.search);
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || params.has('reduced');
+  const TIERS = { high: { n: 16000, dpr: 1.5, trails: true }, mid: { n: 8000, dpr: 1, trails: true }, low: { n: 4000, dpr: 1, trails: false } };
+  const SWAP_MS = 1900;         // measured Endfield swap: ~0.45 s dissolve + ~1.3 s arrival, overlapping
+  const LIFT = 1.3;             // new points fall from this height above their target, like Endfield's rain-in
+  const IDLE_MS = 1200;         // pause after release before the spring brings the model back to rest
+  const SPRING = 7;             // critically damped spring rate (1/s) for the return to rest, ~0.9 s settle
+  const FOLLOW = 18;            // drag smoothing rate (1/s): the model trails the pointer slightly instead of jittering
+  const DAMPING = 0.92;         // inertia decay per 60 Hz frame after release
+  const RAD_PER_PX = 0.008, MAX_PITCH = 0.35, KEY_STEP = 0.26;
+
+  const VS = `#version 300 es
+  precision highp float;
+  in vec3 aStart; in vec3 aTarget; in float aSeed; in float aPart; in float aTail;
+  uniform float uProgress, uYaw, uPitch, uSize, uOpen, uWound, uLag;
+  uniform int uModel; uniform vec3 uPivot; uniform vec2 uAspect;
+  out float vAlpha; out float vTint; out float vDepth; out float vRed;
+
+  // Curl of the potential (sin(a y + s), sin(b z + s), sin(c x + s)): divergence-free, so the cloud swirls without clumping.
+  vec3 curl(vec3 p, float s) {
+    vec3 c1 = -vec3(2.3 * cos(2.3 * p.z + s), 2.9 * cos(2.9 * p.x + s), 3.1 * cos(3.1 * p.y + s));
+    vec3 c2 = -vec3(5.7 * cos(5.7 * p.z + 2.0 * s), 6.1 * cos(6.1 * p.x + 2.0 * s), 4.9 * cos(4.9 * p.y + 2.0 * s));
+    return (c1 + 0.35 * c2) / 3.0;
+  }
+  float easeOutCubic(float t) { return 1.0 - pow(1.0 - t, 3.0); }
+
+  vec3 shapeTarget(vec3 t) {
+    // Kumokiri blades open around the pivot (part 0 main blade, part 1 secondary); other models ignore uOpen.
+    if (uModel == 1 && aPart < 1.5) {
+      float a = (aPart < 0.5 ? 0.5 : -0.5) * uOpen; vec3 d = t - uPivot;
+      t = uPivot + vec3(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a), d.z);
+    }
+    return t;
+  }
+
+  vec3 placeAt(float progress, out float alpha, out float tint) {
+    float h = clamp(aTarget.y * 0.5 + 0.5, 0.0, 1.0);
+    float outT = clamp(progress / 0.28 - aSeed * 0.25, 0.0, 1.0);
+    float inStart = 0.18 + 0.25 * h + 0.08 * aSeed;           // bottom first, like Endfield's build-up from the ground
+    float inT = clamp((progress - inStart) / 0.49, 0.0, 1.0);   // the last particle lands exactly at progress 1
+    vec3 target = shapeTarget(aTarget);
+    if (inT <= 0.0) {
+      // Old surface breaks into a drifting cloud and fades.
+      vec3 p = aStart + curl(aStart * 1.6, aSeed * 6.283) * 0.45 * outT + vec3(0.0, -0.25 * outT * outT, 0.0);
+      alpha = 1.0 - smoothstep(0.55, 1.0, outT); tint = outT; return p;
+    }
+    float e = easeOutCubic(inT);
+    vec3 scatter = curl(aTarget * 1.3, aSeed * 6.283) * 0.9 * (1.0 - e);
+    alpha = smoothstep(0.0, 0.15, inT); tint = 1.0 - e;
+    return target + scatter + vec3(0.0, LIFT * pow(1.0 - e, 1.6), 0.0);
+  }
+
+  void main() {
+    float alpha, tint;
+    float progress = uProgress - aTail * uLag;
+    vec3 p = placeAt(progress, alpha, tint);
+    if (uModel == 0 && aPart > 2.5 && aTarget.y > mix(-0.9, 0.9, uWound) && progress >= 1.0) alpha = 0.0;
+    float cy = cos(uYaw), sy = sin(uYaw), cp = cos(0.32 + uPitch), sp = sin(0.32 + uPitch);
+    vec3 q = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
+    q = vec3(q.x, q.y * cp - q.z * sp, q.y * sp + q.z * cp);
+    float persp = 1.0 / (3.6 - q.z);
+    gl_Position = vec4(q.x * persp * uAspect.x, q.y * persp * uAspect.y, 0.0, 1.0);
+    vDepth = clamp(q.z * 0.5 + 0.5, 0.0, 1.0);
+    gl_PointSize = uSize * persp * 3.6 * mix(0.75, 1.25, vDepth);
+    // Only one particle in five draws a trail, which keeps the streaks thin and countable as in the reference.
+    vAlpha = alpha * (1.0 - aTail) * (uLag > 0.0 && fract(aSeed * 31.0) > 0.2 ? 0.0 : 1.0);
+    vTint = tint; vRed = (aPart > 2.5 || (uModel == 1 && aPart > 1.5 && aPart < 2.5) || fract(aSeed * 97.0) < 0.06) ? 1.0 : 0.0;
+  }`.replace('LIFT', LIFT.toFixed(2));
+
+  const FS = `#version 300 es
+  precision mediump float;
+  in float vAlpha; in float vTint; in float vDepth; in float vRed;
+  uniform vec3 uInk; uniform vec3 uRed; uniform float uLines; uniform float uGain; out vec4 o;
+  void main() {
+    float fall = 1.0;
+    if (uLines < 0.5) { vec2 d = gl_PointCoord - 0.5; fall = smoothstep(0.5, 0.12, length(d)); }
+    // Depth fade carries the volume; red marks the thread parts and every particle in flight.
+    vec3 col = mix(uInk, uRed, max(vRed * 0.9, vTint * 0.55));
+    float a = vAlpha * fall * mix(0.22, 0.95, vDepth) * (uLines > 0.5 ? 0.22 * vTint : 0.8) * uGain;
+    o = vec4(col * a, a);
+  }`;
+
+  // Per-model staging: scale, roll (CPU, once), rest yaw, and gain so thin objects do not burn out under additive blending.
+  const STAGING = { spool: { scale: 1, roll: 0, rest: 0.5, gain: 1 }, kumokiri: { scale: 1.35, roll: 0.42, rest: -0.12, gain: 0.7, shift: [-0.3, -0.05] }, tacet_mark: { scale: 1.45, roll: 0, rest: -0.3, gain: 0.6 } };
+  function stage(model, name) {
+    const st = STAGING[name], c = Math.cos(st.roll), s2 = Math.sin(st.roll), p = model.pos;
+    for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1]; p[i] = (x * c - y * s2) * st.scale; p[i + 1] = (x * s2 + y * c) * st.scale; p[i + 2] *= st.scale; }
+    const [sx, sy] = st.shift || [0, 0];
+    for (let i = 0; i < p.length; i += 3) { p[i] += sx; p[i + 1] += sy; }
+    const v = model.pivot; model.pivot = [(v[0] * c - v[1] * s2) * st.scale + sx, (v[0] * s2 + v[1] * c) * st.scale + sy, v[2] * st.scale];
+    return model;
+  }
+
+  function makeRng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+  function spool(n) {
+    const r = makeRng(3), pos = new Float32Array(n * 3), part = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = r() * 6.283, kind = i % 9;
+      let x, y, z, k;
+      if (kind < 3) { const rr = 0.5; x = Math.cos(a) * rr; z = Math.sin(a) * rr; y = (r() * 2 - 1) * 0.92; k = 0; }
+      else if (kind === 3) { const rr = 0.5 + Math.sqrt(r()) * 0.45; x = Math.cos(a) * rr; z = Math.sin(a) * rr; y = (r() > 0.5 ? 1 : -1) * (0.95 + r() * 0.04); k = 0; }
+      else if (kind === 4) { const rim = r() > 0.5 ? 0.95 : 0.5; x = Math.cos(a) * rim; z = Math.sin(a) * rim; y = (r() > 0.5 ? 1 : -1) * (r() > 0.5 ? 0.95 : 0.99); k = 0; } // edge rings carry the silhouette
+      else { const t = r(), b = t * 6.283 * 26; x = Math.cos(b) * 0.55; z = Math.sin(b) * 0.55; y = -0.9 + t * 1.8; k = 3; }
+      pos.set([x * 0.9, y * 0.9, z * 0.9], i * 3); part[i] = k;
+    }
+    return { pos, part, pivot: [0, 0, 0] };
+  }
+
+  function kumokiriStandIn(n) {
+    // Two long single-edged blades crossing at a pivot ring; replaced by the sampled kumokiri.glb when present.
+    const r = makeRng(11), pos = new Float32Array(n * 3), part = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const k = i % 9 === 0 ? 2 : (i % 2);
+      let x, y, z;
+      if (k === 2) { const a = r() * 6.283, rr = 0.06 + r() * 0.03; x = Math.cos(a) * rr; y = Math.sin(a) * rr; z = (r() - 0.5) * 0.05; }
+      else { const t = r(), w = 0.12 * Math.sin(Math.PI * Math.min(1, t * 1.2)) * (1 - t * 0.6); x = -1 + t * 1.55; y = (r() * w - w / 2) + (k ? -0.04 : 0.04) + 0.06 * Math.sin(t * 3); z = (k ? -0.02 : 0.02) + (r() - 0.5) * 0.02; }
+      pos.set([x, y, z], i * 3); part[i] = k;
+    }
+    return { pos, part, pivot: [0, 0, 0] };
+  }
+
+  function tacetStandIn(n) {
+    // Ring with a vertical blade through it: a neutral emblem until tacet_mark.glb is sampled.
+    const r = makeRng(5), pos = new Float32Array(n * 3), part = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let x, y; const z = (r() - 0.5) * 0.04;
+      if (i % 3) { const a = r() * 6.283, rr = 0.62 + r() * 0.08; x = Math.cos(a) * rr; y = Math.sin(a) * rr * 0.9; }
+      else { const t = r() * 2 - 1, w = 0.09 * (1 - Math.abs(t)); x = (r() - 0.5) * 2 * w; y = t * 0.95; }
+      pos.set([x, y, z], i * 3); part[i] = 0;
+    }
+    return { pos, part, pivot: [0, 0, 0] };
+  }
+
+  async function loadBaked(name, n) {
+    // Points baked from the uncommitted GLB (tech.md 2.12); any failure keeps the procedural stand-in.
+    try {
+      const res = await fetch(`/frontend/public/game-assets/points/${name}.bin`);
+      if (!res.ok) return null;
+      const buf = await res.arrayBuffer(), head = new DataView(buf, 0, 12);
+      if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== 'CHPT') return null;
+      const count = head.getUint32(8, true), src = new Float32Array(buf, 12, count * 4);
+      const pos = new Float32Array(n * 3), part = new Float32Array(n), piv = [0, 0, 0]; let pc = 0;
+      for (let i = 0; i < n; i++) {
+        const j = Math.floor((i / n) * count) * 4;
+        pos.set([src[j], src[j + 1], src[j + 2]], i * 3); part[i] = src[j + 3];
+        if (src[j + 3] === 2) { piv[0] += src[j]; piv[1] += src[j + 1]; piv[2] += src[j + 2]; pc++; }
+      }
+      return { pos, part, pivot: pc ? piv.map((v) => v / pc) : [0, 0, 0], baked: true };
+    } catch { return null; }
+  }
+
+  function shuffleInto(model, rng) {
+    // Random pairing between models makes the swap read as one cloud reforming, not points sliding in lanes.
+    const n = model.part.length, idx = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    const pos = new Float32Array(n * 3), part = new Float32Array(n);
+    idx.forEach((s, d) => { pos.set(model.pos.subarray(s * 3, s * 3 + 3), d * 3); part[d] = model.part[s]; });
+    return { ...model, pos, part };
+  }
+
+  window.ParticleShowcase = async function create(canvas, opts) {
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true });
+    if (!gl) return null;
+    const smallOrTouch = matchMedia('(max-width: 767px), (pointer: coarse)').matches; // phones get the mid tier even with many cores (thermal budget)
+    const tierName = params.get('tier') || ((navigator.hardwareConcurrency || 8) <= 4 || smallOrTouch ? 'mid' : 'high');
+    const tier = TIERS[tierName] || TIERS.high, N = tier.n;
+    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    gl.useProgram(pr);
+    const U = {}; ['uProgress', 'uYaw', 'uPitch', 'uSize', 'uOpen', 'uWound', 'uLag', 'uModel', 'uPivot', 'uAspect', 'uInk', 'uRed', 'uLines', 'uGain'].forEach((k) => { U[k] = gl.getUniformLocation(pr, k); });
+    const A = {}; ['aStart', 'aTarget', 'aSeed', 'aPart', 'aTail'].forEach((k) => { A[k] = gl.getAttribLocation(pr, k); });
+
+    const rng = makeRng(42);
+    const stand = { spool: spool(N), kumokiri: kumokiriStandIn(N), tacet_mark: tacetStandIn(N) };
+    const models = {};
+    for (const name of opts.models) models[name] = shuffleInto(stage((await loadBaked(name, N)) || stand[name], name), rng);
+    const MODEL_ID = { spool: 0, kumokiri: 1, tacet_mark: 2 };
+
+    const seeds = new Float32Array(N).map(() => rng());
+    // Two vertex sets share one program: N points, and 2N vertices (head + tail) for the in-flight trails.
+    function makeSet(dup) {
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      const mk = (loc, size, data) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); return b; };
+      const double = (arr, size) => { if (!dup) return arr; const o = new Float32Array(arr.length * 2); for (let i = 0; i < arr.length / size; i++) { o.set(arr.subarray(i * size, i * size + size), i * 2 * size); o.set(arr.subarray(i * size, i * size + size), (i * 2 + 1) * size); } return o; };
+      const set = { vao, dup, double };
+      set.start = mk(A.aStart, 3, double(new Float32Array(N * 3), 3));
+      set.target = mk(A.aTarget, 3, double(new Float32Array(N * 3), 3));
+      set.part = mk(A.aPart, 1, double(new Float32Array(N), 1));
+      mk(A.aSeed, 1, double(seeds, 1));
+      if (dup) mk(A.aTail, 1, new Float32Array(N * 2).map((_, i) => i % 2)); else { gl.disableVertexAttribArray(A.aTail); gl.vertexAttrib1f(A.aTail, 0); }
+      return set;
+    }
+    const points = makeSet(false), trails = tier.trails ? makeSet(true) : null;
+    function upload(set, buf, data, size) { gl.bindVertexArray(set.vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, set.double(data, size)); }
+
+    let current = opts.models[0], previous = null, progress = 1, swapStart = 0, queued = null;
+    let wound = opts.wound ?? 0.66, open = 0, openTarget = 0;
+    function setModels(from, to) {
+      for (const set of [points, trails].filter(Boolean)) {
+        upload(set, set.start, models[from].pos, 3); upload(set, set.target, models[to].pos, 3); upload(set, set.part, models[to].part, 1);
+      }
+    }
+    setModels(current, current);
+
+    // Rotation: pointer input moves inputYaw; the shown yaw follows it with a short smoothing, then a spring returns it to rest.
+    let inputYaw = 0, yaw = 0, pitch = 0, vYaw = 0, springV = 0, dragging = false, lastX = 0, lastY = 0, lastInput = -1e9, restYaw = STAGING[opts.models[0]].rest, frame = 0, lastT = 0;
+    let slow = 0, frozen = false;
+    const hexRgb = (h) => { h = h.trim().replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); };
+
+    function draw() {
+      const dpr = Math.min(devicePixelRatio, tier.dpr), w = canvas.clientWidth, h = canvas.clientHeight;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+      gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); // additive: overlapping points add light, no bloom pass
+      const cs = getComputedStyle(canvas), m = Math.min(w, h) * (opts.scale || 1.9);
+      gl.uniform3fv(U.uInk, hexRgb(cs.getPropertyValue('--stage-ink'))); gl.uniform3fv(U.uRed, hexRgb(cs.getPropertyValue('--stage-thread')));
+      gl.uniform2f(U.uAspect, m / w, m / h); gl.uniform1f(U.uSize, 1.6 * dpr);
+      gl.uniform1f(U.uYaw, yaw); gl.uniform1f(U.uPitch, pitch); gl.uniform1f(U.uProgress, progress);
+      gl.uniform1f(U.uOpen, open); gl.uniform1f(U.uWound, wound); gl.uniform1i(U.uModel, MODEL_ID[current] ?? 0);
+      gl.uniform3fv(U.uPivot, models[current].pivot); gl.uniform1f(U.uGain, previous && progress < 1 ? STAGING[previous].gain + (STAGING[current].gain - STAGING[previous].gain) * progress : STAGING[current].gain);
+      gl.uniform1f(U.uLines, 0); gl.uniform1f(U.uLag, 0);
+      gl.bindVertexArray(points.vao); gl.drawArrays(gl.POINTS, 0, N);
+      if (trails && progress < 1 && !REDUCED) {
+        gl.uniform1f(U.uLines, 1); gl.uniform1f(U.uLag, 0.04);
+        gl.bindVertexArray(trails.vao); gl.drawArrays(gl.LINES, 0, N * 2);
+      }
+    }
+
+    function step(now) {
+      frame = 0; const dt = Math.min(0.05, lastT ? (now - lastT) / 1000 : 1 / 60); lastT = now;
+      if (dt > 0.033) { if (++slow > 30 && tierName !== 'low') console.info('tier would drop'); } else slow = 0;
+      if (progress < 1 && !frozen) progress = REDUCED ? 1 : Math.min(1, (now - swapStart) / SWAP_MS);
+      if (progress >= 1 && swapStart) { swapStart = 0; setModels(current, current); }
+      open += REDUCED ? openTarget - open : (openTarget - open) * (1 - Math.exp(-dt * 8));
+      if (!dragging && !REDUCED) { inputYaw += vYaw; vYaw *= Math.pow(DAMPING, dt * 60); if (Math.abs(vYaw) < 1e-4) vYaw = 0; }
+      if (!dragging && now - lastInput > IDLE_MS) {
+        if (REDUCED) { inputYaw = restYaw; pitch = 0; springV = 0; }
+        else { if (vYaw) { springV = vYaw * 60; vYaw = 0; } // the spring takes over the remaining fling so the two never fight
+          const acc = SPRING * SPRING * (restYaw - inputYaw) - 2 * SPRING * springV; springV += acc * dt; inputYaw += springV * dt; pitch += (0 - pitch) * (1 - Math.exp(-dt * SPRING)); }
+      }
+      yaw = REDUCED ? inputYaw : yaw + (inputYaw - yaw) * (1 - Math.exp(-dt * FOLLOW));
+      draw();
+      const moving = progress < 1 || dragging || Math.abs(vYaw) > 0 || Math.abs(inputYaw - yaw) > 1e-3 || Math.abs(restYaw - inputYaw) > 1e-3 || Math.abs(springV) > 1e-3 || Math.abs(openTarget - open) > 1e-3 || now - lastInput < IDLE_MS + 50;
+      if (moving) schedule();
+    }
+    function schedule() { if (!frame) frame = requestAnimationFrame(step); }
+
+    function swapTo(name) {
+      if (name === current && progress >= 1) return;
+      if (progress < 1) { queued = { to: name }; return; }
+      setModels(current, name); previous = current; current = name; progress = 0; swapStart = performance.now();
+      restYaw = STAGING[name].rest; // camera fixed; the spring turns the forming model from the old pose to its own rest pose
+      lastInput = -1e9; schedule();
+      const wait = () => { if (progress < 1) return setTimeout(wait, 50); if (queued) { const q = queued; queued = null; swapTo(q.to); } };
+      setTimeout(wait, SWAP_MS + 30);
+    }
+
+    const grab = opts.grab;
+    grab.addEventListener('pointerdown', (e) => { dragging = true; vYaw = 0; springV = 0; lastX = e.clientX; lastY = e.clientY; lastInput = performance.now(); try { grab.setPointerCapture(e.pointerId); } catch { /* synthetic pointers have no capture target */ } grab.classList.add('dragging'); schedule(); });
+    grab.addEventListener('pointermove', (e) => { if (!dragging) return; const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
+      inputYaw += dx * RAD_PER_PX; vYaw = dx * RAD_PER_PX; if (e.pointerType !== 'touch') pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + dy * RAD_PER_PX * 0.5)); lastInput = performance.now(); schedule(); });
+    const end = () => { dragging = false; if (REDUCED) vYaw = 0; grab.classList.remove('dragging'); lastInput = performance.now(); schedule(); };
+    grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
+    grab.addEventListener('keydown', (e) => {
+      const d = { ArrowLeft: -KEY_STEP, ArrowRight: KEY_STEP }[e.key];
+      if (d !== undefined) { e.preventDefault(); inputYaw += d; vYaw = 0; springV = 0; lastInput = performance.now(); schedule(); return; }
+      if (current === 'kumokiri' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); openTarget = Math.max(0, Math.min(0.66, openTarget + (e.key === 'ArrowUp' ? 0.17 : -0.17))); lastInput = performance.now(); schedule(); }
+    });
+    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    addEventListener('resize', draw);
+    draw();
+    return {
+      swapTo, tier: tierName, count: N,
+      setWound(v) { wound = v; schedule(); },
+      // Review hook for screenshots: hold a swap at a fixed progress (not part of the product API).
+      freezeAt(p) { frozen = p < 1; progress = p; draw(); },
+      setOpen(v) { openTarget = v; schedule(); },
+      get current() { return current; },
+      baked: Object.fromEntries(opts.models.map((m) => [m, !!models[m].baked])),
+      state: () => ({ model: current, progress: +progress.toFixed(3), yaw: +yaw.toFixed(3), inputYaw: +inputYaw.toFixed(3), restYaw: +restYaw.toFixed(3), vYaw: +vYaw.toFixed(4), open: +open.toFixed(3), dragging }),
+    };
+  };
+})();

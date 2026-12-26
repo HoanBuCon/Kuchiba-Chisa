@@ -396,3 +396,51 @@ không nhận cookie phụ, không tải gì. Gắn bộ đếm sự kiện `pas
 không parallax trang trí. **Khác của Chisa:** chúng ta thêm quán tính ngắn (giảm chấn 0,92 mỗi khung) để cảm giác cầm vật
 thật, nhưng vẫn quay về sau 2,5 s đứng yên; thêm bàn phím và đường cho giảm chuyển động mà Endfield không có; parallax
 chỉ có ở khung chỉ hero và gắn với ý nghĩa (nút thắt nghiêng về phía người dùng), không phải trang trí (spec mục 10.5).
+
+## 16. Xoay, đổi model bằng hạt và sidebar của Endfield (đo 2026-12-26, vòng 5)
+
+Nguồn: video khảo sát từ 0:40 (tách khung 30 khung/giây, không thưa hơn 15; bảng khung và đường cong độ sáng nằm ở
+scratchpad của phiên, không đưa vào repo), cộng DOM trực tiếp của trang ở 1600 px cho sidebar (chỉ đọc style tính toán).
+
+### 16.1 Xoay model
+
+| Đại lượng | Đo được | Áp dụng (spec 10.8) |
+|---|---|---|
+| Kéo nhanh | Tới khoảng 30° mỗi khung 15 fps; model bám tay, không trễ thấy được | Bám tay, làm mượt 18/s để khỏi giật theo từng sự kiện |
+| Sau khi thả | Giảm tốc và dừng trong khoảng 0,4–0,6 s | Quán tính × 0,92 mỗi khung 60 Hz (dừng khoảng 0,5 s) |
+| Về tư thế | Trang trực tiếp: tự về tư thế đẹp trong khoảng 1 s, không vọt quá | Đứng yên 1,2 s, lò xo tới hạn ω = 7/s |
+| Tự xoay khi rảnh | Rất chậm (ước ≤ 6°/s; khó tách khỏi thao tác kéo trong video) | Không tự xoay (luật 10.1: chuyển động phải do người hoặc dữ liệu) |
+| Camera | Cố định trong mọi lần đổi model | Cố định |
+
+### 16.2 Đổi model bằng đám mây hạt
+
+Ba lần đổi được đo: Dijiang → Ankhor (khoảng 45 s), Ankhor → AIC (51,4–53 s), Landbreaker → Dijiang (71,27–73,2 s).
+
+| Pha | Đo được |
+|---|---|
+| Tan | Model cũ tan **từ dưới lên**, khoảng 5 % hạt ngả vàng ấm (209, 208, 147), khoảng 0,45 s (71,27–71,73) |
+| Mưa | Hạt mới rơi từ trên thành **vệt dọc mảnh** (1 px, alpha thấp), dựng hình **từ dưới lên** (so le theo độ cao), khoảng 1,3 s; vệt dài nhất ở 71,6 s |
+| Đỉnh sáng | 72,13–72,5 s sáng gấp khoảng 2 lần lúc nghỉ: dấu hiệu **cộng dồn** (blend cộng), không phải bloom |
+| Lắng | Năng lượng chuyển động giữa hai khung giảm một nửa mỗi khoảng 0,35 s (155 → 40 trong 72,2–73,2 s): ease-out |
+| Tổng | 1,7–2,0 s |
+
+Vì sao trông "đắt": hạt tròn mềm 4–6 px video (2–3 px CSS), gần trắng (213, 214, 211); mật độ cao và **dồn lên cạnh** nên
+hình đọc như khung dây; độ sáng giảm theo chiều sâu; nền xanh than gần đen (8, 8, 16) sáng dần lên (27, 30, 45) ở góc
+trên trái (vignette); không thấy bloom hậu kỳ hay quầng sáng. Chúng ta giữ cộng dồn, dồn cạnh, sáng theo chiều sâu, hạt
+mềm; đổi vàng thành đỏ Chisa; bỏ vignette (NM12).
+
+### 16.3 Sidebar mở khi rê (1:53)
+
+| Đại lượng | Đo được (DOM 1600 px + video 120 fps) |
+|---|---|
+| Khung | Vùng chứa giữ 75 px; từng mục rộng 75 → 225 px **phủ lên** nội dung (nội dung không dịch) |
+| Kích hoạt | `mouseenter` trên vùng chứa, không trễ |
+| Bề rộng | `width .3s ease`, `transform .3s ease` |
+| Nhãn | `opacity .2s ease` + `transform .3s ease` từ `translateX(-11.3px)` về 0; **không so le** (mọi `transition-delay` 0) |
+| Mục hiện tại | Lớp nền #E6E6E6 210 × 50 px, đổi chỗ bằng `transform/height/width .3s` |
+| Icon | `color .2s` |
+| Video | Mở đạt khoảng 95 % trong khoảng 100 ms (0 → 60 % trong 33 ms); đóng còn 25 % sau 33 ms, đuôi tới khoảng 230 ms |
+| Màn ≤ 1248 px | Đổi sang menu ngăn kéo (`transform .3s`) |
+
+Áp dụng ở spec 6.7: giữ số đo thời gian và kiểu phủ; thêm mở bằng focus bàn phím, Esc, trễ đóng 150 ms; bỏ nền xám mục
+hiện tại (NM1), giữ vạch đỏ.

@@ -1,6 +1,6 @@
 # Tài liệu công nghệ: giao diện web Chisa, bản làm lại
 
-Ngày: 2026-12-26. Trạng thái: **bản sửa vòng 2, chờ Sếp duyệt** (giai đoạn 1). Đi kèm [spec.md](spec.md).
+Ngày: 2026-12-26. Trạng thái: vòng 3 và 4 đã duyệt; **vòng 5 (2.12 sân khấu hạt, rail mở rộng) chờ Sếp duyệt** (giai đoạn 1). Đi kèm [spec.md](spec.md).
 Nguồn quy tắc: SRS v2 §14 (STD-JS-001 TypeScript cho code mới, STD-JS-002 không bí mật ở frontend), CONTRIBUTING,
 [ai-slop-guide.md](ai-slop-guide.md).
 
@@ -140,6 +140,17 @@ và `https://fonts.gstatic.com` khỏi `font-src`. WebGL và blob tải dữ li�
 `public/scenes/*.bin` tải bằng `fetch` cùng origin, không cần chỉ thị mới. Đổi CSP là PR riêng sau khi font tự host đã
 lên.
 
+**Mở thêm một chỉ thị (Sếp duyệt Q25, 2026-12-26):** `script-src` thêm `'wasm-unsafe-eval'` để bộ giải Draco
+(WebAssembly) của `chisa_web.glb` chạy được. Ghi chú bảo mật:
+
+- Chỉ thị này chỉ cho **biên dịch WebAssembly**; `eval`, `new Function`, `setTimeout(chuỗi)` của JS vẫn bị chặn (khác
+  `'unsafe-eval'`). Script vẫn chỉ từ `'self'`, nên kẻ tấn công vẫn cần chèn được script trước mới tận dụng được WASM.
+- Bộ giải là tệp tĩnh cùng origin (`/game-assets/draco/`, Apache-2.0, bản chính thức của Google), ghim phiên bản và ghi
+  SHA-256 trong script triển khai; không tải từ CDN.
+- Chỉ trang có 3D-8 mới nạp bộ giải; tệp điểm của sân khấu (2.12) không cần WASM.
+- Đổi trong cùng PR với WP-UI-13 (lúc có model Chisa); trước đó CSP chưa cần mở. Kiểm bằng header thật của Caddy
+  (`curl -I`), và một test e2e nạp GLB trong trình duyệt có CSP.
+
 ### 2.9 Định tuyến
 
 **Đo thật** (esbuild minify + gzip -9, `react` external):
@@ -173,6 +184,7 @@ public/game-assets/            # không commit
   tacet_mark.svg  tacet_mark.glb  tacet_mark.webp
   kumokiri.glb    kumokiri.webp
   chisa_web.glb   chisa_web.webp
+  points/{kumokiri,tacet_mark,chisa}.bin   # điểm nướng sẵn cho sân khấu hạt (2.12)
   draco/                       # bộ giải Draco, chép cùng asset (xem 2.11)
   CREDITS.txt                  # ghi công tác giả model nếu có
 ```
@@ -204,8 +216,10 @@ Không thêm thư viện nặng; tất cả dùng phần có sẵn của OGL 1.0
   `touch-action: pan-y`; sân khấu và trang giữ `auto`, nên vuốt bắt đầu ngoài model luôn cuộn trang.
 - **Sự kiện**: `pointerdown` → `setPointerCapture`; `pointermove` chỉ ghi `dx/dy` vào ref; một vòng
   `requestAnimationFrame` đọc ref, cập nhật `yaw/pitch/velocity`, vẽ, rồi tự dừng khi đứng yên và đã về tư thế. Không
-  `setState` trong lúc rê hay kéo. Hằng số: `RAD_PER_PX = 0.008`, `DAMPING = 0.92`, `IDLE_MS = 2500`, `RETURN = 0.06`,
-  `MAX_PITCH = 0.35`, `KEY_STEP = 15°`.
+  `setState` trong lúc rê hay kéo. Hằng số (vòng 5, đo lại theo Endfield): `RAD_PER_PX = 0.008`, `FOLLOW = 18/s`
+  (làm mượt góc kéo), `DAMPING = 0.92` mỗi khung 60 Hz (chuẩn hoá theo `dt`), `IDLE_MS = 1200`, lò xo tới hạn
+  `SPRING = 7/s` thay `RETURN = 0.06`, `MAX_PITCH = 0.35`, `KEY_STEP = 15°`. Khi lò xo bắt đầu, vận tốc quán tính còn lại
+  chuyển thành vận tốc ban đầu của lò xo.
 - **Raycast**: `Raycast` của OGL (`castMouse(camera, mouseNDC)` rồi `intersectBounds(meshes)`) trên hộp bao của
   `blade_main`/`blade_secondary` để biết kéo là mở lưỡi hay xoay (Kumokiri), và trên 8 mesh dải vô hình (chỉ để bắt
   tia) của cuộn cộng hưởng để hiện tên chiều + giá trị. Chỉ raycast khi `pointermove` đã gộp theo khung, không raycast
@@ -227,6 +241,46 @@ hiện trong danh sách skill của phiên viết tài liệu này, nên chưa �
 về điều khiển, chạm, camera và kích thước (một canvas, DPR có trần, `touch-action` chỉ trên vùng tương tác,
 `setPointerCapture`, vẽ theo nhu cầu). Ở WP-UI-7 agent dựng phải đọc hai skill đó và ghi vào PR điểm nào được áp dụng;
 runtime vẫn là OGL, three.js vẫn chỉ lúc build.
+
+Vòng 5: skill `threejs-website` vẫn chưa có trong danh sách skill của phiên này, nên chưa đọc được; sân khấu hạt (2.12)
+theo cùng các thực hành trên.
+
+### 2.12 Sân khấu hạt (spec 10.8)
+
+**Nướng điểm (lúc build, không vào bundle).** Hai đường, cùng một định dạng đầu ra:
+
+- Blender không giao diện (`blender -b --factory-startup --python sample_points.py -- in.glb out.bin 16000`): nhập GLB
+  (đọc được Draco), lấy mẫu theo diện tích tam giác, cộng 1/3 số điểm trên cạnh sắc (góc gấp > 30° hoặc cạnh biên, qua
+  `bmesh`), chuẩn hoá cạnh dài nhất = 2, đổi trục Z-up của Blender sang Y-up. Đã chạy với Blender 4.5 trên máy Sếp cho
+  Kumokiri và Tacet Mark. Script nằm cùng `chisa_game_assets/_scripts/` (không commit, vì đi cùng asset).
+- `frontend/scripts/bake-points.mjs` (three.js `MeshSurfaceSampler`, devDependency) cho cảnh procedural và máy không có
+  Blender; phải cho ra cùng định dạng.
+
+Định dạng `CHPT`: `"CHPT"` + `uint32` phiên bản (1) + `uint32` số điểm + `float32[4]` mỗi điểm (`x, y, z, part`). 16 000
+điểm = 256 kB; có thể lượng tử `Int16` (128 kB) khi cần, đổi phiên bản 2. Tệp từ asset game nằm ở
+`game-assets/points/` (không commit); cuộn chỉ sinh trong code.
+
+**OGL.** Một `Program` dùng chung cho hai `Mesh`: `Geometry` điểm (`mode: gl.POINTS`, N đỉnh) và `Geometry` vệt
+(`mode: gl.LINES`, 2N đỉnh, thuộc tính `aTail` 0/1; chỉ vẽ 1/5 số đỉnh). Thuộc tính: `aStart`, `aTarget` (`vec3`),
+`aSeed`, `aPart` (`float`). Uniform: `uProgress`, `uYaw`, `uPitch`, `uSize`, `uOpen` (góc mở lưỡi quanh `uPivot`),
+`uWound` (độ cao chỉ quấn), `uGain`, `uInk`, `uRed`, `uAspect`. `transparent: true`, `depthTest: false`,
+`blendFunc: ONE, ONE`, fragment xuất màu nhân sẵn alpha, điểm tròn mềm bằng `gl_PointCoord`. Đổi model: ghi lại
+`aStart` = vị trí hiển thị hiện tại (CPU tính lại một lần, không đọc ngược GPU), `aTarget` = model mới, ghép cặp ngẫu
+nhiên (`shuffle`), `attribute.needsUpdate = true`, rồi tween `uProgress` 1,9 s tuyến tính (đường cong nằm trong shader).
+Prototype `prototype/particles.js` là bản WebGL2 thô của chính shader này, chép sang được.
+
+**Ngân sách:** cấp cao 16 000 điểm, DPR ≤ 1,5; cấp vừa 8 000, DPR 1 (≤ 4 lõi, màn < 768 px, con trỏ thô); cấp thấp
+4 000, không vệt (30 khung liên tiếp > 33 ms thì hạ một lần). Bộ nhớ GPU ≤ 1 MB mỗi cấp cao. 2 draw call mỗi khung, vòng
+vẽ dừng khi đứng yên. Chunk JS của sân khấu ≤ 6 kB gzip ngoài OGL. Tệp điểm nạp lười khi section sắp vào khung nhìn;
+model kế tiếp nạp trước khi người dùng bấm "sau".
+
+**Giảm chuyển động và lỗi:** `uProgress` gán thẳng 1; không quán tính; về góc nghỉ ngay. Mất context: dựng lại buffer từ
+mảng CPU đã giữ. 404 tệp điểm: dùng hình procedural của model đó, không báo lỗi người dùng.
+
+**Rail mở rộng** (spec 6.7) là CSS thuần trong `shell/Rail.module.css`: `inline-size` 72 → 240 px trên `:hover` (trong
+`@media (any-hover: hover)`), `:focus-within`, `[data-open]`; `transition: inline-size 300ms ease 150ms` (trễ chỉ khi
+đóng); nhãn `opacity 200ms, transform 300ms`. JS chỉ cho Esc (`data-dismissed`). Kiểm thử: Playwright rê, Tab, Esc,
+`prefers-reduced-motion`, và nội dung chính không dịch chuyển (`getBoundingClientRect().left` không đổi).
 
 ## 3. Ngân sách hiệu năng
 
@@ -500,12 +554,12 @@ trong khung site mới cho tới WP-UI-5.
 | **WP-UI-4** | **Hệ section + Trang chủ**: `ScrollPage`, `SectionHead`, `ColourBlock`, `CutEdge`, `FactList`, `ComingSoonSlot`; Hero (dàn dựng, fallback 2D của khung chỉ), "Chisa làm được gì", dải Discord và dữ liệu | 1, 2 | M |
 | **WP-UI-5** | Trang Trò chuyện mới: danh sách, `ChatLog`, sợi chỉ, `MessageChisa`, `StreamingMessage`, `StepTimeline`, nguồn, `Composer`, mọi trạng thái spec 6.3; panel cảm xúc (khối màu, `EmotionMeter`, fallback SVG 3D-3); bỏ Bootstrap ở chat | 2, 3 | L |
 | **WP-UI-6** | **Trang Tài khoản + WP-6**: 5 mục con, `AuthDialog`, `GuestTransferPrompt`, `privacyApi`, `ExportPanel`, `DeleteAccountDialog`, `ScheduledDeletionPage`, `PendingDeletionDialog`, `/clear` qua `DELETE /me/memory` | 2, 3; backend WP-4 trên `HBC` | L |
-| **WP-UI-7** | **3D nền**: `scenes/` (OGL host, capability, pointProgram, loadPoints, tween, `SceneSlot`, `ScrollScene`), 3D-1 khung chỉ (Trang chủ), 3D-3 cộng hưởng (chat), script `bake-points`; công tắc "Hiệu ứng 3D" | 4, 5 | M |
-| **WP-UI-8** | **Trang Giới thiệu**: `ShowcaseSection`, `ScrollSteps`, mục lục; 4 showcase với 3D-2 cuộn chỉ, 3D-4 sách, 3D-5 âm thoa, 3D-6 mạng chỉ, 3D-7 kéo (model hoặc placeholder theo kết quả agent tìm model); fallback SVG từng bước | 4, 7 | L |
+| **WP-UI-7** | **3D nền**: `scenes/` (OGL host, capability, pointProgram, loadPoints, tween, `SceneSlot`, `ScrollScene`), 3D-1 khung chỉ (Trang chủ), 3D-3 cộng hưởng (chat), script `bake-points`; công tắc "Hiệu ứng 3D"; rail mở rộng (2.12) | 4, 5 | M |
+| **WP-UI-8** | **Trang Giới thiệu**: `ShowcaseSection`, `ScrollSteps`, mục lục; `ParticleShowcase` (2.12: shader đổi model, bộ chọn model, cấp thiết bị); 4 showcase với 3D-2 cuộn chỉ, 3D-4 sách, 3D-5 âm thoa, 3D-6 mạng chỉ, 3D-7 kéo (model hoặc placeholder theo kết quả agent tìm model); fallback SVG từng bước | 4, 7 | L |
 | **WP-UI-9** | **Trang Discord giữ chỗ** + kiểm hợp đồng cắm module (test: đổi `load` không sửa file khác) | 4 | S |
 | **WP-UI-10** | Admin: bỏ Bootstrap hoàn toàn, component chung, `StepUpDialog`, QR TOTP, bảng audit; gỡ gói `bootstrap`; gỡ mọi tham chiếu tới 4 ảnh của UI cũ, **không xoá tệp** (Q16) | 1, 2 | M |
 | **WP-UI-11** | Chuyển động: cắt chỉ, chuyển màn bằng khối, chuyển trang; thu hẹp CSP Caddy (bỏ Google Fonts) | 5, 6 | S |
-| **WP-UI-13** | **Asset game**: `gameAssets.ts` + `GameIcon` + tích hợp manifest vào 3D-7/3D-8/3D-9, câu ghi công chân trang; script triển khai `scripts/deploy-game-assets.sh` chép `frontend/public/game-assets/` lên VPS bằng `rsync` vào thư mục web tĩnh (cạnh `dist/`), tạo `manifest.json` từ tệp có thật; tài liệu bước triển khai trong `docs/` vận hành. Không commit asset | 2, 7, 8 | S |
+| **WP-UI-13** | **Asset game**: `gameAssets.ts` + `GameIcon` + tích hợp manifest vào 3D-7/3D-8/3D-9, câu ghi công chân trang; script triển khai `scripts/deploy-game-assets.sh` chép `frontend/public/game-assets/` lên VPS bằng `rsync` vào thư mục web tĩnh (cạnh `dist/`), tạo `manifest.json` từ tệp có thật; chép `points/*.bin`; bộ giải Draco ghim SHA-256 và CSP `'wasm-unsafe-eval'` (2.8); tài liệu bước triển khai trong `docs/` vận hành. Không commit asset | 2, 7, 8 | S |
 | **WP-UI-12** | Rà toàn bộ: axe mọi route, bàn phím, NVDA, 320 px, zoom 200 %, ngân sách theo route, checklist slop, một khối màu mỗi khung nhìn; ảnh trước/sau tổng hợp; handover | tất cả | S |
 
 S ≈ ½ ngày, M ≈ 1–2 ngày, L ≈ 2–3 ngày công agent. Đường găng: 0 → 1 → 2 → 4 → 7 → 8. WP-UI-3 chạy song song với 1–2;
@@ -527,6 +581,8 @@ model 3D (spec 10.3) chạy song song ngay sau khi Sếp duyệt, kết quả c�
 | Không tìm được model sách/kéo có giấy phép | Trung bình | Thấp | Placeholder procedural (spec 10.3) |
 | Asset game lọt vào commit (repo công khai) | Thấp | Cao | `.gitignore` cho `frontend/public/game-assets/`; script ngân sách báo lỗi nếu `git ls-files` có đường `game-assets/` |
 | Thiếu asset trên VPS sau triển khai | Trung bình | Thấp | Manifest rỗng thì mọi chỗ đi đường thay thế; script triển khai in danh sách tệp đã chép |
+| Sân khấu hạt cháy trắng hoặc giật trên GPU yếu | Trung bình | Trung bình | `gain` theo model, vệt 1/5 điểm, cấp thiết bị và hạ cấp tự động, vòng vẽ dừng khi đứng yên |
+| `'wasm-unsafe-eval'` nới CSP | Thấp | Thấp | Chỉ cho biên dịch WASM; script vẫn `'self'`; bộ giải cùng origin ghim SHA-256 (2.8) |
 | Model Chisa 3 MB + bộ giải Draco nặng trên mạng yếu | Trung bình | Trung bình | Nạp lười theo vùng, không nạp khi `saveData` hoặc `deviceMemory ≤ 2`, poster WebP trước |
 | Đen + đỏ bị đọc là "AI slop" | Trung bình | Trung bình | Spec 15.3: hai vai trò của đỏ, một khối mỗi khung nhìn, bố cục cắt chéo, đen tuyền thay xám |
 | Trang kể chuyện làm chậm đường vào chat | Thấp | Trung bình | CTA "Trò chuyện với Chisa" ở hero, rail luôn có Trò chuyện; chunk chat không phụ thuộc chunk Trang chủ |

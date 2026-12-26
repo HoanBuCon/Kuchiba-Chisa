@@ -1,7 +1,8 @@
 # Đặc tả thiết kế: giao diện web Chisa, bản làm lại
 
 Ngày: 2026-12-26. Trạng thái: **vòng 3 đã được Sếp duyệt ngày 2026-12-26**; giai đoạn 2 (dựng) bắt đầu theo `tech.md` mục 8 (giai đoạn 1). Chưa sửa `frontend/src`.
-Vòng 4 (chờ duyệt): tương tác chuột/chạm/bàn phím cho 3D (mục 10.5), asset game không commit (10.6), icon game (10.7), Q24–Q27 (mục 14).
+Vòng 4 (tương tác 3D, asset game, icon game, Q24–Q27) được Sếp duyệt ngày 2026-12-26.
+Vòng 5 (chờ duyệt): showcase hạt đổi model như Endfield (mục 10.8), rail mở rộng khi rê hoặc focus (6.7), Q28–Q30 (mục 14).
 Phạm vi: toàn bộ web (`frontend/`). Đây là một **website nhiều trang** cuộn theo section, theo hướng trang Arknights:
 Endfield, không phải một khung chat kiểu ChatGPT. Gồm Trang chủ, Giới thiệu, Trò chuyện, Discord (giữ chỗ), Tài khoản,
 Admin Console, và gói **WP-6** của [thiết kế xoá tài khoản và xuất dữ liệu](../2026-12-26_account-deletion-and-data-export.md).
@@ -633,6 +634,20 @@ tự đọc registry, không sửa file nào khác.
 - **Rail** (desktop/tablet): 72 px, dính trái, nền `--surface-0`, viền phải `--rule`. Từ trên xuống: dấu O8 (về
   Trang chủ); các `RailLink` theo `nav.order` (Trang chủ, Giới thiệu, Trò chuyện, Discord, Tài khoản); khoảng trống;
   `SectionGauge` của trang kể chuyện; nút đổi chế độ màu.
+- **Rail mở rộng** (học từ Endfield 1:53, số đo ở `reference-analysis.md` 16.3). Cột lưới giữ 72 px; chính rail rộng ra
+  **240 px phủ lên trang** (không đẩy nội dung, không reflow), mỗi `RailLink` rộng 48 → 216 px và hiện tên trang.
+  - Mở khi: rê chuột vào rail (chỉ `any-hover: hover`), **focus bàn phím vào bất kỳ link nào trong rail**
+    (`:focus-within`), hoặc `data-open` (dành cho nút ghim sau này). Đóng khi chuột rời và focus rời; **Esc** thu lại
+    ngay cả khi focus còn trong rail (cờ `data-dismissed`, xoá khi focus rời rail).
+  - Thời gian: bề rộng 300 ms `ease` (đúng giá trị Endfield); nhãn hiện bằng opacity 200 ms và trượt `translateX(-11px → 0)`
+    300 ms, **không so le**. Mở không trễ; đóng trễ 150 ms để lướt chuột qua mép không làm rail đóng mở liên tục
+    (Endfield không có, chúng ta thêm vì rail của mình nằm sát nội dung chat).
+  - Mục hiện tại giữ vạch đỏ 2 px ở mép trái (không thêm nền xám #E6E6E6 như Endfield, để giữ luật không khối nền NM1).
+    Rê lên một mục: viền mỏng `--line` như control (Q22).
+  - Chạm: không có rê; tablet chạm dùng rail thu gọn, tên trang đọc qua `aria-label`; mobile dùng `MobileBar` + ngăn kéo.
+  - Giảm chuyển động: bề rộng đổi tức thì, nhãn chỉ đổi opacity 100 ms tuyến tính, không trượt.
+  - Không còn tooltip riêng cho `RailLink` (tên trang đã nằm trong nhãn mở rộng); nhãn luôn có trong DOM nên trình đọc
+    màn hình đọc được kể cả khi rail thu gọn.
 - **Nút đăng nhập** ở góc trên phải của trang kể chuyện (nút viền, trên khối màu là `btn--on-block`); ở trang công cụ
   nằm trong rail mục Tài khoản. Đã đăng nhập: chữ cái đầu tên hiển thị trong ô vuông vát.
 - **Mobile:** `MobileBar` 56 px dính trên: nút menu (mở ngăn kéo chứa các trang), dấu O8 + tên trang, và thanh tiến độ
@@ -1125,6 +1140,10 @@ một renderer. Từ 2026-12-26 Sếp cho dùng model Chisa, Kumokiri và Tacet 
 | **3D-8** | `ChisaFigure`: **model Chisa** vẽ bằng điểm | Showcase "Cảm xúc" ở Giới thiệu; đầu panel cảm xúc ở Trò chuyện (≥ 1280 px) | Tư thế và ánh sáng đổi theo trạng thái RESONA thật, nên hình cho biết cảm xúc hiện tại | **asset game** `chisa_web.glb`; thiếu thì dấu O8 (`ChisaMark`) |
 | **3D-9** | `TacetMark`: **Tacet Mark** | SVG: dấu thương hiệu trên rail và loader; GLB: tuỳ chọn ở mở đầu Giới thiệu | Dấu Âm Hằng của Chisa, nhận diện nhân vật | **asset game** `tacet_mark.svg` / `.glb`; thiếu thì dấu O8 |
 
+Từ vòng 5, 3D-2, 3D-7, 3D-9 (GLB) và 3D-8 trên trang Giới thiệu dùng chung **một sân khấu hạt** (`ParticleShowcase`,
+mục 10.8): cùng một đám mây điểm đổi hình giữa các model bằng hiệu ứng tan, mưa hạt và kết hình như Endfield. Cuộn chỉ
+được giữ (là một model trong sân khấu), không bỏ.
+
 Tại một thời điểm chỉ có **một** canvas WebGL (`SceneHost`): cảnh trong khung nhìn mượn canvas, cảnh rời khung nhìn nhả.
 Trang Trò chuyện chỉ nạp 3D-3; Trang chủ chỉ 3D-1; Giới thiệu nạp từng cảnh khi section của nó sắp vào khung nhìn.
 
@@ -1252,6 +1271,69 @@ Cách hiển thị: icon game là ảnh màu trên nền trong suốt; dùng là
 đổi màu theo chế độ và trạng thái như SVG, đạt tương phản như chữ cạnh nó (≥ 4,5:1 cho icon trạng thái, ≥ 3:1 cho icon
 control). Kích thước 28 px (nét của icon game mảnh, 24 px làm mất chi tiết; đo trên prototype) trong vùng chạm 44 px; màu `--ink` thay vì `--ink-muted` vì cùng lý do. Ảnh luôn `aria-hidden`; tên nằm ở nhãn của link hoặc nút (nút chỉ có
 icon giữ `aria-label` và tooltip như cũ). Không dùng icon game để trang trí đầu tiêu đề (NM11).
+
+### 10.8 Sân khấu hạt: xoay và đổi model (vòng 5)
+
+Sếp chê cuộn chỉ và màu của nó "phèn", yêu cầu học cách Endfield xoay model và đổi model bằng đám mây hạt (video khảo sát
+từ 0:40). Số đo ở `reference-analysis.md` 16.1–16.2. Thiết kế lại theo bản sắc Chisa: đen và đỏ, chế độ sáng vẫn giữ sân
+khấu đen trong khung trắng Endfield.
+
+**Model và điểm.** Mỗi model là một tệp điểm nướng sẵn (`points/<tên>.bin`, định dạng `CHPT` ở `tech.md` 2.12), lấy mẫu
+từ chính mesh: điểm rải theo diện tích mặt, cộng 1/3 số điểm nằm trên cạnh sắc (góc gấp > 30° hoặc cạnh biên), nên hình
+đọc như bản vẽ kỹ thuật bằng hạt (Endfield cũng dồn điểm lên cạnh). Mỗi điểm mang mã phần (`part`): Kumokiri có
+`blade_main` 0, `blade_secondary` 1, `pivot` 2 (lưỡi mở quanh chốt); cuộn chỉ có lõi, vành, cạnh vành và chỉ đỏ.
+
+| Model | Nguồn điểm | Thay khi thiếu |
+|---|---|---|
+| Cuộn chỉ (3D-2) | Procedural trong code (được commit) | Luôn có |
+| Kumokiri (3D-7) | `kumokiri.glb` → `points/kumokiri.bin` (16 000 điểm) | Kéo procedural |
+| Tacet Mark (3D-9) | `tacet_mark.glb` → `points/tacet_mark.bin` | Dấu sóng procedural |
+| Chisa (3D-8) | `chisa_web.glb` khi agent dựng 3D xong (trang Giới thiệu dùng điểm; panel chat dùng GLB có tư thế, mục 10.5) | Không có trong sân khấu |
+
+**Đổi model (1,9 s, một vertex shader).** Mỗi điểm có `aStart` (vị trí ở model cũ) và `aTarget` (model mới), một số ngẫu
+nhiên `aSeed`; JS chỉ đẩy `uProgress` 0 → 1, mọi chuyển động tính trên GPU. Ghép cặp điểm cũ/mới ngẫu nhiên.
+
+| Pha | `uProgress` | Điều xảy ra | Theo Endfield |
+|---|---|---|---|
+| Tan | 0 → 0,30 | Model cũ trôi theo trường curl noise (2 bậc, không phân kỳ), mờ dần `1 − smoothstep(.55, 1)`, 6 % điểm ngả đỏ | Tan từ dưới lên, ánh vàng ấm khoảng 0,45 s; ánh vàng đổi thành đỏ Chisa |
+| Mưa | 0,18 → 0,8 | Điểm mới rơi từ trên (cao 1,3 đơn vị) xuống chỗ của nó, **theo độ cao: phần dưới tới trước** (`start = .18 + .25·h + .08·seed`), mỗi điểm bay 0,49 của tiến trình, `easeOutCubic`; 1 trong 5 điểm kéo vệt dài (`LINES`, trễ 0,04, độ mờ 0,22) | Vệt dọc mảnh, dựng từ dưới lên, khoảng 1,3 s |
+| Kết hình | → 1 | Điểm cuối cùng chạm đích đúng ở 1; năng lượng chuyển động giảm một nửa mỗi khoảng 0,35 s | Ease-out, tổng 1,7–2,0 s |
+
+Bấm đổi model khi đang đổi thì xếp hàng, chạy ngay sau. Xoay được trong suốt lúc đổi; tư thế nghỉ chuyển dần từ model cũ
+sang model mới (không giật góc).
+
+**Vì sao trông "đắt" (và cách làm lại không dùng glow).** Endfield không có bloom; độ sáng đến từ **cộng dồn điểm chồng
+nhau** (lúc mưa đỉnh sáng gấp khoảng 2 lần lúc nghỉ). Chúng ta làm giống: blend cộng (`ONE, ONE`, màu nhân sẵn alpha),
+kích thước điểm theo phối cảnh, **độ sáng theo chiều sâu** (`mix(.22, .95, depth)`, điểm xa tối đi), điểm tròn mềm 2–3 px
+CSS. Màu: mực `--stage-ink` #F5F1F1 (trắng ngà ấm) cho thân, đỏ `--stage-thread` #FF3B53 cho phần mang nghĩa (chỉ ký ức,
+chốt Kumokiri) và các điểm đang bay. Mỗi model có hệ số sáng riêng (`gain`, cuộn chỉ 1, Kumokiri 0,7, Tacet Mark 0,6) vì
+model mảnh dồn điểm nên dễ cháy trắng; hệ số nội suy trong lúc đổi.
+
+**Sân khấu.** Nền `--stage-0`: đen #000 ở chế độ sáng (khối đen trong trang trắng, như Endfield đặt model trên nền tối),
+#0F0A0B ở chế độ tối để tách khỏi nền trang #000. Không vignette (NM12: không gradient), không lưới nền (NM13).
+Bộ chọn model: nút trước/sau 44 px khung mỏng (Q22), tên model (`aria-live="polite"`), số "2/3". Mỗi model có tỉ lệ,
+góc nghiêng, độ lệch tâm và góc nghỉ riêng (Kumokiri nằm chéo 24°, lệch trái để cân với thước dọc).
+
+**Xoay (học từ Endfield, mục 16.1).** Kéo: góc theo con trỏ nhưng làm mượt 18/s (không giật theo từng sự kiện); thả: quán
+tính × 0,92 mỗi khung 60 Hz (dừng trong khoảng 0,5 s như Endfield); đứng yên 1,2 s thì **lò xo tới hạn** (ω = 7/s, không
+vọt quá) đưa model về góc nghỉ trong khoảng 1 s, vận tốc quán tính còn lại được chuyển cho lò xo để hai lực không giằng
+nhau. Không tự xoay khi không ai chạm. Phím, chạm và nhãn như 10.5 (thay 2,5 s bằng 1,2 s và nội suy bằng lò xo).
+
+**Cấp thiết bị.** Chọn một lần khi tạo canvas:
+
+| Cấp | Khi nào | Điểm | DPR tối đa | Vệt |
+|---|---|---|---|---|
+| Cao | Desktop, ≥ 5 lõi CPU | 16 000 | 1,5 | 1/5 điểm |
+| Vừa | ≤ 4 lõi, hoặc màn < 768 px, hoặc con trỏ thô (điện thoại, máy tính bảng) | 8 000 | 1 | 1/5 điểm |
+| Thấp | 30 khung liên tiếp > 33 ms (hạ một bậc, một lần, dựng lại buffer; prototype chỉ ghi log), hoặc `?tier=low` | 4 000 | 1 | Không |
+
+Ngân sách: một draw `POINTS` + một draw `LINES` mỗi khung, ≤ 2 ms GPU ở cấp cao trên GPU tích hợp; vòng vẽ dừng khi đã
+đứng yên và không có đổi model; canvas rời khung nhìn thì nhả.
+
+**Giảm chuyển động:** đổi model tức thì (không tan, không mưa), không quán tính, về góc nghỉ ngay; vẫn xoay tay được.
+**Không WebGL2/WebGL:** SVG tĩnh của model hiện tại (10.4), bộ chọn vẫn đổi được SVG.
+
+`freezeAt(p)` trong prototype chỉ để chụp ảnh giữa lúc đổi; không có trong sản phẩm.
 
 ## 11. Hướng dẫn câu chữ tiếng Việt
 
@@ -1502,6 +1584,25 @@ phương án thay và ghi công (10.6), và yêu cầu model 3D tương tác đ�
 | Q26 | Có tệp `tacet_mark.svg` thì Tacet Mark thay dấu O8 ở đầu rail và loader. Dấu O8 vẫn là favicon và avatar tạm (vì được commit). Đồng ý? | Đồng ý |
 | Q27 | Model Chisa ở panel cảm xúc chỉ hiện khi màn ≥ 1280 px (panel hẹp hơn thì chỉ cuộn cộng hưởng + thanh). Đồng ý? | Đồng ý |
 
+**Sếp duyệt Q24–Q27 theo đề xuất ngày 2026-12-26:**
+
+| Câu | Quyết định |
+|---|---|
+| Q24 | Icon game chỉ thay 11 chỗ của 10.7; nút thao tác, trạng thái, 8 chiều cảm xúc giữ SVG |
+| Q25 | Giữ Draco, nạp bộ giải lười từ `game-assets/draco/` khi model sắp vào khung nhìn. CSP thêm `'wasm-unsafe-eval'` vào `script-src` (chỉ cho biên dịch WebAssembly, không cho `eval` JS); ghi ở `tech.md` 2.8 và 2.10 |
+| Q26 | Có `tacet_mark.svg` thì Tacet Mark thay O8 ở đầu rail và loader; O8 vẫn là favicon, avatar tạm và phương án thay |
+| Q27 | Model Chisa ở panel cảm xúc chỉ khi ≥ 1280 px. Tư thế ứng với các nhãn RESONA hiện tại (10.5); agent dựng 3D đang làm các tư thế trong Blender |
+
+Vòng 5 (2026-12-26): Sếp chê cuộn chỉ và màu của nó "phèn", yêu cầu học cách xoay mượt và đổi model bằng đám mây hạt của
+Endfield (video từ 0:40), và hiệu ứng mở sidebar khi rê (1:53). Đã làm: sân khấu hạt đen đỏ với điểm lấy mẫu từ mesh thật
+(10.8), rail mở rộng phủ lên trang khi rê hoặc focus (6.7). Câu hỏi mới:
+
+| Câu | Hỏi | Đề xuất |
+|---|---|---|
+| Q28 | Ở chế độ sáng, sân khấu 3D vẫn là khối đen (hạt sáng cộng dồn chỉ đẹp trên nền tối; Endfield cũng đặt model trên nền tối giữa trang trắng). Đồng ý? | Đồng ý; phần chữ quanh sân khấu vẫn trắng Endfield |
+| Q29 | Giữ cuộn chỉ làm model đầu tiên của sân khấu (nó chở nghĩa "ký ức quấn thêm" của bước 1–2), Kumokiri ở bước 3 (cắt chỉ), Tacet Mark là model thứ ba chỉ xem bằng nút chọn? | Đồng ý |
+| Q30 | Sân khấu Giới thiệu chưa có model Chisa (thư mục `chisa/` của agent dựng 3D còn trống). Khi có `chisa_web.glb`, thêm Chisa làm model thứ tư bằng điểm, đặt ở showcase "Cảm xúc"? | Đồng ý; trước khi có tệp thì không hiện chỗ trống |
+
 ## 15. Đối chiếu checklist chống slop
 
 Nguồn: [ai-slop-guide.md](ai-slop-guide.md) mục 4 và 5.
@@ -1612,6 +1713,11 @@ chỉ ra là mẫu cần né). Mỗi PR giao diện tự kiểm mọi dòng; m�
 
 Kết quả của prototype vòng 3: đạt NM1–NM16; ô nhập, nút số nguồn, nút chính là ngoại lệ control đã duyệt ở Q22.
 
+Vòng 5 làm rõ hai mục: **NM13** không cấm blend cộng của các hạt chồng nhau (đó là độ sáng thật của vật liệu, Endfield
+cũng không dùng bloom); vẫn cấm bloom hậu kỳ, quầng sáng quanh model, `text-shadow`, lưới nền. **NM12**: sân khấu không
+có vignette dù Endfield có (nền xanh than tối dần ra góc là gradient); đỏ trên sân khấu chỉ cho phần mang nghĩa và hạt
+đang bay. Prototype vòng 5 rà lại NM1–NM16: đạt; rail mở rộng không có nền khối cho mục hiện tại (NM1).
+
 ## 16. Skill đã dùng và kết quả
 
 Vòng 1 (giữ nguyên kết quả, xem lịch sử PR): `frontend-design`, `ui-compare`, `design-system`, `ux-copy`,
@@ -1649,6 +1755,16 @@ Vòng 4 (tương tác 3D và asset game):
 
 Plugin "Three.js Games and 3D Sites": skill `threejs-website`/`threejs-game` chưa hiện trong phiên này, xem `tech.md` 2.11.
 
+Vòng 5 (sân khấu hạt và rail mở rộng):
+
+| Skill | Dùng để | Đã đổi gì |
+|---|---|---|
+| `anthropic-skills:built-in-browser` | Đọc style tính toán của sidebar Endfield ở 1600 px (chỉ đọc, không bấm link, không đăng nhập); chạy prototype, chụp 3 khung giữa lúc đổi model, kiểm kéo, thả, lò xo, phím, 375 px, giảm chuyển động, rail bằng chuột và Tab | `reference-analysis.md` 16.3; 8 ảnh mới hoặc chụp lại |
+| `frontend-design:frontend-design` | Chọn chỗ táo bạo: sân khấu đen tuyền trong trang trắng, đỏ chỉ cho phần mang nghĩa | Bỏ vignette và ánh vàng của Endfield; điểm dồn lên cạnh để model đọc như bản vẽ; Kumokiri nằm chéo |
+| `agent-skills:frontend-ui-engineering` | Bộ chọn model và rail là control thật: `button` 44 px, `aria-live` cho tên model, `:focus-within`, Esc | Rail mở bằng Tab, Esc thu lại; bỏ tooltip trùng nhãn |
+| `ui-design-review:ui-review` | Rà ảnh vòng 5 | Tìm thấy: vệt hạt ở 0,42 cháy thành mảng hồng (giảm vệt còn 1/5 điểm, độ mờ 0,22); Kumokiri nhỏ và nằm cạnh (thêm tỉ lệ, góc nghiêng theo model); Tacet Mark đứng sai trục (sửa đổi trục Z-up của Blender sang Y-up); sân khấu tối trùng nền tối của trang (tách bằng #0F0A0B); bộ chọn đè model trên 375 px (dời lên dưới tiêu đề, bỏ hint) |
+| Blender 4.5 (chạy nền, không giao diện) | Lấy mẫu điểm từ `kumokiri.glb`, `tacet_mark.glb` | Hai tệp `points/*.bin` 16 000 điểm, không commit |
+
 ## 17. Prototype và tự phê bình
 
 Ba trang HTML/CSS tĩnh trong `docs/design/ui-redesign/prototype/`, dùng chung `proto.css` (token và hoa văn của mục 2.5
@@ -1668,6 +1784,12 @@ Vòng 4: `about.html` kéo xoay cuộn chỉ (quán tính, tự về sau 2,5 s, 
 Kuro Games; `proto-assets.js` thay icon rail bằng icon game nếu có `frontend/public/game-assets/icons/` (cần chạy máy
 chủ tĩnh ở gốc repo, mở `/docs/design/ui-redesign/prototype/...`). Ảnh chụp lại: `home-light-hero-1440`,
 `home-light-features-1440`; ảnh mới: `about-light-drag-1440`.
+
+Vòng 5: `particles.js` (WebGL2 thô, cùng shader sẽ chuyển sang OGL) thay cuộn chỉ cũ trong `about.html` bằng sân khấu
+hạt 3 model (cuộn chỉ, Kumokiri, Tacet Mark; Kumokiri và Tacet Mark đọc `frontend/public/game-assets/points/*.bin` nếu
+có, không thì dùng hình procedural); rail mở rộng trong `proto.css` cho cả ba trang. Ảnh mới: `about-swap-1-dissolve-1440`,
+`about-swap-2-rain-1440`, `about-swap-3-form-1440`, `about-kumokiri-1440`, `home-light-rail-open-1440`; chụp lại:
+`about-light-showcase-1440`, `about-dark-showcase-1440` (Tacet Mark), `about-light-drag-1440`, `about-light-375`.
 
 Mở bằng một máy chủ tĩnh bất kỳ trong thư mục prototype (font cần http, không mở bằng `file://`); `?theme=dark` hoặc
 `?theme=light` ép chế độ màu. Kết quả phê bình chi tiết ở [prototype/README.md](prototype/README.md).

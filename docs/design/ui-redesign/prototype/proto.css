@@ -24,6 +24,8 @@
     /* light whites follow the measured Endfield system: neutral R=G=B near-whites, depth from rules not tinted panels */
     --surface-0: #FFFFFF; --surface-1: #FAFAFA; --surface-2: #F0F0F0;
     --ink: #191919; --ink-muted: #5C5C5C; --line: #8F8F8F; --line-subtle: #D9D9D9; --rule: #191919; --ghost: #EDEDED; --lead-fill: #FFFFFF;
+    /* the 3D stage is the same black block in both themes, so additive particles always add light onto black */
+    --stage-0: #000000; --stage-ink: #F5F1F1; --stage-ink-muted: #B4A7A9; --stage-thread: #FF3B53; --stage-line: #3A2A2D;
     --accent: #C0122C; --on-accent: #FFFFFF; --accent-tint: #F8E1E4;
     --block: #101010; --on-block: #FFFFFF; --on-block-muted: #BDBDBD; --block-thread: #C0122C;
     --ok: #17694D; --warn: #7A5000; --focus: #191919;
@@ -42,13 +44,13 @@
     --orn-thread: 2px; --orn-stitch: 12px; --orn-tick-minor: 8px; --orn-tick-major: 16px; --orn-hatch: 8px;
     --elev-1: 0 1px 0 rgb(11 11 12 / .1);
     --dur-1: 100ms; --dur-2: 200ms; --dur-3: 320ms;
-    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-cut: cubic-bezier(.9,0,.3,1);
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-cut: cubic-bezier(.9,0,.3,1); --ease-rail: cubic-bezier(.25,.1,.25,1); /* CSS 'ease', as measured on Endfield's rail */
     --rail: 72px;
   }
   [data-theme="dark"] {
     color-scheme: dark;
     --surface-0: #000000; --surface-1: #0F0A0B; --surface-2: #1C1114;
-    --ink: #F5F1F1; --ink-muted: #B4A7A9; --line: #7E6468; --line-subtle: #2A1C1F; --rule: #2A1C1F; --ghost: #1C1114; --lead-fill: #2A0C12;
+    --ink: #F5F1F1; --ink-muted: #B4A7A9; --line: #7E6468; --line-subtle: #2A1C1F; --rule: #2A1C1F; --ghost: #1C1114; --lead-fill: #2A0C12; --stage-0: #0F0A0B;
     --accent: #FF3B53; --on-accent: #000000; --accent-tint: #2A0C12;
     --block: #C0122C; --on-block: #F5F1F1; --on-block-muted: #F5F1F1; --block-thread: #000000;
     --ok: #4FD1A1; --warn: #F0B44C; --focus: #F5F1F1;
@@ -98,13 +100,39 @@
     gap: var(--space-2); padding-block: var(--space-4); border-inline-end: 1px solid var(--rule); background: var(--surface-0); z-index: 20; }
   .brand { display: grid; place-items: center; inline-size: 48px; block-size: 48px; margin-block-end: var(--space-4); color: var(--ink); text-decoration: none; }
   .rail nav ul { display: flex; flex-direction: column; gap: var(--space-1); }
-  .rail-link { position: relative; display: grid; place-items: center; inline-size: 48px; block-size: 48px; color: var(--ink-muted); border-radius: var(--radius-control); text-decoration: none; }
-  .rail-link .tip { position: absolute; inset-inline-start: 56px; padding: var(--space-1) var(--space-2); background: var(--ink); color: var(--surface-0); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--dur-1) var(--ease-out); }
-  .rail-link:focus-visible .tip { opacity: 1; }
-  @media (any-hover: hover) { .rail-link:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); } .rail-link:hover .tip { opacity: 1; } }
+  /* Rail expands over the page (Endfield: 75 -> 225 px, 300 ms ease, labels fade 200 ms and slide 11 px, no stagger).
+     The grid column stays 72 px, so content never reflows; hover, focus inside, or the pinned state open it. */
+  .rail { inline-size: var(--rail); align-items: flex-start; padding-inline: 12px; overflow: hidden;
+    transition: inline-size 300ms var(--ease-rail) 150ms; }
+  .rail .brand { margin-inline-start: 0; }
+  .rail-link { position: relative; display: flex; align-items: center; gap: 14px; inline-size: 48px; block-size: 48px; padding-inline-start: 12px;
+    color: var(--ink-muted); border-radius: var(--radius-control); text-decoration: none; white-space: nowrap; transition: inline-size 300ms var(--ease-rail) 150ms; }
+  .rail-link > svg, .rail-link > .gicon { flex: none; }
+  .rail-link .tip { font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 600; opacity: 0; transform: translateX(-11px);
+    transition: opacity 200ms var(--ease-rail), transform 300ms var(--ease-rail); pointer-events: none; }
+  .rail:is(:focus-within, [data-open="true"]), .rail:is(:focus-within, [data-open="true"]) .rail-link { inline-size: 240px; transition-delay: 0s; }
+  .rail:is(:focus-within, [data-open="true"]) .rail-link { inline-size: 216px; }
+  .rail:is(:focus-within, [data-open="true"]) .tip { opacity: 1; transform: none; }
+  @media (any-hover: hover) {
+    .rail:hover, .rail:hover .rail-link { transition-delay: 0s; }
+    .rail:hover { inline-size: 240px; }
+    .rail:hover .rail-link { inline-size: 216px; }
+    .rail:hover .tip { opacity: 1; transform: none; }
+    .rail-link:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rail, .rail-link { transition: none; }
+    .rail-link .tip { transform: none; transition: opacity var(--dur-1) linear; }
+  }
+  /* Esc collapses the rail while focus stays inside it; leaving the rail clears the flag */
+  .rail[data-dismissed="true"]:focus-within { inline-size: var(--rail); }
+  .rail[data-dismissed="true"]:focus-within .rail-link { inline-size: 48px; }
+  .rail[data-dismissed="true"]:focus-within .tip { opacity: 0; }
+  .reduce-motion .rail, .reduce-motion .rail-link { transition: none; }
+  .reduce-motion .rail-link .tip { transform: none; transition: opacity var(--dur-1) linear; }
   .rail-link[aria-current="page"] { color: var(--accent); }
   .rail-link[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: -12px; inset-block: 12px; inline-size: var(--orn-thread); background: var(--accent); }
-  .gauge { margin-block-start: auto; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; }
+  .gauge { margin-block-start: auto; inline-size: 48px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; }
   .gauge ol { display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); position: relative; }
   .gauge ol::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 5px; inline-size: 1px; background: var(--line); }
   .gauge li { position: relative; inline-size: 12px; block-size: 12px; }
