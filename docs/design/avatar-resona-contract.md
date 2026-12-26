@@ -36,21 +36,22 @@ Sự kiện SSE `turn.completed` (`app/application/turns/delivery.py`, SRS §8.2
 
 ## 3. Quy tắc phía avatar
 
-Đặc tả chi tiết ở `docs/design/ui-redesign/spec.md` §10 và `tech.md` §2.15–2.16. Mã prototype ở `docs/design/ui-redesign/prototype/outfit-policy.js` (có test).
+Đặc tả chi tiết ở `docs/design/ui-redesign/spec.md` §10 và `tech.md` §2.15–2.16. Mã prototype ở `docs/design/ui-redesign/prototype/`: `outfit-policy.js` (hằng số `OUTFIT_POLICY`), `resona-adapter.js`, `emotion-blend.js`, `chisa-live.js`, `view-controls.js`, tất cả đều có test `node --test`.
 
 - **Trang phục** (`selectOutfit`). Ưu tiên: rách > đồ bơi > mặc định.
-  - **Rách:** khi `mood_valence < 0`, quay về khi `≥ 0,05` (có trễ để không đổi qua lại liên tục). Nếu `mood_valence` là `null` thì mới dùng luật dự phòng theo nhóm chiều tiêu cực (sadness, irritation).
-  - **Đồ bơi:** khi `attachment` gần tối đa và giữ đủ 2 lượt. Ngưỡng ghi trong spec §10.
+  - **Rách:** vào khi `mood_valence < 0`, ra khi `≥ 0,05`. Valence trôi từng bước nhỏ mỗi lượt, nên cần dải trễ này để áo không đổi qua lại quanh 0; 0,05 là nửa đường về mốc nền 0,1. Nếu `mood_valence` là `null` hoặc thiếu thì dùng luật dự phòng theo nhóm chiều tiêu cực (sadness, irritation): vào khi ≥ 0,40, ra khi < 0,30.
+  - **Đồ bơi:** vào khi `attachment ≥ 0,90` và giữ đủ 2 lượt, ra khi `< 0,85`.
   - **Mặc định:** mọi trường hợp còn lại, kể cả khi `emotions` là `null`.
-  - Công tắc "Đổi trang phục theo cảm xúc" trong Tài khoản → Giao diện, mặc định bật. Khi tắt, avatar không bao giờ hiện đồ bơi.
+  - Công tắc "Đổi trang phục theo cảm xúc" trong Tài khoản → Giao diện, mặc định bật. Prototype lưu ở `localStorage` khoá `chisa.outfitFollowsEmotion`. Khi tắt, avatar không bao giờ hiện đồ bơi; bộ rách vẫn theo cảm xúc.
 - **Clip và nét mặt** (`resolveClip`).
-  - Chiều trội quyết định clip `<chiều>` hoặc `<chiều>_low`. Trọng số clip thấp = clamp(v/0,5)·(1−h), trọng số clip cao = h, với h = clamp((v−0,5)/0,4).
+  - Chiều trội quyết định clip `<chiều>` hoặc `<chiều>_low`. Clip hiện dần khi giá trị đi từ 0,15 lên 0,35 (smoothstep; dưới mức đó là `idle`). Sau đó chia giữa `_low` và bản đầy đủ theo h = clamp((v−0,5)/0,4): trọng số `_low` = 1−h, bản đầy đủ = h. Mỗi lần đổi, trọng số chuyển dần trong 0,6 giây (0,15 giây khi giảm chuyển động). Clip không bao giờ reset.
   - Clip riêng của từng trang phục (`<outfit>__<tên>`) được ưu tiên hơn clip chung.
   - Có 33 morph mặt dùng chung cho cả 3 trang phục.
+  - **Đề xuất, chưa duyệt:** morph riêng của đồ bơi theo chiều trội: joy → star_eyes, attachment → heart_eyes, shyness → blush, sadness → tears, curiosity → question, irritation → sweat.
 - **Chuyển tiếp.**
   - Đổi cảm xúc: crossfade tư thế 0,5–0,8 giây và nội suy morph mặt. Nhịp thở và chớp mắt không bị ngắt.
-  - Clip chuyển tiếp, nếu có: `trans__<from>__<to>` hoặc `trans__to_<chiều>`.
-  - Đổi trang phục: hiệu ứng dissolve bằng shader, tư thế giữ liên tục.
+  - Clip chuyển tiếp, nếu có, được chọn theo thứ tự `[<outfit>__]trans__<từ>__<tới>`, rồi `[<outfit>__]trans__to_<tới>`; không có thì chỉ crossfade (`resolveTransition`).
+  - Đổi trang phục: tư thế và thời điểm clip giữ nguyên, chỉ lưới và vật liệu đổi. Hiệu ứng dissolve 0,8 giây: từ mặc định sang rách thì vết rách lan ra từ 3 điểm, mép sáng đỏ; các cặp khác dissolve nhiễu. Chỉ vẽ hai lưới trong lúc chuyển.
   - Khi người dùng bật giảm chuyển động: chỉ mờ chuyển 150 ms.
 
 ## 4. Asset
