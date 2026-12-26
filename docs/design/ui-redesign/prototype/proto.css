@@ -48,6 +48,19 @@
     --dur-1: 100ms; --dur-2: 200ms; --dur-3: 320ms;
     --ease-out: cubic-bezier(.2,.8,.2,1); --ease-cut: cubic-bezier(.9,0,.3,1); --ease-rail: cubic-bezier(.25,.1,.25,1); /* CSS 'ease', as measured on Endfield's rail */
     --rail: 72px;
+    /* layout system (spec 3.5): one page margin and one 12-column gutter for every page and stage */
+    --page-margin: clamp(1rem, 4.444vw, 6rem); --grid-gap: clamp(1rem, 1.667vw, 2rem); --stage-min: 100svh;
+    --text-3xl: 3.5rem; --lh-3xl: 3.75rem;
+    --text-section: clamp(3rem, 6vw, 5.5rem); --lh-section: .95;
+    /* stage light (spec 3.5.2, owner 2026-12-26): Chisa red from one corner, a faint cool falloff from the opposite one */
+    --stage-glow: oklch(65.5% .225 18 / .16); --stage-glow-0: oklch(65.5% .225 18 / 0);
+    --stage-cool: oklch(55% .17 277 / .07); --stage-cool-0: oklch(55% .17 277 / 0);
+    /* noise tile dithers the 8-bit ramps so the faint gradients do not band */
+    --stage-bg:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+      radial-gradient(115% 95% at 0% 100%, var(--stage-glow), var(--stage-glow-0) 64%),
+      radial-gradient(80% 70% at 100% 0%, var(--stage-cool), var(--stage-cool-0) 60%),
+      var(--stage-0);;
   }
   [data-theme="dark"] {
     color-scheme: dark;
@@ -159,6 +172,22 @@
   .gicon-art { display: block; inline-size: 48px; block-size: 48px; object-fit: contain; }
   .gicon { display: block; inline-size: 28px; block-size: 28px; color: var(--ink); background: currentColor; -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
   .link { font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+  /* layout system: content snaps to one 12-column grid inside the page margin */
+  .l-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--grid-gap); padding-inline: var(--page-margin); }
+  /* a stage fills the viewport; its title sits top-left (columns 1-6) and its info column right (columns 9-12) */
+  .l-stage { position: relative; isolation: isolate; min-block-size: var(--stage-min); overflow: clip; background: var(--stage-0); color: var(--stage-ink); }
+  .stage-light { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--stage-bg); }
+  .stage-head { grid-column: 1 / span 6; align-self: start; display: flex; flex-direction: column; gap: var(--space-2); padding-block-start: var(--space-8); }
+  .stage-head .over { font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 600; color: var(--stage-ink-muted); }
+  .stage-head h2 { font-size: var(--text-section); line-height: var(--lh-section); font-weight: 700; letter-spacing: -.02em; }
+  .stage-info { grid-column: 9 / -1; align-self: center; display: flex; flex-direction: column; gap: var(--space-4); }
+  @media (max-width: 767px) {
+    .l-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .stage-head, .stage-info { grid-column: 1 / -1; }
+    .stage-head { padding-block-start: var(--space-6); }
+    .stage-head h2 { font-size: var(--text-2xl); line-height: 1; }
+  }
 }
 
 @media (max-width: 767px) {
