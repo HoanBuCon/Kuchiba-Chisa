@@ -48,6 +48,25 @@ Sự kiện SSE `turn.completed` (`app/application/turns/delivery.py`, SRS §8.2
   - Clip riêng của từng trang phục (`<outfit>__<tên>`) được ưu tiên hơn clip chung.
   - Có 33 morph mặt dùng chung cho cả 3 trang phục.
   - **Đã duyệt 26/12:** morph riêng của đồ bơi theo chiều trội: joy → star_eyes, attachment → heart_eyes, shyness → blush, sadness → tears, curiosity → question, irritation → sweat.
+- **Gán morph và giới hạn mặt** (renderer, `morph-pose.js`, có test).
+  - Morph mặt được gán **theo tên**, qua `morphTargetDictionary` của từng lưới, không bao giờ theo số thứ tự. Track trọng số của glTF được tách theo tên; mọi track scale của xương mặt bị bỏ. Mỗi khung dựng một tư thế theo tên rồi ghi vào mọi lưới đầu có tên đó.
+  - Cười nhắm mắt "^^" (`E_Smile_L/R`) chỉ đến từ joy trội, tăng dần khi joy đi từ 0,75 lên 0,95, và thay giá trị của clip. `joy_low` giữ mắt mở.
+  - Chớp mắt (`E_Close`) do renderer tự tạo, không key trong clip cảm xúc. Chớp mắt tắt dần khi "^^" đi qua dải 0,4–0,6.
+  - Tổng `E_Sad/E_Anger/E_Insipid/E_Stare/E_Focus` không vượt min(0,6; 1 − "^^"). "^^", chớp mắt và nước mắt không bị giới hạn.
+  - Tổng các dáng lông mày `B_Happy/Sad/Anger/Cheerful/Flat` không vượt 1. `B_*_Add` không bị giới hạn.
+  - Nhãn cầu, tròng mắt, con ngươi và điểm sáng luôn cứng; biểu cảm không được làm chúng biến dạng (độ giãn UV tròng mắt trong ±2%). Ngoại lệ: phóng to đều tròng mắt cho mắt sao/tim của đồ bơi.
+- **Hiển thị** (`chisa-live.js`).
+  - Viền ngoài 1,25 px tính theo màn hình ở khung mặc định, như nhau cho cả 3 trang phục; dùng pháp tuyến trung bình; tắt dần khi zoom 1,05–1,4. Không viền cho tóc, lưới đầu có morph, vật liệu BLEND và decal; vật liệu MASK cắt viền theo alpha. Màu viền = màu gốc × 0,32.
+  - Mặt sáng bằng đúng màu texture, không tone map.
+  - Decal Tacet Mark (bắp tay phải, cả 3 trang phục) được nhận theo tên vật liệu chứa `tacet` hoặc `decal`: không viền, alpha có kiểm độ sâu, polygon offset, dốc bóng phẳng. Nếu dấu được nướng thẳng vào texture da thì không cần quy tắc này.
+  - Zoom 0–1,5, có khung cận mặt.
+- **Vật lý lò xo** (`spring-bones.js`, `spring-rig.js`), **mặc định tắt** cho đến khi chủ dự án duyệt; bật bằng `?physics=on` hoặc ô trong bảng thử.
+  - Kiểu VRM SpringBone; bước 60 Hz × 2 bước con, tối đa 4 bước mỗi khung, đặt lại khi khung cách nhau quá 100 ms.
+  - Chuỗi, tham số và collider đọc từ `chisa_<outfit>_springs.json` hoặc extras `chisa_springs` (định dạng ở tech.md §2.17). Thiếu cả hai thì không chạy vật lý.
+  - Mặc định: stiffness 4, drag 0,4, gravity 1, góc tối đa 8° mỗi khớp, `fixedRoots` 1. Tóc mái không mô phỏng. Clip cảm xúc không key xương lò xo.
+  - Bậc cao và chuẩn chạy mọi chuỗi; bậc yếu chỉ chạy chuỗi `essential`; giảm chuyển động thì tắt. Ngân sách khoảng 1 ms mỗi khung.
+  - Điều kiện bật mặc định: lúc nghỉ giống khi tắt, tóc mái không động, quăng xoay đúng chiều rồi lắng, váy và vạt áo đồng bộ, không xuyên thân, chi phí ≤ 1 ms.
+  - Rollback: giữ tắt, hoặc revert các commit vật lý ghi trong tech.md §2.17.
 - **Chuyển tiếp.**
   - Đổi cảm xúc: crossfade tư thế 0,5–0,8 giây và nội suy morph mặt. Nhịp thở và chớp mắt không bị ngắt.
   - Clip chuyển tiếp, nếu có, được chọn theo thứ tự `[<outfit>__]trans__<từ>__<tới>`, rồi `[<outfit>__]trans__to_<tới>`; không có thì chỉ crossfade (`resolveTransition`).
@@ -72,6 +91,8 @@ Sự kiện SSE `turn.completed` (`app/application/turns/delivery.py`, SRS §8.2
 | Thêm trường cảm xúc mới cho avatar | Chỉ thêm, không đổi trường cũ. Lấy từ trạng thái đã nạp, không thêm truy vấn. Không ghi vào telemetry. Cập nhật SRS §8.2. |
 | Sửa câu chữ `emotion_caption` hoặc các chỉ thị trong `state_manager.py` | Đây là **nội dung persona**, phải hỏi chủ dự án trước. Avatar không phụ thuộc vào câu chữ. |
 | Thêm trang phục hoặc clip mới | Tuân thủ tên clip ở mục 3. Ghi vào README asset và spec §10. Clip riêng của một trang phục được giữ, không ép dùng chung. |
+| Thêm, đổi tên morph mặt hoặc thêm lưới đầu | Mọi lưới đầu phải có cùng bộ shape key, cùng tên và cùng thứ tự (thêm key rỗng nếu thiếu). Kiểm lại giới hạn mắt và lông mày ở mục 3, chạy kiểm tra xuyên mí, xuyên môi và độ giãn tròng mắt. |
+| Thêm hoặc đổi xương lò xo | Cập nhật sidecar `chisa_<outfit>_springs.json` cho cả 3 trang phục, gỡ các xương đó khỏi clip cảm xúc, chạy lại 6 điều kiện bật vật lý. |
 | Thay renderer (three.js hoặc OGL) | Giữ nguyên `selectOutfit`/`resolveClip`, chỉ thay lớp hiển thị. |
 
 ## 6. Việc mở
