@@ -367,10 +367,37 @@ thuần; lưới cũ giữ `n ≥ p`, lưới mới giữ `n < p`, mép `|n − 
 của đồ bơi (`swimsuit__star_eyes`, `heart_eyes`, `blush`, `tears`, `question`, `sweat`) đặt sau `mixer.update()`.
 
 **Renderer.** `chisa-live.js` và `kumokiri-live.js` qua import map `three` → `vendor/three/build/three.module.js`. Bộ giải
-Draco cùng origin (`vendor/three/examples/jsm/libs/draco/gltf/`, Q25). Chisa: `MeshToonMaterial` dải 3 bậc (mặt 2 bậc
-sáng), rim, outline vỏ lộn ngược (con của mesh, chung skeleton và morph; bỏ cho vật liệu trong suốt và mặt), đèn chính
-trên-trước-trái + hemisphere, sRGB, tone map Neutral, mép canvas mờ bằng `mask-image`, `_hq` khi manifest có `hq` ở bậc
-cao. Kumokiri: PBR + clearcoat từ GLB, HDR qua PMREM, lưỡi mở 37° quanh Z cục bộ của `blade_secondary`, tua là lò xo tắt
+Draco cùng origin (`vendor/three/examples/jsm/libs/draco/gltf/`, Q25; một loader chung ở `three-loaders.js`). Chisa:
+`MeshToonMaterial` dải 3 bậc (mặt 2 bậc sáng), rim (không trên mắt), đèn chính 2,2 trên-trước-trái + hemisphere 0,95 để
+mặt sáng đúng bằng màu texture, sRGB, **không tone map** (Neutral nén và làm bạc da sáng của đồ bơi), mép canvas mờ bằng
+`mask-image`, `_hq` khi manifest có `hq` ở bậc cao. Luật mặt, viền, decal và vật lý: spec 10.10d.
+- *Morph theo tên* (`morph-pose.js`, 7 test): lúc nạp, track `X.morphTargetInfluences` (giá trị theo thứ tự morph của
+  chính lưới X) tách thành `X.morphTargetInfluences[<tên>]`, PropertyBinding tìm chỉ số qua `morphTargetDictionary`;
+  track toàn 0 bị bỏ (mixer trộn phần thiếu với giá trị gốc 0, nên kết quả như cũ và ít interpolant hơn); track `scale`
+  bị bỏ. Mỗi khung: `readPose(lưới được clip điều khiển)` → morph riêng trang phục → `shapeFace` (luật mắt, lông mày)
+  → `writePose` cho mọi lưới đầu. Mixer trộn kiểu nội suy (tổng trọng số 1, không additive), nên không cộng delta hai lần.
+- *Viền*: vỏ `BackSide` dùng thuộc tính `smoothNormal` (trung bình theo vị trí lượng tử 1e-4), đẩy `uWidth` px theo
+  hướng pháp tuyến chiếu trên màn hình (×`gl_Position.w`), màu = texture × màu × 0,32, `discard` theo `alphaTest` của
+  vật liệu MASK; bề rộng `1,25 × (1 − smoothstep(1,05; 1,4; zoom))` px × DPR, ẩn khi < 0,1 px hoặc đang đổi trang phục.
+- *Vật lý* (`spring-bones.js` thuần, 9 test; `spring-rig.js`): trước `mixer.update()` trả các khớp về tư thế bind (khớp
+  không có key không đọc nhầm kết quả khung trước), sau đó lấy quaternion clip làm hướng nghỉ, mô phỏng đuôi verlet ở
+  không gian thế giới (lực tính theo độ dài xương nên không phụ thuộc đơn vị model), xoay khớp bằng
+  `anim × fromUnitVectors(trục, hướng mới)` và cập nhật `matrixWorld` dọc chuỗi. Định dạng sidecar:
+
+  ```json
+  { "colliders": [{ "name": "head", "bone": "Bip001Head", "offset": [0, 8, 0], "radius": 9 },
+                  { "name": "thigh_L", "bone": "Bip001LThigh", "offset": [0, 4, 0], "tail": [0, 35, 0], "radius": 5 }],
+    "chains": [{ "name": "hair_back_L", "root": "Bone_Hair041_L", "stiffness": 3, "drag": 0.45, "gravity": 0.6,
+                 "gravityDir": [0, -1, 0], "maxAngleDeg": 30, "hitRadius": 1.2, "wind": 1,
+                 "colliders": ["head", "neck"], "essential": true }] }
+  ```
+
+  `offset`/`tail`/`radius`/`hitRadius` theo đơn vị cục bộ của xương (đã nhân scale thế giới); `tail` có thì là con
+  nhộng; `bones: [...]` thay `root` khi chuỗi rẽ nhánh (`root` đi theo con xương duy nhất, dừng ở chỗ rẽ). Thiếu tham số
+  thì dùng mặc định stiffness 4, drag 0,4, gravity 1, maxAngle 35°, hitRadius 0,02, wind 1; thiếu `colliders` thì va
+  với mọi collider. Cùng khoá đó đặt trong extras glTF (extras cấp gốc của tệp glTF, hoặc extras của scene) dưới tên `chisa_springs`.
+
+Kumokiri: PBR + clearcoat từ GLB, HDR qua PMREM, lưỡi mở 37° quanh Z cục bộ của `blade_secondary`, tua là lò xo tắt
 dần theo tốc độ xoay. Điều khiển chung: `view-controls.js` (4 test).
 
 **Hiệu năng (Sếp nhắc 26/12).**
@@ -383,6 +410,9 @@ dần theo tốc độ xoay. Điều khiển chung: `view-controls.js` (4 test).
 - Mixer bỏ qua action trọng số 0; shader toon có nhánh dissolve chỉ chạy khi `uDissolveOn`.
 - Hạt to hơn (Q28) không đổi số hạt; bậc ít hạt tăng kích thước theo căn bậc bốn tỉ lệ số hạt, chi phí fill nhỏ.
 - Phase 2 đo trên máy yếu: mục tiêu khung ≤ 16,7 ms ở bậc cao, ≤ 33 ms ở bậc thấp; quá 30 khung chậm liên tiếp thì hạ bậc.
+- Vật lý tóc váy: ngân sách ~1 ms mỗi khung. Đo 26/12 trên máy dev (trình duyệt tích hợp, tab hiện, sidecar thử 33
+  chuỗi / 123 khớp, 8 collider): 0,29 ms mỗi bước 60 Hz (2 bước con), trung bình 0,11–0,13 ms mỗi khung cả khi quăng
+  xoay liên tục; 185 fps khi đứng yên, 141 fps khi quăng. Bậc yếu chỉ chạy chuỗi `essential`, giảm chuyển động tắt hẳn.
 
 **Lấy three.js.** `node docs/design/ui-redesign/prototype/vendor/fetch-three.mjs` đóng gói `three@0.180.0` (MIT, đổi số
 phiên bản trong script khi cần) ở thư mục tạm ngoài repo và chỉ chép `build`, `examples/jsm/loaders`, `utils`,

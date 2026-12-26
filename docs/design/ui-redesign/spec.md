@@ -1458,17 +1458,51 @@ Sếp 26/12: đổi cảm xúc phải có chuyển động, không cắt từ t�
 7. **Bản dựng thử.** Giới thiệu → Cảm xúc có nút "Chuỗi mẫu: bước tiếp": vui → tò mò → buồn (rách) → dịu lại → rất gắn bó
    (đồ bơi). Ảnh chụp trang phục đồ bơi không commit.
 
+**Morph riêng của đồ bơi (Sếp duyệt 26/12).** Chiều trội → morph: joy → `swimsuit__star_eyes`, attachment →
+`swimsuit__heart_eyes`, shyness → `swimsuit__blush`, sadness → `swimsuit__tears`, curiosity → `swimsuit__question`,
+irritation → `swimsuit__sweat`; trọng số `clamp((v − 0,5) / 0,4)`, chỉ morph của chiều trội bật.
+
 ### 10.10c Xem gần: xoay và phóng to Chisa (vòng 7)
 
 Sếp chọn cho người dùng tự nhìn gần để thấy khác biệt giữa trang phục.
 
 - Kéo ngang để xoay, cùng luật với sân khấu hạt (quán tính, không bật về). **Chisa không tự xoay**: cô nhìn người đang
   nói chuyện, và mặt quay đi thì mất biểu cảm đang thể hiện.
-- Con lăn hoặc hai ngón chụm để phóng to, kẹp từ toàn thân (0) tới cận ngực (1, mặc định). Con lăn chỉ phóng khi trỏ
+- Con lăn hoặc hai ngón chụm để phóng to, kẹp từ toàn thân (0) qua cận ngực (1, mặc định) tới cận mặt (1,5). Con lăn chỉ phóng khi trỏ
   nằm trên model, lúc đó trang không cuộn; ngoài model trang cuộn bình thường.
 - Cảm ứng: `touch-action: pan-y`, một ngón vuốt dọc vẫn cuộn trang, một ngón kéo ngang xoay, hai ngón phóng.
 - Bàn phím (canvas có focus): `+`/`-` phóng, mũi tên trái/phải xoay, `0` hoặc Home đặt lại. Nút "Đặt lại góc nhìn".
 - Pure helpers trong `view-controls.js` (4 test).
+
+### 10.10d Mặt, viền và tóc váy có vật lý (vòng 7, Sếp 26/12)
+
+Sửa phía renderer sau lượt Sếp thử bản sống (mắt cười "^^" bị mống mắt và mi đâm xuyên mí, răng lởm chởm, lông mày
+phình, viền đồ bơi dày và đứt, đồ bơi bạc màu, tròng mắt kéo giãn khi đổi cảm xúc). Phần lưới và morph do agent 3D sửa
+trong GLB; các luật dưới đây giữ đúng dù GLB cũ hay mới.
+
+1. **Morph theo tên.** Mỗi lưới đầu (mặt, mắt, mi, lông mày, răng, lưỡi, miệng) đọc và ghi morph qua
+   `morphTargetDictionary` của chính nó, không bao giờ theo chỉ số, không chép mảng giữa lưới. Track `weights` của glTF
+   tách thành một track mỗi tên (bỏ track toàn 0); track scale bị bỏ, không clip nào được phóng to bộ phận mặt. Mỗi
+   khung lấy một tư thế theo tên từ các lưới clip điều khiển rồi ghi vào mọi lưới đầu có tên đó (`morph-pose.js`, 7 test).
+2. **Lưới an toàn cho mắt.** "^^" (`E_Smile_L/R`) chỉ đến từ joy trội và tăng dần trên joy 0,75–0,95, thay giá trị
+   clip; `joy_low` giữ mắt mở. Chớp mắt (`E_Close`) tắt dần khi "^^" qua 0,4–0,6. Chỉ tổng các morph nhắm mắt không
+   phải joy (`E_Sad`, `E_Anger`, `E_Insipid`, `E_Stare`, `E_Focus`) bị kẹp ở min(0,6; 1 − "^^"); "^^", chớp mắt và
+   nước mắt được miễn. Lông mày: các dáng `B_Happy/Sad/Anger/Cheerful/Flat` là thay thế, tổng ≤ 1; `B_*_Add` không kẹp.
+3. **Viền.** Vỏ lộn ngược đẩy theo không gian màn hình, 1,25 px ở khung mặc định, như nhau cho cả 3 trang phục; pháp
+   tuyến trung bình theo vị trí (sinh lúc nạp) để vỏ không rách ở đường nối UV. Không viền cho tóc, mọi lưới đầu có
+   morph (mắt, mi, lông mày, răng, miệng), vật liệu BLEND và decal; vật liệu MASK có viền nhưng bỏ phần bị cắt theo
+   alpha. Màu viền = màu gốc × 0,32. Viền mảnh dần rồi tắt khi phóng từ 1,05 tới 1,4.
+4. **Màu.** Mặt sáng = đúng màu texture (đèn chính/π + đèn phụ/π = 1), không tone map; đồ bơi nhiều da sáng nên trước đây
+   bị Neutral nén và bạc màu. Không rim trên mắt và điểm sáng mắt.
+5. **Tacet Mark** (cánh tay phải, cả 3 trang phục): ưu tiên nướng vào texture da; nếu là lưới decal (tên vật liệu chứa
+   `tacet` hoặc `decal`) thì không viền, alpha có kiểm độ sâu, polygon offset, dốc bóng phẳng để mực không bị kéo về màu bóng.
+6. **Vật lý tóc, váy, thân mềm.** Kiểu VRM SpringBone (`spring-bones.js`, 9 test; `spring-rig.js`): mỗi khớp một đuôi
+   verlet, độ cứng kéo về tư thế clip đang phát, trọng lực, gió nhẹ khi đứng yên, va chạm cầu và con nhộng, góc lệch kẹp.
+   Bước cố định 60 Hz, 2 bước con, tối đa 4 bước mỗi khung; khung cách > 100 ms (đổi tab) thì đặt lại tư thế nghỉ. Kéo
+   xoay sinh lực quán tính tự nhiên vì mô phỏng ở không gian thế giới. Chuỗi và collider đọc từ extras glTF
+   `chisa_springs` hoặc sidecar `chisa_<outfit>_springs.json` (hay trường `springs` trong manifest); không có thì không
+   có vật lý. Đổi trang phục giữ trạng thái chuỗi khi tên xương khớp. Bậc cao và chuẩn: mọi chuỗi; bậc yếu: chỉ chuỗi
+   `essential`; giảm chuyển động: tắt. `?colliders` vẽ collider để chỉnh.
 
 ### 10.11 Kumokiri đặc (vòng 6)
 
@@ -1762,6 +1796,8 @@ Endfield (video từ 0:40), và hiệu ứng mở sidebar khi rê (1:53). Đã l
 - **Q33 (đã quyết 26/12):** có công tắc "Đổi trang phục theo cảm xúc" ở Tài khoản → Giao diện, mặc định bật. Tắt thì
   không bao giờ đồ bơi; áo rách vẫn theo cảm xúc tiêu cực.
 - **Q34 (đã đóng 26/12):** giữ torn > swimsuit > default.
+- **Bảng morph đồ bơi (đã duyệt 26/12):** joy → star_eyes, attachment → heart_eyes, shyness → blush, sadness → tears,
+  curiosity → question, irritation → sweat (spec 10.10b).
 - **Q35 và Q36 (đã duyệt 26/12):** three.js nạp lười chỉ cho Chisa và Kumokiri đặc; sân khấu hạt giữ WebGL tự viết.
   Bản dựng thử lấy bằng `prototype/vendor/fetch-three.mjs` (gitignore); frontend thêm gói ở Phase 2. Nội dung câu hỏi gốc:
 - Q35 (gốc): renderer cho Chisa và Kumokiri đặc. OGL không có sẵn PBR + clearcoat + PMREM + skin/morph theo glTF;
