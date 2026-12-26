@@ -63,10 +63,11 @@
   .emotion .bust { position: absolute; inset: 0; margin: 0; }
   .bust img { position: absolute; inset-block: 0; inset-inline-start: calc(var(--emo-anchor) * 100% - 40svh); block-size: 100%; inline-size: auto; aspect-ratio: 400 / 480; object-fit: contain; object-position: bottom; }
   .bust.is-live img, .solid.is-live img { display: none; }
-  /* the ring is the O4 ruler bent round the subject, kept clear of the info column; its red arc is the demo chain position */
+  /* resonance ring: Chisa's red thread as a closed frequency wave round her, kept clear of the info column (owner 2026-12-26) */
   .emo-ring { position: absolute; z-index: 0; inline-size: min(88svh, 50vw); aspect-ratio: 1; inset-block-start: 50%; inset-inline-start: calc(var(--emo-anchor) * 100%);
     translate: -50% -50%; color: var(--stage-ink); pointer-events: none; }
-  .emo-ring .progress { stroke: var(--stage-thread); transition: stroke-dasharray var(--dur-3) var(--ease-out); }
+  .emo-ring .base { stroke: var(--stage-ink); stroke-opacity: .12; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .emo-ring .wave { stroke: var(--stage-thread); stroke-opacity: .85; stroke-width: 1.25; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .emotion .bust { z-index: 1; }
   .emotion .stage-head, .emotion .stage-info, .emotion .emo-foot { position: relative; z-index: 2; }
   .emotion .stage-head { grid-row: 1; pointer-events: none; }
@@ -266,12 +267,9 @@
     </section>
     <section class="emotion l-stage l-grid" id="emotion" aria-labelledby="emo-title">
       <div class="stage-light" aria-hidden="true"></div>
-      <svg class="emo-ring" viewBox="-100 -100 200 200" aria-hidden="true" fill="none" stroke="currentColor">
-        <circle r="97" stroke-width=".25" opacity=".22"/>
-        <circle r="91" stroke-width="2.4" opacity=".2" pathLength="240" stroke-dasharray=".35 1.65"/>
-        <circle r="91" stroke-width="5" opacity=".38" pathLength="240" stroke-dasharray=".5 19.5" transform="rotate(-90)"/>
-        <circle r="56.2" stroke-width=".25" opacity=".16" pathLength="100" stroke-dasharray="61.8 38.2" transform="rotate(-90)"/>
-        <circle class="progress" id="emo-arc" r="97" stroke-width="1" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)"/>
+      <svg class="emo-ring" viewBox="-100 -100 200 200" aria-hidden="true" fill="none">
+        <circle class="base" r="92"/>
+        <path class="wave" id="emo-wave" d=""/>
       </svg>
       <figure class="bust" id="chisa-bust"><img alt="Chisa, biểu cảm theo cảm xúc hiện tại" width="400" height="480"></figure>
       <header class="stage-head">
@@ -279,7 +277,7 @@
         <h2 id="emo-title">Cảm xúc</h2>
       </header>
       <aside class="stage-info" aria-label="Cảm xúc hiện tại">
-        <p class="emo-label">Lúc này</p>
+        <p class="emo-label">Tâm trạng</p>
         <p class="emo-name" id="emo-name" aria-live="polite">Bình thản</p>
         <p class="emo-outfit">Trang phục <b id="emo-outfit-name">Thường ngày</b></p>
         <div class="emo-pager" role="group" aria-label="Chuỗi mẫu">
@@ -353,6 +351,7 @@ ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelec
 </script>
 <script type="module">
 import { mountKumokiri, mountChisa } from './model-stills.js';
+import { createWaveRing } from './wave-ring.js';
 // Live three.js models when vendor/three exists (fetch-three.mjs); otherwise the uncommitted Blender stills.
 const hasThree = await fetch('./vendor/three/build/three.module.js', { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
 const followEmotion = () => localStorage.getItem('chisa.outfitFollowsEmotion') !== 'off'; // Tài khoản -> Giao diện (Q33)
@@ -370,6 +369,9 @@ const solid = document.getElementById('kumo-solid');
 
 const emo = document.getElementById('emotion'), bust = document.getElementById('chisa-bust');
 const dims = ['joy', 'sadness', 'trust', 'attachment', 'irritation', 'shyness', 'curiosity', 'comfort'];
+// The page mirrors the RESONA state it sends, so the ring knows how strong the dominant dimension is.
+const mood = { joy: 0.2, sadness: 0.2, trust: 0.2, attachment: 0.2, irritation: 0.2, shyness: 0.2, curiosity: 0.2, comfort: 0.2 };
+const ring = createWaveRing(document.getElementById('emo-wave'), { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches });
 // Vietnamese names for the dominant RESONA dimension and the outfit shown in the info column.
 const EMOTION_NAMES = { joy: 'Vui', sadness: 'Buồn', trust: 'Tin tưởng', attachment: 'Gắn bó', irritation: 'Bực bội', shyness: 'Ngại ngùng', curiosity: 'Tò mò', comfort: 'Dễ chịu' };
 const OUTFIT_NAMES = { default: 'Thường ngày', torn: 'Áo khoác sờn rách', swimsuit: 'Đồ bơi' };
@@ -378,6 +380,7 @@ const STAGE_FRAMING = { view: 0.48, look: 0.81 };
 const stageAnchor = () => parseFloat(getComputedStyle(emo).getPropertyValue('--emo-anchor')) || 0.5;
 const onChange = ({ outfit, clip, label, pending, held, transition }) => {
   document.getElementById('emo-name').textContent = EMOTION_NAMES[label] || 'Bình thản';
+  ring.set(label, mood[label]);
   document.getElementById('emo-outfit-name').textContent = OUTFIT_NAMES[outfit] || outfit;
   document.getElementById('emo-outfit').textContent = outfit; document.getElementById('emo-clip').textContent = transition ? `${transition} → ${clip}` : clip;
   document.getElementById('emo-pending').textContent = pending ? `Đang chờ: ${pending} (${held} lượt)` : '';
@@ -400,7 +403,7 @@ if (chisa) {
   dims.forEach((d) => {
     const row = document.createElement('label'); row.innerHTML = `<span>${d}</span><input type="range" min="0" max="100" value="20" step="1"><output>0.20</output>`;
     const input = row.querySelector('input'), out = row.querySelector('output'); inputs[d] = [input, out];
-    input.addEventListener('input', () => { const v = input.value / 100; out.textContent = v.toFixed(2); chisa.setEmotions({ [d]: v }); });
+    input.addEventListener('input', () => { const v = input.value / 100; out.textContent = v.toFixed(2); mood[d] = v; chisa.setEmotions({ [d]: v }); });
     box.append(row);
   });
   const setAll = (state) => dims.forEach((d) => { const [i, o] = inputs[d]; i.value = Math.round(state[d] * 100); o.textContent = state[d].toFixed(2); });
@@ -410,19 +413,18 @@ if (chisa) {
   const DEMO = [['Vui', { joy: 0.85 }, 'default'], ['Tò mò', { curiosity: 0.8, joy: 0.3 }, 'default'], ['Buồn → áo rách', { sadness: 0.75, joy: 0.1 }, 'torn'],
     ['Dịu lại', { comfort: 0.8, sadness: 0.1 }, 'default'], ['Rất gắn bó → đồ bơi', { attachment: 0.95, comfort: 0.6, joy: 0.6 }, 'swimsuit']];
   // The pager walks the demo chain both ways; each step is one or more completed turns with a new RESONA state.
-  const dashes = document.getElementById('emo-dashes'), arc = document.getElementById('emo-arc');
+  const dashes = document.getElementById('emo-dashes');
   dashes.append(...DEMO.map(() => document.createElement('li')));
   document.getElementById('emo-total').textContent = DEMO.length;
   let step = -1;
   const goStep = (i) => {
     step = (i + DEMO.length) % DEMO.length;
     const [name, patch, outfit] = DEMO[step], state = { ...base, ...patch };
-    setAll(state); chisa.setEmotions(state);
+    setAll(state); Object.assign(mood, state); chisa.setEmotions(state);
     for (let n = 0; n < 3 && chisa.state().shown !== outfit; n += 1) chisa.turn();
     document.getElementById('emo-pos').textContent = step + 1;
     document.getElementById('emo-demo-step').textContent = name;
     [...dashes.children].forEach((d, j) => { d.setAttribute('aria-current', String(j === step)); d.classList.toggle('done', j < step); });
-    arc.setAttribute('stroke-dasharray', `${((step + 1) / DEMO.length) * 100} 100`);
   };
   document.getElementById('emo-prev').addEventListener('click', () => goStep(step - 1));
   document.getElementById('emo-next').addEventListener('click', () => goStep(step + 1));
