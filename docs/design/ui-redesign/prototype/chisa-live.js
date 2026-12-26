@@ -383,7 +383,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     setSpringDebug(on) { for (const p of cache.values()) p.then((o) => o.springs.setDebug(on)); },
     preload: (name) => load(name),
     state: () => ({ ...memo, label, view: { ...view }, swapping: !!incoming, weights: tween.value(),
-      springs: { joints: current.springs.joints, ms: current.springs.cost() } }),
+      springs: { joints: current.springs.joints, ms: current.springs.cost(), stepMs: current.springs.stepCost() } }),
   };
   retargetEmotion();
   return api;

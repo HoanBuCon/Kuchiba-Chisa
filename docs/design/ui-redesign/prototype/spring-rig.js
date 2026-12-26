@@ -68,13 +68,13 @@ function debugMarkers(colliders) {
 
 export function createSpringRig(root, spec, { tier = 'high' } = {}) {
   const chains = chainsForTier(spec, tier);
-  if (!chains.length) return { active: false, joints: 0, restore() {}, update() {}, adopt() {}, list: () => [], setDebug() {}, cost: () => 0 };
+  if (!chains.length) return { active: false, joints: 0, restore() {}, update() {}, adopt() {}, list: () => [], setDebug() {}, cost: () => 0, stepCost: () => 0 };
   root.updateMatrixWorld(true);
   const colliders = buildColliders(root, spec), byName = new Map(colliders.map((c) => [c.name, c]));
   const built = chains.map((c) => ({ p: c, joints: buildJoints(root, c), colliders: c.colliders.map((n) => byName.get(n)).filter(Boolean).map((k) => k.world) }))
     .filter((c) => c.joints.length);
   const all = built.flatMap((c) => c.joints), clock = createClock(), wind = vec(), head = vec(), rest = vec(), dir = vec();
-  let markers = null, cost = 0, time = 0;
+  let markers = null, cost = 0, stepCost = 0, time = 0;
 
   const updateColliders = () => {
     for (const c of colliders) {
@@ -122,7 +122,9 @@ export function createSpringRig(root, spec, { tier = 'high' } = {}) {
         for (let k = 0; k < SUBSTEPS; k += 1) pass('step', STEP_S / SUBSTEPS);
       }
       if (!steps && !reset) pass('pose', 0);
-      cost += (performance.now() - t0 - cost) * COST_EASE;
+      const ms = performance.now() - t0;
+      cost += (ms - cost) * COST_EASE;
+      if (steps) stepCost += (ms / steps - stepCost) * COST_EASE; // one 60 Hz step, the figure the 1 ms budget is about
     },
     // Carries chain state over an outfit swap for every joint whose bone name matches.
     adopt(other) {
@@ -135,5 +137,6 @@ export function createSpringRig(root, spec, { tier = 'high' } = {}) {
       markers?.forEach((m) => { m.visible = on; });
     },
     cost: () => cost,
+    stepCost: () => stepCost,
   };
 }
