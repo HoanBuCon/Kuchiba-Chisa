@@ -879,7 +879,7 @@ trả về bố cục vòng 8.
 | Section | Phương án | Bố cục |
 |---|---|---|
 | Mở đầu | C | Tiêu đề rộng, mục lục 4 cột ngang |
-| Trí nhớ | B | Sân khấu tràn mép, hình cắt không gian ở giữa, các bước đè lên cột 10–12 bên phải; thước vạch dọc nằm ở rãnh lề trái (giữa `--page-margin`), cạnh tiêu đề và danh sách Mặc định / Thời hạn / Phiên vãng lai, không cắt qua hình (Sếp 26/12); mobile giữ thước ở mép phải. Tâm cắt không gian là token `--cut-x` của bố cục: 0,5 ở 768–1279, 0,445 bề rộng sân khấu từ 1280 trở lên để lõi xoắn tránh cột chữ bước bên phải; góc đỏ `--glow-at` đi theo `--cut-x` |
+| Trí nhớ | B | Sân khấu tràn mép, hình cắt không gian ở giữa, các bước đè lên cột 10–12 bên phải; thước vạch dọc nằm ở rãnh lề trái (giữa `--page-margin`), cạnh tiêu đề và danh sách Mặc định / Thời hạn / Phiên vãng lai, không cắt qua hình (Sếp 26/12); mobile giữ thước ở mép phải. Tâm cắt không gian là token `--cut-x` của bố cục: 0,5 ở 768–1279, 0,42 ở 1280–1439 và 0,40 từ 1440 trở lên (Sếp: lệch trái thêm) để lõi xoắn tránh cột chữ bước bên phải; góc đỏ `--glow-at` đi theo `--cut-x`. Đường kẻ trên danh sách Mặc định / Thời hạn / Phiên vãng lai chỉ dài bằng chữ (tối thiểu 14rem) để vòng xoắn đi cạnh, không cắt qua |
 | Dấu ấn | A | Chữ trái, sân khấu hạt phải, mép chéo |
 | Cảm xúc | C | Chisa phải (`--emo-anchor` 0,62), thông tin trái |
 
@@ -890,7 +890,7 @@ trả về bố cục vòng 8.
   chữ bên trái, căn giữa theo chiều dọc của sân khấu. Chọn cách này thay vì nới sân khấu sang trái vì giữ được cột chữ
   có việc, nút điều khiển nằm cạnh chữ giải thích, và chủ thể không phải đổi tư thế.
 - Góc gradient đi theo chủ thể: mỗi `.stage-light` đặt `--glow-at` / `--cool-at` (Cảm xúc: đỏ ở `62% 100%`, lạnh ở
-  `0% 0%`), vòng `ResonanceRing` lấy tâm theo `--emo-anchor`; tâm cắt không gian chọn theo bố cục (ghép 0,445 từ 1280, 0,5 ở tablet; B 0,5; C 0,66).
+  `0% 0%`), vòng `ResonanceRing` lấy tâm theo `--emo-anchor`; tâm cắt không gian chọn theo bố cục (ghép 0,42 ở 1280, 0,40 từ 1440, 0,5 ở tablet; B 0,5; C 0,66).
 - Trí nhớ: lớp mờ chỉ sau cột chữ bước (gradient tuyến tính `--stage-0` từ trong suốt tới 88 % ở 34 % rồi 94 %, mép mềm,
   không phải hộp). Đo ở khung sáng nhất (bước 2 "Đi qua các lớp" và bước 3 "Vỡ lớp", 1440 và 1280): độ sáng nền lớn nhất
   ở vùng không có chữ là 0,016, chữ phụ `#B4A7A9` đạt 6,8:1, chữ chính 14:1, qua AA.

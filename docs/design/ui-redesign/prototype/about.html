@@ -233,7 +233,8 @@
     [data-layout="mix"] .showcase .steps { grid-column: 10 / -1; grid-row: 1; position: relative; z-index: 1; }
     /* The ruler lives in the left page-margin gutter beside the title and fact list, never across the space-cut figure. */
     [data-layout="mix"] .showcase .stage .meter { inset-inline-end: auto; inset-inline-start: calc(var(--page-margin) / 2 - var(--space-3)); }
-    [data-layout="mix"] .showcase .stage .readout { inset-inline-end: 72%; display: grid; gap: var(--space-4); }
+    /* The fact list's rule hugs its text so the left-shifted spiral passes beside it, not through it. */
+    [data-layout="mix"] .showcase .stage .readout { inset-inline-end: auto; inline-size: max-content; min-inline-size: 14rem; display: grid; gap: var(--space-4); }
     /* Copy and view switch centre on the stage's vertical middle so the left half is not an empty band. Marks and
        Emotion both put the subject right; they still differ: the Marks title rides the stage and the Kumokiri lies on a
        diagonal, while the Emotion title tops the page and Chisa stands upright a little further left. */
@@ -241,7 +242,8 @@
     [data-layout="mix"] .emotion { --emo-anchor: .62; --glow-at: 62% 100%; --cool-at: 0% 0%; }
   }
   /* Desktop: the space-cut core shifts left of centre so it clears the step column on the right (owner, 26/12). */
-  @media (min-width: 1280px) { [data-layout="mix"] .showcase { --cut-x: .445; } }
+  @media (min-width: 1280px) { [data-layout="mix"] .showcase { --cut-x: .42; } }
+  @media (min-width: 1440px) { [data-layout="mix"] .showcase { --cut-x: .40; } }
   /* B and the mix put the Memory steps over the busy space-cut: a feathered scrim from the right edge keeps them AA. */
   @media (min-width: 768px) {
     :is([data-layout="B"], [data-layout="mix"]) .showcase .stage::after { content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: 42%; pointer-events: none;
