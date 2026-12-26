@@ -14,6 +14,10 @@ const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || QUERY.
 const LOW_TIER = QUERY.get('tier') === 'low' || (navigator.hardwareConcurrency || 8) <= 4;
 const TIER = LOW_TIER ? 'low' : (QUERY.get('tier') || 'high');
 const SHOW_COLLIDERS = QUERY.has('colliders');   // debug: wireframe spring colliders
+// Spring physics stays off until the owner approves it (rollback switch): 'on' via ?physics=on or the debug toggle.
+const PHYSICS_KEY = 'chisa.physics';
+const physicsWanted = () => !REDUCED && (QUERY.get('physics') ?? localStorage.getItem(PHYSICS_KEY)) === 'on';
+const NO_SPRINGS = createSpringRig(null, null);
 const MAX_DPR = LOW_TIER ? 1 : 2;
 const DISSOLVE_S = REDUCED ? 0 : 0.8;
 const OUTFIT_FADE_S = 0.15;              // reduced motion: a short opacity cut instead of the dissolve
@@ -180,7 +184,7 @@ function bindClipByName(clip, root) {
 
 const drivenMeshes = (clips) => new Set(clips.flatMap((c) => c.tracks.filter((t) => t.name.includes('.morphTargetInfluences')).map((t) => t.name.split('.')[0])));
 
-function prepareOutfit(gltf, name, springSpec) {
+function prepareOutfit(gltf, name) {
   const root = gltf.scene, uniforms = dissolveUniforms(), hulls = [], morphMeshes = [];
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3());
@@ -203,15 +207,13 @@ function prepareOutfit(gltf, name, springSpec) {
   });
   const clips = gltf.animations.map((c) => bindClipByName(c, root)), driven = drivenMeshes(clips);
   const drivers = morphMeshes.filter((m) => driven.has(m.name));
-  const springs = createSpringRig(root, springSpec, { tier: TIER }); // inactive without a spec (reduced motion passes none)
-  if (SHOW_COLLIDERS) springs.setDebug(true);
   const mixer = new THREE.AnimationMixer(root), actions = new Map();
   for (const clip of clips) {
     const a = mixer.clipAction(clip);
     if (clip.name.startsWith('trans__') || clip.name.includes('__trans__')) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     a.setEffectiveWeight(0); a.play(); actions.set(clip.name, a);
   }
-  return { name, root, uniforms, hulls, morphMeshes, drivers, springs, mixer, actions, clips: new Set(actions.keys()), box, size };
+  return { name, gltf, root, uniforms, hulls, morphMeshes, drivers, springs: NO_SPRINGS, mixer, actions, clips: new Set(actions.keys()), box, size };
 }
 
 function applyWeights(outfit, weights) {
@@ -248,13 +250,23 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     if (!cache.has(name)) {
       const entry = spec.outfits[name], src = (!LOW_TIER && entry.hq) || entry.src;
       const sidecar = ASSETS + (entry.springs || src.replace(/[^/]+$/, `chisa_${name}_springs.json`));
-      cache.set(name, loader.loadAsync(ASSETS + src)
-        .then(async (g) => prepareOutfit(g, name, REDUCED ? null : await loadSpringSpec(g, sidecar))));
+      cache.set(name, loader.loadAsync(ASSETS + src).then((g) => Object.assign(prepareOutfit(g, name), { sidecar })));
     }
     return cache.get(name);
   };
 
+  // Physics is a separate path: with it off no sidecar is fetched and every outfit keeps the inert NO_SPRINGS rig.
+  let physicsOn = physicsWanted();
+  const attachSprings = async (o) => {
+    const springSpec = await loadSpringSpec(o.gltf, o.sidecar);
+    if (!physicsOn || o.springs.active) return;
+    o.springs = createSpringRig(o.root, springSpec, { tier: TIER });
+    if (SHOW_COLLIDERS) o.springs.setDebug(true);
+  };
+  const detachSprings = (o) => { o.springs.restore(); o.springs.setDebug(false); o.springs = NO_SPRINGS; };
+
   let current = await load(spec.default), incoming = null, dissolveT = 0;
+  if (physicsOn) await attachSprings(current);
   pivot.add(current.root);
   const view = { yaw: 0, omega: 0, zoom: 1 };
   // Chisa has no idle turn: she faces the person talking to her, and a turning face hides the expression being shown.
@@ -280,6 +292,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   const startOutfitSwap = async (name) => {
     const next = await load(name);
     if (incoming || next === current) return;
+    if (physicsOn) await attachSprings(next);
     copyClipTimes(current, next); applyWeights(next, tween.value()); next.mixer.update(0); next.springs.adopt(current.springs);
     incoming = next; dissolveT = 0; pivot.add(next.root);
     const seeded = current.name === 'default' && name === 'torn';
@@ -380,6 +393,15 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     // Prototype inspection: every head mesh's non-zero morphs by name, and which meshes the clips drive.
     inspectMorphs: () => current.morphMeshes.map((m) => ({ mesh: m.name, material: m.material.name, driven: current.drivers.includes(m),
       morphs: Object.fromEntries(Object.entries(m.morphTargetDictionary).map(([n, i]) => [n, +m.morphTargetInfluences[i].toFixed(3)]).filter(([, v]) => v)) })),
+    // Rollback switch for spring physics; remembered across reloads.
+    async setPhysics(on) {
+      physicsOn = !!on && !REDUCED;
+      localStorage.setItem(PHYSICS_KEY, physicsOn ? 'on' : 'off');
+      const loaded = await Promise.all(cache.values());
+      for (const o of loaded) if (!physicsOn) detachSprings(o);
+      if (physicsOn) await attachSprings(current);
+    },
+    physics: () => physicsOn,
     setSpringDebug(on) { for (const p of cache.values()) p.then((o) => o.springs.setDebug(on)); },
     preload: (name) => load(name),
     state: () => ({ ...memo, label, view: { ...view }, swapping: !!incoming, weights: tween.value(),

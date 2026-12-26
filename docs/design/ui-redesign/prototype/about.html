@@ -67,6 +67,8 @@
   .solid.is-live { position: relative; aspect-ratio: 1; }
   .view-reset { position: absolute; inset-block-end: var(--space-5); inset-inline-end: var(--space-5); }
   .emo-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  .emo-physics { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+  .emo-physics[hidden] { display: none; }
   .emo-copy { padding: var(--space-7); display: flex; flex-direction: column; gap: var(--space-5); max-inline-size: 44ch; color: var(--ink-muted); }
   .emo-now { display: flex; gap: var(--space-6); margin: 0; } .emo-now dt { font-size: var(--text-sm); } .emo-now dd { margin: 0; color: var(--ink); font-family: var(--font-display); }
   .debug { border-block-start: 1px solid var(--rule); padding-block-start: var(--space-4); }
@@ -225,6 +227,7 @@
           <summary>Bảng thử (chỉ có trong bản dựng thử)</summary>
           <div id="emo-sliders"></div>
           <div class="emo-actions"><button class="btn" type="button" id="emo-turn">Lượt tiếp theo</button><button class="btn" type="button" id="emo-demo">Chuỗi mẫu: bước tiếp</button></div>
+          <label class="emo-physics" id="emo-physics" hidden><input type="checkbox"> Vật lý tóc và váy (thử, mặc định tắt)</label>
           <p class="u-num" id="emo-demo-step"></p>
           <p class="u-num" id="emo-pending"></p>
         </details>
@@ -304,6 +307,9 @@ if (hasThree) {
   const { mountChisaLive } = await import('./chisa-live.js');
   bust.classList.add('is-live'); chisa = await mountChisaLive(bust, { onChange, followEmotion });
   const reset = document.getElementById('chisa-reset'); reset.hidden = false; reset.addEventListener('click', () => chisa.resetView());
+  const physics = document.getElementById('emo-physics'), physicsBox = physics.querySelector('input');
+  physics.hidden = false; physicsBox.checked = chisa.physics();
+  physicsBox.addEventListener('change', () => chisa.setPhysics(physicsBox.checked));
 } else {
   chisa = await mountChisa(bust, { onChange, followEmotion });
 }

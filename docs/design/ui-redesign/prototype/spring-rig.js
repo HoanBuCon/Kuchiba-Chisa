@@ -68,7 +68,7 @@ function debugMarkers(colliders) {
 
 export function createSpringRig(root, spec, { tier = 'high' } = {}) {
   const chains = chainsForTier(spec, tier);
-  if (!chains.length) return { active: false, joints: 0, restore() {}, update() {}, adopt() {}, list: () => [], setDebug() {}, cost: () => 0, stepCost: () => 0 };
+  if (!root || !chains.length) return { active: false, joints: 0, restore() {}, update() {}, adopt() {}, list: () => [], setDebug() {}, cost: () => 0, stepCost: () => 0 };
   root.updateMatrixWorld(true);
   const colliders = buildColliders(root, spec), byName = new Map(colliders.map((c) => [c.name, c]));
   const built = chains.map((c) => ({ p: c, joints: buildJoints(root, c), colliders: c.colliders.map((n) => byName.get(n)).filter(Boolean).map((k) => k.world) }))
