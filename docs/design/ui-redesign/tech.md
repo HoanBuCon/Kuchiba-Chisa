@@ -282,6 +282,61 @@ mảng CPU đã giữ. 404 tệp điểm: dùng hình procedural của model đ�
 đóng); nhãn `opacity 200ms, transform 300ms`. JS chỉ cho Esc (`data-dismissed`). Kiểm thử: Playwright rê, Tab, Esc,
 `prefers-reduced-motion`, và nội dung chính không dịch chuyển (`getBoundingClientRect().left` không đổi).
 
+### 2.13 Cắt không gian (vòng 6)
+
+WebGL2 thô, một VBO động dựng lại trên CPU theo tiến độ p (`spacecut.js`). Cửa sổ nhịp: căng [0, .16], xoắn [.12, .34],
+hầm [.28, .42], zoom [.32, .7], chém [.7, .79], vỡ [.76, .92], lộ [.9, 1]. Bậc máy: cao 12 lớp/40 mảnh; vừa (≤ 767 px
+hoặc con trỏ thô) 8/20; thấp (≤ 4 nhân hoặc `?tier=low`) 6 lớp, không mảnh. Màu lớp theo độ sâu đọc từ token CSS
+(`--cut-layer-outer|mid|inner`, `--cut-core`), nội suy OKLab trong JS (`depthColour`, `DEPTH_SHIFT`). Phạm vi cuộn:
+`end = min(cuối mục, maxScroll)`. Vòng ngắm trắng quanh mắt xoắn đã bỏ theo Sếp. API: `setProgress`, `play` (biến thể
+/clear 1 s), `freezeAt`, `state()`.
+
+### 2.14 Video nền và âm thanh (vòng 6)
+
+- Nguồn trong `manifest.json → video.story` (sources có `media` và chuỗi codec, poster, `defaultVolume` 0.15, credit).
+  AV1/Opus WebM trước, H.264/AAC MP4 sau; ≥ 768 px dùng 1080, nhỏ hơn dùng 720.
+- CSP: thêm `media-src 'self'`. Máy chủ phải hỗ trợ HTTP Range (Python `http.server` không có, chỉ dùng xem thử).
+- Autoplay: thử có tiếng, bị chặn thì im lặng + gợi ý, bật ở cử chỉ đầu tiên (`hero-video.js`). iOS: `volume` chỉ
+  đọc (ghi rồi đọc lại để biết), ẩn thanh trượt.
+- Layout: `.hero-media { container-type: size }`, khung cao `100cqh`, `--story-aspect-native` 10/9, `--story-aspect-min`
+  4/5, `--story-vignette-band` 0,82, `--hero-rule-overhang`.
+
+### 2.15 Chính sách trang phục, bộ chọn clip và renderer (vòng 6)
+
+- `features/chisa-model/outfitPolicy.ts`: `OUTFIT_POLICY` (đóng băng, có kiểu), `selectOutfit(state, memo)` thuần theo
+  lượt. `features/chisa-model/clipResolver.ts`: `resolveClip(outfit, label, intensity, clips)`. Port test từ
+  `prototype/outfit-policy.test.mjs` (9 ca).
+- Asset (gitignore, `manifest.json → models`): `models/kumokiri/kumokiri.glb` + `kumokiri_env.hdr` (dự phòng
+  `kumokiri_env.webp`), node `tassel`; `models/tacet_mark/{tacet_mark.svg,.glb}`; `models/chisa/<outfit>/chisa_<outfit>_web.glb`
+  + `_fallback.webp`. Đường dẫn cũ `chisa/chisa_web.*` đã bỏ; `points/chisa.bin` không còn trong manifest.
+- Nạp: chỉ trang phục đang hiện, tải trước trang phục kế khi cảm xúc gần ngưỡng; tối đa hai file; thiếu thì về
+  `default`, rồi `_fallback.webp`. Đổi giữa chừng: mỗi file một `AnimationMixer`, chép `time`/`weight` từng action,
+  `update(0)`, đặt morph `swimsuit__*` sau `mixer.update()`.
+- Vật liệu Chisa: kiểu MToon (texture gốc gần đủ sáng, dốc bóng 2–3 bậc lấy màu bóng lạnh từ texture, viền rim mảnh,
+  outline vỏ lộn ngược trừ bậc yếu), một đèn chính trên-trước-trái + đèn phụ mềm, mặt gần như luôn sáng; sRGB vào/ra,
+  tone map Neutral hoặc tuyến tính, phơi sáng ~1 (không ACES vì làm xám màu anime). Giữ `alphaMode`; BLEND
+  `depthWrite = false`, vẽ sau phần đục; mọi vật liệu `DoubleSide`; 376/544 khớp nên dùng bone texture. Canvas = hộp CSS
+  × DPR (tối đa 2), mép canvas mờ dần bằng mask như viền video.
+- Kumokiri: PBR kim loại + `KHR_materials_clearcoat`, bắt buộc môi trường lọc trước (PMREM), tone map Neutral, phơi
+  sáng ~1. Bậc yếu: bỏ clearcoat, env LDR.
+- **Renderer (Q35, chờ Sếp):** OGL không có sẵn PBR + clearcoat + PMREM + skin/morph glTF + MToon. Đề xuất three.js nạp
+  lười (~150 kB gzip) chỉ cho Chisa và Kumokiri đặc; sân khấu hạt và cắt không gian giữ WebGL tự viết. Tự viết trên OGL
+  ước 1 500–2 500 dòng. Bản dựng thử chưa có three.js vì tải gói cần Sếp cho phép.
+- Bản dựng thử hiện tại: `model-stills.js` dùng ảnh tĩnh render bằng Blender 4.5 (Eevee, `kumokiri_env.hdr`): Kumokiri
+  24 khung quay × khép/mở, Chisa 18 clip × 3 trang phục khung ngực, 400×480; 1,9 MB WebP, không commit. Điều khiển bằng
+  đúng `selectOutfit`/`resolveClip` và luật xoay 2.16. Hạn chế: ảnh nhỏ bị phóng to nên mờ, ánh sáng PBR chưa phải toon,
+  tua chưa đung đưa.
+
+### 2.16 Xoay sân khấu hạt (vòng 6)
+
+Trạng thái xoay là (góc, vận tốc góc), không lò xo về tư thế nghỉ. Hằng số trong `particles.js`: `IDLE_YAW_DIRECTION =
++1` (ngược kim đồng hồ nhìn từ trên, mặt trước trái → phải; shader dùng `SWIRL_DIRECTION` cùng dấu), `AUTO_YAW_SPEED`
+6°/s, `IDLE_EASE_S` 1 s, `INERTIA_DAMPING = 3 / IDLE_EASE_S`, `BRAKE_DAMPING` 18/s, `PITCH_SETTLE` 4/s sau `IDLE_MS` 1,2 s.
+Mỗi khung khi không kéo: ω ← ω_idle + (ω − ω_idle)·e^(−k·dt), k = phanh khi ω ngược chiều idle, ngược lại quán tính.
+Mô phỏng quăng −6 rad/s: chạm 0 sau 0,233 s, gần đủ tốc idle sau ~1,2 s, đổi dấu một lần, bước lớn nhất 0,26 rad/s mỗi
+khung. Dừng khi ngoài màn hoặc tab ẩn. Điểm hạt Kumokiri lấy mẫu lại từ GLB mới (`sample_points.py`, 16 000 điểm; tua là
+phần 3, đi theo lưỡi chính khi mở).
+
 ## 3. Ngân sách hiệu năng
 
 Môi trường mục tiêu: VPS 4 vCPU / 8 GB (Caddy nén gzip/zstd, sau Cloudflare), máy khách yếu: laptop 4 nhân đời cũ,

@@ -101,3 +101,17 @@ Mở `about.html` qua máy chủ tĩnh ở **gốc repo** (để đọc được
 - Ảnh `chat-dark-375` chụp trước khi thêm nhãn "Lời chào".
 - Avatar là dấu O8 (nút thắt) trong ô vuông 40 px, chờ Sếp gửi ảnh (spec mục 14).
 - Prototype không có trang Tài khoản, Discord, Admin; bố cục của chúng nằm ở spec 6.5, 6.10, 6.11.
+
+## Vòng 6
+
+Tệp mới: `clear.html`, `hero-video.js`, `scroll-state.js` (+ test), `outfit-policy.js` (+ test), `model-stills.js`.
+Asset game nằm ở `frontend/public/game-assets/` (gitignore): video, icon kỹ năng, điểm hạt, GLB, ảnh tĩnh Blender.
+Ảnh chụp trang phục đồ bơi không bao giờ commit (repo công khai).
+
+Kiểm tra đã chạy:
+- `node --test docs/design/ui-redesign/prototype/`: 14/14.
+- Video nền: khung trùng trên/dưới với hero, cắt 0 % ở 1861×1349, 1920, 1440, 1366, 375 (spec 6.12); âm thanh chặn/bật/tắt/lưu/bàn phím.
+- Thước vị trí: Home và Giới thiệu ở 1440, 768, 375; đáy trang là mục cuối; cuộn ngược, cuộn nhanh, End/Home, bấm chấm.
+- Cắt không gian: tiến độ chạm 1,0 ở đáy trang; màu lớp sớm/giữa/sâu, khung tĩnh giảm chuyển động.
+- Sân khấu hạt: 5 lần đổi liên tiếp không có khung vận tốc 0; kéo rồi thả giữ góc; giảm chuyển động đứng yên.
+- Trang phục: bảng thử ở Giới thiệu và `chat.html?debug`; hysteresis (đồ bơi chờ 2 lượt).

@@ -1429,6 +1429,7 @@ thủ tục.
   hư hại ở vạt áo dưới), nên người dùng khó thấy khác biệt. Đề xuất: thêm một dấu hiệu nhỏ ở chip trang phục, hoặc
   khung rộng hơn khi đang `torn`.
 - An toàn: chỉ hình ảnh trang phục đổi; persona và logic guard không đụng tới.
+- Vật liệu đích: kiểu MToon (tech 2.15). Ảnh chụp trang phục đồ bơi không commit vào repo công khai.
 - Bản dựng thử dùng ảnh tĩnh render bằng Blender (Eevee, môi trường `kumokiri_env.hdr`) cho đúng khung và vật liệu,
   điều khiển bởi đúng `selectOutfit`/`resolveClip`; bản thật render GLB trực tiếp (xem tech 2.15 và Q35).
 
@@ -1726,6 +1727,9 @@ Endfield (video từ 0:40), và hiệu ứng mở sidebar khi rê (1:53). Đã l
   three.js có đủ (GLTFLoader, DRACOLoader, RGBELoader, PMREMGenerator) nhưng nặng hơn (~150 kB gzip). Đề xuất: dùng
   three.js nạp lười chỉ cho hai chỗ này, OGL giữ cho sân khấu hạt và cắt không gian. Bản dựng thử chưa có three.js
   (cần Sếp cho phép tải gói), nên đang dùng ảnh tĩnh Blender.
+- **Q36 (mới):** cho phép tải three.js (gói npm `three`, kèm `examples/jsm` loader và bộ giải Draco) về máy để bản dựng
+  thử render Chisa trực tiếp với shader kiểu MToon và Kumokiri PBR? Chưa có bản sao nào trên máy, và agent không tự tải
+  khi chưa có lời Sếp. Khi chưa có, ảnh tĩnh Blender 400×480 bị phóng to nên mờ và ánh sáng chưa phải toon.
 
 ## 15. Đối chiếu checklist chống slop
 
