@@ -193,11 +193,9 @@
         const c = [[sq.x, sq.y], [sq.x + sq.s, sq.y], [sq.x + sq.s, sq.y + sq.s], [sq.x, sq.y + sq.s], [sq.x, sq.y]].map(cam.map);
         line(c, 0.75, col.core, flat(0.16 * part * (1 - fadeOut)));
       });
-      // Reticle: one circle through the eye's neighbourhood and a red lock mark; no glow, a 4 px core at most.
+      // Lock mark: a red cross-line and a small core at the eye; the owner dropped the thin reticle circle (2026-12-26).
       const lock = win(p, [0.26, 0.34]); if (lock <= 0) return;
-      const R = Math.min(W, H) * 0.16, ring = [];
-      for (let k = 0; k <= 64; k += 1) { const a = (k / 64) * TAU * lock; ring.push([cam.cx + Math.cos(a) * R, cam.cy + Math.sin(a) * R]); }
-      line(ring, 1.2, col.core, flat(0.55 * (1 - fadeOut)));
+      const R = Math.min(W, H) * 0.16;
       line([[cam.cx - R * 1.6, cam.cy], [cam.cx + R * 1.6, cam.cy]], 1, col.red, (u) => 0.7 * lock * (1 - Math.abs(u - 0.5) * 2) * (1 - fadeOut * 0.5));
       const s = 5 * lock; tri([cam.cx, cam.cy - s], [cam.cx + s, cam.cy], [cam.cx, cam.cy + s], col.core, 0.9); tri([cam.cx, cam.cy - s], [cam.cx - s, cam.cy], [cam.cx, cam.cy + s], col.core, 0.9);
     }
