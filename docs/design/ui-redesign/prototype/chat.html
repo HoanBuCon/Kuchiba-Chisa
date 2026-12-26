@@ -57,6 +57,7 @@
   .composer form { max-inline-size: 800px; display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); }
   .composer textarea { resize: none; min-block-size: 48px; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-0); line-height: var(--lh-md); }
   .composer textarea::placeholder { color: var(--ink-muted); }
+  .send .gicon { inline-size: 26px; block-size: 26px; color: currentColor; }
   .send { inline-size: 48px; block-size: 48px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--ink-muted); }
   .hint { max-inline-size: 800px; margin-block-start: var(--space-2); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--ink-muted); }
   kbd { font: inherit; font-weight: 600; color: var(--ink); }
@@ -169,7 +170,7 @@
         <form onsubmit="return false">
           <label class="u-hidden" for="composer-input">Nhắn cho Chisa</label>
           <textarea id="composer-input" rows="1" placeholder="Nhắn cho Chisa…"></textarea>
-          <button class="send" type="submit" aria-disabled="true" aria-label="Chisa đang trả lời, chưa gửi được"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
+          <button class="send" type="submit" aria-disabled="true" aria-label="Chisa đang trả lời, chưa gửi được"><svg data-icon="chisa/outro" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
         </form>
         <p class="hint"><span><kbd>Enter</kbd> để gửi</span><span><kbd>Shift+Enter</kbd> xuống dòng</span><span><kbd>/clear</kbd> để xoá ký ức</span><span><a href="#">Quyền riêng tư</a></span></p>
       </div>

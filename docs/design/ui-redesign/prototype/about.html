@@ -42,6 +42,13 @@
   .stage .models button:focus-visible { outline: 2px solid var(--stage-ink); outline-offset: 2px; }
   .stage .hint { position: absolute; inset-block-start: calc(var(--space-7) + 10rem); inset-inline-start: var(--space-8); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--on-block-muted); }
   .no-webgl .stage .hint { display: none; }
+  /* memory section is tall so scroll can scrub the space-cut; the stage stays pinned while the steps pass */
+  #memory .steps { padding-block: 20dvh; }
+  #memory .step { min-block-size: 125dvh; }   /* about 3.5 screens of scroll for six beats */
+  .stage .beat { position: absolute; inset-block-start: calc(var(--space-7) + 6.5rem); inset-inline-start: var(--space-8); font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 600; color: var(--stage-thread); }
+  .marks { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); border-block-start: 1px solid var(--rule); }
+  .marks .stage { block-size: 86dvh; }
+  .marks-copy { display: flex; align-items: center; padding: var(--space-7); color: var(--ink-muted); font-size: var(--text-lg); line-height: var(--lh-lg); max-inline-size: 36ch; }
   .stage .label { position: absolute; inset-block-start: var(--space-7); inset-inline-start: var(--space-8); font-family: var(--font-display); font-size: clamp(3rem, 6vw, 5.5rem); line-height: .95; font-weight: 700; letter-spacing: -.02em; }
   .stage .readout { position: absolute; inset-inline-start: var(--space-8); inset-inline-end: calc(var(--cut) + var(--space-7)); inset-block-end: var(--space-7); padding-block-start: var(--space-3); border-block-start: 1px solid var(--on-block); }
   .stage .readout dt { color: var(--on-block-muted); } .stage .readout dd { color: var(--on-block); }
@@ -63,6 +70,8 @@
     .showcase { grid-template-columns: 1fr; padding: 0; }
     .stage-wrap { block-size: 56dvh; padding: 0; inset-block-start: 56px; z-index: 5; }
     .stage { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--space-6)), calc(100% - var(--space-6)) 100%, 0 100%); }
+    .marks { grid-template-columns: 1fr; } .marks .stage { block-size: 70dvh; } .marks-copy { padding: var(--space-5) var(--space-4); }
+    .stage .beat { inset-block-start: calc(var(--space-4) + 2.75rem); inset-inline-start: var(--space-4); }
     .stage .label { inset-block-start: var(--space-4); inset-inline-start: var(--space-4); font-size: var(--text-2xl); line-height: 1; }
     .stage .readout { inset-inline-start: var(--space-4); inset-inline-end: var(--space-7); inset-block-end: var(--space-6); gap: var(--space-4); }
     .stage .meter { inset-block: var(--space-7); inset-inline-end: var(--space-3); }
@@ -96,13 +105,11 @@
     </ul></nav>
     <div class="gauge" aria-label="Vị trí trong trang">
       <ol>
-        <li><a href="#top" aria-label="Phần 1: Mở đầu"></a><span></span></li>
-        <li aria-current="true"><a href="#memory" aria-label="Phần 2: Trí nhớ"></a><span></span></li>
-        <li><a href="#" aria-label="Phần 3: Dẫn nguồn"></a><span></span></li>
-        <li><a href="#" aria-label="Phần 4: Cảm xúc"></a><span></span></li>
-        <li><a href="#" aria-label="Phần 5: Discord"></a><span></span></li>
+        <li aria-current="true"><a href="#top" aria-label="Phần 1: Mở đầu"></a><span></span></li>
+        <li><a href="#memory" aria-label="Phần 2: Trí nhớ"></a><span></span></li>
+        <li><a href="#marks" aria-label="Phần 3: Dấu ấn"></a><span></span></li>
       </ol>
-      <span class="u-num">2/5</span>
+      <span class="u-num">1/3</span>
       <button class="theme-btn" type="button" aria-label="Đổi giao diện sáng hoặc tối" onclick="flip()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg></button>
     </div>
   </aside>
@@ -130,15 +137,9 @@
     <section class="showcase" id="memory" aria-labelledby="mem-title">
       <div class="stage-wrap">
         <div class="stage">
-          <canvas id="spool" aria-hidden="true"></canvas>
-          <div class="grab" id="spool-grab" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Cuộn chỉ trí nhớ. Kéo hoặc dùng phím mũi tên trái phải để xoay."></div>
-          <div class="models" role="group" aria-label="Mô hình đang xem">
-            <button type="button" id="model-prev" aria-label="Mô hình trước"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-            <span class="name" id="model-name" aria-live="polite">Cuộn chỉ</span><span class="count u-num" id="model-count">1/3</span>
-            <button type="button" id="model-next" aria-label="Mô hình sau"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
-          </div>
-          <p class="hint" aria-hidden="true">Kéo để xoay</p>
-          <svg class="fallback" viewBox="0 0 400 400" aria-hidden="true"><g fill="none" stroke="var(--on-block)" stroke-width="1.5"><ellipse cx="200" cy="110" rx="90" ry="24"/><ellipse cx="200" cy="290" rx="90" ry="24"/><path d="M110 110v180M290 110v180"/></g><g fill="none" stroke="var(--block-thread)" stroke-width="2.5"><path d="M112 150c40 18 136 18 176 0M112 180c40 18 136 18 176 0M112 210c40 18 136 18 176 0M112 240c40 18 136 18 176 0"/></g></svg>
+          <canvas id="cut" aria-hidden="true"></canvas>
+          <svg class="fallback" viewBox="0 0 400 400" aria-hidden="true"><g fill="none" stroke="var(--block-thread)" stroke-width="1.5"><path d="M0 120 400 40M0 300 400 210M40 400 180 0M260 400 360 0"/></g><g fill="none" stroke="var(--on-block)" stroke-width="1"><path d="M200 120 276 175 247 265H153L124 175Z"/><path d="M200 150 248 185 230 242H170L152 185Z" opacity=".5"/></g><path d="M60 330C160 250 260 170 380 60" fill="none" stroke="var(--block-thread)" stroke-width="4"/></svg>
+          <p class="beat u-num" id="beat" aria-hidden="true">Căng chỉ</p>
           <h2 class="label" id="mem-title">Trí nhớ</h2>
           <div class="meter" aria-hidden="true"><div class="fill"></div><div class="o-ruler--v"></div></div>
           <dl class="kv readout">
@@ -152,12 +153,12 @@
         <article class="step" data-step="0">
           <span class="pos u-num">Bước 1/3</span>
           <h2>Khâu vào trí nhớ</h2>
-          <p>Sau mỗi lượt, Chisa giữ lại điều đáng nhớ: tên bạn, điều bạn thích, chuyện bạn kể. Mỗi điều là một vòng chỉ quấn thêm vào cuộn.</p>
+          <p>Sau mỗi lượt, Chisa giữ lại điều đáng nhớ: tên bạn, điều bạn thích, chuyện bạn kể. Mỗi điều là một sợi chỉ căng thêm.</p>
         </article>
         <article class="step" data-step="1" aria-current="true">
           <span class="pos u-num">Bước 2/3</span>
           <h2>Kéo ra khi cần</h2>
-          <p>Khi câu chuyện chạm tới điều cũ, Chisa kéo đúng sợi đó ra để nhắc lại. Bạn xem được từng mục Chisa đang nhớ trong Tài khoản.</p>
+          <p>Khi câu chuyện chạm tới điều cũ, Chisa đi qua từng lớp ký ức để tìm đúng sợi đó. Bạn xem được từng mục Chisa đang nhớ trong Tài khoản.</p>
         </article>
         <article class="step" data-step="2">
           <span class="pos u-num">Bước 3/3</span>
@@ -166,17 +167,57 @@
         </article>
       </div>
     </section>
+
+    <section class="marks" id="marks" aria-labelledby="marks-title">
+      <div class="stage">
+        <canvas id="particles" aria-hidden="true"></canvas>
+        <div class="grab" id="particles-grab" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Kumokiri, kéo của Chisa. Kéo hoặc dùng phím mũi tên trái phải để xoay, lên xuống để mở hoặc khép lưỡi."></div>
+        <div class="models" role="group" aria-label="Mô hình đang xem">
+          <button type="button" id="model-prev" aria-label="Mô hình trước"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          <span class="name" id="model-name" aria-live="polite">Kumokiri</span><span class="count u-num" id="model-count">1/2</span>
+          <button type="button" id="model-next" aria-label="Mô hình sau"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
+        <p class="hint" aria-hidden="true">Kéo để xoay</p>
+        <h2 class="label" id="marks-title">Dấu ấn</h2>
+      </div>
+      <div class="marks-copy">
+        <p>Kumokiri, cây kéo của Chisa, và Tacet Mark của cô. Kéo để xoay, bấm mũi tên để đổi.</p>
+      </div>
+    </section>
   </main>
 </div>
+<script src="scroll-state.js"></script>
+<script src="spacecut.js"></script>
 <script src="particles.js"></script>
 <script>
 function flip() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }
+ScrollState.bindGauge(['top', 'memory', 'marks'], document.querySelector('.gauge'));
+(function () {
+  // Scroll position across the memory section is the only clock: threads tighten, spiral locks, zoom, slash, shatter.
+  const section = document.getElementById('memory'), cut = window.SpaceCut(document.getElementById('cut'), { centerX: 0.44, centerY: 0.5 });
+  if (!cut) { section.classList.add('no-webgl'); return; }
+  window.__cut = cut;
+  const steps = [...section.querySelectorAll('.step')], fill = section.querySelector('.meter .fill'), beat = document.getElementById('beat');
+  const BEATS = [[0.14, 'Căng chỉ'], [0.32, 'Khoá xoắn vàng'], [0.7, 'Đi qua các lớp'], [0.79, 'Cắt'], [0.92, 'Vỡ lớp'], [1, 'Lộ ra']];
+  function onScroll() {
+    // Same scroll-range rule as Home (spec 10.9.8): the runway ends at the last reachable scroll position at the latest.
+    const r = section.getBoundingClientRect(), maxRun = document.documentElement.scrollHeight - innerHeight - (r.top + scrollY);
+    const p = Math.min(1, Math.max(0, -r.top / Math.max(1, Math.min(r.height - innerHeight, maxRun))));
+    cut.setProgress(p);
+    const i = Math.min(2, Math.floor(p * 3));
+    steps.forEach((x, j) => x.setAttribute('aria-current', String(j === i)));
+    fill.style.blockSize = `${p * 100}%`;
+    beat.textContent = BEATS.find(([end]) => p <= end)[1];
+  }
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+})();
 (async function () {
-  const canvas = document.getElementById('spool'), grab = document.getElementById('spool-grab');
-  const MODELS = [['spool', 'Cuộn chỉ', 'Cuộn chỉ trí nhớ'], ['kumokiri', 'Kumokiri', 'Kumokiri, kéo của Chisa'], ['tacet_mark', 'Tacet Mark', 'Tacet Mark của Chisa']];
-  const show = await window.ParticleShowcase(canvas, { models: MODELS.map((m) => m[0]), grab, wound: 0.66 });
-  if (!show) { document.documentElement.classList.add('no-webgl'); return; }
-  window.__show = show;
+  const canvas = document.getElementById('particles'), grab = document.getElementById('particles-grab');
+  const ALL = [['kumokiri', 'Kumokiri', 'Kumokiri, kéo của Chisa'], ['tacet_mark', 'Tacet Mark', 'Tacet Mark của Chisa']];
+  const show = await window.ParticleShowcase(canvas, { models: ALL.map((m) => m[0]), grab });
+  if (!show) { document.getElementById('marks').classList.add('no-webgl'); return; }
+  const MODELS = ALL;
+  window.__show = show; show.setOpen(0.3);
   const name = document.getElementById('model-name'), count = document.getElementById('model-count');
   function go(i) {
     const [id, label, aria] = MODELS[(i + MODELS.length) % MODELS.length];
@@ -186,16 +227,6 @@ function flip() { const r = document.documentElement; r.dataset.theme = r.datase
   const idx = () => MODELS.findIndex((m) => m[0] === show.current);
   document.getElementById('model-prev').addEventListener('click', () => go(idx() - 1));
   document.getElementById('model-next').addEventListener('click', () => go(idx() + 1));
-  const steps = [...document.querySelectorAll('.step')], fill = document.querySelector('.meter .fill');
-  // Steps drive the scene: wind the spool, then Kumokiri arrives open and closes on the thread (the /clear cut).
-  const io = new IntersectionObserver((es) => es.forEach((e) => {
-    if (!e.isIntersecting) return; const i = +e.target.dataset.step;
-    steps.forEach((x, j) => x.setAttribute('aria-current', String(j === i))); fill.style.blockSize = `${(i + 1) / 3 * 100}%`;
-    if (i < 2) { go(0); show.setWound([0.33, 0.9][i]); show.setOpen(0.3); }
-    else { go(1); show.setOpen(0.55); setTimeout(() => show.setOpen(0), 2100); }
-  }), { rootMargin: '-55% 0px -25% 0px' });
-  steps.forEach((s) => io.observe(s));
-  fill.style.blockSize = '66%';
 })();
 </script>
 <script src="proto-assets.js"></script>

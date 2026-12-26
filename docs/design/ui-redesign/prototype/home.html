@@ -29,6 +29,68 @@
   .greet p { font-size: var(--text-md); line-height: var(--lh-md); }
   .greet small { display: block; color: var(--ink-muted); font-size: var(--text-xs); font-weight: 600; }
 
+
+  /* hero video (spec 6.8): bottom layer video, vignette, then ornaments and type; dark stage in both themes */
+  .hero-media { display: none; }
+  .hero.is-video { color: var(--stage-ink); background: var(--stage-0); }
+  .hero.is-video .hero-media { display: block; position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+  .hero.is-video .hero-block { z-index: 1; background: none; clip-path: none; }
+  .hero.is-video #loom, .hero.is-video .hero-block .o-ruler--v { display: none; }
+  .hero.is-video .lede, .hero.is-video .greet small, .hero.is-video .scroll { color: var(--stage-ink-muted); }
+  .hero.is-video .greet .avatar, .hero.is-video .act-2 { color: var(--stage-ink); border-color: var(--stage-ink); }
+  .hero.is-video .hero-thread .o-thread { background: var(--stage-thread); }
+  /* Layer order (spec 6.8.7, visual test): stage base < video (1) < vignette (2) < copy, ornaments, controls (3).
+     One video element only: no blurred copy and no poster layer, so nothing can drift out of register and ghost. */
+  .hero.is-video { container-type: inline-size; --story-aspect-native: calc(10 / 9); --story-aspect-min: calc(4 / 5); --hero-band: 80px; --story-share: 58cqi;
+    --story-h: calc(100dvh - 2 * var(--hero-band)); }
+  /* Fit, then crop (spec 6.8.3): the frame keeps 10:9 and shrinks with the space (height first, then the width share), so the
+     whole frame shows. Only below --story-min-w does it stop shrinking in height: the box narrows, cover crops the sides
+     around the face, and the 4:5 floor caps the crop. One expression, so the change is continuous. */
+  .hero.is-video { --story-min-w: 520px;
+    --story-w: min(calc(var(--story-h) * var(--story-aspect-native)), var(--story-share));
+    --story-box-h: min(var(--story-h), max(calc(var(--story-w) / var(--story-aspect-native)),
+      min(calc(var(--story-min-w) / var(--story-aspect-native)), calc(var(--story-w) / var(--story-aspect-min))))); }
+  .hero-media .frame { position: absolute; z-index: 1; inset-inline-end: var(--space-7); inset-block-start: 50%; translate: 0 -50%; overflow: hidden;
+    block-size: var(--story-box-h); inline-size: var(--story-w); }
+  /* The video stops 2 px inside the frame: a sub-pixel edge column would otherwise peek past the solid vignette edge. */
+  .hero-media video { position: absolute; inset: 2px; inline-size: calc(100% - 4px); block-size: calc(100% - 4px); object-fit: cover; object-position: 50% 30%; background: var(--stage-0); }
+  /* Soft vignette sized to the frame (owner's choice over Endfield's directional overlay, 2026-12-26): a radial falloff
+     plus edge ramps that reach solid stage colour at every frame edge, so the video melts into the black base. */
+  /* --story-vignette-band scales every fade band about the frame edge (1 = the original soft look; 0.82 per owner, 2026-12-26). */
+  .hero.is-video { --story-vignette-band: 0.82; }
+  .hero-media .vig { --b: var(--story-vignette-band); position: absolute; z-index: 2; inset: -1px; pointer-events: none;
+    background: radial-gradient(ellipse 72% 70% at 52% 42%, transparent calc(100% - 50% * var(--b)), color-mix(in srgb, var(--stage-0) 55%, transparent) calc(100% - 22% * var(--b)), var(--stage-0) 100%),
+      linear-gradient(90deg, var(--stage-0), transparent calc(22% * var(--b)), transparent calc(100% - 14% * var(--b)), var(--stage-0)),
+      linear-gradient(var(--stage-0), transparent calc(16% * var(--b)), transparent calc(100% - 48% * var(--b)), var(--stage-0) 100%),
+      color-mix(in srgb, var(--stage-0) 20%, transparent); }
+  /* The red thread follows the copy's own width plus a deliberate overhang (never flush, never clipped); it sits in the
+     copy layer above the video, so where it overhangs the frame it stays on top. */
+  .hero.is-video .hero-copy { justify-self: start; }
+  .hero.is-video .greet { max-inline-size: 34ch; }
+  .hero.is-video { --hero-rule-overhang: clamp(24px, 3cqi, 48px); }
+  .hero.is-video .hero-thread { margin-inline-end: calc(-1 * var(--hero-rule-overhang)); }
+  /* The stats readout would sit on the face or collide with the controls; with the video it steps aside (the same
+     figures lead the features section). Controls take the bottom band's right corner, clear of the CTA and the copy. */
+  .hero.is-video .hero-block .readout { display: none; }
+  .hero.is-video .media-ctl { inset-block: auto calc((var(--hero-band) - 44px) / 2); inset-inline: auto var(--space-7); }
+  .media-ctl { position: absolute; z-index: 3; inset-block-end: var(--space-5); inset-inline-end: var(--space-6); display: none; align-items: center; gap: var(--space-2); color: var(--stage-ink); }
+  .hero.is-video .media-ctl { display: flex; }
+  .media-ctl button { inline-size: 44px; block-size: 44px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--stage-ink) 35%, transparent); border-radius: var(--radius-control); background: color-mix(in srgb, var(--stage-0) 55%, transparent); color: inherit; cursor: pointer; }
+  .media-ctl button:focus-visible, .media-ctl input:focus-visible { outline: 2px solid var(--stage-thread); outline-offset: 2px; }
+  .media-ctl .sound { inline-size: auto; padding-inline: var(--space-3); gap: var(--space-2); display: inline-flex; align-items: center; font-size: var(--text-xs); font-weight: 600; }
+  .media-ctl .sound[data-state="blocked"] { border-color: var(--stage-thread); }
+  .media-ctl .hint { padding: var(--space-1) var(--space-2); background: color-mix(in srgb, var(--stage-0) 78%, transparent); font-size: var(--text-xs); font-weight: 600; color: var(--stage-ink); border-inline-start: 2px solid var(--stage-thread); }
+  .media-ctl .hint:empty { display: none; }
+  .media-ctl .sound[data-state="blocked"] .eq i { animation: none; }
+  .media-ctl .eq { display: inline-flex; align-items: flex-end; gap: 2px; block-size: 14px; }
+  .media-ctl .eq i { inline-size: 2px; block-size: 100%; background: currentColor; transform-origin: bottom; }
+  .media-ctl .sound[aria-pressed="true"] .eq i { transform: scaleY(.2); }
+  @media (prefers-reduced-motion: no-preference) { .media-ctl .sound[aria-pressed="false"] .eq i { animation: eq 900ms var(--ease-out) infinite alternate; } .media-ctl .eq i:nth-child(2) { animation-delay: -300ms; } .media-ctl .eq i:nth-child(3) { animation-delay: -600ms; } }
+  @keyframes eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+  .media-ctl .vol { display: flex; align-items: center; gap: var(--space-2); min-block-size: 44px; padding-inline: var(--space-3); background: color-mix(in srgb, var(--stage-0) 55%, transparent); font-size: var(--text-xs); }
+  .media-ctl .vol input { inline-size: 112px; block-size: 44px; accent-color: var(--stage-thread); }
+  .media-ctl .vol output { min-inline-size: 3ch; text-align: end; }
+  .media-ctl .vol[hidden] { display: none; }
   .hero-block { position: relative; background: var(--block); color: var(--on-block);
     clip-path: polygon(var(--space-9) 0, 100% 0, 100% 100%, 0 100%, 0 calc(var(--space-9) * 2)); }
   .hero-block canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
@@ -60,8 +122,12 @@
   .cap + .cap { border-block-start: 1px solid var(--rule); }
   .cap--lead { grid-row: span 2; position: relative; justify-content: flex-end; min-block-size: 600px; padding-inline-start: var(--space-8); background: var(--lead-fill); border-inline-end: 1px solid var(--rule);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); }
+  .cap-mark, .cap .gicon { inline-size: 40px; block-size: 40px; color: var(--accent); }
   .cap--lead h3 { font-size: var(--text-2xl); line-height: var(--lh-2xl); max-inline-size: 16ch; }
-  .cap--lead svg.illus { position: absolute; inset-block-start: var(--space-7); inset-inline-start: calc(-1 * var(--space-6)); block-size: 300px; inline-size: 82%; }
+  .cap--lead .illus { position: absolute; inset-block-start: var(--space-7); inset-inline-start: 0; block-size: 300px; inline-size: 88%; background: var(--stage-0); }
+  /* The content starts below the illustration, so the skill mark and heading never sit under the canvas. */
+  .cap--lead { padding-block-start: calc(var(--space-7) + 300px + var(--space-5)); }
+  .cut-mini canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
   /* heading locks to its datum through a measuring rule */
   .lock { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: var(--space-3); margin-block-start: var(--space-2); color: var(--ink-muted); }
   .lock .o-ruler { opacity: 1; }
@@ -101,6 +167,18 @@
     @keyframes fade { from { opacity: 0; } }
   }
 
+  /* Tablets: below 1024 px even the 4:5 crop floor would cover the copy, so the video stacks above it as on phones. */
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .hero.is-video { grid-template-columns: 1fr; grid-template-rows: auto auto; min-block-size: auto; }
+    .hero.is-video .hero-block { grid-row: 1; aspect-ratio: 10 / 9; max-block-size: 72dvh; }
+    .hero.is-video .hero-copy { grid-row: 2; }
+    /* Short tablets cap the height, so the box narrows with it and keeps 10:9 instead of cropping top and bottom. */
+    .hero.is-video .hero-media .frame { inset-inline: 0 auto; inset-block-start: 0; translate: none;
+      inline-size: min(100cqi, calc(72dvh * var(--story-aspect-native))); block-size: auto; aspect-ratio: 10 / 9; }
+    .hero.is-video .media-ctl { inset-block: var(--space-4) auto; inset-inline: var(--space-4) auto; }
+    .hero.is-video .hero-copy { justify-self: start; }
+    .hero.is-video .hero-thread { margin-inline-end: calc(-1 * min(var(--hero-rule-overhang), var(--space-4))); }
+  }
   @media (max-width: 767px) {
     .hero { grid-template-columns: 1fr; grid-template-rows: 46dvh auto; min-block-size: auto; }
     .hero-block { grid-row: 1; clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--space-7)), 0 100%); }
@@ -109,6 +187,17 @@
     .hero-copy { grid-row: 2; padding: var(--space-5) var(--space-4) var(--space-7); gap: var(--space-5); }
     .hero .scroll { display: none; }
     .hero-thread { margin-inline: calc(-1 * var(--space-4)); }
+    /* Phones: the full-width frame on top keeps the native 10:9 (width is the limit, so nothing is cropped); copy below. */
+    .hero.is-video { grid-template-rows: auto auto; }
+    .hero.is-video .hero-block { aspect-ratio: 10 / 9; }
+    .hero.is-video .hero-block .readout { display: none; }
+    .hero-media .frame { inset-inline: 0; inset-block-start: 0; translate: none; inline-size: 100cqi; block-size: calc(100cqi / var(--story-aspect-native)); }
+    .hero.is-video .media-ctl { inset-block: var(--space-3) auto; inset-inline: auto var(--space-3); }
+    .hero.is-video .hero-copy { justify-self: start; }
+    .hero.is-video .hero-thread { margin-inline-end: calc(-1 * min(var(--hero-rule-overhang), var(--space-4))); }
+    .media-ctl .vol input { inline-size: 72px; }
+    .media-ctl .vol { padding-inline: var(--space-2); }
+    .media-ctl .hint { position: absolute; inset-block-start: calc(100% + var(--space-1)); inset-inline-end: 0; white-space: nowrap; }
     .hero-block .readout { inset-block: var(--space-6) var(--space-8); inset-inline-end: calc(var(--space-3) + var(--orn-tick-major)); }
     .hero-block .readout div:nth-child(3) { display: none; }
     .hero-block .readout dd { font-size: var(--text-lg); line-height: var(--lh-lg); }
@@ -118,8 +207,8 @@
     .band h2 { font-size: var(--text-xl); line-height: var(--lh-xl); }
     .caps-field, .band { grid-template-columns: 1fr; }
     .cap { padding: var(--space-6) var(--space-4); }
-    .cap--lead { min-block-size: auto; padding-inline-start: var(--space-4); }
-    .cap--lead svg.illus { position: relative; inset: auto; margin-inline-start: calc(-1 * var(--space-4)); block-size: 200px; inline-size: 100%; }
+    .cap--lead { min-block-size: auto; padding-inline-start: var(--space-4); padding-block-start: 0; }
+    .cap--lead .illus { position: relative; inset: auto; margin-inline-start: calc(-1 * var(--space-4)); block-size: 220px; inline-size: calc(100% + 2 * var(--space-4)); }
     .band > * { padding: var(--space-6) var(--space-4); }
     .discord { padding-inline-end: var(--space-4) !important; }
     .privacy { margin-inline-start: 0; clip-path: polygon(0 var(--space-7), 100% 0, 100% 100%, 0 100%); padding: calc(var(--space-7) + var(--space-5)) var(--space-4) var(--space-6) !important; }
@@ -164,6 +253,7 @@
     </div>
 
     <section class="hero" id="hero" aria-labelledby="hero-title">
+      <div class="hero-media" aria-hidden="true"><div class="frame"><video id="hero-video" playsinline loop preload="none"></video><div class="vig"></div></div></div>
       <div class="hero-copy">
         <h1 id="hero-title">Chisa</h1>
         <p class="lede">Trò chuyện với Kuchiba Chisa. Chisa nhớ những gì hai người đã kể và dẫn nguồn khi nói về lore Wuthering Waves.</p>
@@ -187,6 +277,12 @@
         </dl>
       </div>
       <div class="scroll o-ruler" aria-hidden="true"></div>
+      <div class="media-ctl" role="group" aria-label="Điều khiển video nền">
+        <span class="hint" id="v-hint" aria-live="polite"></span>
+        <button type="button" id="v-play" aria-label="Tạm dừng video nền"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button>
+        <button type="button" id="v-sound" class="sound" aria-pressed="false"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span>Tắt tiếng</span></button>
+        <label class="vol" id="v-vol-wrap"><span>Âm lượng</span><input type="range" id="v-vol" min="0" max="100" step="5" value="15"><output id="v-vol-out" for="v-vol">15</output></label>
+      </div>
     </section>
 
     <section class="caps" id="features" aria-labelledby="feat-title">
@@ -197,16 +293,8 @@
       </div>
       <div class="caps-field">
         <article class="cap cap--lead">
-          <svg class="illus" viewBox="0 0 400 280" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-            <g fill="none" stroke="var(--ink)" stroke-width="1.25">
-              <ellipse cx="200" cy="60" rx="90" ry="22"/><ellipse cx="200" cy="220" rx="90" ry="22"/>
-              <path d="M110 60v160M290 60v160"/>
-            </g>
-            <g fill="none" stroke="var(--accent)" stroke-width="2">
-              <path d="M0 100c40 0 80 -10 112 -10M112 90c40 18 136 18 176 0M112 112c40 18 136 18 176 0M112 134c40 18 136 18 176 0M112 156c40 18 136 18 176 0M112 178c40 18 136 18 176 0"/>
-              <path d="M288 178c40 10 70 30 110 30"/>
-            </g>
-          </svg>
+          <div class="illus cut-mini"><canvas id="mem-cut" aria-hidden="true"></canvas></div>
+          <svg class="cap-mark" data-icon="chisa/liberation" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><path d="M12 9a3 3 0 1 0 3 3"/></svg>
           <h3>Nhớ những gì hai người đã kể</h3>
           <p>Mỗi cuộc trò chuyện được khâu vào trí nhớ của Chisa. Bạn xem, xoá từng mục, hoặc cắt hết bằng /clear.</p>
           <div class="lock" aria-hidden="true"><span class="o-ruler"></span><b class="u-num">365 ngày</b></div>
@@ -219,6 +307,7 @@
           <a class="link" href="about.html#sources">Xem cách dẫn nguồn</a>
         </article>
         <article class="cap">
+          <svg class="cap-mark" data-icon="chisa/inherent-1" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="11" r="4"/><path d="M4 6a10 10 0 0 0 0 10M20 6a10 10 0 0 1 0 10M8 21l4-3 4 3"/></svg>
           <h3>Có cảm xúc thật sự thay đổi</h3>
           <p>Tám chiều cảm xúc của Chisa đổi theo từng lượt trò chuyện, và bạn luôn xem được con số.</p>
           <svg class="wave" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 C20 4 40 4 60 20 S100 36 120 20 S160 2 180 20 S220 30 240 20 S280 12 300 20 S340 26 360 20 S390 18 400 20" fill="none" stroke="var(--accent)" stroke-width="2"/></svg>
@@ -248,9 +337,10 @@
         </ul>
       </div>
     </section>
-    <footer><span>Chisa</span><a href="#">Quyền riêng tư</a><span>Dự án cá nhân của người hâm mộ, không liên kết với Kuro Games. Nhân vật Chisa, icon và thiết kế trong game thuộc về Kuro Games.</span></footer>
+    <footer><span>Chisa</span><a href="#">Quyền riêng tư</a><span>Dự án cá nhân của người hâm mộ, không liên kết với Kuro Games. Nhân vật Chisa, icon, thiết kế và đoạn video nền trong game thuộc về Kuro Games.</span></footer>
   </main>
 </div>
+<script src="scroll-state.js"></script>
 <script>
 function flip() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; drawLoom(); }
 // Placeholder for the 3D hero (spec 10, 3D-H): tensioned threads converging into one knot, drawn once, no idle motion.
@@ -297,13 +387,32 @@ heroBlock.addEventListener('pointermove', (e) => {
   if (!heroFrame) heroFrame = requestAnimationFrame(heroStep);
 });
 heroBlock.addEventListener('pointerleave', () => { aim.x = 0; aim.y = 0; if (!heroFrame) heroFrame = requestAnimationFrame(heroStep); });
-// Section gauge reflects the section in view.
-const items = [...document.querySelectorAll('.gauge li')];
-const io = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return;
-  const i = ['hero', 'features', 'band'].indexOf(e.target.id); items.forEach((li, j) => li.toggleAttribute('aria-current', j === i));
-  if (i >= 0) { items[i].setAttribute('aria-current', 'true'); document.getElementById('pos').textContent = `${i + 1}/3`; } }), { rootMargin: '-50% 0px -50% 0px' });
-['hero', 'features', 'band'].forEach((id) => io.observe(document.getElementById(id)));
+// Section gauge: one shared scroll-state source (spec 6.9); the last section wins at the page foot.
+ScrollState.bindGauge(['hero', 'features', 'band'], document.querySelector('.gauge'));
+</script>
+<script src="spacecut.js"></script>
+<script>
+  // Home keeps the same scene in a small stage: the block's pass through the viewport scrubs it, ending on the cut seam.
+  (function () {
+    const box = document.querySelector('.cut-mini'), cut = window.SpaceCut(document.getElementById('mem-cut'), { threads: 7 });
+    if (!cut) return;
+    window.__homeCut = cut;
+    // Scroll-range rule (spec 10.9.8): the scrub starts when the box enters and ends at its natural end or at the last
+    // reachable scroll position, whichever comes first, so progress 1.0 is always reachable even near the page foot.
+    const END_VIEWPORT_FRACTION = 0.35;
+    let start = 0, end = 1;
+    const measure = () => {
+      const top = box.getBoundingClientRect().top + scrollY, maxScroll = document.documentElement.scrollHeight - innerHeight;
+      start = Math.max(0, top - innerHeight);
+      end = Math.max(start + 1, Math.min(top + box.offsetHeight - innerHeight * END_VIEWPORT_FRACTION, maxScroll));
+    };
+    const onScroll = () => cut.setProgress(Math.min(1, Math.max(0, (scrollY - start) / (end - start))));
+    measure(); addEventListener('resize', () => { measure(); onScroll(); }); addEventListener('load', () => { measure(); onScroll(); });
+    addEventListener('scroll', onScroll, { passive: true }); onScroll();
+    window.__homeCutRange = () => ({ start, end, maxScroll: document.documentElement.scrollHeight - innerHeight });
+  })();
 </script>
 <script src="proto-assets.js"></script>
+<script src="hero-video.js"></script>
 </body>
 </html>

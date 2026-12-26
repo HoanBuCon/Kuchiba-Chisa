@@ -6,10 +6,16 @@
   const TIERS = { high: { n: 16000, dpr: 1.5, trails: true }, mid: { n: 8000, dpr: 1, trails: true }, low: { n: 4000, dpr: 1, trails: false } };
   const SWAP_MS = 1900;         // measured Endfield swap: ~0.45 s dissolve + ~1.3 s arrival, overlapping
   const LIFT = 1.3;             // new points fall from this height above their target, like Endfield's rain-in
-  const IDLE_MS = 1200;         // pause after release before the spring brings the model back to rest
-  const SPRING = 7;             // critically damped spring rate (1/s) for the return to rest, ~0.9 s settle
+  const IDLE_MS = 1200;         // after the last input, pitch settles back to level (yaw never returns: it stays where the user left it)
+  const PITCH_SETTLE = 4;       // rate (1/s) at which pitch eases back to level after IDLE_MS
   const FOLLOW = 18;            // drag smoothing rate (1/s): the model trails the pointer slightly instead of jittering
-  const DAMPING = 0.92;         // inertia decay per 60 Hz frame after release
+  const IDLE_EASE_S = 1;        // a release turning the right way (CCW) coasts and eases into idle speed within about this long
+  const INERTIA_DAMPING = 3 / IDLE_EASE_S;   // 1/s, exponential approach to idle speed: 95% of the way in IDLE_EASE_S
+  const BRAKE_DAMPING = 18;     // 1/s while turning against IDLE_YAW_DIRECTION: a 6 rad/s clockwise flick stops in ~0.23 s
+    const AUTO_YAW_SPEED = (6 * Math.PI) / 180;   // idle auto-turn about the vertical axis, rad/s (Endfield idle measured at <= 6 deg/s)
+  // CCW from above, front moves left to right on screen (owner, 2026-12-26). A positive yaw sends the front (+z, nearer the
+  // camera) toward +x, screen right; the swirl in the vertex shader uses the same sign (SWIRL_DIRECTION).
+  const IDLE_YAW_DIRECTION = +1;
   const RAD_PER_PX = 0.008, MAX_PITCH = 0.35, KEY_STEP = 0.26;
 
   const VS = `#version 300 es
@@ -28,9 +34,9 @@
   float easeOutCubic(float t) { return 1.0 - pow(1.0 - t, 3.0); }
 
   vec3 shapeTarget(vec3 t) {
-    // Kumokiri blades open around the pivot (part 0 main blade, part 1 secondary); other models ignore uOpen.
-    if (uModel == 1 && aPart < 1.5) {
-      float a = (aPart < 0.5 ? 0.5 : -0.5) * uOpen; vec3 d = t - uPivot;
+    // Kumokiri blades open around the pivot (part 0 main blade with its tassel, part 3; part 1 secondary); other models ignore uOpen.
+    if (uModel == 1 && (aPart < 1.5 || aPart > 2.5)) {
+      float a = (aPart < 0.5 || aPart > 2.5 ? 0.5 : -0.5) * uOpen; vec3 d = t - uPivot;
       t = uPivot + vec3(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a), d.z);
     }
     return t;
@@ -53,10 +59,29 @@
     return target + scatter + vec3(0.0, LIFT * pow(1.0 - e, 1.6), 0.0);
   }
 
+  // Swap swirl (reference-analysis 16.6): the cloud spins about the vertical axis, ramping up while the old model
+  // dissolves and easing out as the new one forms. Speed w(p) = W * (p/R)^2 then W * (1 - (p-R)/(1-R))^2, so the
+  // total is W/3 = SWIRL_TURNS whole turns and the new model lands at its rest yaw.
+  const float RAMP = 0.35; const float SWIRL_TURNS = 2.0;
+  const float SWIRL_DIRECTION = 1.0;   // same sign as IDLE_YAW_DIRECTION: CCW from above, front moves left to right
+  float swirlAngle(float p) {
+    if (p <= 0.0 || p >= 1.0) return 0.0;
+    float w = SWIRL_TURNS * 3.0 * 6.2831853;
+    if (p < RAMP) { float u = p / RAMP; return w * RAMP * u * u * u / 3.0; }
+    float v = (p - RAMP) / (1.0 - RAMP);
+    return w * (RAMP + (1.0 - RAMP) * (1.0 - pow(1.0 - v, 3.0))) / 3.0;
+  }
+
   void main() {
     float alpha, tint;
     float progress = uProgress - aTail * uLag;
     vec3 p = placeAt(progress, alpha, tint);
+    // Per-particle phase and radius variation keep the vortex from turning like a rigid plate; both vanish on landing.
+    float settle = 1.0 - smoothstep(0.7, 1.0, progress);
+    float ang = SWIRL_DIRECTION * swirlAngle(progress) * (1.0 + 0.3 * (aSeed - 0.5) * settle);
+    float spread = 1.0 + sin(3.1415927 * clamp(progress / 0.8, 0.0, 1.0)) * (0.1 + 0.35 * fract(aSeed * 13.0)) * settle;
+    float ca = cos(ang), sa = sin(ang);
+    p = vec3((p.x * ca + p.z * sa) * spread, p.y, (-p.x * sa + p.z * ca) * spread);
     if (uModel == 0 && aPart > 2.5 && aTarget.y > mix(-0.9, 0.9, uWound) && progress >= 1.0) alpha = 0.0;
     float cy = cos(uYaw), sy = sin(uYaw), cp = cos(0.32 + uPitch), sp = sin(0.32 + uPitch);
     vec3 q = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
@@ -207,9 +232,11 @@
     }
     setModels(current, current);
 
-    // Rotation: pointer input moves inputYaw; the shown yaw follows it with a short smoothing, then a spring returns it to rest.
-    let inputYaw = 0, yaw = 0, pitch = 0, vYaw = 0, springV = 0, dragging = false, lastX = 0, lastY = 0, lastInput = -1e9, restYaw = STAGING[opts.models[0]].rest, frame = 0, lastT = 0;
-    let slow = 0, frozen = false;
+    // Rotation is one continuous state, angle plus angular velocity, kept across swaps. Dragging sets both; on release the
+    // velocity decays exponentially toward the idle auto-turn velocity in the turning direction, so the model stays where
+    // it was left and keeps turning from there with no jump, no zero-velocity frame and no return to a rest pose.
+    let inputYaw = STAGING[opts.models[0]].rest, yaw = inputYaw, pitch = 0, omega = REDUCED ? 0 : IDLE_YAW_DIRECTION * AUTO_YAW_SPEED, dragging = false, lastX = 0, lastY = 0, lastMove = 0, lastInput = -1e9, frame = 0, lastT = 0;
+    let slow = 0, frozen = false, onScreen = true;
     const hexRgb = (h) => { h = h.trim().replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); };
 
     function draw() {
@@ -237,15 +264,19 @@
       if (progress < 1 && !frozen) progress = REDUCED ? 1 : Math.min(1, (now - swapStart) / SWAP_MS);
       if (progress >= 1 && swapStart) { swapStart = 0; setModels(current, current); }
       open += REDUCED ? openTarget - open : (openTarget - open) * (1 - Math.exp(-dt * 8));
-      if (!dragging && !REDUCED) { inputYaw += vYaw; vYaw *= Math.pow(DAMPING, dt * 60); if (Math.abs(vYaw) < 1e-4) vYaw = 0; }
-      if (!dragging && now - lastInput > IDLE_MS) {
-        if (REDUCED) { inputYaw = restYaw; pitch = 0; springV = 0; }
-        else { if (vYaw) { springV = vYaw * 60; vYaw = 0; } // the spring takes over the remaining fling so the two never fight
-          const acc = SPRING * SPRING * (restYaw - inputYaw) - 2 * SPRING * springV; springV += acc * dt; inputYaw += springV * dt; pitch += (0 - pitch) * (1 - Math.exp(-dt * SPRING)); }
+      if (!dragging) {
+        const idle = REDUCED ? 0 : IDLE_YAW_DIRECTION * AUTO_YAW_SPEED;   // a clockwise flick decelerates through zero into this
+        // Heavy damping while the turn opposes the idle direction, normal damping once it agrees: the rate switches, the velocity stays continuous.
+        const rate = Math.sign(omega) === -IDLE_YAW_DIRECTION ? BRAKE_DAMPING : INERTIA_DAMPING;
+        omega = REDUCED ? 0 : idle + (omega - idle) * Math.exp(-dt * rate);
+        inputYaw += omega * dt;
+        if (now - lastInput > IDLE_MS) pitch += (0 - pitch) * (1 - Math.exp(-dt * PITCH_SETTLE));
       }
       yaw = REDUCED ? inputYaw : yaw + (inputYaw - yaw) * (1 - Math.exp(-dt * FOLLOW));
       draw();
-      const moving = progress < 1 || dragging || Math.abs(vYaw) > 0 || Math.abs(inputYaw - yaw) > 1e-3 || Math.abs(restYaw - inputYaw) > 1e-3 || Math.abs(springV) > 1e-3 || Math.abs(openTarget - open) > 1e-3 || now - lastInput < IDLE_MS + 50;
+      const autoTurning = !REDUCED && !dragging;
+      if (!onScreen || document.hidden) return;   // paused off-screen or in a hidden tab; resumes from the observers below
+      const moving = autoTurning || progress < 1 || dragging || Math.abs(inputYaw - yaw) > 1e-3 || Math.abs(pitch) > 1e-3 || Math.abs(openTarget - open) > 1e-3 || now - lastInput < IDLE_MS + 50;
       if (moving) schedule();
     }
     function schedule() { if (!frame) frame = requestAnimationFrame(step); }
@@ -254,27 +285,32 @@
       if (name === current && progress >= 1) return;
       if (progress < 1) { queued = { to: name }; return; }
       setModels(current, name); previous = current; current = name; progress = 0; swapStart = performance.now();
-      restYaw = STAGING[name].rest; // camera fixed; the spring turns the forming model from the old pose to its own rest pose
-      lastInput = -1e9; schedule();
+      schedule();   // the new model inherits the current yaw and angular velocity; the swirl only adds on top and ends at zero extra speed
       const wait = () => { if (progress < 1) return setTimeout(wait, 50); if (queued) { const q = queued; queued = null; swapTo(q.to); } };
       setTimeout(wait, SWAP_MS + 30);
     }
 
     const grab = opts.grab;
-    grab.addEventListener('pointerdown', (e) => { dragging = true; vYaw = 0; springV = 0; lastX = e.clientX; lastY = e.clientY; lastInput = performance.now(); try { grab.setPointerCapture(e.pointerId); } catch { /* synthetic pointers have no capture target */ } grab.classList.add('dragging'); schedule(); });
+    grab.addEventListener('pointerdown', (e) => { dragging = true; omega = 0; lastMove = performance.now(); lastX = e.clientX; lastY = e.clientY; lastInput = performance.now(); try { grab.setPointerCapture(e.pointerId); } catch { /* synthetic pointers have no capture target */ } grab.classList.add('dragging'); schedule(); });
     grab.addEventListener('pointermove', (e) => { if (!dragging) return; const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
-      inputYaw += dx * RAD_PER_PX; vYaw = dx * RAD_PER_PX; if (e.pointerType !== 'touch') pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + dy * RAD_PER_PX * 0.5)); lastInput = performance.now(); schedule(); });
-    const end = () => { dragging = false; if (REDUCED) vYaw = 0; grab.classList.remove('dragging'); lastInput = performance.now(); schedule(); };
+      const t = performance.now(), dts = Math.max(0.008, (t - lastMove) / 1000); lastMove = t;
+      inputYaw += dx * RAD_PER_PX; omega += (dx * RAD_PER_PX / dts - omega) * 0.5; if (e.pointerType !== 'touch') pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + dy * RAD_PER_PX * 0.5)); lastInput = performance.now(); schedule(); });
+    const end = () => { dragging = false;
+      if (performance.now() - lastMove > 80) omega = 0;   // held still before letting go: no fling
+      if (REDUCED) omega = 0; grab.classList.remove('dragging'); lastInput = performance.now(); schedule(); };
     grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
     grab.addEventListener('keydown', (e) => {
       const d = { ArrowLeft: -KEY_STEP, ArrowRight: KEY_STEP }[e.key];
-      if (d !== undefined) { e.preventDefault(); inputYaw += d; vYaw = 0; springV = 0; lastInput = performance.now(); schedule(); return; }
+      if (d !== undefined) { e.preventDefault(); inputYaw += d; lastInput = performance.now(); schedule(); return; }
       if (current === 'kumokiri' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); openTarget = Math.max(0, Math.min(0.66, openTarget + (e.key === 'ArrowUp' ? 0.17 : -0.17))); lastInput = performance.now(); schedule(); }
     });
+    new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; lastT = 0; if (onScreen) schedule(); }).observe(canvas);
+    document.addEventListener('visibilitychange', () => { lastT = 0; if (!document.hidden) schedule(); });
     new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     addEventListener('resize', draw);
     draw();
     return {
+      has: (name) => name in models,
       swapTo, tier: tierName, count: N,
       setWound(v) { wound = v; schedule(); },
       // Review hook for screenshots: hold a swap at a fixed progress (not part of the product API).
@@ -282,7 +318,7 @@
       setOpen(v) { openTarget = v; schedule(); },
       get current() { return current; },
       baked: Object.fromEntries(opts.models.map((m) => [m, !!models[m].baked])),
-      state: () => ({ model: current, progress: +progress.toFixed(3), yaw: +yaw.toFixed(3), inputYaw: +inputYaw.toFixed(3), restYaw: +restYaw.toFixed(3), vYaw: +vYaw.toFixed(4), open: +open.toFixed(3), dragging }),
+      state: () => ({ omega: +omega.toFixed(4), onScreen, model: current, progress: +progress.toFixed(3), yaw: +yaw.toFixed(3), inputYaw: +inputYaw.toFixed(6), open: +open.toFixed(3), dragging }),
     };
   };
 })();

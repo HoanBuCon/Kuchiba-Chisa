@@ -26,6 +26,8 @@
     --ink: #191919; --ink-muted: #5C5C5C; --line: #8F8F8F; --line-subtle: #D9D9D9; --rule: #191919; --ghost: #EDEDED; --lead-fill: #FFFFFF;
     /* the 3D stage is the same black block in both themes, so additive particles always add light onto black */
     --stage-0: #000000; --stage-ink: #F5F1F1; --stage-ink-muted: #B4A7A9; --stage-thread: #FF3B53; --stage-line: #3A2A2D;
+    /* space-cut tunnel depth ramp, measured from the ultimate video (reference-analysis 17.6): red outside, violet from mid-depth */
+    --cut-layer-outer: #FF3B53; --cut-layer-mid: #A23C8C; --cut-layer-inner: #5A5FD0; --cut-core: #E4DCFF;
     --accent: #C0122C; --on-accent: #FFFFFF; --accent-tint: #F8E1E4;
     --block: #101010; --on-block: #FFFFFF; --on-block-muted: #BDBDBD; --block-thread: #C0122C;
     --ok: #17694D; --warn: #7A5000; --focus: #191919;
@@ -154,6 +156,7 @@
   .kv dt { font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--ink-muted); font-weight: 600; }
   .kv dd { font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--lh-lg); font-weight: 600; }
 
+  .gicon-art { display: block; inline-size: 48px; block-size: 48px; object-fit: contain; }
   .gicon { display: block; inline-size: 28px; block-size: 28px; color: var(--ink); background: currentColor; -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
   .link { font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 }
