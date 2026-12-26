@@ -303,6 +303,8 @@ hoặc con trỏ thô) 8/20; thấp (≤ 4 nhân hoặc `?tier=low`) 6 lớp, kh
 
 ### 2.15 Chính sách trang phục, bộ chọn clip và renderer (vòng 6)
 
+Hợp đồng chuẩn avatar ↔ RESONA: [avatar-resona-contract.md](../avatar-resona-contract.md); số liệu ở đây phải khớp tài liệu đó.
+
 - `features/chisa-model/outfitPolicy.ts`: `OUTFIT_POLICY` (đóng băng, có kiểu), `selectOutfit(state, memo)` thuần theo
   lượt. `features/chisa-model/clipResolver.ts`: `resolveClip(outfit, label, intensity, clips)`. Port test từ
   `prototype/outfit-policy.test.mjs` (9 ca).
@@ -329,6 +331,8 @@ hoặc con trỏ thô) 8/20; thấp (≤ 4 nhân hoặc `?tier=low`) 6 lớp, kh
 
 ### 2.16 Xoay sân khấu hạt (vòng 6)
 
+Hợp đồng chuẩn avatar ↔ RESONA: [avatar-resona-contract.md](../avatar-resona-contract.md); số liệu ở đây phải khớp tài liệu đó.
+
 Trạng thái xoay là (góc, vận tốc góc), không lò xo về tư thế nghỉ. Hằng số trong `particles.js`: `IDLE_YAW_DIRECTION =
 +1` (ngược kim đồng hồ nhìn từ trên, mặt trước trái → phải; shader dùng `SWIRL_DIRECTION` cùng dấu), `AUTO_YAW_SPEED`
 6°/s, `IDLE_EASE_S` 1 s, `INERTIA_DAMPING = 3 / IDLE_EASE_S`, `BRAKE_DAMPING` 18/s, `PITCH_SETTLE` 4/s sau `IDLE_MS` 1,2 s.
@@ -336,6 +340,54 @@ Mỗi khung khi không kéo: ω ← ω_idle + (ω − ω_idle)·e^(−k·dt), k 
 Mô phỏng quăng −6 rad/s: chạm 0 sau 0,233 s, gần đủ tốc idle sau ~1,2 s, đổi dấu một lần, bước lớn nhất 0,26 rad/s mỗi
 khung. Dừng khi ngoài màn hoặc tab ẩn. Điểm hạt Kumokiri lấy mẫu lại từ GLB mới (`sample_points.py`, 16 000 điểm; tua là
 phần 3, đi theo lưỡi chính khi mở).
+
+### 2.17 Chisa sống: dữ liệu RESONA, chuyển động cảm xúc, renderer (vòng 7)
+
+Hợp đồng chuẩn avatar ↔ RESONA: [avatar-resona-contract.md](../avatar-resona-contract.md); số liệu ở đây phải khớp tài liệu đó.
+
+**Hợp đồng đầu vào.** Sự kiện `turn.completed` (`app/application/turns/delivery.py`) mang `emotions`: dict đúng 8
+`EMOTION_DIMENSIONS` (joy, sadness, trust, attachment, irritation, shyness, curiosity, comfort), mỗi giá trị 0..1, null
+khi không có trạng thái riêng (khách, tắt trí nhớ); `emotion_caption` (tiếng Việt); và `mood_valence` (PR #230, SRS
+v2.8.6 §8.2: −1..1, không làm tròn, null khi không có trạng thái; mốc nền 0,1, tiêu cực là < 0). Adapter `readTurnEvent`
+(`prototype/resona-adapter.js`, 3 test) trả `{emotions, label, intensity, attachment, negative}`; `emotions` null thì
+trang phục `default`, clip `idle`. `negative`: `mood_valence < 0` khi có; null hoặc thiếu thì luật nhóm chiều. Chính sách
+trang phục thêm dải trễ: vào < 0, ra ≥ 0,05. Chỉ cập nhật khi `completed` tới, không trong lúc stream. Điểm tích hợp
+Phase 2: `EmotionPanel` trong `frontend/src/App.jsx` đã đọc `emotions`; model nhận cùng dữ liệu đó (chưa sửa code).
+
+**Chuyển động (spec 10.10b).** `emotion-blend.js`: `targetWeights(emotions, outfit, clips)` cho trọng số từng clip (tổng 1,
+liên tục theo giá trị), `createTween()` nội suy ease in-out 0,6 s (giảm chuyển động 0,15 s), đổi hướng giữa chừng không
+nhảy (3 test). Mọi action luôn `play()`, chỉ đổi `setEffectiveWeight`, nên thời gian clip (thở, chớp mắt) không reset;
+action trọng số 0 thì `enabled = false` để mixer bỏ qua. Clip chuyển tiếp: `resolveTransition` trong `outfit-policy.js`,
+chạy `LoopOnce` rồi về trọng số đích sau `duration − 0,6 s`.
+
+**Đổi trang phục.** Mỗi trang phục một `AnimationMixer`; khi đổi, chép `time` từng action theo tên clip, áp trọng số hiện
+tại, `update(0)`, rồi vẽ cả hai lưới chỉ trong lúc chuyển. Dissolve trong `onBeforeCompile` của vật liệu toon: trường nhiễu
+theo vị trí sau skinning; default → torn dùng khoảng cách tới ba hạt giống cộng nhiễu (rách lan ra), cặp khác dùng nhiễu
+thuần; lưới cũ giữ `n ≥ p`, lưới mới giữ `n < p`, mép `|n − p| < 0,04` tô đỏ. Outline ẩn trong lúc chuyển. Morph riêng
+của đồ bơi (`swimsuit__star_eyes`, `heart_eyes`, `blush`, `tears`, `question`, `sweat`) đặt sau `mixer.update()`.
+
+**Renderer.** `chisa-live.js` và `kumokiri-live.js` qua import map `three` → `vendor/three/build/three.module.js`. Bộ giải
+Draco cùng origin (`vendor/three/examples/jsm/libs/draco/gltf/`, Q25). Chisa: `MeshToonMaterial` dải 3 bậc (mặt 2 bậc
+sáng), rim, outline vỏ lộn ngược (con của mesh, chung skeleton và morph; bỏ cho vật liệu trong suốt và mặt), đèn chính
+trên-trước-trái + hemisphere, sRGB, tone map Neutral, mép canvas mờ bằng `mask-image`, `_hq` khi manifest có `hq` ở bậc
+cao. Kumokiri: PBR + clearcoat từ GLB, HDR qua PMREM, lưỡi mở 37° quanh Z cục bộ của `blade_secondary`, tua là lò xo tắt
+dần theo tốc độ xoay. Điều khiển chung: `view-controls.js` (4 test).
+
+**Hiệu năng (Sếp nhắc 26/12).**
+- Nạp lười hai tầng: module three.js chỉ import khi stage cách viewport 300 px; GLB chỉ tải trang phục đang hiện, trang
+  phục kế tải khi cần đổi (`preload` khi cảm xúc gần ngưỡng). Tối đa hai lưới cùng vẽ, chỉ trong 0,8 s chuyển.
+- Vòng render dừng khi canvas ra khỏi màn (IntersectionObserver) hoặc tab ẩn; không render khi không có gì đổi là việc
+  Phase 2 (render theo yêu cầu khi đứng yên, giữ 60 fps khi xoay hoặc đang chuyển).
+- Bậc thấp (≤ 4 nhân hoặc `?tier=low`): DPR 1, không antialias, không outline (bớt một lượt vẽ mỗi mesh), Kumokiri bỏ
+  clearcoat và dùng môi trường LDR. Bậc cao DPR tối đa 2. Mobile < 1280 px không hiện model ở trang chat (Q27).
+- Mixer bỏ qua action trọng số 0; shader toon có nhánh dissolve chỉ chạy khi `uDissolveOn`.
+- Hạt to hơn (Q28) không đổi số hạt; bậc ít hạt tăng kích thước theo căn bậc bốn tỉ lệ số hạt, chi phí fill nhỏ.
+- Phase 2 đo trên máy yếu: mục tiêu khung ≤ 16,7 ms ở bậc cao, ≤ 33 ms ở bậc thấp; quá 30 khung chậm liên tiếp thì hạ bậc.
+
+**Lấy three.js.** `node docs/design/ui-redesign/prototype/vendor/fetch-three.mjs` đóng gói `three@0.180.0` (MIT, đổi số
+phiên bản trong script khi cần) ở thư mục tạm ngoài repo và chỉ chép `build`, `examples/jsm/loaders`, `utils`,
+`libs/draco` vào `prototype/vendor/three/` (gitignore). Không có thư mục đó thì trang dùng ảnh tĩnh. `frontend/package.json`
+chưa đổi; Phase 2 thêm `three` và import `three/addons/...` qua Vite, chunk riêng.
 
 ## 3. Ngân sách hiệu năng
 

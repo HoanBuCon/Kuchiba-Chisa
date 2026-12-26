@@ -831,7 +831,7 @@ Thay hộp thoại `AccountSheet` của vòng 1 bằng một **trang** có mục
 | Đăng nhập `/tai-khoan/dang-nhap` | Phương thức đăng nhập (Google, Discord, Mật khẩu), đổi mật khẩu | 8.2 |
 | Trí nhớ dài hạn `/tai-khoan/tri-nho` | Công tắc, danh sách mục, xoá từng mục, xoá hết | 8.3 |
 | Quyền riêng tư `/tai-khoan/quyen-rieng-tu` | Tải dữ liệu, xoá tài khoản, link thông báo quyền riêng tư | 8.4, 8.5 |
-| Giao diện `/tai-khoan/giao-dien` | Chế độ màu (Hệ thống / Sáng / Tối), "Hiệu ứng 3D" (bật/tắt) | lưu `localStorage` |
+| Giao diện `/tai-khoan/giao-dien` | Chế độ màu (Hệ thống / Sáng / Tối), "Hiệu ứng 3D" (bật/tắt), "Đổi trang phục theo cảm xúc" (bật/tắt, mặc định bật; Q33) | lưu `localStorage` (`chisa.outfitFollowsEmotion` = `off` khi tắt) |
 
 - Khách (phiên vãng lai) vào `/tai-khoan`: trang hiện "Đăng nhập để có tài khoản" + đoạn giải thích (giữ ký ức lâu dài,
   tải dữ liệu) + nút "Đăng nhập" / "Tạo tài khoản". Mục Giao diện vẫn dùng được cho khách.
@@ -1433,6 +1433,43 @@ thủ tục.
 - Bản dựng thử dùng ảnh tĩnh render bằng Blender (Eevee, môi trường `kumokiri_env.hdr`) cho đúng khung và vật liệu,
   điều khiển bởi đúng `selectOutfit`/`resolveClip`; bản thật render GLB trực tiếp (xem tech 2.15 và Q35).
 
+### 10.10b Chuyển cảm xúc có chuyển động (vòng 7)
+
+Hợp đồng chuẩn giữa avatar và RESONA (trường đọc từ `turn.completed`, hằng số RESONA phụ thuộc, luật trang phục và
+clip, checklist cập nhật): [avatar-resona-contract.md](../avatar-resona-contract.md). Sửa luật ở đây thì sửa cả tài liệu đó.
+
+Sếp 26/12: đổi cảm xúc phải có chuyển động, không cắt từ tư thế này sang tư thế kia.
+
+1. **Crossfade clip.** Mỗi clip cảm xúc (18 clip, chung kênh xương và 33 morph mặt) chạy liên tục với trọng số; khi chiều
+   trội đổi, trọng số cũ giảm và mới tăng trong 0,6 s (ease in-out). Clip không bao giờ reset nên thở và chớp mắt không
+   giật. Morph mặt nằm trong clip nên ease cùng cửa sổ. Đổi hướng giữa chừng thì bắt đầu từ hỗn hợp đang hiện.
+2. **Cường độ liên tục.** Hỗn hợp `idle` / `<nhãn>_low` / `<nhãn>` theo giá trị RESONA: hiện dần từ 0,15 đến 0,35
+   (dưới đó là idle), rồi `h = clamp((v − 0,5) / 0,4)` chia giữa `_low` và bản đầy đủ. Mỗi lượt tween tới giá trị mới
+   trong 0,6 s (`emotion-blend.js`, 3 test).
+3. **Clip chuyển tiếp.** Agent 3D sẽ giao `trans__<từ>__<tới>` hoặc `trans__to_<tới>` (có thể có tiền tố `<outfit>__`).
+   `resolveTransition` chọn cặp chính xác trước, rồi lối vào chung; có thì chạy một lần rồi crossfade vào vòng lặp đích,
+   không có thì crossfade thường (3 test).
+4. **Đổi trang phục.** Tư thế, thời điểm clip và morph giữ nguyên; chỉ lưới và vật liệu đổi. Hai lưới cùng vẽ chỉ trong lúc
+   chuyển, che bằng dissolve 0,8 s: default → torn thì vết rách lan ra từ ba điểm (ngực, tay áo trái, hông phải) với mép
+   sáng đỏ Chisa; các cặp khác dissolve nhiễu sạch. Tôn trọng công tắc Q33.
+5. **Giảm chuyển động.** Fade 150 ms, không dissolve (cắt ở nửa thời gian), không clip chuyển tiếp.
+6. **Thời điểm.** Cảm xúc chỉ đổi khi sự kiện `completed` của lượt tới, không đổi trong lúc đang stream câu trả lời.
+   Tiêu cực (áo rách) xét bằng `mood_valence` khi có (vào < 0, ra ≥ 0,05; Q32), không có thì luật nhóm chiều.
+7. **Bản dựng thử.** Giới thiệu → Cảm xúc có nút "Chuỗi mẫu: bước tiếp": vui → tò mò → buồn (rách) → dịu lại → rất gắn bó
+   (đồ bơi). Ảnh chụp trang phục đồ bơi không commit.
+
+### 10.10c Xem gần: xoay và phóng to Chisa (vòng 7)
+
+Sếp chọn cho người dùng tự nhìn gần để thấy khác biệt giữa trang phục.
+
+- Kéo ngang để xoay, cùng luật với sân khấu hạt (quán tính, không bật về). **Chisa không tự xoay**: cô nhìn người đang
+  nói chuyện, và mặt quay đi thì mất biểu cảm đang thể hiện.
+- Con lăn hoặc hai ngón chụm để phóng to, kẹp từ toàn thân (0) tới cận ngực (1, mặc định). Con lăn chỉ phóng khi trỏ
+  nằm trên model, lúc đó trang không cuộn; ngoài model trang cuộn bình thường.
+- Cảm ứng: `touch-action: pan-y`, một ngón vuốt dọc vẫn cuộn trang, một ngón kéo ngang xoay, hai ngón phóng.
+- Bàn phím (canvas có focus): `+`/`-` phóng, mũi tên trái/phải xoay, `0` hoặc Home đặt lại. Nút "Đặt lại góc nhìn".
+- Pure helpers trong `view-controls.js` (4 test).
+
 ### 10.11 Kumokiri đặc (vòng 6)
 
 Kim loại PBR có clearcoat, cần môi trường lọc trước (`kumokiri_env.hdr`, dự phòng `kumokiri_env.webp`). Lưỡi mở quanh
@@ -1714,16 +1751,20 @@ Endfield (video từ 0:40), và hiệu ứng mở sidebar khi rê (1:53). Đã l
   Unraveling cho nhịp xoắn; Unraveling - Law Zero cho nút gửi; Reverberance - Return cho nút Xoá; All Ends Here cho
   thẻ Cảm xúc; Inescapable Fate cho loader; Fractured Composition cho nhịp vỡ. Mỗi chỗ giữ SVG dự phòng. 8 chiều
   cảm xúc vẫn SVG.
-- **Q28:** vẫn mở.
+- **Q28 (đã quyết 26/12):** sân khấu 3D giữ nền tối ở chế độ sáng. Hạt to và rõ hơn một chút như Endfield: đường kính trung bình 2,3 px CSS (trước 1,6), lõi sáng hơn, mép tròn mềm giữ nguyên; bậc ít hạt tăng kích thước theo căn bậc bốn của tỉ lệ số hạt (thấp ×1,41).
 - **Q29:** thay bởi Q30.
 - **Q30 (đã quyết):** Sếp quyết 26/12, Chisa không lên sân khấu hạt.
-- **Q31 (mới):** tím trong cắt không gian có trái P1 (một màu nhấn đỏ) không? Đề xuất: cho phép, chỉ trong sân khấu tối.
-- **Q32 (mới):** có mở `mood_valence` ra API cho frontend không (đổi hợp đồng API, cần Sếp duyệt)? Hiện chính sách
-  trang phục chỉ dùng 8 chiều.
-- **Q33 (mới):** đồ bơi có cần gắn với cài đặt tuổi hay đồng ý không, và có thêm công tắc "Đổi trang phục theo cảm xúc"
-  ở Tài khoản → Giao diện không? Đề xuất: có công tắc, mặc định bật.
-- **Q34 (mới):** xác nhận thứ tự ưu tiên torn > swimsuit > default.
-- **Q35 (mới):** renderer cho Chisa và Kumokiri đặc. OGL không có sẵn PBR + clearcoat + PMREM + skin/morph theo glTF;
+- **Q31 (đã đóng 26/12):** tím là yêu cầu của chính Sếp, chấp nhận, chỉ trong sân khấu tối.
+- **Q32 (đã đóng 26/12):** `turn.completed` có `mood_valence` (PR #230, SRS v2.8.6 §8.2; −1..1, mốc nền 0,1, null khi
+  không có trạng thái). Là phép thử tiêu cực chính: vào áo rách khi < 0, chỉ ra khi ≥ 0,05 (valence trôi từng bước nhỏ
+  mỗi lượt; không có dải này thì tâm trạng quanh 0 làm áo đổi qua lại; 0,05 là nửa đường về mốc 0,1). Null hoặc thiếu
+  thì dùng luật nhóm chiều (sadness/irritation vào ≥ 0,40, ra < 0,30).
+- **Q33 (đã quyết 26/12):** có công tắc "Đổi trang phục theo cảm xúc" ở Tài khoản → Giao diện, mặc định bật. Tắt thì
+  không bao giờ đồ bơi; áo rách vẫn theo cảm xúc tiêu cực.
+- **Q34 (đã đóng 26/12):** giữ torn > swimsuit > default.
+- **Q35 và Q36 (đã duyệt 26/12):** three.js nạp lười chỉ cho Chisa và Kumokiri đặc; sân khấu hạt giữ WebGL tự viết.
+  Bản dựng thử lấy bằng `prototype/vendor/fetch-three.mjs` (gitignore); frontend thêm gói ở Phase 2. Nội dung câu hỏi gốc:
+- Q35 (gốc): renderer cho Chisa và Kumokiri đặc. OGL không có sẵn PBR + clearcoat + PMREM + skin/morph theo glTF;
   three.js có đủ (GLTFLoader, DRACOLoader, RGBELoader, PMREMGenerator) nhưng nặng hơn (~150 kB gzip). Đề xuất: dùng
   three.js nạp lười chỉ cho hai chỗ này, OGL giữ cho sân khấu hạt và cắt không gian. Bản dựng thử chưa có three.js
   (cần Sếp cho phép tải gói), nên đang dùng ảnh tĩnh Blender.
