@@ -12,6 +12,9 @@
   // variants for comparison and ?layout=R8 shows the round-8 layout (no rules apply to it)
   const layout = new URLSearchParams(location.search).get('layout');
   document.documentElement.dataset.layout = ['A', 'B', 'C', 'R8'].includes(layout) ? layout : 'mix';
+  // Dấu ấn study (reference-analysis 20): ?marks=1|2|3; 0 keeps the current composition
+  const marks = new URLSearchParams(location.search).get('marks');
+  document.documentElement.dataset.marks = ['1', '2', '3'].includes(marks) ? marks : '0';
 </script>
 <link rel="stylesheet" href="proto.css">
 <style>
@@ -243,7 +246,7 @@
     /* The ruler lives in the left page-margin gutter beside the title and fact list, never across the space-cut figure. */
     [data-layout="mix"] .showcase .stage .meter { inset-inline-end: auto; inset-inline-start: calc(var(--page-margin) / 2 - var(--space-3)); }
     /* The fact list's rule hugs its text so the left-shifted spiral passes beside it, not through it. */
-    [data-layout="mix"] .showcase .stage .readout { inset-inline-end: auto; inline-size: max-content; min-inline-size: 14rem; display: grid; gap: var(--space-4); }
+    [data-layout="mix"] .showcase .stage .readout { inset-inline-end: auto; inline-size: max-content; display: grid; gap: var(--space-4); }
     /* Copy and view switch centre on the stage's vertical middle so the left half is not an empty band. Marks and
        Emotion both put the subject right; they still differ: the Marks title rides the stage and the Kumokiri lies on a
        diagonal, while the Emotion title tops the page and Chisa stands upright a little further left. */
@@ -269,6 +272,76 @@
     [data-layout="C"] .marks .marks-copy { grid-row: 1; } [data-layout="C"] .marks > .stage { grid-row: 2; }
     [data-layout="C"] .marks .marks-copy p { font-family: var(--font-display); font-size: var(--text-xl); line-height: var(--lh-xl); color: var(--ink); }
   }
+  /* Dấu ấn study (reference-analysis 20): ?marks=1|2|3. One continuous stage, no seam; the stage itself is the 12-column
+     grid, so title, pager, copy and model share column edges. The copy joins the stage grid (display: contents). */
+  /* How much of its canvas the object fills (particles.js `scale`, default 1.9). At 1.9 the Kumokiri's lower blade swept
+     past the stage edge at some yaws and the seam clipped it to a stray red fleck; every value here keeps the whole turn inside. */
+  #particles { --marks-scale: 1.55; }
+  :is([data-marks="1"], [data-marks="3"]) #particles { --marks-scale: 1.65; }
+  [data-marks="2"] #particles { --marks-scale: 1.62; }
+  [data-marks="0"] .marks-word { display: none; }
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks { row-gap: 0; padding-inline: 0; display: block; }
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks > .stage {
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--grid-gap); align-content: stretch;
+    padding: var(--space-8) var(--page-margin) var(--space-7); margin: 0; block-size: max(100svh, 40rem); clip-path: none; overflow: clip;
+    color: var(--stage-ink); --ink: var(--stage-ink); --ink-muted: var(--stage-ink-muted); --line: var(--stage-ink-muted); --line-subtle: var(--stage-line); --surface-0: var(--stage-0); }
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .marks-copy { display: contents; }
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage :is(#particles, .solid, .grab) { position: relative; inset: auto; inline-size: auto; block-size: auto; min-block-size: 0; margin-inline: calc(-1 * var(--page-margin));
+    justify-self: stretch; align-self: stretch; contain: size; }   /* size containment: the canvas buffer must not size the grid */
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage :is(.label, .models, .hint) { position: relative; inset: auto; z-index: 1; }
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .marks-copy > * { position: relative; z-index: 1; }
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .marks-copy p { margin: 0; color: var(--stage-ink-muted); font-size: var(--text-lg); line-height: var(--lh-lg); }
+  .marks-word { position: absolute; inset-inline: 0; inset-block-start: 50%; translate: 0 -50%; margin: 0; z-index: 0; pointer-events: none; text-align: center; white-space: nowrap;
+    font-family: var(--font-display); font-weight: 700; letter-spacing: -.04em; line-height: .8; font-size: 19vw; color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--stage-ink) 14%, transparent); }
+  :is([data-marks="1"], [data-marks="2"]) .marks-word { display: none; }
+
+  @media (min-width: 768px) {
+    /* 1 Gallery: subject centred and large; one caption rail at the foot (copy left, pager centre, view or fact right). */
+    [data-marks="1"] .marks > .stage { grid-template-rows: auto 1fr auto auto; --glow-at: 50% 100%; --cool-at: 100% 0%; }
+    [data-marks="1"] .marks .stage .label { grid-column: 1 / span 6; grid-row: 1; }
+    [data-marks="1"] .marks .stage :is(#particles, .solid, .grab) { grid-column: 1 / -1; grid-row: 1 / 3; }
+    [data-marks="1"] .marks .marks-copy p { grid-column: 1 / span 4; grid-row: 3 / 5; align-self: end; max-inline-size: 36ch; }
+    [data-marks="1"] .marks .stage .models { grid-column: 5 / span 4; grid-row: 3; justify-self: center; }
+    [data-marks="1"] .marks .stage .hint { grid-column: 5 / span 4; grid-row: 4; justify-self: center; margin-block-start: var(--space-2); }
+    [data-marks="1"] .marks .marks-copy :is(.views, .marks-facts) { grid-column: 9 / -1; grid-row: 3 / 5; align-self: end; justify-self: end; }
+    [data-marks="1"] .marks .marks-facts { border-block-start: 0; padding-block-start: 0; text-align: end; }
+    [data-marks="1"] .marks .marks-facts div { align-items: flex-end; }
+
+    /* 2 Vitrine: the object owns columns 1-8, one label column 9-12 holds title, pager, copy and view on one left edge. */
+    [data-marks="2"] .marks > .stage { grid-template-rows: 1fr auto auto auto auto auto 1fr; row-gap: var(--space-4); --glow-at: 34% 100%; --cool-at: 100% 0%; }
+    [data-marks="2"] .marks .stage :is(#particles, .solid, .grab) { grid-column: 1 / span 8; grid-row: 1 / -1; margin-inline-end: 0; }
+    [data-marks="2"] .marks .stage .label { grid-column: 9 / -1; grid-row: 2; margin-block-end: var(--space-3); }
+    [data-marks="2"] .marks .stage .models { grid-column: 9 / -1; grid-row: 3; }
+    [data-marks="2"] .marks .stage .hint { grid-column: 9 / -1; grid-row: 4; }
+    [data-marks="2"] .marks .marks-copy p { grid-column: 9 / -1; grid-row: 5; margin-block-start: var(--space-4); padding-block-start: var(--space-5); border-block-start: 1px solid var(--stage-line); }
+    [data-marks="2"] .marks .marks-copy :is(.views, .marks-facts) { grid-column: 9 / -1; grid-row: 6; justify-self: start; }
+    [data-marks="2"] .marks .marks-facts { border-block-start: 0; padding-block-start: 0; }
+
+    /* 3 Name poster: the item's name runs huge and hollow behind it; title and pager top, copy and view at the foot. */
+    [data-marks="3"] .marks > .stage { grid-template-rows: auto auto 1fr auto; --glow-at: 50% 100%; --cool-at: 0% 0%; }
+    [data-marks="3"] .marks .stage .label { grid-column: 1 / span 6; grid-row: 1 / 3; }
+    [data-marks="3"] .marks .stage .models { grid-column: 9 / -1; grid-row: 1; justify-self: end; }
+    [data-marks="3"] .marks .stage .hint { grid-column: 9 / -1; grid-row: 2; justify-self: end; margin-block-start: var(--space-2); }
+    [data-marks="3"] .marks .stage :is(#particles, .solid, .grab) { grid-column: 1 / -1; grid-row: 1 / 4; }
+    [data-marks="3"] .marks .marks-copy p { grid-column: 1 / span 5; grid-row: 4; align-self: end; max-inline-size: 40ch; }
+    [data-marks="3"] .marks .marks-copy :is(.views, .marks-facts) { grid-column: 9 / -1; grid-row: 4; align-self: end; justify-self: end; }
+    [data-marks="3"] .marks .marks-facts { border-block-start: 0; padding-block-start: 0; text-align: end; }
+    [data-marks="3"] .marks .marks-facts div { align-items: flex-end; }
+  }
+  @media (max-width: 767px) {
+    /* Phones, all three: title and pager, the model, then copy and view, one column in reading order. */
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks > .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 50svh auto auto; row-gap: var(--space-3);
+      padding: var(--space-6) var(--page-margin); block-size: auto; }
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage .label { grid-row: 1; font-size: var(--text-2xl); line-height: 1; }
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage .models { grid-row: 2; }
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage .hint { grid-row: 3; display: none; }
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage :is(#particles, .solid, .grab) { grid-row: 4; grid-column: 1; }
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .marks-copy p { grid-row: 5; }
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .marks-copy :is(.views, .marks-facts) { grid-row: 6; justify-self: start; }
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .marks-facts { border-block-start: 0; padding-block-start: 0; }
+    [data-marks="3"] .marks-word { inset-block-start: calc(var(--space-6) + 7rem + 25svh); font-size: 26vw; }
+  }
+
 }
 </style>
 </head>
@@ -368,6 +441,7 @@
         </div>
         <p class="hint" aria-hidden="true">Kéo để xoay</p>
         <h2 class="label" id="marks-title">Dấu ấn</h2>
+        <p class="marks-word" id="marks-word" aria-hidden="true">Kumokiri</p>
       </div>
       <div class="marks-copy">
         <p>Kumokiri, cây kéo của Chisa, và Tacet Mark của cô. Kéo để xoay, bấm mũi tên để đổi.</p>
@@ -458,14 +532,18 @@ ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelec
   const ALL = [['kumokiri', 'Kumokiri', 'Kumokiri, kéo của Chisa'], ['tacet_mark', 'Tacet Mark', 'Tacet Mark của Chisa']];
   // Points sampled live from the GLB surface when three.js is vendored (point-sampler.js); else the 16k bake.
   const sample = await import('./point-sampler.js').then((m) => m.samplePoints).catch(() => null);
-  const show = await window.ParticleShowcase(canvas, { models: ALL.map((m) => m[0]), grab, sample });
+  // The study compositions move the copy into the stage grid; each sets how much of its canvas the object fills.
+  const study = document.documentElement.dataset.marks !== '0';
+  if (study) canvas.closest('.stage').append(document.querySelector('#marks .marks-copy'));
+  const scale = parseFloat(getComputedStyle(canvas).getPropertyValue('--marks-scale')) || undefined;
+  const show = await window.ParticleShowcase(canvas, { models: ALL.map((m) => m[0]), grab, sample, scale });
   if (!show) { document.getElementById('marks').classList.add('no-webgl'); return; }
   const MODELS = ALL;
   window.__show = show; show.setOpen(0.3);
   const name = document.getElementById('model-name'), count = document.getElementById('model-count');
   function go(i) {
     const [id, label, aria] = MODELS[(i + MODELS.length) % MODELS.length];
-    show.swapTo(id); if (id === 'kumokiri') show.setOpen(0.3); name.textContent = label; count.textContent = `${MODELS.findIndex((m) => m[0] === id) + 1}/${MODELS.length}`;
+    show.swapTo(id); if (id === 'kumokiri') show.setOpen(0.3); name.textContent = label; document.getElementById('marks-word').textContent = label; count.textContent = `${MODELS.findIndex((m) => m[0] === id) + 1}/${MODELS.length}`;
     grab.setAttribute('aria-label', `${aria}. Kéo hoặc dùng phím mũi tên trái phải để xoay${id === 'kumokiri' ? ', lên xuống để mở hoặc khép lưỡi' : ''}.`);
     material.forItem(id);
     facts.hidden = id !== 'tacet_mark';  // canon facts exist only for the mark so far (Chisa/Backstory); none invented

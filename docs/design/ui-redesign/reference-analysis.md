@@ -575,3 +575,72 @@ mục lục 4 cột ngang) mà không đổi phần còn lại. Không khuyến 
 chữ đè lên hình động khó đạt tương phản ổn định.
 
 Chờ Sếp chọn; mặc định vẫn là bố cục hiện tại.
+
+## 20. Dấu ấn: trưng bày một vật thể (27/12)
+
+Sếp nhận xét Dấu ấn vẫn "phèn". Lỗi đo trên bản hiện tại (1440 và 2000):
+
+- Hai mảng nền (trang đen bên trái, sân khấu bên phải) nối bằng một mép chéo không mang nghĩa gì.
+- Cột chữ trái nhỏ và trôi; mép trái không thẳng hàng (câu giới thiệu x ≈ 230, công tắc x ≈ 130 ở 2000).
+- Tiêu đề, bộ đổi mô hình và "Kéo để xoay" dồn vào góc trên của sân khấu.
+- Chủ thể lệch hẳn sang phải, giữa khung trống; không có cảm giác trưng bày.
+- Chấm đỏ lạc gần đáy sân khấu: không phải phần tử DOM (điểm đó chỉ có canvas hạt). Nguyên nhân gần như chắc chắn là
+  mũi lưỡi Kumokiri (điểm hạt tô đỏ). Ở cỡ 1,9 và một số góc tự xoay (yaw 0,5–1,9), lưỡi dưới quét quá đáy sân khấu và
+  mép chéo, nên chỉ còn một mẩu đỏ ở mép. Đã tái hiện lưỡi chạm đáy ở yaw 0,5 và tràn ra ngoài ở 1,3–1,9; chưa tái hiện
+  đúng toạ độ (817, 1030) của ảnh Sếp.
+
+### 20.1 Nguồn và điều rút ra
+
+| Nguồn | Phát hiện | Áp dụng |
+|---|---|---|
+| Endfield (mục 2, 12, 16 ở trên, đo trực tiếp) | Vật thể hạt đặt giữa một nền liền, không chia mảng; chữ là nhãn nhỏ bám mép lưới | Một nền liền cho cả section; chữ bám cột lưới, không nổi trôi |
+| NN/g, "Product photos on listing pages" (nngroup.com/articles/product-photos-listing-pages) | Ảnh lớn chỉ có ích khi cho thấy chi tiết; ảnh to mà xa vẫn không giúp | Cỡ vật thể đủ lớn để thấy chốt, lưỡi, tua; không phóng đến mức tràn khung |
+| Baymard, "Ensure sufficient image resolution and zoom" (baymard.com) | Người dùng cần phóng và xoay để xem chi tiết; thiếu cử chỉ chạm là lỗi phổ biến trên điện thoại | Giữ kéo để xoay và cử chỉ hợp tác; nút và nhãn điều khiển nằm sát vật thể |
+| ConversionXL, "Product image size and value" (conversionxl.com/research-study/product-image-size-value) | Với sản phẩm thiên về thiết kế, ảnh nhỏ hơn cùng nhiều khoảng trống được đánh giá cao hơn | Vật thể chiếm khoảng 45–55 % chiều cao sân khấu và có khoảng thở, không lấp kín |
+| Trang hiện vật bảo tàng (Cleveland Museum of Art "Collection Online"; Art Institute of Chicago "In the round"; Smithsonian 3D) | Mỗi hiện vật một trang: vật thể là tâm, nhãn (tên, chi tiết) đứng thành một khối cạnh hoặc dưới, công cụ xem ngay cạnh | Phương án 2 (tủ kính) và hàng chú thích của phương án 1 |
+| Trang sản phẩm Apple, trang nhân vật HoYoverse và Wuthering Waves (khảo sát chung, **chưa đo bằng công cụ**) | Khoảnh khắc trưng bày căn giữa trên nền liền; trang nhân vật dùng tên rất lớn phía sau chủ thể | Phương án 1 và phương án 3 |
+
+Không đo được: kích thước và toạ độ trên trang Apple, HoYoverse, Wuthering Waves (chỉ nhìn, không có số đo). Ba nguồn
+bảo tàng chỉ cho biết cấu trúc trang, không cho số đo bố cục.
+
+Nguyên tắc rút ra:
+
+1. Một nền liền cho cả section. Ánh đỏ `--stage-bg` đặt dưới chủ thể.
+2. Sân khấu chính là lưới 12 cột: tiêu đề, bộ đổi mô hình, câu giới thiệu và công tắc cùng chung mép cột.
+3. Vật thể là tiêu điểm duy nhất, và cả vòng xoay nằm gọn trong khung (cỡ hạt theo từng bố cục, `--marks-scale`).
+4. Chữ chỉ dùng nội dung đã duyệt: câu giới thiệu hiện có, tên vật, "Vị trí: Bắp tay phải". Không thêm lore.
+
+### 20.2 Ba phương án (`about.html?marks=1|2|3`, không tham số là bản hiện tại)
+
+| | 1 Phòng trưng bày | 2 Tủ kính | 3 Áp phích tên |
+|---|---|---|---|
+| Chủ thể | Giữa, cỡ 1,65 | Cột 1–8, cỡ 1,62 | Giữa, cỡ 1,65, đè lên tên vật |
+| Tiêu đề | Trên trái | Đầu cột nhãn 9–12 | Trên trái |
+| Bộ đổi mô hình | Giữa hàng chú thích dưới | Dưới tiêu đề, cùng cột | Trên phải |
+| Câu giới thiệu | Dưới trái, cột 1–4 | Cột 9–12, ngăn bằng một đường mảnh | Dưới trái, cột 1–5 |
+| Hạt / Kim loại, Vị trí | Dưới phải | Cuối cột nhãn | Dưới phải |
+| Ánh đỏ | Dưới giữa | Dưới cột chủ thể (34 %) | Dưới giữa |
+| Điện thoại | Một cột: tiêu đề, bộ đổi, vật thể (50svh), câu, công tắc (chung cho cả ba) | như 1 | như 1, thêm tên rỗng sau vật |
+
+Đã cân nhắc và bỏ: chú thích có đường dẫn chỉ vào từng bộ phận. Cách này cần chiếu toạ độ 3D theo góc xoay, và tên bộ
+phận chưa có trong canon, nên dễ thành lore bịa.
+
+Ảnh chụp:
+- 1440: `screens/about-marks-{1,2,3}-1440.jpg`, `screens/about-marks-2-tacet-1440.jpg`
+- 2000 (thu nhỏ vừa khung): `screens/about-marks-{1,2,3}-2000.jpg`
+- 375: `screens/about-marks-1-2-375.jpg`, `screens/about-marks-3-375.jpg`
+
+### 20.3 Đánh giá và khuyến nghị
+
+| Tiêu chí | 1 | 2 | 3 |
+|---|---|---|---|
+| Sửa hai mảng nền, mép trái lệch | Có | Có | Có |
+| Trọng tâm khung | Giữa | Giữa trái, cân với cột nhãn | Giữa |
+| Nhịp trang (Trí nhớ trái, Cảm xúc phải) | T → G → P, rõ nhất | T → T → P, lặp Trí nhớ | T → G → P |
+| Chữ dễ đọc | Ba khối nhỏ ở mép dưới | Tốt nhất: một khối liền | Như 1 |
+| Rủi ro AI slop | Thấp | Thấp | Chữ rỗng khổng lồ là motif phổ biến |
+| Cảm giác trưng bày | Mạnh | Trung bình (giống trang hiện vật) | Mạnh nhất nhưng ồn |
+
+**Khuyến nghị: phương án 1.** Nó cho trang đúng một khoảnh khắc căn giữa (nguyên tắc 19.1 mục 2), tách hai section liền
+nhau cùng đặt chủ thể bên phải mà vòng 9 đã ghi là điểm yếu, và mọi chữ bám mép lưới. Phương án 2 là lựa chọn dự phòng
+nếu Sếp muốn chữ tập trung một khối. Mặc định vẫn là bản hiện tại cho tới khi Sếp chọn.

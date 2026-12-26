@@ -879,7 +879,7 @@ trả về bố cục vòng 8.
 | Section | Phương án | Bố cục |
 |---|---|---|
 | Mở đầu | C | Tiêu đề rộng, mục lục 4 cột ngang |
-| Trí nhớ | B | Sân khấu tràn mép, hình cắt không gian ở giữa, các bước đè lên cột 10–12 bên phải; thước vạch dọc nằm ở rãnh lề trái (giữa `--page-margin`), cạnh tiêu đề và danh sách Mặc định / Thời hạn / Phiên vãng lai, không cắt qua hình (Sếp 26/12); mobile giữ thước ở mép phải. Tâm cắt không gian là token `--cut-x` của bố cục: 0,5 ở 768–1279, 0,42 ở 1280–1439 và 0,40 từ 1440 trở lên (Sếp: lệch trái thêm) để lõi xoắn tránh cột chữ bước bên phải; góc đỏ `--glow-at` đi theo `--cut-x`. Đường kẻ trên danh sách Mặc định / Thời hạn / Phiên vãng lai chỉ dài bằng chữ (tối thiểu 14rem) để vòng xoắn đi cạnh, không cắt qua |
+| Trí nhớ | B | Sân khấu tràn mép, hình cắt không gian ở giữa, các bước đè lên cột 10–12 bên phải; thước vạch dọc nằm ở rãnh lề trái (giữa `--page-margin`), cạnh tiêu đề và danh sách Mặc định / Thời hạn / Phiên vãng lai, không cắt qua hình (Sếp 26/12); mobile giữ thước ở mép phải. Tâm cắt không gian là token `--cut-x` của bố cục: 0,5 ở 768–1279, 0,42 ở 1280–1439 và 0,40 từ 1440 trở lên (Sếp: lệch trái thêm) để lõi xoắn tránh cột chữ bước bên phải; góc đỏ `--glow-at` đi theo `--cut-x`. Đường kẻ trên danh sách Mặc định / Thời hạn / Phiên vãng lai chỉ dài bằng chữ (không có độ dài tối thiểu, để cả tablet 900 px cũng không bị cắt) để vòng xoắn đi cạnh, không cắt qua |
 | Dấu ấn | A | Chữ trái, sân khấu hạt phải, mép chéo |
 | Cảm xúc | C | Chisa phải (`--emo-anchor` 0,62), thông tin trái |
 
@@ -895,6 +895,16 @@ trả về bố cục vòng 8.
   không phải hộp). Đo ở khung sáng nhất (bước 2 "Đi qua các lớp" và bước 3 "Vỡ lớp", 1440 và 1280): độ sáng nền lớn nhất
   ở vùng không có chữ là 0,016, chữ phụ `#B4A7A9` đạt 6,8:1, chữ chính 14:1, qua AA.
 - Mobile 375: một cột theo thứ tự đọc (tiêu đề, sân khấu, chữ), như vòng 8.
+
+**Dấu ấn: nghiên cứu bố cục mới (27/12, chờ Sếp chọn)**
+
+- Ba phương án xem bằng `about.html?marks=1|2|3`: 1 Phòng trưng bày (khuyến nghị), 2 Tủ kính, 3 Áp phích tên. Lý do và ảnh
+  chụp ở reference-analysis mục 20. Không tham số thì giữ bản hiện tại.
+- Cả ba dùng một nền sân khấu liền cho cả section, bỏ mép chéo. Sân khấu là lưới 12 cột, câu giới thiệu đi vào lưới đó
+  (`display: contents`), nên mọi chữ chung mép cột.
+- Chấm đỏ lạc là mũi lưỡi Kumokiri bị mép sân khấu cắt khi tự xoay. Cỡ hạt giờ là token `--marks-scale` trên `#particles`:
+  bản hiện tại 1,55 (trước 1,9), phương án 1 và 3 là 1,65, phương án 2 là 1,62. Ở mọi cỡ này cả vòng xoay nằm trong khung.
+  Kumokiri kim loại đọc cùng cỡ qua `poseOf`.
 
 **Dấu ấn: hạt là chủ thể, kim loại là chế độ xem (vòng 9)**
 
