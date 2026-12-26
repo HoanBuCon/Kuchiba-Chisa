@@ -840,6 +840,54 @@ Thay hộp thoại `AccountSheet` của vòng 1 bằng một **trang** có mục
 - Trạng thái chung mỗi mục: đang tải (skeleton dạng hàng), lỗi (`ErrorState` + "Thử lại"), phiên hết hạn (mời đăng
   nhập lại, giữ route để quay về).
 
+### 6.12 Trang chủ: video giới thiệu nền (vòng 6, bổ sung 6.8)
+
+**Nguồn.** `chisa_story.mp4` (Kuro Games, không commit), giữ đủ 35,37 s kể cả phụ đề cháy sẵn (0,8–11,75 s), 0,8 s đầu
+hoà dưới 0,8 s cuối để lặp không giật (bản ra 34,57 s). Poster lấy ở 22,6 s (cận mặt, không phụ đề). File và kích thước:
+`story.webm` 5 674 139 B (AV1 1080), `story.mp4` 5 920 894 B (H.264), `story-720.webm` 3 723 814 B, `story-720.mp4`
+3 884 996 B, `story-poster.webp` 50 358 B, `story-poster-720.webp` 30 196 B. Script: `chisa_game_assets/_scripts/build_story_video.sh`.
+Chân trang ghi công "đoạn video nền trong game thuộc về Kuro Games".
+
+1. **Khung cao đúng bằng hero, giữ 10:9, không cắt** (Sếp chọn 26/12: "chạm trên dưới, không cắt"). Khung không có
+   padding, margin, inset, viền hay giới hạn chiều cao: `.hero-media` là size container, khung cao `100cqh`, rộng
+   `100cqh × --story-aspect-native`, sát mép phải; màn rộng hơn 10:9 thì hai bên là nền đen, chữ hero nằm ở phần đen
+   bên trái (đè lên mép video đã mờ, ở lớp trên). Chỉ khi viewport hẹp hơn khung đó thì khung hẹp lại và `cover` cắt
+   hai bên quanh mặt, sàn 4:5 (`--story-aspect-min`); dưới 1024 px trang đã xếp video lên trên chữ nên thực tế không
+   độ rộng nào bị cắt. Đo (khung video 1200×1080):
+
+   | Viewport | Hero (trên–dưới) | Khung (trên–dưới) | Hộp | Cắt |
+   |---|---|---|---|---|
+   | 1861×1349 | 0–1349 | 0–1349 | 1499×1349 | 0 % |
+   | 1920×1080 | 0–1080 | 0–1080 | 1200×1080 | 0 % |
+   | 1440×900 | 0–900 | 0–900 | 1000×900 | 0 % |
+   | 1366×768 | 0–768 | 0–768 | 853×768 | 0 % |
+   | 768×1024 (xếp chồng) | | khung trên cùng | 681×613 | 0 % |
+   | 375×812 (xếp chồng, dưới thanh đầu 56 px) | 56–952 | 56–394 | 375×338 | 0 % |
+2. **Viền mờ.** Kiểu cũ Sếp chọn, chỉ còn hai bên: một lớp `.vig` duy nhất (vignette elip rất cao + dải trái/phải + phủ
+   20 %), đạt màu sân khấu đặc ở mép trái và phải; mép trên và dưới không có dải tối, video chạm sát. Độ dày dải là
+   `--story-vignette-band` (0,82 = mỏng hơn 18 % so với bản gốc, 26/12). Không lớp video thứ hai, không blur.
+3. **Thứ tự lớp (kiểm thử hình ảnh).** nền sân khấu < video (z 1) < viền mờ (z 2) < chữ, hoa văn, nút (z 3), ở cả sáng
+   và tối, mọi độ rộng. Kiểm thử hồi quy: chụp 1440 và 375, so khung với hero (trên và dưới trùng nhau) và lấy mẫu độ
+   sáng ở mép trái khung (≤ 5/255).
+4. **Thanh đỏ dưới nút.** Dài bằng cột chữ cộng phần thừa `--hero-rule-overhang` = `clamp(24px, 3cqi, 48px)`, cố ý
+   không khít. Nó nằm ở lớp chữ (trên video), nên chỗ thừa có thể chồng nhẹ lên khung mà không bị che. Trên điện
+   thoại phần thừa ≤ `--space-4`, không vượt lề. Đo phần thừa: 48 px (1920), 43 (1440), 41 (1366), 39 (1280), 28 (1024), 19 (768), 16 (375).
+5. **Âm thanh.** Bật tiếng mặc định như Endfield: thử `play()` có tiếng; trình duyệt chặn thì phát im, hiện "Chạm vào
+   trang để bật tiếng" và bật ở cú pointerdown/keydown thật đầu tiên, trừ khi người dùng đã tắt. `DEFAULT_STORY_VOLUME
+   = 0.15`, chỉ dùng lần đầu; giá trị đã lưu (`localStorage chisa-hero-sound`) thắng. Nút tắt tiếng có `aria-pressed`,
+   thanh âm lượng gốc có nhãn và số hiện (mặc định 15), vùng bấm 44 px. Fade 400 ms; dừng khi ra khỏi màn, khi tab ẩn,
+   khi media khác phát, khi `pagehide`. Giảm chuyển động hoặc Save-Data: chỉ poster. iOS: âm lượng chỉ đọc nên mặc định
+   15 % không áp dụng, ẩn thanh trượt, chỉ còn tắt/bật.
+
+### 6.13 Thước vị trí ở rail (vòng 6)
+
+Bộ đếm `n/N` và các chấm lấy từ một nguồn trạng thái cuộn duy nhất (`scroll-state.js`, hàm thuần `activeSection`, mục 6.13):
+ở đỉnh trang luôn là mục 1; ở đáy (`scrollY + innerHeight ≥ scrollHeight − 1`) luôn là mục cuối, kể cả khi mục cuối
+ngắn hơn màn hình; còn lại là mục cuối cùng có mép trên đã qua đường dò 40 % chiều cao màn. Chấm hiện tại mang
+`aria-current`. Bấm chấm hoặc Tab tới chấm cũng cập nhật đúng số (kiểm tra lại ở `scrollend`). Đã kiểm ở 1440, 768,
+375: đáy trang 3/3, cuộn ngược 2/3 rồi 1/3, cuộn nhanh và phím End/Home đúng. Trang Giới thiệu dùng cùng hàm (4 mục).
+Kiểm thử: `scroll-state.test.mjs`.
+
 ## 7. Ngôn ngữ chuyển động
 
 ### 7.1 Được phép tự chuyển động
@@ -1335,6 +1383,61 @@ Ngân sách: một draw `POINTS` + một draw `LINES` mỗi khung, ≤ 2 ms GPU 
 
 `freezeAt(p)` trong prototype chỉ để chụp ảnh giữa lúc đổi; không có trong sản phẩm.
 
+### 10.8b Sân khấu hạt "Dấu ấn" (vòng 6, thay luật trả về tư thế nghỉ của 10.8)
+
+- Chỉ Kumokiri và Tacet Mark (Sếp quyết 26/12: Chisa không lên sân khấu hạt). Điểm lấy mẫu lại từ `kumokiri.glb` mới
+  (có hoa văn và tua `tassel`; tua đi theo lưỡi chính khi mở) và `tacet_mark.glb`.
+- **Xoáy khi đổi model:** cộng thêm một góc quanh trục đứng theo tiến độ, mỗi hạt lệch pha và bán kính; 1,9 s.
+- **Xoay là một trạng thái liên tục** (góc + vận tốc góc), giữ nguyên qua lần đổi: model mới thừa hưởng góc và vận
+  tốc hiện tại; xoáy chỉ cộng thêm và kết thúc ở vận tốc phụ bằng 0, nên không khựng sau khi đổi. Đo 5 lần đổi liên
+  tiếp: 0 khung vận tốc 0.
+- **Tự xoay khi rảnh:** `AUTO_YAW_SPEED` 6°/s, chiều cố định `IDLE_YAW_DIRECTION = +1` (ngược kim đồng hồ nhìn từ
+  trên, mặt trước đi trái → phải); xoáy dùng cùng dấu.
+- **Kéo rồi thả:** model ở yên góc người dùng để lại, không bật về tư thế nghỉ. Vận tốc lúc thả giảm dần về vận tốc tự
+  xoay: cùng chiều thì trôi tự nhiên (`INERTIA_DAMPING = 3 / IDLE_EASE_S`, `IDLE_EASE_S` 1 s); ngược chiều thì phanh
+  mạnh (`BRAKE_DAMPING` 18/s, cú quăng 6 rad/s dừng sau ~0,23 s) rồi tăng dần sang chiều đúng, vận tốc liên tục. Pitch
+  về ngang sau 1,2 s. Phím mũi tên theo cùng luật.
+- Dừng khi ra khỏi màn hoặc tab ẩn. Giảm chuyển động: không tự xoay, không quán tính, góc đứng yên chỗ thả.
+
+### 10.9 Cắt không gian (thay cuộn chỉ, vòng 6)
+
+Nhịp theo cuộn: chỉ căng → xoắn vàng khoá → xuyên lớp → nhát chém Kumokiri → mảnh đỏ → lộ cảnh; cuộn ngược thì chạy
+ngược; giảm chuyển động thì một khung tĩnh mỗi nhịp; máy yếu bớt lớp và mảnh. Một canvas WebGL, toàn bộ là hình
+thủ tục.
+
+1. **Màu lớp theo độ sâu** (reference-analysis 17.6): lớp ngoài đỏ `--cut-layer-outer`, từ giữa độ sâu chuyển qua
+   `--cut-layer-mid` sang xanh tím `--cut-layer-inner`, lõi và xoắn vàng sáng tím nhạt `--cut-core`; nội suy OKLab.
+   Khi zoom vào trong, màu đậm dần sang tím; cuộn ngược thì ngược lại. Sợi chỉ và nhát chém giữ đỏ; mảnh vỡ lấy màu
+   lớp camera đang ở. Khung tĩnh giảm chuyển động có cùng dải màu.
+2. **Phạm vi cuộn (10.9.8):** tiến độ = (scrollY − start) / (end − start) với `end = min(cuối mục, maxScroll)`, nên
+   luôn chạm 1,0 ở đáy trang dù mục ngắn. Đã kiểm 1440 (start 310, end 1195, maxScroll 1455: tiến độ 1/1 ở đáy).
+3. Không chớp trắng toàn màn (WCAG 2.3.1).
+
+### 10.10 Chisa có rig: ba trang phục (vòng 6)
+
+- File: `chisa/{torn,default,swimsuit}/chisa_<outfit>_web.glb` (2,46–2,86 MB, Draco), mỗi file 18 clip giống nhau,
+  33 morph chung; `swimsuit` có thêm 10 morph `swimsuit__*` và skeleton riêng.
+- **Chọn trang phục** `selectOutfit` (thuần, theo lượt): `torn` khi max(sadness, irritation) ≥ 0,40 (ra < 0,30, vào
+  sau 1 lượt, ra sau 2); `swimsuit` khi attachment ≥ 0,90 (ra < 0,85, vào sau 2 lượt, ra sau 1); còn lại `default`.
+  Ưu tiên torn > swimsuit > default: Chisa đang buồn không bao giờ mặc đồ ăn mừng.
+- **Chọn clip** `resolveClip(outfit, label, intensity)`: ưu tiên clip riêng `<outfit>__<name>`, rồi clip chung; dưới
+  0,5 dùng `<label>_low`. Trộn theo README: trọng số `_low` = clamp(v/0,5)·(1−h), clip đủ = h, h = clamp((v−0,5)/0,4).
+- Đổi trang phục: crossfade ngắn (240 ms), giảm chuyển động thì đổi tức thì. Hạt xoáy chỉ dành cho Kumokiri và Tacet Mark.
+- Vật liệu: giữ `alphaMode`; BLEND thì `depthWrite = false` và vẽ sau; mọi vật liệu hai mặt.
+- Khung hình: panel cảm xúc trang chat (≥ 1280 px) và mục "Cảm xúc" trang Giới thiệu dùng khung ngực trở lên.
+- **Giới hạn đã biết:** `torn` và `default` gần như giống hệt ở cả khung toàn thân lẫn khung ngực (chỉ khác texture
+  hư hại ở vạt áo dưới), nên người dùng khó thấy khác biệt. Đề xuất: thêm một dấu hiệu nhỏ ở chip trang phục, hoặc
+  khung rộng hơn khi đang `torn`.
+- An toàn: chỉ hình ảnh trang phục đổi; persona và logic guard không đụng tới.
+- Bản dựng thử dùng ảnh tĩnh render bằng Blender (Eevee, môi trường `kumokiri_env.hdr`) cho đúng khung và vật liệu,
+  điều khiển bởi đúng `selectOutfit`/`resolveClip`; bản thật render GLB trực tiếp (xem tech 2.15 và Q35).
+
+### 10.11 Kumokiri đặc (vòng 6)
+
+Kim loại PBR có clearcoat, cần môi trường lọc trước (`kumokiri_env.hdr`, dự phòng `kumokiri_env.webp`). Lưỡi mở quanh
+`pivot`, tua `tassel` đung đưa, kéo để xoay và tự xoay theo luật 10.8. Bản dựng thử: 24 khung quay × 2 trạng thái
+(khép, mở) render từ Blender; tua chưa đung đưa được trong ảnh tĩnh.
+
 ## 11. Hướng dẫn câu chữ tiếng Việt
 
 ### 11.1 Giọng
@@ -1602,6 +1705,27 @@ Endfield (video từ 0:40), và hiệu ứng mở sidebar khi rê (1:53). Đã l
 | Q28 | Ở chế độ sáng, sân khấu 3D vẫn là khối đen (hạt sáng cộng dồn chỉ đẹp trên nền tối; Endfield cũng đặt model trên nền tối giữa trang trắng). Đồng ý? | Đồng ý; phần chữ quanh sân khấu vẫn trắng Endfield |
 | Q29 | Giữ cuộn chỉ làm model đầu tiên của sân khấu (nó chở nghĩa "ký ức quấn thêm" của bước 1–2), Kumokiri ở bước 3 (cắt chỉ), Tacet Mark là model thứ ba chỉ xem bằng nút chọn? | Đồng ý |
 | Q30 | Sân khấu Giới thiệu chưa có model Chisa (thư mục `chisa/` của agent dựng 3D còn trống). Khi có `chisa_web.glb`, thêm Chisa làm model thứ tư bằng điểm, đặt ở showcase "Cảm xúc"? | Đồng ý; trước khi có tệp thì không hiện chỗ trống |
+
+### Vòng 6: cập nhật câu hỏi
+
+- **Q24 (mở rộng, Sếp yêu cầu 26/12):** dùng bộ icon kỹ năng của Chisa. 7 icon (16 yêu cầu API tổng). Gán: Moment of
+  Nihility (Resonance Liberation) cho chỗ ultimate/cắt không gian ở trang chủ, đầu hộp /clear và nhịp chém; Sight of
+  Unraveling cho nhịp xoắn; Unraveling - Law Zero cho nút gửi; Reverberance - Return cho nút Xoá; All Ends Here cho
+  thẻ Cảm xúc; Inescapable Fate cho loader; Fractured Composition cho nhịp vỡ. Mỗi chỗ giữ SVG dự phòng. 8 chiều
+  cảm xúc vẫn SVG.
+- **Q28:** vẫn mở.
+- **Q29:** thay bởi Q30.
+- **Q30 (đã quyết):** Sếp quyết 26/12, Chisa không lên sân khấu hạt.
+- **Q31 (mới):** tím trong cắt không gian có trái P1 (một màu nhấn đỏ) không? Đề xuất: cho phép, chỉ trong sân khấu tối.
+- **Q32 (mới):** có mở `mood_valence` ra API cho frontend không (đổi hợp đồng API, cần Sếp duyệt)? Hiện chính sách
+  trang phục chỉ dùng 8 chiều.
+- **Q33 (mới):** đồ bơi có cần gắn với cài đặt tuổi hay đồng ý không, và có thêm công tắc "Đổi trang phục theo cảm xúc"
+  ở Tài khoản → Giao diện không? Đề xuất: có công tắc, mặc định bật.
+- **Q34 (mới):** xác nhận thứ tự ưu tiên torn > swimsuit > default.
+- **Q35 (mới):** renderer cho Chisa và Kumokiri đặc. OGL không có sẵn PBR + clearcoat + PMREM + skin/morph theo glTF;
+  three.js có đủ (GLTFLoader, DRACOLoader, RGBELoader, PMREMGenerator) nhưng nặng hơn (~150 kB gzip). Đề xuất: dùng
+  three.js nạp lười chỉ cho hai chỗ này, OGL giữ cho sân khấu hạt và cắt không gian. Bản dựng thử chưa có three.js
+  (cần Sếp cho phép tải gói), nên đang dùng ảnh tĩnh Blender.
 
 ## 15. Đối chiếu checklist chống slop
 

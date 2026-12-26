@@ -43,25 +43,20 @@
      One video element only: no blurred copy and no poster layer, so nothing can drift out of register and ghost. */
   .hero.is-video { container-type: inline-size; --story-aspect-native: calc(10 / 9); --story-aspect-min: calc(4 / 5); --hero-band: 80px; --story-share: 58cqi;
     --story-h: calc(100dvh - 2 * var(--hero-band)); }
-  /* Fit, then crop (spec 6.8.3): the frame keeps 10:9 and shrinks with the space (height first, then the width share), so the
-     whole frame shows. Only below --story-min-w does it stop shrinking in height: the box narrows, cover crops the sides
-     around the face, and the 4:5 floor caps the crop. One expression, so the change is continuous. */
-  .hero.is-video { --story-min-w: 520px;
-    --story-w: min(calc(var(--story-h) * var(--story-aspect-native)), var(--story-share));
-    --story-box-h: min(var(--story-h), max(calc(var(--story-w) / var(--story-aspect-native)),
-      min(calc(var(--story-min-w) / var(--story-aspect-native)), calc(var(--story-w) / var(--story-aspect-min))))); }
-  .hero-media .frame { position: absolute; z-index: 1; inset-inline-end: var(--space-7); inset-block-start: 50%; translate: 0 -50%; overflow: hidden;
-    block-size: var(--story-box-h); inline-size: var(--story-w); }
-  /* The video stops 2 px inside the frame: a sub-pixel edge column would otherwise peek past the solid vignette edge. */
-  .hero-media video { position: absolute; inset: 2px; inline-size: calc(100% - 4px); block-size: calc(100% - 4px); object-fit: cover; object-position: 50% 30%; background: var(--stage-0); }
-  /* Soft vignette sized to the frame (owner's choice over Endfield's directional overlay, 2026-12-26): a radial falloff
-     plus edge ramps that reach solid stage colour at every frame edge, so the video melts into the black base. */
-  /* --story-vignette-band scales every fade band about the frame edge (1 = the original soft look; 0.82 per owner, 2026-12-26). */
+  /* Full-height frame (spec 6.12, owner 2026-12-26): the frame is exactly as tall as the hero, no padding, inset or cap,
+     and keeps the native 10:9 so nothing is cropped; wider screens get black beside it. Only when the viewport is narrower
+     than that frame does it crop the sides, down to the 4:5 floor. .hero-media is a size container, so cqh is the hero height. */
+  .hero.is-video .hero-media { container-type: size; }
+  .hero-media .frame { position: absolute; z-index: 1; inset-block: 0; inset-inline-end: 0; overflow: hidden;
+    inline-size: min(calc(100cqh * var(--story-aspect-native)), 100cqi);
+    block-size: min(100cqh, calc(100cqi / var(--story-aspect-min))); }
+  .hero-media video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 50% 30%; background: var(--stage-0); }
+  /* Old soft vignette, sides only: the video reaches the top and bottom edges with no dark band. --story-vignette-band
+     scales the side ramps (1 = original; 0.82 per owner, 2026-12-26). */
   .hero.is-video { --story-vignette-band: 0.82; }
-  .hero-media .vig { --b: var(--story-vignette-band); position: absolute; z-index: 2; inset: -1px; pointer-events: none;
-    background: radial-gradient(ellipse 72% 70% at 52% 42%, transparent calc(100% - 50% * var(--b)), color-mix(in srgb, var(--stage-0) 55%, transparent) calc(100% - 22% * var(--b)), var(--stage-0) 100%),
+  .hero-media .vig { --b: var(--story-vignette-band); position: absolute; z-index: 2; inset: 0 -1px; pointer-events: none;
+    background: radial-gradient(ellipse 72% 160% at 52% 50%, transparent calc(100% - 50% * var(--b)), color-mix(in srgb, var(--stage-0) 55%, transparent) calc(100% - 22% * var(--b)), var(--stage-0) 100%),
       linear-gradient(90deg, var(--stage-0), transparent calc(22% * var(--b)), transparent calc(100% - 14% * var(--b)), var(--stage-0)),
-      linear-gradient(var(--stage-0), transparent calc(16% * var(--b)), transparent calc(100% - 48% * var(--b)), var(--stage-0) 100%),
       color-mix(in srgb, var(--stage-0) 20%, transparent); }
   /* The red thread follows the copy's own width plus a deliberate overhang (never flush, never clipped); it sits in the
      copy layer above the video, so where it overhangs the frame it stays on top. */

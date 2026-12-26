@@ -48,6 +48,19 @@
   .stage .beat { position: absolute; inset-block-start: calc(var(--space-7) + 6.5rem); inset-inline-start: var(--space-8); font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 600; color: var(--stage-thread); }
   .marks { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); border-block-start: 1px solid var(--rule); }
   .marks .stage { block-size: 86dvh; }
+  .marks-copy { flex-direction: column; justify-content: center; gap: var(--space-6); }
+  .solid { margin: 0; inline-size: min(100%, 420px); background: var(--stage-0); cursor: grab; touch-action: pan-y; }
+  .solid img { display: block; inline-size: 100%; block-size: auto; user-select: none; }
+  .solid figcaption { padding: var(--space-2) var(--space-3); color: var(--stage-ink-muted); font-size: var(--text-sm); }
+  .emotion { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); border-block-start: 1px solid var(--rule); }
+  .emo-stage { position: relative; background: var(--stage-0); display: grid; place-items: end center; min-block-size: 80dvh; overflow: hidden; }
+  .emo-stage .label { position: absolute; inset-block-start: var(--space-6); inset-inline-start: var(--space-7); color: var(--stage-ink); margin: 0; }
+  .bust { margin: 0; block-size: 78dvh; aspect-ratio: 400 / 480; }
+  .bust img { inline-size: 100%; block-size: 100%; object-fit: contain; object-position: bottom; }
+  .emo-copy { padding: var(--space-7); display: flex; flex-direction: column; gap: var(--space-5); max-inline-size: 44ch; color: var(--ink-muted); }
+  .emo-now { display: flex; gap: var(--space-6); margin: 0; } .emo-now dt { font-size: var(--text-sm); } .emo-now dd { margin: 0; color: var(--ink); font-family: var(--font-display); }
+  .debug { border-block-start: 1px solid var(--rule); padding-block-start: var(--space-4); }
+  .debug label { display: grid; grid-template-columns: 9ch 1fr 4ch; gap: var(--space-3); align-items: center; font-size: var(--text-sm); min-block-size: 32px; }
   .marks-copy { display: flex; align-items: center; padding: var(--space-7); color: var(--ink-muted); font-size: var(--text-lg); line-height: var(--lh-lg); max-inline-size: 36ch; }
   .stage .label { position: absolute; inset-block-start: var(--space-7); inset-inline-start: var(--space-8); font-family: var(--font-display); font-size: clamp(3rem, 6vw, 5.5rem); line-height: .95; font-weight: 700; letter-spacing: -.02em; }
   .stage .readout { position: absolute; inset-inline-start: var(--space-8); inset-inline-end: calc(var(--cut) + var(--space-7)); inset-block-end: var(--space-7); padding-block-start: var(--space-3); border-block-start: 1px solid var(--on-block); }
@@ -70,6 +83,7 @@
     .showcase { grid-template-columns: 1fr; padding: 0; }
     .stage-wrap { block-size: 56dvh; padding: 0; inset-block-start: 56px; z-index: 5; }
     .stage { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--space-6)), calc(100% - var(--space-6)) 100%, 0 100%); }
+    .emotion { grid-template-columns: 1fr; } .emo-stage { min-block-size: 60dvh; } .bust { block-size: 58dvh; } .emo-copy { padding: var(--space-5) var(--space-4); }
     .marks { grid-template-columns: 1fr; } .marks .stage { block-size: 70dvh; } .marks-copy { padding: var(--space-5) var(--space-4); }
     .stage .beat { inset-block-start: calc(var(--space-4) + 2.75rem); inset-inline-start: var(--space-4); }
     .stage .label { inset-block-start: var(--space-4); inset-inline-start: var(--space-4); font-size: var(--text-2xl); line-height: 1; }
@@ -108,8 +122,9 @@
         <li aria-current="true"><a href="#top" aria-label="Phần 1: Mở đầu"></a><span></span></li>
         <li><a href="#memory" aria-label="Phần 2: Trí nhớ"></a><span></span></li>
         <li><a href="#marks" aria-label="Phần 3: Dấu ấn"></a><span></span></li>
+        <li><a href="#emotion" aria-label="Phần 4: Cảm xúc"></a><span></span></li>
       </ol>
-      <span class="u-num">1/3</span>
+      <span class="u-num">1/4</span>
       <button class="theme-btn" type="button" aria-label="Đổi giao diện sáng hoặc tối" onclick="flip()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg></button>
     </div>
   </aside>
@@ -182,6 +197,26 @@
       </div>
       <div class="marks-copy">
         <p>Kumokiri, cây kéo của Chisa, và Tacet Mark của cô. Kéo để xoay, bấm mũi tên để đổi.</p>
+        <figure class="solid" id="kumo-solid" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Kumokiri dạng kim loại. Kéo hoặc dùng phím mũi tên để xoay, lên xuống để mở hoặc khép lưỡi." hidden>
+          <img alt="" width="560" height="560" draggable="false">
+          <figcaption>Kumokiri, kim loại</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="emotion" id="emotion" aria-labelledby="emo-title" hidden>
+      <div class="emo-stage">
+        <figure class="bust" id="chisa-bust"><img alt="Chisa, biểu cảm theo cảm xúc hiện tại" width="400" height="480"></figure>
+        <h2 class="label" id="emo-title">Cảm xúc</h2>
+      </div>
+      <div class="emo-copy">
+        <p>Mỗi lượt trò chuyện đổi cảm xúc của Chisa một chút, và nét mặt đổi theo. Khi buồn hay bực, áo khoác của cô sờn rách; khi rất gắn bó, cô đổi sang đồ bơi.</p>
+        <dl class="emo-now"><div><dt>Trang phục</dt><dd id="emo-outfit">default</dd></div><div><dt>Biểu cảm</dt><dd id="emo-clip">idle</dd></div></dl>
+        <details class="debug" open>
+          <summary>Bảng thử (chỉ có trong bản dựng thử)</summary>
+          <div id="emo-sliders"></div>
+          <button class="btn" type="button" id="emo-turn">Lượt tiếp theo</button>
+          <p class="u-num" id="emo-pending"></p>
+        </details>
       </div>
     </section>
   </main>
@@ -191,7 +226,7 @@
 <script src="particles.js"></script>
 <script>
 function flip() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }
-ScrollState.bindGauge(['top', 'memory', 'marks'], document.querySelector('.gauge'));
+ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelector('.gauge'));
 (function () {
   // Scroll position across the memory section is the only clock: threads tighten, spiral locks, zoom, slash, shatter.
   const section = document.getElementById('memory'), cut = window.SpaceCut(document.getElementById('cut'), { centerX: 0.44, centerY: 0.5 });
@@ -228,6 +263,27 @@ ScrollState.bindGauge(['top', 'memory', 'marks'], document.querySelector('.gauge
   document.getElementById('model-prev').addEventListener('click', () => go(idx() - 1));
   document.getElementById('model-next').addEventListener('click', () => go(idx() + 1));
 })();
+</script>
+<script type="module">
+import { mountKumokiri, mountChisa } from './model-stills.js';
+// Solid models appear only when the uncommitted stills exist; without them the page keeps the particle stage alone.
+const solid = document.getElementById('kumo-solid');
+mountKumokiri(solid).then((k) => { if (!k) return; solid.hidden = false; window.__kumo = k; });
+const emo = document.getElementById('emotion'), dims = ['joy', 'sadness', 'trust', 'attachment', 'irritation', 'shyness', 'curiosity', 'comfort'];
+const chisa = await mountChisa(document.getElementById('chisa-bust'), { onChange: ({ outfit, clip, pending, held }) => {
+  document.getElementById('emo-outfit').textContent = outfit; document.getElementById('emo-clip').textContent = clip;
+  document.getElementById('emo-pending').textContent = pending ? `Đang chờ: ${pending} (${held} lượt)` : ''; } });
+if (chisa) {
+  emo.hidden = false; window.__chisa = chisa;
+  const box = document.getElementById('emo-sliders');
+  dims.forEach((d) => {
+    const row = document.createElement('label'); row.innerHTML = `<span>${d}</span><input type="range" min="0" max="100" value="20" step="1"><output>0.20</output>`;
+    const input = row.querySelector('input'), out = row.querySelector('output');
+    input.addEventListener('input', () => { const v = input.value / 100; out.textContent = v.toFixed(2); chisa.setEmotions({ [d]: v }); });
+    box.append(row);
+  });
+  document.getElementById('emo-turn').addEventListener('click', () => chisa.turn());
+}
 </script>
 <script src="proto-assets.js"></script>
 </body>

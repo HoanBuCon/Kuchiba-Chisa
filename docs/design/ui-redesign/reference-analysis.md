@@ -444,3 +444,53 @@ mềm; đổi vàng thành đỏ Chisa; bỏ vignette (NM12).
 
 Áp dụng ở spec 6.7: giữ số đo thời gian và kiểu phủ; thêm mở bằng focus bàn phím, Esc, trễ đóng 150 ms; bỏ nền xám mục
 hiện tại (NM1), giữ vạch đỏ.
+
+## 17. Ultimate của Chisa (chisa_ultimate.mp4): nhịp cắt không gian
+
+Nguồn: `H:/Downloads/Chisa_Frontend_Assets/chisa_ultimate.mp4`, xem từng khung (không commit).
+
+| Nhịp | Thời điểm | Quan sát |
+|---|---|---|
+| Chỉ căng | 6–9 s | các sợi đỏ thẳng dần, cắt chéo khung |
+| Xoắn vàng khoá | 9–13 s | xoắn ốc tỉ lệ vàng, vòng ngắm; ánh tím |
+| Chớp trắng | 13,2–13,9 s | độ sáng Y 150→231, rồi cắt cứng 14,47 s |
+| Đường hầm | từ 14,5 s | 12–14 lớp ngũ giác, mỗi lớp xoắn 8–10°, cả khối quay 10–15°/s |
+| Nhát chém | ~23,2 s | cung trăng −20°, chớp 2 khung Y 95→194→76 |
+| Vỡ mảnh | từ 23,8 s | mảnh tam giác bay ra |
+| Trăng khuyết | 25,3–27,5 s | |
+
+Web không chép chớp trắng toàn màn (WCAG 2.3.1): nhát chém chỉ sáng ở lõi 4 px.
+
+### 17.6 Màu lớp theo độ sâu (đo 26/12)
+
+Lấy mẫu điểm sáng nhất (top 2 %) ở mép và mặt lớp, khung 15 s và 17 s (640 px):
+
+| Vùng | Mẫu đo | Token web |
+|---|---|---|
+| Lớp ngoài | #B52E00, #FED0C1 (lõi đỏ cam cháy sáng) | `--cut-layer-outer` #FF3B53 (đỏ Chisa) |
+| Lớp giữa | #74385E, #821A22 → #4F3B71 | `--cut-layer-mid` #A23C8C |
+| Lớp trong | #5257A0, #1D5FBE, #2E2652 | `--cut-layer-inner` #5A5FD0 |
+| Lõi, quầng mắt xoắn | #FDFCFA lõi, quầng #FEA7DB → #AC65A8 → #563774 | `--cut-core` #E4DCFF |
+
+Điểm đổi màu bắt đầu ở khoảng giữa độ sâu: web dùng `DEPTH_SHIFT = [0.45, 0.8]` (đỏ giữ tới 45 % độ sâu, tới 80 % thì
+thành xanh tím). Pha trộn trong OKLab để không qua nâu xám. Chỉ đỏ của web giữ đỏ (sợi chỉ, nhát chém Kumokiri);
+mảnh vỡ lấy màu của lớp chúng vỡ ra. Câu hỏi Q31 (tím có trái P1 không) vẫn mở; tím chỉ nằm trong sân khấu tối.
+
+## 18. Video nền và âm thanh của Endfield
+
+- BGM là file riêng `_next/static/media/sound/bgm.3ce37f.mp3`, phát qua WebAudio, không có thẻ `<audio>`.
+- `localStorage['ef-official-sound-control'] = {"state":{"enabled":true},"version":0}`: bật tiếng mặc định, nhớ lựa chọn.
+- Nút loa ở rail trái, nhãn "Sound: On"; trạng thái `Header_mute` / `Header_active`.
+- Mục Information: video `muted loop`, `object-fit: cover`, đặt lệch trái; lớp `::after`
+  `linear-gradient(rgba(0,0,0,0) 40%, #000 90%), linear-gradient(270deg, rgba(0,0,0,0) 50%, #000 90%)` trên nền
+  `rgba(0,0,0,.2)`; ở 375 px đổi sang 40 %→80 % và 270deg 50 %→85 % (.6) →(.8). Video thứ hai tạm dừng khi ra khỏi màn.
+- Lần đo sau (điều phối viên): `bottom: 172px`, lớp `fadeOut`, một `::after` với `rgba(0,0,0,0.2)` và
+  `linear-gradient(rgba(0,0,0,0) 40%, #000 80%), linear-gradient(270deg, rgba(0,0,0,0) 50%, rgba(0,0,0,.6) 85%, rgba(0,0,0,.8))`;
+  không vignette tròn, không blur, không mask, không lớp nhân đôi; nguồn 2578×1080.
+  **Đã đo, không dùng: Sếp chọn vignette cũ của mình (26/12/2026).**
+- Trang Media `/en-us/video` chỉ là danh sách video, không có video nền.
+
+## 16.7 Bổ sung vòng 6: tự xoay khi rảnh
+
+Mô hình Endfield tiếp tục quay chậm khi không ai chạm (≤ 6°/s quanh trục đứng). Web dùng 6°/s, chiều cố định ngược kim
+đồng hồ nhìn từ trên (mặt trước đi từ trái sang phải), cùng chiều với xoáy khi đổi model.

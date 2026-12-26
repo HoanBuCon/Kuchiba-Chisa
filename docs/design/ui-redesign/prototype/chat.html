@@ -62,6 +62,12 @@
   .hint { max-inline-size: 800px; margin-block-start: var(--space-2); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--ink-muted); }
   kbd { font: inherit; font-weight: 600; color: var(--ink); }
 
+  /* Bust framing of the rigged Chisa (spec 10.10): only at >= 1280 px, the spool and meters stay below that (Q27). */
+  .context .bust { margin: 0; position: relative; background: var(--stage-0); aspect-ratio: 400 / 480; max-block-size: 46dvh; display: none; }
+  .context .bust img { inline-size: 100%; block-size: 100%; object-fit: contain; object-position: bottom; }
+  .context .bust .outfit { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2); padding: 2px var(--space-2); background: var(--stage-0); color: var(--stage-ink-muted); font-size: var(--text-xs, 12px); border-inline-start: 2px solid var(--stage-thread); }
+  @media (min-width: 1280px) { .context .bust:not([hidden]) { display: block; } .context .bust:not([hidden]) ~ #resonance { display: none; } }
+  .context .debug label { display: grid; grid-template-columns: 9ch 1fr 4ch; gap: var(--space-2); align-items: center; font-size: var(--text-sm); min-block-size: 32px; }
   .context { display: flex; flex-direction: column; border-inline-start: 1px solid var(--rule); overflow-y: auto; }
   .reso { position: relative; aspect-ratio: 1 / .9; background: var(--block); color: var(--on-block); clip-path: polygon(0 0, 100% 0, 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
   .reso svg { position: absolute; inset: 20% 14% 12%; inline-size: 72%; block-size: 68%; }
@@ -179,6 +185,7 @@
     <aside class="context" aria-labelledby="ctx-title">
       <div class="reso">
         <h2 id="ctx-title">Cảm xúc của Chisa</h2>
+        <figure class="bust" id="chat-bust" hidden><img alt="Chisa, nét mặt theo cảm xúc hiện tại" width="400" height="480"><figcaption class="outfit u-num" id="chat-outfit">default</figcaption></figure>
         <svg id="resonance" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
         <span class="tip" id="reso-tip" hidden></span>
         <span class="now">Sau lượt 3</span>
@@ -186,6 +193,7 @@
       <div class="ctx-body">
         <p class="caption">Chisa đang say sưa cùng Senpai khám phá cấu trúc thế giới trong sự bình yên thanh thản.</p>
         <ul class="meter" id="meter"></ul>
+        <details class="debug" id="chat-debug" hidden open><summary>Bảng thử (chỉ có trong bản dựng thử)</summary><div id="chat-sliders"></div><button class="btn" type="button" id="chat-turn">Lượt tiếp theo</button></details>
       </div>
     </aside>
   </div>
@@ -225,6 +233,27 @@ function hideTip() { tip.hidden = true; bands.forEach((b) => b.setAttribute('str
 svg.addEventListener('pointerover', (e) => { if (e.target.classList.contains('hit')) showTip(e); });
 svg.addEventListener('pointermove', (e) => { if (e.target.classList.contains('hit')) showTip(e); });
 svg.addEventListener('pointerout', (e) => { if (e.target.classList.contains('hit') && e.pointerType !== 'touch') hideTip(); });
+</script>
+<script type="module">
+import { mountChisa } from './model-stills.js';
+const fig = document.getElementById('chat-bust');
+const chisa = await mountChisa(fig, { onChange: ({ outfit }) => { document.getElementById('chat-outfit').textContent = outfit; } });
+if (chisa) {
+  fig.hidden = false; window.__chisa = chisa;
+  // the meters above hold the current values: Tin tuong .62, Gan bo .41, Ngai ngung .22, Hieu ky .68, Binh yen .74, Vui ve .35, Buon ba .05, Kho chiu .03
+  chisa.setEmotions({ trust: 0.62, attachment: 0.41, shyness: 0.22, curiosity: 0.68, comfort: 0.74, joy: 0.35, sadness: 0.05, irritation: 0.03 });
+  if (new URLSearchParams(location.search).has('debug')) {
+    const dbg = document.getElementById('chat-debug'), box = document.getElementById('chat-sliders'); dbg.hidden = false;
+    ['sadness', 'irritation', 'attachment', 'joy', 'shyness'].forEach((d) => {
+      const v0 = chisa.state().emotions[d], row = document.createElement('label');
+      row.innerHTML = `<span>${d}</span><input type="range" min="0" max="100" step="1" value="${Math.round(v0 * 100)}"><output>${v0.toFixed(2)}</output>`;
+      const input = row.querySelector('input'), out = row.querySelector('output');
+      input.addEventListener('input', () => { const v = input.value / 100; out.textContent = v.toFixed(2); chisa.setEmotions({ [d]: v }); });
+      box.append(row);
+    });
+    document.getElementById('chat-turn').addEventListener('click', () => chisa.turn());
+  }
+}
 </script>
 <script src="proto-assets.js"></script>
 </body>
