@@ -3,7 +3,9 @@
 (function () {
   const params = new URLSearchParams(location.search);
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || params.has('reduced');
-  const TIERS = { high: { n: 16000, dpr: 1.5, trails: true }, mid: { n: 8000, dpr: 1, trails: true }, low: { n: 4000, dpr: 1, trails: false } };
+  // Round 9: three times the points, sampled from the GLB surface, so the cloud reads as a solid silhouette (owner 2026-12-26).
+  const TIERS = { high: { n: 48000, dpr: 1.5, trails: true }, mid: { n: 24000, dpr: 1, trails: true }, low: { n: 8000, dpr: 1, trails: false } };
+  const BASE_N = 16000;         // the count the gains and point size were tuned at in rounds 5-7
   const SWAP_MS = 1900;         // measured Endfield swap: ~0.45 s dissolve + ~1.3 s arrival, overlapping
   const LIFT = 1.3;             // new points fall from this height above their target, like Endfield's rain-in
   const IDLE_MS = 1200;         // after the last input, pitch settles back to level (yaw never returns: it stays where the user left it)
@@ -20,10 +22,10 @@
 
   const VS = `#version 300 es
   precision highp float;
-  in vec3 aStart; in vec3 aTarget; in float aSeed; in float aPart; in float aTail;
+  in vec3 aStart; in vec3 aTarget; in float aSeed; in float aPart; in float aTail; in vec3 aNormal; in vec3 aColor;
   uniform float uProgress, uYaw, uPitch, uSize, uOpen, uWound, uLag;
   uniform int uModel; uniform vec3 uPivot; uniform vec2 uAspect;
-  out float vAlpha; out float vTint; out float vDepth; out float vRed;
+  out float vAlpha; out float vTint; out float vDepth; out float vRed; out vec3 vCol; out float vLight;
 
   // Curl of the potential (sin(a y + s), sin(b z + s), sin(c x + s)): divergence-free, so the cloud swirls without clumping.
   vec3 curl(vec3 p, float s) {
@@ -82,30 +84,41 @@
     float spread = 1.0 + sin(3.1415927 * clamp(progress / 0.8, 0.0, 1.0)) * (0.1 + 0.35 * fract(aSeed * 13.0)) * settle;
     float ca = cos(ang), sa = sin(ang);
     p = vec3((p.x * ca + p.z * sa) * spread, p.y, (-p.x * sa + p.z * ca) * spread);
+    vec3 n = vec3(aNormal.x * ca + aNormal.z * sa, aNormal.y, -aNormal.x * sa + aNormal.z * ca);
     if (uModel == 0 && aPart > 2.5 && aTarget.y > mix(-0.9, 0.9, uWound) && progress >= 1.0) alpha = 0.0;
     float cy = cos(uYaw), sy = sin(uYaw), cp = cos(0.32 + uPitch), sp = sin(0.32 + uPitch);
     vec3 q = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
     q = vec3(q.x, q.y * cp - q.z * sp, q.y * sp + q.z * cp);
+    // Silhouette light: points whose surface turns away from the camera glow brighter, like a rim, so the cloud reads as
+    // a volume instead of a flat scatter. Only sampled models carry normals; the rim fades in as points land.
+    vec3 nq = vec3(n.x * cy + n.z * sy, n.y, -n.x * sy + n.z * cy);
+    nq = vec3(nq.x, nq.y * cp - nq.z * sp, nq.y * sp + nq.z * cp);
+    float hasNormal = step(0.5, dot(aNormal, aNormal));
+    float rim = pow(1.0 - abs(nq.z), 1.5);
+    vLight = mix(1.0, mix(1.0, mix(0.8, 1.8, rim), hasNormal), 1.0 - tint);
+    vCol = aColor;
     float persp = 1.0 / (3.6 - q.z);
     gl_Position = vec4(q.x * persp * uAspect.x, q.y * persp * uAspect.y, 0.0, 1.0);
     vDepth = clamp(q.z * 0.5 + 0.5, 0.0, 1.0);
     gl_PointSize = uSize * persp * 3.6 * mix(0.75, 1.25, vDepth);
     // Only one particle in five draws a trail, which keeps the streaks thin and countable as in the reference.
     vAlpha = alpha * (1.0 - aTail) * (uLag > 0.0 && fract(aSeed * 31.0) > 0.2 ? 0.0 : 1.0);
-    vTint = tint; vRed = (aPart > 2.5 || (uModel == 1 && aPart > 1.5 && aPart < 2.5) || fract(aSeed * 97.0) < 0.06) ? 1.0 : 0.0;
+    vTint = tint; vRed = aColor.r >= 0.0 ? 0.0 : (aPart > 2.5 || (uModel == 1 && aPart > 1.5 && aPart < 2.5) || fract(aSeed * 97.0) < 0.06) ? 1.0 : 0.0;
   }`.replace('LIFT', LIFT.toFixed(2));
 
   const FS = `#version 300 es
   precision mediump float;
-  in float vAlpha; in float vTint; in float vDepth; in float vRed;
+  in float vAlpha; in float vTint; in float vDepth; in float vRed; in vec3 vCol; in float vLight;
   uniform vec3 uInk; uniform vec3 uRed; uniform float uLines; uniform float uGain; out vec4 o;
   void main() {
     float fall = 1.0;
     // Brighter core with the same soft round edge: points read as distinct dots at Endfield's 2-3 px (Q28, 2026-12-26).
     if (uLines < 0.5) { vec2 d = gl_PointCoord - 0.5; float r = length(d); fall = smoothstep(0.5, 0.18, r) + 0.25 * smoothstep(0.22, 0.0, r); }
     // Depth fade carries the volume; red marks the thread parts and every particle in flight.
-    vec3 col = mix(uInk, uRed, max(vRed * 0.9, vTint * 0.55));
-    float a = vAlpha * fall * mix(0.22, 0.95, vDepth) * (uLines > 0.5 ? 0.22 * vTint : 0.72) * uGain;
+    // Sampled points carry their material's tint (point-colour.js); baked and stand-in points (colour -1) use the stage ink.
+    vec3 base = vCol.r >= 0.0 ? vCol : uInk;
+    vec3 col = mix(base, uRed, max(vRed * 0.9, vTint * 0.55));
+    float a = vAlpha * fall * mix(0.22, 0.95, vDepth) * vLight * (uLines > 0.5 ? 0.22 * vTint : 0.72) * uGain;
     o = vec4(col * a, a);
   }`;
 
@@ -113,12 +126,14 @@
   const POINT_SIZE_CSS = 2.3;
 
   // Per-model staging: scale, roll (CPU, once), rest yaw, and gain so thin objects do not burn out under additive blending.
-  const STAGING = { spool: { scale: 1, roll: 0, rest: 0.5, gain: 1 }, kumokiri: { scale: 1.35, roll: 0.42, rest: -0.12, gain: 0.7, shift: [-0.3, -0.05] }, tacet_mark: { scale: 1.45, roll: 0, rest: -0.3, gain: 0.6 } };
+  // Round 9: Kumokiri on a confident 35 deg diagonal filling the stage; the mark larger and tilted so neither reads as a stick.
+  const STAGING = { spool: { scale: 1, roll: 0, rest: 0.5, gain: 1 }, kumokiri: { scale: 1.6, roll: 0.62, rest: -0.12, gain: 0.95, shift: [-0.2, -0.12] }, tacet_mark: { scale: 1.55, roll: 0.18, rest: -0.3, gain: 0.6 } };
   function stage(model, name) {
     const st = STAGING[name], c = Math.cos(st.roll), s2 = Math.sin(st.roll), p = model.pos;
     for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1]; p[i] = (x * c - y * s2) * st.scale; p[i + 1] = (x * s2 + y * c) * st.scale; p[i + 2] *= st.scale; }
     const [sx, sy] = st.shift || [0, 0];
     for (let i = 0; i < p.length; i += 3) { p[i] += sx; p[i + 1] += sy; }
+    if (model.nrm) { const nn = model.nrm; for (let i = 0; i < nn.length; i += 3) { const x = nn[i], y = nn[i + 1]; nn[i] = x * c - y * s2; nn[i + 1] = x * s2 + y * c; } }
     const v = model.pivot; model.pivot = [(v[0] * c - v[1] * s2) * st.scale + sx, (v[0] * s2 + v[1] * c) * st.scale + sy, v[2] * st.scale];
     return model;
   }
@@ -186,9 +201,13 @@
     // Random pairing between models makes the swap read as one cloud reforming, not points sliding in lanes.
     const n = model.part.length, idx = Array.from({ length: n }, (_, i) => i);
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-    const pos = new Float32Array(n * 3), part = new Float32Array(n);
-    idx.forEach((s, d) => { pos.set(model.pos.subarray(s * 3, s * 3 + 3), d * 3); part[d] = model.part[s]; });
-    return { ...model, pos, part };
+    const pos = new Float32Array(n * 3), part = new Float32Array(n), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3).fill(-1);
+    idx.forEach((s, d) => {
+      pos.set(model.pos.subarray(s * 3, s * 3 + 3), d * 3); part[d] = model.part[s];
+      if (model.nrm) nrm.set(model.nrm.subarray(s * 3, s * 3 + 3), d * 3);
+      if (model.col) col.set(model.col.subarray(s * 3, s * 3 + 3), d * 3);
+    });
+    return { ...model, pos, part, nrm, col };
   }
 
   window.ParticleShowcase = async function create(canvas, opts) {
@@ -198,18 +217,22 @@
     const tierName = params.get('tier') || ((navigator.hardwareConcurrency || 8) <= 4 || smallOrTouch ? 'mid' : 'high');
     const tier = TIERS[tierName] || TIERS.high, N = tier.n;
     // Fewer points read fainter; growing each point by the fourth root of the count ratio keeps the shape legible (low: 1.41x).
-    const sparseBoost = Math.pow(TIERS.high.n / N, 0.25);
+    const sparseBoost = Math.pow(BASE_N / N, 0.25);
+    // Additive light grows with the count; a 0.3 power keeps the total close to the 16k tuning without dimming each point.
+    const densityGain = Math.pow(BASE_N / N, 0.3);
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
     const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
     gl.useProgram(pr);
     const U = {}; ['uProgress', 'uYaw', 'uPitch', 'uSize', 'uOpen', 'uWound', 'uLag', 'uModel', 'uPivot', 'uAspect', 'uInk', 'uRed', 'uLines', 'uGain'].forEach((k) => { U[k] = gl.getUniformLocation(pr, k); });
-    const A = {}; ['aStart', 'aTarget', 'aSeed', 'aPart', 'aTail'].forEach((k) => { A[k] = gl.getAttribLocation(pr, k); });
+    const A = {}; ['aStart', 'aTarget', 'aSeed', 'aPart', 'aTail', 'aNormal', 'aColor'].forEach((k) => { A[k] = gl.getAttribLocation(pr, k); });
 
     const rng = makeRng(42);
     const stand = { spool: spool(N), kumokiri: kumokiriStandIn(N), tacet_mark: tacetStandIn(N) };
     const models = {};
-    for (const name of opts.models) models[name] = shuffleInto(stage((await loadBaked(name, N)) || stand[name], name), rng);
+    // Live surface sampling (point-sampler.js) when the page provides it, else the 16k bake, else the stand-in.
+    const sampleLive = async (name) => { try { return opts.sample ? await opts.sample(name, N) : null; } catch { return null; } };
+    for (const name of opts.models) models[name] = shuffleInto(stage((await sampleLive(name)) || (await loadBaked(name, N)) || stand[name], name), rng);
     const MODEL_ID = { spool: 0, kumokiri: 1, tacet_mark: 2 };
 
     const seeds = new Float32Array(N).map(() => rng());
@@ -222,6 +245,8 @@
       set.start = mk(A.aStart, 3, double(new Float32Array(N * 3), 3));
       set.target = mk(A.aTarget, 3, double(new Float32Array(N * 3), 3));
       set.part = mk(A.aPart, 1, double(new Float32Array(N), 1));
+      set.normal = mk(A.aNormal, 3, double(new Float32Array(N * 3), 3));
+      set.color = mk(A.aColor, 3, double(new Float32Array(N * 3).fill(-1), 3));
       mk(A.aSeed, 1, double(seeds, 1));
       if (dup) mk(A.aTail, 1, new Float32Array(N * 2).map((_, i) => i % 2)); else { gl.disableVertexAttribArray(A.aTail); gl.vertexAttrib1f(A.aTail, 0); }
       return set;
@@ -234,6 +259,7 @@
     function setModels(from, to) {
       for (const set of [points, trails].filter(Boolean)) {
         upload(set, set.start, models[from].pos, 3); upload(set, set.target, models[to].pos, 3); upload(set, set.part, models[to].part, 1);
+        upload(set, set.normal, models[to].nrm, 3); upload(set, set.color, models[to].col, 3);
       }
     }
     setModels(current, current);
@@ -242,7 +268,7 @@
     // velocity decays exponentially toward the idle auto-turn velocity in the turning direction, so the model stays where
     // it was left and keeps turning from there with no jump, no zero-velocity frame and no return to a rest pose.
     let inputYaw = STAGING[opts.models[0]].rest, yaw = inputYaw, pitch = 0, omega = REDUCED ? 0 : IDLE_YAW_DIRECTION * AUTO_YAW_SPEED, dragging = false, lastX = 0, lastY = 0, lastMove = 0, lastInput = -1e9, frame = 0, lastT = 0;
-    let slow = 0, frozen = false, onScreen = true;
+    let slow = 0, frozen = false, onScreen = true, enabled = true;
     const hexRgb = (h) => { h = h.trim().replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); };
 
     function draw() {
@@ -255,7 +281,7 @@
       gl.uniform2f(U.uAspect, m / w, m / h); gl.uniform1f(U.uSize, POINT_SIZE_CSS * sparseBoost * dpr);
       gl.uniform1f(U.uYaw, yaw); gl.uniform1f(U.uPitch, pitch); gl.uniform1f(U.uProgress, progress);
       gl.uniform1f(U.uOpen, open); gl.uniform1f(U.uWound, wound); gl.uniform1i(U.uModel, MODEL_ID[current] ?? 0);
-      gl.uniform3fv(U.uPivot, models[current].pivot); gl.uniform1f(U.uGain, previous && progress < 1 ? STAGING[previous].gain + (STAGING[current].gain - STAGING[previous].gain) * progress : STAGING[current].gain);
+      gl.uniform3fv(U.uPivot, models[current].pivot); gl.uniform1f(U.uGain, densityGain * (previous && progress < 1 ? STAGING[previous].gain + (STAGING[current].gain - STAGING[previous].gain) * progress : STAGING[current].gain));
       gl.uniform1f(U.uLines, 0); gl.uniform1f(U.uLag, 0);
       gl.bindVertexArray(points.vao); gl.drawArrays(gl.POINTS, 0, N);
       if (trails && progress < 1 && !REDUCED) {
@@ -281,7 +307,7 @@
       yaw = REDUCED ? inputYaw : yaw + (inputYaw - yaw) * (1 - Math.exp(-dt * FOLLOW));
       draw();
       const autoTurning = !REDUCED && !dragging;
-      if (!onScreen || document.hidden) return;   // paused off-screen or in a hidden tab; resumes from the observers below
+      if (!onScreen || !enabled || document.hidden) return;   // paused off-screen, behind the material view or in a hidden tab
       const moving = autoTurning || progress < 1 || dragging || Math.abs(inputYaw - yaw) > 1e-3 || Math.abs(pitch) > 1e-3 || Math.abs(openTarget - open) > 1e-3 || now - lastInput < IDLE_MS + 50;
       if (moving) schedule();
     }
@@ -322,6 +348,13 @@
       // Review hook for screenshots: hold a swap at a fixed progress (not part of the product API).
       freezeAt(p) { frozen = p < 1; progress = p; draw(); },
       setOpen(v) { openTarget = v; schedule(); },
+      // The material view takes over the stage: stop drawing, and hand the facing over in both directions.
+      setEnabled(v) { enabled = v; lastT = 0; if (v) schedule(); },
+      setYaw(v) { inputYaw = yaw = v; schedule(); },
+      // Pose for the material view: roll, camera elevation, and the on-screen half-length as a fraction of min(width, height)
+      // at z = 0 (persp 1 / 3.6, NDC to px / 2); shift is in units of the model's half-length.
+      poseOf: (name) => ({ roll: STAGING[name].roll, elevation: 0.32, fill: (STAGING[name].scale * (opts.scale || 1.9)) / 7.2,
+        shift: (STAGING[name].shift || [0, 0]).map((v) => v / STAGING[name].scale) }),
       get current() { return current; },
       baked: Object.fromEntries(opts.models.map((m) => [m, !!models[m].baked])),
       state: () => ({ omega: +omega.toFixed(4), onScreen, model: current, progress: +progress.toFixed(3), yaw: +yaw.toFixed(3), inputYaw: +inputYaw.toFixed(6), open: +open.toFixed(3), dragging }),
