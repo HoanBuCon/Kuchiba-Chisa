@@ -879,7 +879,7 @@ trả về bố cục vòng 8.
 | Section | Phương án | Bố cục |
 |---|---|---|
 | Mở đầu | C | Tiêu đề rộng, mục lục 4 cột ngang |
-| Trí nhớ | B | Sân khấu tràn mép, hình cắt không gian ở giữa, các bước đè lên cột 10–12 bên phải |
+| Trí nhớ | B | Sân khấu tràn mép, hình cắt không gian ở giữa, các bước đè lên cột 10–12 bên phải; thước vạch dọc nằm ở rãnh lề trái (giữa `--page-margin`), cạnh tiêu đề và danh sách Mặc định / Thời hạn / Phiên vãng lai, không cắt qua hình (Sếp 26/12); mobile giữ thước ở mép phải |
 | Dấu ấn | A | Chữ trái, sân khấu hạt phải, mép chéo |
 | Cảm xúc | C | Chisa phải (`--emo-anchor` 0,62), thông tin trái |
 

@@ -229,7 +229,8 @@
     [data-layout="mix"] .showcase .stage-wrap { grid-column: 1 / -1; grid-row: 1; margin-inline: calc(-1 * var(--page-margin)); --glow-at: 50% 100%; --cool-at: 100% 0%; }
     [data-layout="mix"] .showcase .stage { clip-path: none; }
     [data-layout="mix"] .showcase .steps { grid-column: 10 / -1; grid-row: 1; position: relative; z-index: 1; }
-    [data-layout="mix"] .showcase .stage .meter { inset-inline-end: auto; inset-inline-start: calc(var(--page-margin) + 30%); }
+    /* The ruler lives in the left page-margin gutter beside the title and fact list, never across the space-cut figure. */
+    [data-layout="mix"] .showcase .stage .meter { inset-inline-end: auto; inset-inline-start: calc(var(--page-margin) / 2 - var(--space-3)); }
     [data-layout="mix"] .showcase .stage .readout { inset-inline-end: 72%; display: grid; gap: var(--space-4); }
     /* Copy and view switch centre on the stage's vertical middle so the left half is not an empty band. Marks and
        Emotion both put the subject right; they still differ: the Marks title rides the stage and the Kumokiri lies on a
