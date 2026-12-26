@@ -27,6 +27,7 @@ Ghi đúng trạng thái PR, kể cả khi chưa merge. Không ghi secret hay d�
 
 | Ngày | Lát cắt | Chủ đề |
 |---|---|---|
+| 2026-12-26 | Web | [Sự kiện hoàn tất lượt mang `mood_valence` (CH-001, EMO-001)](2026-12-26_turn-event-mood-valence.md) |
 | 2026-12-25 | Đánh giá | [Cổng golden, trí nhớ, E9 fail closed và mã thoát (QUAL-008, KNW-009, GRD-006)](2026-12-25_eval_cong-fail-closed.md) |
 | 2026-12-25 | Refactor | [Tổng kết refactor: release v2.0.0 và 3 đợt theo khảo sát (STD-PY-011, STD-PY-013)](2026-12-25_refactor_tong-ket-refactor.md) |
 | 2026-12-25 | Refactor | [Khảo sát lần 2: evals, ingestion, Alembic, auth, PII; việc còn lại và đề xuất (SEC-DATA-002, ING-008)](2026-12-25_refactor_khao-sat-lan-2.md) |

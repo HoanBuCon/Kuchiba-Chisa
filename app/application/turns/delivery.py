@@ -28,6 +28,8 @@ from app.domain.services.community.ambient_manager import AmbientMoodManager
 from app.domain.services.conversation_window import TokenCounter, summary_due, turn_tokens
 from app.domain.services.knowledge.composer import CONVERSATIONAL_STATUSES, ComposedAnswer
 from app.domain.services.knowledge.lane_router import Lane
+from app.domain.services.resona.bounds import clamp
+from app.domain.services.resona.mood import MOOD_MAX, MOOD_MIN
 from app.domain.services.state_manager import StateManager
 from app.domain.services.token_cost import TokenPrices, estimate_cost_usd
 
@@ -211,6 +213,11 @@ class TurnDelivery:
                 "emotions": emotion.values() if emotion else None,
                 "emotion_caption": (
                     StateManager.get_emotion_summary_caption(emotion) if emotion else None
+                ),
+                # Unrounded: the core reads any value below zero as negative mood.
+                # The web avatar depends on it; see docs/design/avatar-resona-contract.md.
+                "mood_valence": (
+                    clamp(emotion.mood_valence, MOOD_MIN, MOOD_MAX) if emotion else None
                 ),
             },
         )

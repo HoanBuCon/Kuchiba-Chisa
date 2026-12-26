@@ -154,7 +154,7 @@ structured: infobox của toàn wiki ─► Postgres kb_entities, kb_aliases, kb
 | `context_builder.py`, `persona_loader.py` | **Nội dung bảo vệ** (CON-001): giữ nguyên văn, test hash file ở `tests/unit/security/test_persona_contract.py`. Đây là persona v1 |
 | `persona_v2.py` | Persona v2 (chủ dự án duyệt 04/11): lõi nguyên văn từ v1 (test so từng dòng, hash nội dung) + quy tắc "anh" là Senpai, ngọt ngào theo độ thân thiết, ranh giới an toàn, quy tắc từng làn. Chỉ runtime v2 dùng |
 | `chisa_voice.py` | Câu cố định do server viết theo giọng Chisa (PER-005): abstain, khung trích dẫn, lỗi, từ chối an toàn |
-| RESONA | `emotion_engine.py`, `state_manager.py`: 8 chiều cảm xúc, mức Trust/Attachment, chỉ thị hành vi đưa vào prompt |
+| RESONA | `emotion_engine.py`, `state_manager.py`: 8 chiều cảm xúc, mức Trust/Attachment, chỉ thị hành vi đưa vào prompt. Avatar 3D trên web đọc `emotions`/`mood_valence` của `turn.completed`; sửa chiều cảm xúc, ngưỡng tâm trạng hay payload thì đọc [`design/avatar-resona-contract.md`](design/avatar-resona-contract.md) |
 | Trí nhớ | Core memory (Postgres, sửa tay qua `/api/v2/me/memory/core`); recall từ Qdrant `memories`. Thành viên bật mặc định (365 ngày, SRS v2.3.2), tắt thì xoá; khách luôn tắt (`resolve_memory_policy`). Reflection hằng tuần (MEM-010) bật mặc định (`MEMORY_REFLECTION_ENABLED=true`). `/memory` trên Discord tách theo (Discord ID, guild) và chọn lời cho máy chủ hay tin nhắn riêng |
 
 Xưng hô bất biến: Chisa xưng "Em", gọi người dùng "Senpai" (PER-003).
