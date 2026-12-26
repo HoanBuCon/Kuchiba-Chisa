@@ -884,8 +884,11 @@ trả về bố cục vòng 8.
 | Cảm xúc | C | Chisa phải (`--emo-anchor` 0,62), thông tin trái |
 
 - Nhịp: Trí nhớ (giữa) → Dấu ấn (phải) → Cảm xúc (phải) có hai section liền nhau cùng đặt chủ thể bên phải. Không đổi
-  phương án; tách bằng điểm neo: chữ của Dấu ấn bám đỉnh cột (`padding-block-start: var(--space-9)`) còn Cảm xúc có tiêu
-  đề trên và thông tin giữa trang, và Kumokiri nằm chéo trong khi Chisa đứng thẳng, nên mắt đi theo đường chéo xuống.
+  phương án; tách bằng tiêu đề và dáng chủ thể: tiêu đề Dấu ấn nằm trên sân khấu còn tiêu đề Cảm xúc ở đầu trang, và Kumokiri
+  nằm chéo trong khi Chisa đứng thẳng, hơi lệch trái hơn, nên mắt đi theo đường chéo xuống.
+- Dấu ấn cân trái phải (Sếp góp ý nửa trái trống): câu giới thiệu, công tắc "Hạt | Kim loại" và dòng sự kiện nằm ở cột
+  chữ bên trái, căn giữa theo chiều dọc của sân khấu. Chọn cách này thay vì nới sân khấu sang trái vì giữ được cột chữ
+  có việc, nút điều khiển nằm cạnh chữ giải thích, và chủ thể không phải đổi tư thế.
 - Góc gradient đi theo chủ thể: mỗi `.stage-light` đặt `--glow-at` / `--cool-at` (Cảm xúc: đỏ ở `62% 100%`, lạnh ở
   `0% 0%`), vòng `ResonanceRing` lấy tâm theo `--emo-anchor`; tâm cắt không gian chọn theo bố cục (ghép và B 0,5, C 0,66).
 - Trí nhớ: lớp mờ chỉ sau cột chữ bước (gradient tuyến tính `--stage-0` từ trong suốt tới 88 % ở 34 % rồi 94 %, mép mềm,
@@ -900,7 +903,7 @@ trả về bố cục vòng 8.
   mỗi điểm mang pháp tuyến và màu vật liệu thật, nên lưỡi đỏ ánh đỏ, chốt và tua trắng. Viền sáng theo pháp tuyến cho
   khối có thể tích; độ sáng bù theo số hạt để ba bậc trông như nhau.
 - Kumokiri đặt chéo tự tin giữa sân khấu, dài khoảng 0,84 cạnh ngắn của sân khấu; Tacet Mark nằm gần ngang, sáng dịu hơn.
-- Kim loại không còn là hình nhỏ trong hộp trống. Công tắc "Hạt | Kim loại" nằm trong chính sân khấu: model đặc dùng cùng
+- Kim loại không còn là hình nhỏ trong hộp trống. Công tắc "Hạt | Kim loại" (ở cột chữ) đổi ngay trong sân khấu: model đặc dùng cùng
   tư thế, cỡ và góc xoay của đám hạt (`poseOf`), xoay đồng bộ hai chiều. Lý do: mỗi khung nhìn chỉ một tiêu điểm, đổi
   chế độ không làm nhảy bố cục, không có ô trống. Chỉ Kumokiri có chế độ kim loại; Tacet Mark luôn là hạt.
 - Cột chữ: Tacet Mark có một dòng sự kiện canon "Vị trí: Bắp tay phải" (Chisa/Backstory). Kumokiri chưa có dòng nào vì

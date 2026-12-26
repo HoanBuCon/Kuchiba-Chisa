@@ -66,12 +66,12 @@
   .marks.is-solid .stage .solid { opacity: 1; visibility: visible; transition-delay: 0s; }
   .marks.is-solid .stage #particles { opacity: 0; }
   .marks.is-solid .stage .grab { display: none; }
-  .stage .views { position: absolute; inset-block-start: calc(var(--space-8) + 10rem); inset-inline-start: var(--page-margin); display: inline-flex; border: 1px solid color-mix(in srgb, var(--stage-ink) 40%, transparent); border-radius: 22px; }
-  .stage .views[hidden] { display: none; }
-  .stage .views button { min-block-size: 44px; padding-inline: var(--space-4); border: 0; border-radius: 22px; background: none; color: var(--stage-ink-muted); font-weight: 600; cursor: pointer; }
-  .stage .views button[aria-pressed="true"] { background: var(--stage-ink); color: var(--stage-0); }
-  .stage .views button:focus-visible { outline: 2px solid var(--stage-ink); outline-offset: 2px; }
-  .stage .views:not([hidden]) ~ .hint { inset-block-start: calc(var(--space-8) + 14rem); }
+  /* The view switch sits with the copy on the page surface, so it uses page ink, not stage ink. */
+  .marks-copy .views { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 22px; font-size: var(--text-md); }
+  .marks-copy .views[hidden] { display: none; }
+  .marks-copy .views button { min-block-size: 44px; padding-inline: var(--space-5); border: 0; border-radius: 22px; background: none; color: var(--ink-muted); font-weight: 600; cursor: pointer; }
+  .marks-copy .views button[aria-pressed="true"] { background: var(--ink); color: var(--surface-0); }
+  .marks-copy .views button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .marks-facts { align-self: stretch; max-inline-size: 36ch; flex-direction: column; gap: var(--space-3); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line-subtle); }
   .marks-facts[hidden] { display: none; }
   /* Emotion stage (spec 6.9.4, round 8): full-bleed canvas behind a 12-column frame; title top-left, info column right */
@@ -169,7 +169,6 @@
     .stage .models { inset-block-start: calc(var(--space-4) + 2.75rem); inset-inline-start: var(--space-4); gap: var(--space-2); }
     .stage .models .name { font-size: var(--text-md); line-height: var(--lh-md); min-inline-size: 8ch; }
     .stage .hint { display: none; }
-    .stage .views { inset-block-start: calc(var(--space-4) + 6rem); inset-inline-start: var(--space-4); }
     .stage .grab { inset: 34% 14% 26% 4%; }
     .stage .readout dd { font-size: var(--text-md); line-height: var(--lh-md); }
     .steps { padding: 0; }
@@ -183,7 +182,7 @@
     :is([data-layout="A"], [data-layout="mix"]) .marks > .stage { grid-column: 5 / -1; grid-row: 1; margin-inline: 0 calc(-1 * var(--page-margin));
       clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); --glow-at: 100% 100%; --cool-at: 0% 0%; }
     :is([data-layout="A"], [data-layout="mix"]) .marks .marks-copy { grid-column: 1 / span 4; grid-row: 1; }
-    :is([data-layout="A"], [data-layout="mix"]) .marks .stage :is(.label, .models, .views, .hint) { inset-inline-start: calc(var(--cut) + var(--space-7)); }
+    :is([data-layout="A"], [data-layout="mix"]) .marks .stage :is(.label, .models, .hint) { inset-inline-start: calc(var(--cut) + var(--space-7)); }
     [data-layout="A"] .emotion { --emo-anchor: .5; --glow-at: 50% 100%; --cool-at: 0% 0%; }
     [data-layout="A"] .emotion .stage-head { grid-column: 1 / span 4; }
     [data-layout="A"] .emotion .stage-info { grid-column: 10 / -1; align-self: end; padding-block: var(--space-9) calc(var(--space-9) + 44px); }
@@ -232,9 +231,10 @@
     [data-layout="mix"] .showcase .steps { grid-column: 10 / -1; grid-row: 1; position: relative; z-index: 1; }
     [data-layout="mix"] .showcase .stage .meter { inset-inline-end: auto; inset-inline-start: calc(var(--page-margin) + 30%); }
     [data-layout="mix"] .showcase .stage .readout { inset-inline-end: 72%; display: grid; gap: var(--space-4); }
-    /* Marks and Emotion both put the subject right, so Marks keeps its copy high on the page surface and Emotion drops
-       its info low on the stage, and Chisa sits a little further left than the Kumokiri cloud: a diagonal, not a repeat. */
-    [data-layout="mix"] .marks .marks-copy { justify-content: flex-start; padding-block-start: var(--space-9); }
+    /* Copy and view switch centre on the stage's vertical middle so the left half is not an empty band. Marks and
+       Emotion both put the subject right; they still differ: the Marks title rides the stage and the Kumokiri lies on a
+       diagonal, while the Emotion title tops the page and Chisa stands upright a little further left. */
+    [data-layout="mix"] .marks .marks-copy { justify-content: center; }
     [data-layout="mix"] .emotion { --emo-anchor: .62; --glow-at: 62% 100%; --cool-at: 0% 0%; }
   }
   /* B and the mix put the Memory steps over the busy space-cut: a feathered scrim from the right edge keeps them AA. */
@@ -350,14 +350,14 @@
           <span class="name" id="model-name" aria-live="polite">Kumokiri</span><span class="count u-num" id="model-count">1/2</span>
           <button type="button" id="model-next" aria-label="Mô hình sau"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
         </div>
-        <div class="views" id="marks-views" role="group" aria-label="Cách xem" hidden>
-          <button type="button" id="view-points" aria-pressed="true">Hạt</button><button type="button" id="view-solid" aria-pressed="false">Kim loại</button>
-        </div>
         <p class="hint" aria-hidden="true">Kéo để xoay</p>
         <h2 class="label" id="marks-title">Dấu ấn</h2>
       </div>
       <div class="marks-copy">
         <p>Kumokiri, cây kéo của Chisa, và Tacet Mark của cô. Kéo để xoay, bấm mũi tên để đổi.</p>
+        <div class="views" id="marks-views" role="group" aria-label="Cách xem" hidden>
+          <button type="button" id="view-points" aria-pressed="true">Hạt</button><button type="button" id="view-solid" aria-pressed="false">Kim loại</button>
+        </div>
         <dl class="kv marks-facts" id="marks-facts" hidden><div><dt>Vị trí</dt><dd>Bắp tay phải</dd></div></dl>
       </div>
     </section>
