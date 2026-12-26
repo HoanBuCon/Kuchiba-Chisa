@@ -394,8 +394,10 @@ mặt sáng đúng bằng màu texture, sRGB, **không tone map** (Neutral nén 
 
   `offset`/`tail`/`radius`/`hitRadius` theo đơn vị cục bộ của xương (đã nhân scale thế giới); `tail` có thì là con
   nhộng; `bones: [...]` thay `root` khi chuỗi rẽ nhánh (`root` đi theo con xương duy nhất, dừng ở chỗ rẽ). Thiếu tham số
-  thì dùng mặc định stiffness 4, drag 0,4, gravity 1, maxAngle 35°, hitRadius 0,02, wind 1; thiếu `colliders` thì va
-  với mọi collider. Cùng khoá đó đặt trong extras glTF (extras cấp gốc của tệp glTF, hoặc extras của scene) dưới tên `chisa_springs`.
+  thì dùng mặc định stiffness 4, drag 0,4, gravity 1, maxAngle 8° **mỗi khớp** (cộng dồn dọc chuỗi), hitRadius 0,02,
+  wind 1, `fixedRoots` 1 (xương đầu chuỗi chỉ theo clip, sợi tóc không xoay ở chân tóc); thiếu `colliders` thì va
+  với mọi collider. Sidecar tham chiếu đã dùng để kiểm: `prototype/springs/chisa_default_springs.reference.json`
+  (bỏ tóc mái, gravity 0 vì dáng rủ đã có trong clip, góc 4°/khớp cho tóc, 3° cho váy và vạt áo khoác). Cùng khoá đó đặt trong extras glTF (extras cấp gốc của tệp glTF, hoặc extras của scene) dưới tên `chisa_springs`.
 
 Kumokiri: PBR + clearcoat từ GLB, HDR qua PMREM, lưỡi mở 37° quanh Z cục bộ của `blade_secondary`, tua là lò xo tắt
 dần theo tốc độ xoay. Điều khiển chung: `view-controls.js` (4 test).
@@ -410,9 +412,20 @@ dần theo tốc độ xoay. Điều khiển chung: `view-controls.js` (4 test).
 - Mixer bỏ qua action trọng số 0; shader toon có nhánh dissolve chỉ chạy khi `uDissolveOn`.
 - Hạt to hơn (Q28) không đổi số hạt; bậc ít hạt tăng kích thước theo căn bậc bốn tỉ lệ số hạt, chi phí fill nhỏ.
 - Phase 2 đo trên máy yếu: mục tiêu khung ≤ 16,7 ms ở bậc cao, ≤ 33 ms ở bậc thấp; quá 30 khung chậm liên tiếp thì hạ bậc.
-- Vật lý tóc váy: ngân sách ~1 ms mỗi khung. Đo 26/12 trên máy dev (trình duyệt tích hợp, tab hiện, sidecar thử 33
-  chuỗi / 123 khớp, 8 collider): 0,29 ms mỗi bước 60 Hz (2 bước con), trung bình 0,11–0,13 ms mỗi khung cả khi quăng
-  xoay liên tục; 185 fps khi đứng yên, 141 fps khi quăng. Bậc yếu chỉ chạy chuỗi `essential`, giảm chuyển động tắt hẳn.
+- Vật lý tóc váy: ngân sách ~1 ms mỗi khung. Đo 26/12 trên máy dev (trình duyệt tích hợp, `visibilityState` visible,
+  sidecar tham chiếu 32 chuỗi / 93 khớp, 8 collider): 0,24–0,26 ms mỗi bước 60 Hz (2 bước con), 0,08–0,49 ms mỗi khung
+  (cao nhất khi quăng liên tục); lượt đầu 123 khớp: 185 fps đứng yên, 141 fps khi quăng. Bậc yếu chỉ chạy chuỗi
+  `essential`, giảm chuyển động tắt hẳn.
+- **Công tắc rollback (Sếp chưa duyệt vật lý, 26/12).** `physics` mặc định **tắt**: không tải sidecar, mọi trang phục giữ
+  rig rỗng, renderer chạy y như trước khi có vật lý. Bật bằng `?physics=on` hoặc ô "Vật lý tóc và váy" ở bảng thử trang
+  Giới thiệu (nhớ trong `localStorage['chisa.physics']`). Bỏ hẳn: giữ tắt (không mã nào chạy), hoặc `git revert` theo thứ
+  tự 5c2c00f, 0a3a998, e4747f7, 5d4ff8d rồi xoá các dòng spring trong `chisa-live.js` (vào ở 08463ea và 9ee80ae cùng các
+  sửa morph/viền nên không revert nguyên commit được) và ô bật ở `about.html`.
+- Cổng bật mặc định (26/12, sidecar tham chiếu): nghỉ gần như trùng khi tắt (lệch trung bình 0,7–1° mỗi khớp tóc do bám
+  theo nhịp lắc tóc của clip idle, ảnh `live-physics-rest-*`, `live-physics-bust-*`); tóc mái không mô phỏng; quăng 4 rad/s
+  thì tóc lệch ngược chiều xoay và về nghỉ sau ~1,3 s; váy và vạt áo khoác cùng tham số; collider khớp kích thước thân
+  (`live-physics-colliders-1440`); chi phí ≤ 1 ms. **Chưa đạt:** chưa chứng minh được không xuyên thân (chưa có collider
+  cẳng tay, bàn tay) và sidecar thật của agent 3D chưa giao, nên vẫn để tắt.
 
 **Lấy three.js.** `node docs/design/ui-redesign/prototype/vendor/fetch-three.mjs` đóng gói `three@0.180.0` (MIT, đổi số
 phiên bản trong script khi cần) ở thư mục tạm ngoài repo và chỉ chép `build`, `examples/jsm/loaders`, `utils`,

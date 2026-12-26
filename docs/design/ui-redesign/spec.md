@@ -1502,7 +1502,9 @@ trong GLB; các luật dưới đây giữ đúng dù GLB cũ hay mới.
    xoay sinh lực quán tính tự nhiên vì mô phỏng ở không gian thế giới. Chuỗi và collider đọc từ extras glTF
    `chisa_springs` hoặc sidecar `chisa_<outfit>_springs.json` (hay trường `springs` trong manifest); không có thì không
    có vật lý. Đổi trang phục giữ trạng thái chuỗi khi tên xương khớp. Bậc cao và chuẩn: mọi chuỗi; bậc yếu: chỉ chuỗi
-   `essential`; giảm chuyển động: tắt. `?colliders` vẽ collider để chỉnh.
+   `essential`; giảm chuyển động: tắt. `?colliders` vẽ collider để chỉnh. Xương đầu chuỗi chỉ theo clip; góc lệch kẹp
+   theo từng khớp; tóc mái không mô phỏng; váy và vạt áo khoác cùng có vật lý hoặc cùng không.
+   **Mặc định tắt** (công tắc `physics`, Sếp chưa duyệt sau lượt thử đầu bị xù tóc); cổng và cách bỏ: tech 2.17.
 
 ### 10.11 Kumokiri đặc (vòng 6)
 
