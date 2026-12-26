@@ -378,22 +378,24 @@ tại, `update(0)`, rồi vẽ cả hai lưới chỉ trong lúc chuyển. Disso
 theo vị trí sau skinning; default → torn dùng khoảng cách tới ba hạt giống cộng nhiễu (rách lan ra), cặp khác dùng nhiễu
 thuần; lưới cũ giữ `n ≥ p`, lưới mới giữ `n < p`, mép `|n − p| < 0,04` tô đỏ. Outline ẩn trong lúc chuyển. Morph riêng
 của đồ bơi (`swimsuit__star_eyes`, `blush`, `tears`, `question`, `sweat`) đặt sau `mixer.update()` qua
-`applyOutfitMorphs` (`morph-pose.js`, có test); `swimsuit__heart_eyes` nằm trong `SILENCED_MORPHS`, luôn ghi 0 kể cả khi
-clip hay trọng số mặc định của GLB có giá trị (Sếp bỏ 26/12; đã kiểm 32 clip của GLB đồ bơi: không clip nào key nó).
+`applyOutfitMorphs` (`morph-pose.js`, có test); `SILENCED_MORPHS` luôn ghi 0 kể cả khi clip hay trọng số mặc định
+của GLB có giá trị: `all` = `E_Smile_L/R` (vui giữ mắt mở, Sếp 26/12), `swimsuit` = `swimsuit__heart_eyes`, `swimsuit__wink`.
 
 **Renderer.** `chisa-live.js` và `kumokiri-live.js` qua import map `three` → `vendor/three/build/three.module.js`. Bộ giải
 Draco cùng origin (`vendor/three/examples/jsm/libs/draco/gltf/`, Q25; một loader chung ở `three-loaders.js`). Chisa:
 `MeshToonMaterial` dải 3 bậc (mặt 2 bậc sáng), rim (không trên mắt), đèn chính 2,2 trên-trước-trái + hemisphere 0,95 để
 mặt sáng đúng bằng màu texture, sRGB, **không tone map** (Neutral nén và làm bạc da sáng của đồ bơi), mép canvas mờ bằng
 `mask-image`, `_hq` khi manifest có `hq` ở bậc cao. Luật mặt, viền, decal và vật lý: spec 10.10d.
-- *Morph theo tên* (`morph-pose.js`, 7 test): lúc nạp, track `X.morphTargetInfluences` (giá trị theo thứ tự morph của
+- *Morph theo tên* (`morph-pose.js`, 12 test): lúc nạp, track `X.morphTargetInfluences` (giá trị theo thứ tự morph của
   chính lưới X) tách thành `X.morphTargetInfluences[<tên>]`, PropertyBinding tìm chỉ số qua `morphTargetDictionary`;
   track toàn 0 bị bỏ (mixer trộn phần thiếu với giá trị gốc 0, nên kết quả như cũ và ít interpolant hơn); track `scale`
   bị bỏ. Mỗi khung: `readPose(lưới được clip điều khiển)` → morph riêng trang phục → `shapeFace` (luật mắt, lông mày)
   → `writePose` cho mọi lưới đầu. Mixer trộn kiểu nội suy (tổng trọng số 1, không additive), nên không cộng delta hai lần.
-- *Cổng cười nhắm mắt* (26/12, chờ Sếp duyệt bản làm lại của agent 3D): `CLOSED_SMILE_ENABLED = false` trong
-  `morph-pose.js` giới hạn `E_Smile_L/R` ở `SOFT_SMILE_CAP = 0,35` trên mọi trang phục, nên joy cao vẫn mở mắt, mống mắt
-  thấy rõ, cười nhẹ như `joy_low`; mức 0,35 nằm dưới dải tắt chớp mắt (0,4–0,6) nên vẫn chớp. Bật lại: đổi một dòng thành `true`.
+- *Vui không nhắm mắt* (Sếp 26/12, cố định): không còn dốc "^^" và không tắt chớp mắt theo nụ cười. Thứ tự mỗi khung:
+  `applyOutfitMorphs` (gồm `SILENCED_MORPHS`) → `applyJoyRelax` → `shapeFace`. `applyJoyRelax` chỉ chạy khi tư thế có tên
+  `E_JoyRelax` (tức lưới có morph đó trong `morphTargetDictionary`): giá trị clip > 0 thì giữ, ngược lại
+  `smoothstep(joy, 0,55, 0,9)` khi joy trội. `shapeFace` kẹp tổng `E_Sad/Anger/Insipid/Stare/Focus/JoyRelax` ở 0,6 và dáng
+  lông mày ≤ 1. `E_Close` do chớp mắt thủ tục điều khiển, luôn chạy.
 - *Viền*: vỏ `BackSide` dùng thuộc tính `smoothNormal` (trung bình theo vị trí lượng tử 1e-4), đẩy `uWidth` px theo
   hướng pháp tuyến chiếu trên màn hình (×`gl_Position.w`), màu = texture × màu × 0,32, `discard` theo `alphaTest` của
   vật liệu MASK; bề rộng `1,25 × (1 − smoothstep(1,05; 1,4; zoom))` px × DPR, ẩn khi < 0,1 px hoặc đang đổi trang phục.

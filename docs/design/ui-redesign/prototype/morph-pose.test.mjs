@@ -1,7 +1,7 @@
 // Name-bound face morphs and the eye safety net: node --test docs/design/ui-redesign/prototype/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readPose, writePose, shapeFace, smileTarget, splitMorphValues, applyOutfitMorphs, OUTFIT_MORPHS, EYE_RULES, SOFT_SMILE_CAP } from './morph-pose.js';
+import { readPose, writePose, shapeFace, applyJoyRelax, splitMorphValues, applyOutfitMorphs, OUTFIT_MORPHS } from './morph-pose.js';
 
 const mesh = (names) => ({
   morphTargetDictionary: Object.fromEntries(names.map((n, i) => [n, i])),
@@ -36,43 +36,36 @@ test('a weights track splits into named tracks in the mesh order, zero keys drop
   assert.deepEqual([...tracks[0].values], [1, 0.5]);
 });
 
-test('the "^^" smile replaces clip smile keys and suppresses blinking above 0.5', () => {
-  const pose = new Map([['E_Smile_L', 0.85], ['E_Smile_R', 0.85], ['E_Close', 1]]);
-  shapeFace(pose, 1);
-  assert.equal(pose.get('E_Smile_L'), 1);
-  assert.equal(pose.get('E_Close'), 0);
-  const open = shapeFace(new Map([['E_Smile_L', 0.25], ['E_Close', 1]]), 0);
-  assert.equal(open.get('E_Smile_L'), 0, 'below the ramp the eyes stay open');
-  assert.equal(open.get('E_Close'), 1, 'blink is exempt from the cap');
+test('joy never closes the eyes: E_Smile is held at 0 on every outfit and blinking is untouched', () => {
+  for (const outfit of ['default', 'torn', 'swimsuit']) {
+    const pose = new Map([['E_Smile_L', 1], ['E_Smile_R', 0.85], ['E_Close', 1], ['B_Happy', 0.8]]);
+    shapeFace(applyOutfitMorphs(pose, outfit, { joy: 1 }, 'joy'));
+    assert.equal(pose.get('E_Smile_L'), 0, outfit);
+    assert.equal(pose.get('E_Smile_R'), 0, outfit);
+    assert.equal(pose.get('E_Close'), 1, `${outfit}: blink stays procedural`);
+    assert.equal(pose.get('B_Happy'), 0.8, `${outfit}: joy still shows in the brows`);
+  }
 });
 
 test('only the non-joy eye closers are capped; tears are exempt', () => {
-  const pose = shapeFace(new Map([['E_Sad', 0.8], ['E_Anger', 0.4], ['swimsuit__tears', 1], ['E_Close', 1]]), 0);
+  const pose = shapeFace(new Map([['E_Sad', 0.8], ['E_Anger', 0.4], ['swimsuit__tears', 1], ['E_Close', 1]]));
   assert.ok(Math.abs(pose.get('E_Sad') + pose.get('E_Anger') - 0.6) < 1e-9);
   assert.ok(Math.abs(pose.get('E_Sad') / pose.get('E_Anger') - 2) < 1e-9, 'the cap keeps their ratio');
   assert.equal(pose.get('swimsuit__tears'), 1);
-  const smiling = shapeFace(new Map([['E_Smile_L', 0], ['E_Sad', 0.5]]), 0.9);
-  assert.ok(smiling.get('E_Sad') <= 0.1 + 1e-9, 'the cap shrinks as "^^" closes the eye');
+  assert.equal(pose.get('E_Close'), 1, 'blink is exempt from the cap');
 });
 
 test('stacked brow shapes are held to one full shape', () => {
-  const pose = shapeFace(new Map([['B_Happy', 0.8], ['B_Cheerful', 0.35], ['B_Up_Add', 0.8]]), 0);
+  const pose = shapeFace(new Map([['B_Happy', 0.8], ['B_Cheerful', 0.35], ['B_Up_Add', 0.8]]));
   assert.ok(Math.abs(pose.get('B_Happy') + pose.get('B_Cheerful') - 1) < 1e-9);
   assert.equal(pose.get('B_Up_Add'), 0.8, 'additive brow offsets are not capped');
 });
 
-test('"^^" ramps over joy 0.75-0.95 and only when joy leads', () => {
-  assert.equal(smileTarget({ joy: 0.7 }, 'joy', EYE_RULES, true), 0);
-  assert.equal(smileTarget({ joy: 0.95 }, 'joy', EYE_RULES, true), 1);
-  assert.ok(smileTarget({ joy: 0.85 }, 'joy', EYE_RULES, true) > 0.4 && smileTarget({ joy: 0.85 }, 'joy', EYE_RULES, true) < 0.6);
-  assert.equal(smileTarget({ joy: 1 }, 'attachment'), 0);
-  assert.equal(smileTarget(null, 'joy'), 0);
-});
-
-test('swimsuit heart eyes stay at 0 at full attachment, even when a clip keys them', () => {
-  const pose = new Map([['swimsuit__heart_eyes', 0.9]]);
+test('swimsuit heart eyes and wink stay at 0 at full attachment, even when a clip keys them', () => {
+  const pose = new Map([['swimsuit__heart_eyes', 0.9], ['swimsuit__wink', 1]]);
   applyOutfitMorphs(pose, 'swimsuit', { attachment: 0.95, joy: 0.6 }, 'attachment');
   assert.equal(pose.get('swimsuit__heart_eyes'), 0);
+  assert.equal(pose.get('swimsuit__wink'), 0);
   assert.ok(!Object.values(OUTFIT_MORPHS.swimsuit).includes('swimsuit__heart_eyes'));
   assert.ok(Object.values(OUTFIT_MORPHS.swimsuit).every((m) => pose.get(m) === 0));
 });
@@ -84,16 +77,27 @@ test('the dominant dimension still drives its swimsuit morph and the rest stay o
   assert.equal(pose.get('swimsuit__heart_eyes'), 0);
 });
 
-test('outfits without their own morphs are left untouched', () => {
+test('outfits without their own morphs only get the shared silenced eye morphs', () => {
   const pose = applyOutfitMorphs(new Map([['E_Close', 0.4]]), 'default', { joy: 0.9 }, 'joy');
-  assert.deepEqual([...pose], [['E_Close', 0.4]]);
+  assert.deepEqual([...pose], [['E_Close', 0.4], ['E_Smile_L', 0], ['E_Smile_R', 0]]);
 });
 
-test('with the closed smile gated off, full joy keeps the eyes open (E_Smile at most the soft cap)', () => {
-  assert.equal(SOFT_SMILE_CAP, 0.35);
-  assert.equal(smileTarget({ joy: 1 }, 'joy'), SOFT_SMILE_CAP);
-  assert.ok(smileTarget({ joy: 0.8 }, 'joy') <= SOFT_SMILE_CAP);
-  const pose = shapeFace(new Map([['E_Smile_L', 1], ['E_Smile_R', 1], ['E_Close', 1]]), smileTarget({ joy: 1 }, 'joy'));
-  assert.ok(pose.get('E_Smile_L') <= SOFT_SMILE_CAP && pose.get('E_Smile_R') <= SOFT_SMILE_CAP);
-  assert.equal(pose.get('E_Close'), 1);  // below the blink-suppress band, so blinking stays alive
+test('E_JoyRelax is a no-op when the rig lacks it', () => {
+  const pose = applyJoyRelax(new Map([['E_Close', 0.2]]), { joy: 1 }, 'joy');
+  assert.deepEqual([...pose], [['E_Close', 0.2]]);
+});
+
+test('E_JoyRelax falls back to a joy ramp over 0.55-0.9 only when joy leads and no clip keys it', () => {
+  const at = (joy, label = 'joy') => applyJoyRelax(new Map([['E_JoyRelax', 0]]), { joy }, label).get('E_JoyRelax');
+  assert.equal(at(0.5), 0);
+  assert.equal(at(0.95), 1);
+  assert.ok(at(0.725) > 0.4 && at(0.725) < 0.6);
+  assert.equal(at(1, 'attachment'), 0);
+  assert.equal(applyJoyRelax(new Map([['E_JoyRelax', 0.3]]), { joy: 1 }, 'joy').get('E_JoyRelax'), 0.3, 'a clip key wins');
+});
+
+test('E_JoyRelax shares the 0.6 eye-closer budget', () => {
+  const pose = shapeFace(applyJoyRelax(new Map([['E_JoyRelax', 0], ['E_Sad', 0.4], ['E_Close', 1]]), { joy: 1 }, 'joy'));
+  assert.ok(Math.abs(pose.get('E_JoyRelax') + pose.get('E_Sad') - 0.6) < 1e-9);
+  assert.equal(pose.get('E_Close'), 1);
 });

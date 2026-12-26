@@ -1577,8 +1577,8 @@ Sếp 26/12: đổi cảm xúc phải có chuyển động, không cắt từ t�
 
 **Morph riêng của đồ bơi (Sếp duyệt 26/12).** Chiều trội → morph: joy → `swimsuit__star_eyes`, shyness →
 `swimsuit__blush`, sadness → `swimsuit__tears`, curiosity → `swimsuit__question`, irritation → `swimsuit__sweat`; trọng số
-`clamp((v − 0,5) / 0,4)`, chỉ morph của chiều trội bật. **Mắt trái tim đã bỏ (Sếp, 26/12):** attachment dùng mặt gắn bó
-chung, không morph mắt riêng; `swimsuit__heart_eyes` luôn ghi 0 mỗi khung hình (không clip nào trong GLB hiện tại key nó).
+`clamp((v − 0,5) / 0,4)`, chỉ morph của chiều trội bật. **Mắt trái tim và nháy mắt đã bỏ (Sếp, 26/12):** attachment dùng mặt gắn bó
+chung, không morph mắt riêng; `swimsuit__heart_eyes` và `swimsuit__wink` luôn ghi 0 mỗi khung hình.
 
 ### 10.10c Xem gần: xoay và phóng to Chisa (vòng 7)
 
@@ -1603,11 +1603,13 @@ trong GLB; các luật dưới đây giữ đúng dù GLB cũ hay mới.
 1. **Morph theo tên.** Mỗi lưới đầu (mặt, mắt, mi, lông mày, răng, lưỡi, miệng) đọc và ghi morph qua
    `morphTargetDictionary` của chính nó, không bao giờ theo chỉ số, không chép mảng giữa lưới. Track `weights` của glTF
    tách thành một track mỗi tên (bỏ track toàn 0); track scale bị bỏ, không clip nào được phóng to bộ phận mặt. Mỗi
-   khung lấy một tư thế theo tên từ các lưới clip điều khiển rồi ghi vào mọi lưới đầu có tên đó (`morph-pose.js`, 7 test).
-2. **Lưới an toàn cho mắt.** "^^" (`E_Smile_L/R`) chỉ đến từ joy trội và tăng dần trên joy 0,75–0,95, thay giá trị
-   clip; `joy_low` giữ mắt mở. Chớp mắt (`E_Close`) tắt dần khi "^^" qua 0,4–0,6. Chỉ tổng các morph nhắm mắt không
-   phải joy (`E_Sad`, `E_Anger`, `E_Insipid`, `E_Stare`, `E_Focus`) bị kẹp ở min(0,6; 1 − "^^"); "^^", chớp mắt và
-   nước mắt được miễn. Lông mày: các dáng `B_Happy/Sad/Anger/Cheerful/Flat` là thay thế, tổng ≤ 1; `B_*_Add` không kẹp.
+   khung lấy một tư thế theo tên từ các lưới clip điều khiển rồi ghi vào mọi lưới đầu có tên đó (`morph-pose.js`, 12 test).
+2. **Lưới an toàn cho mắt.** Vui giữ mắt mở như mọi cảm xúc khác (Sếp quyết 26/12, cố định): `E_Smile_L/R` luôn ghi 0
+   trên cả ba trang phục, kể cả khi clip có key. Vui thể hiện bằng lông mày (`B_Happy`), miệng cười và tư thế. Chớp mắt
+   (`E_Close`) là thủ tục, luôn chạy. Mí trên hơi thư giãn khi vui chỉ qua morph gốc `E_JoyRelax` do agent 3D vẽ trên
+   rig gốc (chờ Sếp duyệt, chưa có trong GLB): có morph thì lấy giá trị clip, clip không key thì dốc mượt theo joy
+   0,55–0,9 khi joy trội; không có morph thì bỏ qua. Tổng `E_Sad`, `E_Anger`, `E_Insipid`, `E_Stare`, `E_Focus`,
+   `E_JoyRelax` bị kẹp ở 0,6; chớp mắt và nước mắt được miễn. Lông mày: các dáng `B_Happy/Sad/Anger/Cheerful/Flat` là thay thế, tổng ≤ 1; `B_*_Add` không kẹp.
 3. **Viền.** Vỏ lộn ngược đẩy theo không gian màn hình, 1,25 px ở khung mặc định, như nhau cho cả 3 trang phục; pháp
    tuyến trung bình theo vị trí (sinh lúc nạp) để vỏ không rách ở đường nối UV. Không viền cho tóc, mọi lưới đầu có
    morph (mắt, mi, lông mày, răng, miệng), vật liệu BLEND và decal; vật liệu MASK có viền nhưng bỏ phần bị cắt theo
@@ -1943,9 +1945,10 @@ Endfield (video từ 0:40), và hiệu ứng mở sidebar khi rê (1:53). Đã l
 
 - Trang Giới thiệu mặc định là bố cục ghép: Mở đầu C, Trí nhớ B, Dấu ấn A, Cảm xúc C (6.9).
 - Dấu ấn: hai đám mây hạt là chủ thể; Kumokiri kim loại là chế độ xem trong cùng sân khấu, không phải hình riêng (6.9).
-- Tạm chặn cười nhắm mắt: renderer không đẩy `E_Smile_L/R` quá 0,35 khi `CLOSED_SMILE_ENABLED = false` (`tech.md`),
-  vì mắt nhắm hẳn nhìn đáng sợ. Bật lại khi agent 3D sửa xong mesh mắt.
-- Đồ bơi bỏ mắt trái tim (10.10b).
+- Vui giữ mắt mở như mọi cảm xúc, vĩnh viễn: không cười nhắm mắt, không nheo mắt. `E_Smile_L/R` luôn bằng 0
+  (`SILENCED_MORPHS.all`); vui thể hiện bằng lông mày `B_Happy`, miệng cười và tư thế. Mí hơi thư giãn chỉ qua morph gốc
+  `E_JoyRelax` vẽ trên rig gốc, khi Sếp duyệt (10.10d).
+- Đồ bơi bỏ mắt trái tim và nháy mắt (10.10b).
 
 ## 15. Đối chiếu checklist chống slop
 

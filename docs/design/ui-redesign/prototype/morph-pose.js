@@ -3,11 +3,10 @@
 // A "morph mesh" here is anything with { morphTargetDictionary, morphTargetInfluences }. Pure, for node --test.
 
 export const EYE_RULES = Object.freeze({
-  smile: Object.freeze(['E_Smile_L', 'E_Smile_R']),          // the joy "^^" closed smile, exempt from the cap
-  smileRamp: Object.freeze([0.75, 0.95]),                     // joy value over which "^^" ramps from 0 to full
-  blink: 'E_Close',                                           // exempt from the cap, faded out while "^^" holds
-  blinkSuppress: Object.freeze([0.4, 0.6]),                   // "^^" weight band where blinking fades (centred on 0.5)
-  others: Object.freeze(['E_Sad', 'E_Anger', 'E_Insipid', 'E_Stare', 'E_Focus']), // their sum is capped
+  blink: 'E_Close',                                           // procedural blink, never capped
+  joyRelax: 'E_JoyRelax',                                     // native relaxed upper lid for joy, once the rig has it
+  joyRelaxRamp: Object.freeze([0.55, 0.9]),                   // joy value over which the fallback relax goes 0 to full
+  others: Object.freeze(['E_Sad', 'E_Anger', 'E_Insipid', 'E_Stare', 'E_Focus', 'E_JoyRelax']), // their sum is capped
   othersCap: 0.6,                                             // tears and outfit morphs are not listed, so never capped
 });
 // Brow shapes are alternatives, not layers: stacking two (joy keys B_Happy 0.8 + B_Cheerful 0.35) inflates the brow.
@@ -51,37 +50,36 @@ function capSum(pose, names, cap) {
   if (sum > cap) present.forEach((n) => pose.set(n, pose.get(n) * (cap / sum)));
 }
 
-// Eye and brow safety net. `smile` is the eased "^^" weight; the clips' own smile keys are replaced by it.
-export function shapeFace(pose, smile, eyes = EYE_RULES, brows = BROW_RULES) {
-  eyes.smile.forEach((n) => { if (pose.has(n)) pose.set(n, smile); });
-  if (pose.has(eyes.blink)) pose.set(eyes.blink, pose.get(eyes.blink) * (1 - band(smile, eyes.blinkSuppress)));
-  capSum(pose, eyes.others, Math.max(0, Math.min(eyes.othersCap, 1 - smile)));
-  capSum(pose, brows.shapes, brows.cap);
+// Joy relaxes the upper lid only through E_JoyRelax: the clip's key wins, else a joy ramp; a no-op on meshes without it.
+export function applyJoyRelax(pose, emotions, label, eyes = EYE_RULES) {
+  if (!pose.has(eyes.joyRelax) || pose.get(eyes.joyRelax) > 0) return pose;
+  const joy = emotions && label === 'joy' ? Number(emotions.joy ?? 0) : 0;
+  pose.set(eyes.joyRelax, band(joy, eyes.joyRelaxRamp));
   return pose;
 }
 
-// Owner gate (2026-12-26): the closed-eye "^^" is off until the 3D agent's rework is approved; flip to true to restore it.
-export const CLOSED_SMILE_ENABLED = false;
-// While the gate is off, joy keeps the eyes open and relaxed like joy_low: E_Smile never exceeds this.
-export const SOFT_SMILE_CAP = 0.35;
-
-// Target "^^" weight for the current emotion: only a joy-dominant state at high joy closes the eyes (joy_low stays open).
-export function smileTarget(emotions, label, rules = EYE_RULES, closedSmile = CLOSED_SMILE_ENABLED) {
-  const full = emotions && label === 'joy' ? band(Number(emotions.joy ?? 0), rules.smileRamp) : 0;
-  return closedSmile ? full : Math.min(full, SOFT_SMILE_CAP);
+// Eye and brow safety net: caps stacked eye closers and stacked brow shapes.
+export function shapeFace(pose, eyes = EYE_RULES, brows = BROW_RULES) {
+  capSum(pose, eyes.others, eyes.othersCap);
+  capSum(pose, brows.shapes, brows.cap);
+  return pose;
 }
 
 // Expression morphs only one outfit's GLB carries, driven on top of the shared clips (owner-approved 2026-12-26, spec 10.10b).
 export const OUTFIT_MORPHS = Object.freeze({
   swimsuit: Object.freeze({ joy: 'swimsuit__star_eyes', shyness: 'swimsuit__blush', sadness: 'swimsuit__tears', curiosity: 'swimsuit__question', irritation: 'swimsuit__sweat' }),
 });
-// Owner removed the heart eyes (2026-12-26): held at 0 every frame, even if a clip or the GLB's default weights key them.
-export const SILENCED_MORPHS = Object.freeze({ swimsuit: Object.freeze(['swimsuit__heart_eyes']) });
+// Owner (2026-12-26): joy keeps open eyes like every emotion, and the swimsuit has no heart eyes or wink. Held at 0 every
+// frame, even when a clip or the GLB's default weights key them; `all` applies to every outfit.
+export const SILENCED_MORPHS = Object.freeze({
+  all: Object.freeze(['E_Smile_L', 'E_Smile_R']),
+  swimsuit: Object.freeze(['swimsuit__heart_eyes', 'swimsuit__wink']),
+});
 const OUTFIT_MORPH_RAMP = Object.freeze([0.5, 0.9]);  // dominant value over which the outfit morph goes from 0 to full
 
 // Only the dominant dimension's outfit morph is on; silenced morphs are always written as 0.
 export function applyOutfitMorphs(pose, outfit, emotions, label) {
-  for (const morph of SILENCED_MORPHS[outfit] ?? []) pose.set(morph, 0);
+  for (const morph of [...SILENCED_MORPHS.all, ...(SILENCED_MORPHS[outfit] ?? [])]) pose.set(morph, 0);
   const table = OUTFIT_MORPHS[outfit];
   if (!table || !emotions) return pose;
   const [lo, hi] = OUTFIT_MORPH_RAMP;

@@ -5,7 +5,7 @@ import { gltfLoader } from './three-loaders.js';
 import { selectOutfit, resolveTransition } from './outfit-policy.js';
 import { targetWeights, createTween, BLEND_S, REDUCED_BLEND_S } from './emotion-blend.js';
 import { bindView, clamp } from './view-controls.js';
-import { readPose, writePose, shapeFace, smileTarget, splitMorphValues, band, applyOutfitMorphs } from './morph-pose.js';
+import { readPose, writePose, shapeFace, applyJoyRelax, splitMorphValues, band, applyOutfitMorphs } from './morph-pose.js';
 import { loadSpringSpec, createSpringRig } from './spring-rig.js';
 
 const ASSETS = '/frontend/public/game-assets/';
@@ -27,7 +27,6 @@ const OUTLINE_MIN_PX = 0.1;              // below this the hulls are not drawn a
 // Hair strands, face parts and decals: a hull on thin or layered geometry reads as black spikes.
 const OUTLINE_SKIP = /hair|bang|face|eye|facial|star|nevus|lash|brow|teeth|tooth|tongue|mouth|tacet|decal/i;
 const OUTLINE_SHADE = 0.32;              // hull colour = base colour x this, instead of pure black
-const SMILE_EASE = 5;                    // 1/s: the "^^" ramp follows turn changes over ~0.6 s
 const RIM = 0.22;
 const FACE_MATERIALS = /face|eye|facial|star|nevus|lash|brow|teeth|tooth|tongue|mouth/i;
 const DECAL_MATERIALS = /tacet|decal/i;  // the Tacet Mark if it ships as a skinned decal mesh instead of baked skin
@@ -334,17 +333,14 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     for (const o of [current, incoming]) o?.hulls.forEach((h) => { h.visible = drawn; });
   };
 
-  let smileRamp = 0;
-  const easeSmile = (dt) => {
-    const target = smileTarget(emotions, label);
-    smileRamp = REDUCED ? target : target + (smileRamp - target) * Math.exp(-dt * SMILE_EASE);
-  };
-  const outfitMorphs = (o, pose) => applyOutfitMorphs(pose, o.name, emotions, emotions && targetWeights(emotions, o.name, o.clips).label);
+  const leadOf = (o) => emotions && targetWeights(emotions, o.name, o.clips).label;
   // One name-keyed pose per frame, from the clip-driven meshes to every head mesh (face, eyes, lashes, brows, mouth).
   const poseFace = (o) => {
     const pose = readPose(o.drivers);
-    outfitMorphs(o, pose);
-    shapeFace(pose, smileRamp);
+    const lead = leadOf(o);
+    applyOutfitMorphs(pose, o.name, emotions, lead);
+    applyJoyRelax(pose, emotions, lead);
+    shapeFace(pose);
     for (const m of o.morphMeshes) writePose(m, pose);
   };
 
@@ -358,7 +354,6 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     controls.tick(dt); pivot.rotation.y = view.yaw;
     if (pendingFinal && (pendingFinal.t += dt) >= pendingFinal.at) { tween.retarget(pendingFinal.weights, blendS); pendingFinal = null; }
     const weights = tween.step(dt);
-    easeSmile(dt);
     const shown = incoming ? [current, incoming] : [current];
     for (const o of shown) { o.springs.restore(); applyWeights(o, weights); o.mixer.update(dt); poseFace(o); }
     pivot.updateMatrixWorld(true);
