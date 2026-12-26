@@ -1,28 +1,40 @@
 // Live Chisa (spec 10.10, 10.10b; tech 2.15, 2.17): three.js, toon shading, emotion crossfades, outfit dissolve, zoom and rotate.
 // Lazy-loaded only when vendor/three exists and the stage nears the viewport; the stills module is the fallback.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { gltfLoader } from './three-loaders.js';
 import { selectOutfit, resolveTransition } from './outfit-policy.js';
 import { targetWeights, createTween, BLEND_S, REDUCED_BLEND_S } from './emotion-blend.js';
 import { bindView, clamp } from './view-controls.js';
+import { readPose, writePose, shapeFace, smileTarget, splitMorphValues, band } from './morph-pose.js';
+import { loadSpringSpec, createSpringRig } from './spring-rig.js';
 
 const ASSETS = '/frontend/public/game-assets/';
-const DRACO_PATH = new URL('./vendor/three/examples/jsm/libs/draco/gltf/', import.meta.url).href; // same-origin (Q25)
 const QUERY = new URLSearchParams(location.search);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || QUERY.has('reduced');
 const LOW_TIER = QUERY.get('tier') === 'low' || (navigator.hardwareConcurrency || 8) <= 4;
+const TIER = LOW_TIER ? 'low' : (QUERY.get('tier') || 'high');
+const SHOW_COLLIDERS = QUERY.has('colliders');   // debug: wireframe spring colliders
 const MAX_DPR = LOW_TIER ? 1 : 2;
 const DISSOLVE_S = REDUCED ? 0 : 0.8;
 const OUTFIT_FADE_S = 0.15;              // reduced motion: a short opacity cut instead of the dissolve
-const OUTLINE = 0.0022;                  // inverted-hull width as a fraction of model height
+const OUTLINE_PX = 1.25;                 // screen-space hull width at the default (bust) framing, CSS px, every outfit
+const OUTLINE_FADE = [1.05, 1.4];        // zoom band over which the line thins to nothing in close-up
+const OUTLINE_MIN_PX = 0.1;              // below this the hulls are not drawn at all
+// Hair strands, face parts and decals: a hull on thin or layered geometry reads as black spikes.
+const OUTLINE_SKIP = /hair|bang|face|eye|facial|star|nevus|lash|brow|teeth|tooth|tongue|mouth|tacet|decal/i;
+const OUTLINE_SHADE = 0.32;              // hull colour = base colour x this, instead of pure black
+const SMILE_EASE = 5;                    // 1/s: the "^^" ramp follows turn changes over ~0.6 s
 const RIM = 0.22;
-const FACE_MATERIALS = /face|eye|facial|star/i;
+const FACE_MATERIALS = /face|eye|facial|star|nevus|lash|brow|teeth|tooth|tongue|mouth/i;
+const DECAL_MATERIALS = /tacet|decal/i;  // the Tacet Mark if it ships as a skinned decal mesh instead of baked skin
+// Toon convention: the lit side shows the texture colour (key/pi + ambient/pi = 1), and no tone curve, so bright
+// albedo such as the swimsuit's skin is not compressed and desaturated the way Neutral mapping did.
+const KEY_LIGHT = 2.2, FILL_LIGHT = 0.95;
 const RED = new THREE.Color('#E8273E');
-const INK = new THREE.Color('#1a0f14');
 // Bust (zoom 1) to full body (zoom 0): visible height and look-at height, as fractions of model height.
-const FRAMING = { bust: { view: 0.34, look: 0.86 }, body: { view: 1.12, look: 0.5 } };
-// Expression morphs only the swimsuit GLB carries; driven on top of the shared clips (spec 10.10).
+const FRAMING = { body: { view: 1.12, look: 0.5 }, bust: { view: 0.34, look: 0.86 }, face: { view: 0.17, look: 0.915 } };
+const ZOOM_LIMITS = { min: 0, max: 1.5 }; // 0 full body, 1 bust (home), 1.5 face
+// Expression morphs only the swimsuit GLB carries, driven on top of the shared clips; mapping approved 2026-12-26 (spec 10.10).
 const OUTFIT_MORPHS = { swimsuit: { joy: 'swimsuit__star_eyes', attachment: 'swimsuit__heart_eyes', shyness: 'swimsuit__blush', sadness: 'swimsuit__tears', curiosity: 'swimsuit__question', irritation: 'swimsuit__sweat' } };
 
 function gradient(steps) {
@@ -32,12 +44,13 @@ function gradient(steps) {
 }
 const BODY_RAMP = gradient([150, 210, 255]);  // three bands; the darkest stays bright enough to keep anime colour
 const FACE_RAMP = gradient([225, 255]);       // the face is almost always lit
+const DECAL_RAMP = gradient([235, 255]);      // ink stays crisp: no band pulls it into the shadow tone
 
 // Shared per-model uniforms: one write moves the dissolve of every material in that outfit.
 function dissolveUniforms() {
   return { uDissolveOn: { value: 0 }, uDissolve: { value: 0 }, uSide: { value: 1 }, uSeedMode: { value: 0 },
     uSeeds: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uScale: { value: 1 },
-    uEdge: { value: RED }, uRim: { value: RIM } };
+    uEdge: { value: RED }, uRim: { value: RIM }, uRootInv: { value: new THREE.Matrix4() } };
 }
 
 const NOISE = `
@@ -53,38 +66,90 @@ float dField(vec3 p) {
 }`;
 
 function toonize(src, uniforms) {
-  const face = FACE_MATERIALS.test(src.name);
+  const face = FACE_MATERIALS.test(src.name), decal = DECAL_MATERIALS.test(src.name);
   const mat = new THREE.MeshToonMaterial({
-    name: src.name, color: src.color, map: src.map, alphaMap: src.alphaMap, gradientMap: face ? FACE_RAMP : BODY_RAMP,
-    transparent: src.transparent, alphaTest: src.alphaTest, opacity: src.opacity, side: THREE.DoubleSide,
-    depthWrite: !src.transparent, normalMap: face ? null : src.normalMap,
+    name: src.name, color: src.color, map: src.map, alphaMap: src.alphaMap,
+    gradientMap: decal ? DECAL_RAMP : face ? FACE_RAMP : BODY_RAMP,
+    transparent: src.transparent || decal, alphaTest: src.alphaTest, opacity: src.opacity, side: THREE.DoubleSide,
+    depthWrite: !src.transparent && !decal, normalMap: face || decal ? null : src.normalMap,
   });
+  // A decal sits on the skin under the sleeve window: pulled towards the camera in depth so it never z-fights.
+  if (decal) Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const rim = face || decal ? 0 : 1; // no rim on eyes and highlights: it brightens their edges into a smear
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'varying vec3 vDissolvePos;\n' + shader.vertexShader
-      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvDissolvePos = transformed;');
+    // Root space, not mesh space: the glTF meshes carry their own scale, and the seeds and uScale are measured on the root.
+    shader.vertexShader = 'varying vec3 vDissolvePos;\nuniform mat4 uRootInv;\n' + shader.vertexShader
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvDissolvePos = (uRootInv * modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = `varying vec3 vDissolvePos;
 uniform float uDissolveOn, uDissolve, uSide, uSeedMode, uScale, uRim; uniform vec3 uSeeds[3]; uniform vec3 uEdge;
 ${NOISE}\n` + shader.fragmentShader
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 float dEdge = 0.0;
-if (uDissolveOn > 0.5) { float n = dField(vDissolvePos); if (uSide * (n - uDissolve) < 0.0) discard; dEdge = 1.0 - smoothstep(0.0, 0.04, abs(n - uDissolve)); }`)
+if (uDissolveOn > 0.5) { float n = dField(vDissolvePos); if (uSide * (n - uDissolve) < 0.0) discard; dEdge = 1.0 - smoothstep(0.0, 0.018, abs(n - uDissolve)); }`)
       .replace('#include <opaque_fragment>', `float rim = smoothstep(0.6, 0.95, 1.0 - abs(dot(normal, normalize(vViewPosition))));
-outgoingLight += outgoingLight * rim * uRim;
-outgoingLight = mix(outgoingLight, uEdge * 1.6, dEdge * uDissolveOn);
+outgoingLight += outgoingLight * rim * uRim * ${rim}.0;
+outgoingLight = mix(outgoingLight, uEdge * 1.2, dEdge * 0.85 * uDissolveOn);
 #include <opaque_fragment>`);
   };
   return mat;
 }
 
-// Back-face hull pushed along the normal before skinning, sharing skeleton and morph influences with its source.
-function outlineFor(mesh, width) {
-  const mat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uOutline = { value: width };
-    shader.vertexShader = 'uniform float uOutline;\n' + shader.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uOutline;');
-  };
+// Averaged normals per position so split normals at UV seams do not tear the extruded hull.
+function smoothNormals(geometry) {
+  if (geometry.getAttribute('smoothNormal')) return;
+  const pos = geometry.getAttribute('position'), nor = geometry.getAttribute('normal'), sums = new Map(), keys = [];
+  const q = (v) => Math.round(v * 1e4);
+  for (let i = 0; i < pos.count; i += 1) {
+    const k = `${q(pos.getX(i))},${q(pos.getY(i))},${q(pos.getZ(i))}`; keys.push(k);
+    const acc = sums.get(k) || [0, 0, 0];
+    acc[0] += nor.getX(i); acc[1] += nor.getY(i); acc[2] += nor.getZ(i); sums.set(k, acc);
+  }
+  const out = new Float32Array(pos.count * 3);
+  keys.forEach((k, i) => { const [x, y, z] = sums.get(k), l = Math.hypot(x, y, z) || 1; out.set([x / l, y / l, z / l], i * 3); });
+  geometry.setAttribute('smoothNormal', new THREE.BufferAttribute(out, 3));
+}
+
+const OUTLINE_VS = `
+#include <common>
+#include <morphtarget_pars_vertex>
+#include <skinning_pars_vertex>
+attribute vec3 smoothNormal;
+uniform float uWidth; uniform vec2 uViewport;
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec3 objectNormal = smoothNormal;
+  #include <morphnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <begin_vertex>
+  #include <morphtarget_vertex>
+  #include <skinning_vertex>
+  #include <project_vertex>
+  vec2 dir = (projectionMatrix * vec4(normalize(normalMatrix * objectNormal), 0.0)).xy;
+  float len = length(dir);
+  if (len > 1e-5) gl_Position.xy += dir / len * uWidth * 2.0 / uViewport * gl_Position.w; // fixed px at any scale or zoom
+}`;
+const OUTLINE_FS = `
+uniform vec3 uColor; uniform sampler2D uMap; uniform float uHasMap, uAlphaTest;
+varying vec2 vUv;
+void main() {
+  vec4 base = uHasMap > 0.5 ? texture2D(uMap, vUv) : vec4(1.0);
+  if (base.a < uAlphaTest) discard; // MASK materials: no hull around the cut-out parts
+  gl_FragColor = vec4(base.rgb * uColor, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+// Back-face hull extruded in screen space, sharing skeleton and morph influences with its source mesh.
+function outlineFor(mesh, shared) {
+  smoothNormals(mesh.geometry);
+  const src = mesh.material;
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: OUTLINE_VS, fragmentShader: OUTLINE_FS, side: THREE.BackSide,
+    uniforms: { uWidth: shared.uWidth, uViewport: shared.uViewport, uColor: { value: src.color.clone().multiplyScalar(OUTLINE_SHADE) },
+      uMap: { value: src.map }, uHasMap: { value: src.map ? 1 : 0 }, uAlphaTest: { value: src.alphaTest || 0 } },
+  });
   const hull = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, mat) : new THREE.Mesh(mesh.geometry, mat);
   if (mesh.isSkinnedMesh) hull.bind(mesh.skeleton, mesh.bindMatrix);
   if (mesh.morphTargetInfluences) { hull.morphTargetInfluences = mesh.morphTargetInfluences; hull.morphTargetDictionary = mesh.morphTargetDictionary; }
@@ -92,8 +157,32 @@ function outlineFor(mesh, width) {
   return hull;
 }
 
-function prepareOutfit(gltf, name) {
+const outlineUniforms = { uWidth: { value: OUTLINE_PX }, uViewport: { value: new THREE.Vector2(1, 1) } };
+
+// glTF weights tracks address morphs by index in each mesh's own order; rebuild them as one track per morph name,
+// bound through morphTargetDictionary. Scale tracks are dropped: no clip may grow a face part.
+function bindClipByName(clip, root) {
+  const tracks = [];
+  for (const track of clip.tracks) {
+    const [node, prop] = track.name.split('.');
+    if (prop === 'scale') continue;
+    const mesh = prop === 'morphTargetInfluences' ? root.getObjectByName(node) : null;
+    const dict = mesh?.morphTargetDictionary, n = dict ? Object.keys(dict).length : 0;
+    if (!n || track.values.length !== track.times.length * n) { tracks.push(track); continue; }
+    const names = Object.entries(dict).sort((a, b) => a[1] - b[1]).map(([name]) => name);
+    for (const { name, values } of splitMorphValues(track.values, names)) {
+      const t = new THREE.NumberKeyframeTrack(`${node}.morphTargetInfluences[${name}]`, track.times, values);
+      t.setInterpolation(track.getInterpolation()); tracks.push(t);
+    }
+  }
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
+}
+
+const drivenMeshes = (clips) => new Set(clips.flatMap((c) => c.tracks.filter((t) => t.name.includes('.morphTargetInfluences')).map((t) => t.name.split('.')[0])));
+
+function prepareOutfit(gltf, name, springSpec) {
   const root = gltf.scene, uniforms = dissolveUniforms(), hulls = [], morphMeshes = [];
+  root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3());
   uniforms.uScale.value = size.y;
   // Seeds for default -> torn: chest, left sleeve, right hip, in the meshes' own (post-skin) space.
@@ -107,16 +196,22 @@ function prepareOutfit(gltf, name) {
     o.frustumCulled = false;
     o.material = toonize(o.material, uniforms);
     if (o.morphTargetDictionary) morphMeshes.push(o);
-    // The hull is a child of its mesh so it shares the world matrix the skeleton was bound with.
-    if (!LOW_TIER && !o.material.transparent && !FACE_MATERIALS.test(o.material.name)) { const h = outlineFor(o, OUTLINE * size.y); o.add(h); hulls.push(h); }
+    // The hull is a child of its mesh so it shares the world matrix the skeleton was bound with. Head meshes carry
+    // the morphs, and their lids, lashes and teeth are exactly the thin layered parts a hull spikes through.
+    const outlined = !o.material.transparent && !o.morphTargetDictionary && !OUTLINE_SKIP.test(o.material.name);
+    if (!LOW_TIER && outlined) { const h = outlineFor(o, outlineUniforms); o.add(h); hulls.push(h); }
   });
+  const clips = gltf.animations.map((c) => bindClipByName(c, root)), driven = drivenMeshes(clips);
+  const drivers = morphMeshes.filter((m) => driven.has(m.name));
+  const springs = createSpringRig(root, springSpec, { tier: TIER }); // inactive without a spec (reduced motion passes none)
+  if (SHOW_COLLIDERS) springs.setDebug(true);
   const mixer = new THREE.AnimationMixer(root), actions = new Map();
-  for (const clip of gltf.animations) {
+  for (const clip of clips) {
     const a = mixer.clipAction(clip);
     if (clip.name.startsWith('trans__') || clip.name.includes('__trans__')) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     a.setEffectiveWeight(0); a.play(); actions.set(clip.name, a);
   }
-  return { name, root, uniforms, hulls, morphMeshes, mixer, actions, clips: new Set(actions.keys()), box, size };
+  return { name, root, uniforms, hulls, morphMeshes, drivers, springs, mixer, actions, clips: new Set(actions.keys()), box, size };
 }
 
 function applyWeights(outfit, weights) {
@@ -141,19 +236,20 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW_TIER, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, MAX_DPR));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;
+  renderer.toneMapping = THREE.NoToneMapping;
   const scene = new THREE.Scene(), pivot = new THREE.Group(); scene.add(pivot);
   const camera = new THREE.PerspectiveCamera(22, 1, 0.05, 50);
-  const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(-1.2, 2.2, 2.4); scene.add(key);
-  scene.add(new THREE.HemisphereLight(0xfff4f6, 0x3a2a40, 1.1));
+  const key = new THREE.DirectionalLight(0xffffff, KEY_LIGHT); key.position.set(-1.2, 2.2, 2.4); scene.add(key);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7f92, FILL_LIGHT));
 
-  const draco = new DRACOLoader().setDecoderPath(DRACO_PATH);
-  const loader = new GLTFLoader().setDRACOLoader(draco);
+  const loader = gltfLoader();
   const cache = new Map();
   const load = (name) => {
     if (!cache.has(name)) {
       const entry = spec.outfits[name], src = (!LOW_TIER && entry.hq) || entry.src;
-      cache.set(name, loader.loadAsync(ASSETS + src).then((g) => prepareOutfit(g, name)));
+      const sidecar = ASSETS + (entry.springs || src.replace(/[^/]+$/, `chisa_${name}_springs.json`));
+      cache.set(name, loader.loadAsync(ASSETS + src)
+        .then(async (g) => prepareOutfit(g, name, REDUCED ? null : await loadSpringSpec(g, sidecar))));
     }
     return cache.get(name);
   };
@@ -162,7 +258,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   pivot.add(current.root);
   const view = { yaw: 0, omega: 0, zoom: 1 };
   // Chisa has no idle turn: she faces the person talking to her, and a turning face hides the expression being shown.
-  const controls = bindView(canvas, view, { idleSpeed: 0, reduced: REDUCED, home: { yaw: 0, zoom: 1 } });
+  const controls = bindView(canvas, view, { idleSpeed: 0, reduced: REDUCED, limits: ZOOM_LIMITS, home: { yaw: 0, zoom: 1 } });
 
   let emotions = null, memo = { shown: spec.default, pending: null, held: 0 }, label = null, pendingFinal = null;
   const tween = createTween(), blendS = REDUCED ? REDUCED_BLEND_S : BLEND_S;
@@ -184,20 +280,19 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   const startOutfitSwap = async (name) => {
     const next = await load(name);
     if (incoming || next === current) return;
-    copyClipTimes(current, next); applyWeights(next, tween.value()); next.mixer.update(0);
+    copyClipTimes(current, next); applyWeights(next, tween.value()); next.mixer.update(0); next.springs.adopt(current.springs);
     incoming = next; dissolveT = 0; pivot.add(next.root);
     const seeded = current.name === 'default' && name === 'torn';
     for (const [o, side] of [[current, 1], [next, -1]]) {
       Object.assign(o.uniforms.uDissolveOn, { value: DISSOLVE_S ? 1 : 0 });
       o.uniforms.uSide.value = side; o.uniforms.uSeedMode.value = seeded ? 1 : 0; o.uniforms.uDissolve.value = -0.05;
-      o.hulls.forEach((h) => { h.visible = false; });
     }
     if (!DISSOLVE_S) next.root.visible = false;
   };
   const finishOutfitSwap = () => {
     pivot.remove(current.root);
     current.uniforms.uDissolveOn.value = 0; incoming.uniforms.uDissolveOn.value = 0;
-    incoming.root.visible = true; incoming.hulls.forEach((h) => { h.visible = true; });
+    incoming.root.visible = true;
     current = incoming; incoming = null;
   };
 
@@ -208,34 +303,55 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   };
   new ResizeObserver(resize).observe(canvas); resize();
 
+  const lerp = (x, y, t) => x + (y - x) * t;
   const frame = () => {
-    const z = clamp(view.zoom, 0, 1), H = current.size.y, k = z * z * (3 - 2 * z);
-    const viewH = H * (FRAMING.body.view + (FRAMING.bust.view - FRAMING.body.view) * k);
-    const lookY = current.box.min.y + H * (FRAMING.body.look + (FRAMING.bust.look - FRAMING.body.look) * k);
+    const z = clamp(view.zoom, ZOOM_LIMITS.min, ZOOM_LIMITS.max), H = current.size.y;
+    const [from, to, t] = z <= 1 ? [FRAMING.body, FRAMING.bust, z * z * (3 - 2 * z)] : [FRAMING.bust, FRAMING.face, (z - 1) / (ZOOM_LIMITS.max - 1)];
+    const viewH = H * lerp(from.view, to.view, t), lookY = current.box.min.y + H * lerp(from.look, to.look, t);
     const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     camera.position.set(0, lookY, dist); camera.lookAt(0, lookY, 0);
+    const px = OUTLINE_PX * (1 - band(z, OUTLINE_FADE));
+    outlineUniforms.uWidth.value = px * renderer.getPixelRatio();
+    renderer.getDrawingBufferSize(outlineUniforms.uViewport.value);
+    const drawn = px >= OUTLINE_MIN_PX && !incoming;
+    for (const o of [current, incoming]) o?.hulls.forEach((h) => { h.visible = drawn; });
   };
 
-  const applyOutfitMorphs = (o) => {
+  let smileRamp = 0;
+  const easeSmile = (dt) => {
+    const target = smileTarget(emotions, label);
+    smileRamp = REDUCED ? target : target + (smileRamp - target) * Math.exp(-dt * SMILE_EASE);
+  };
+  const outfitMorphs = (o, pose) => {
     const table = OUTFIT_MORPHS[o.name];
     if (!table || !emotions) return;
     const show = targetWeights(emotions, o.name, o.clips);
-    for (const m of o.morphMeshes) for (const [dim, morph] of Object.entries(table)) {
-      const i = m.morphTargetDictionary[morph];
-      if (i !== undefined) m.morphTargetInfluences[i] = dim === show.label ? clamp((emotions[dim] - 0.5) / 0.4, 0, 1) : 0;
-    }
+    for (const [dim, morph] of Object.entries(table)) pose.set(morph, dim === show.label ? clamp((emotions[dim] - 0.5) / 0.4, 0, 1) : 0);
+  };
+  // One name-keyed pose per frame, from the clip-driven meshes to every head mesh (face, eyes, lashes, brows, mouth).
+  const poseFace = (o) => {
+    const pose = readPose(o.drivers);
+    outfitMorphs(o, pose);
+    shapeFace(pose, smileRamp);
+    for (const m of o.morphMeshes) writePose(m, pose);
   };
 
-  let last = 0, visible = true;
+  let last = 0, visible = true, timeScale = 1;  // timeScale < 1 slows transitions for frame captures (prototype only)
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(canvas);
   const tick = (t) => {
     requestAnimationFrame(tick);
-    const dt = Math.min(0.05, last ? (t - last) / 1000 : 0); last = t;
+    const raw = last ? (t - last) / 1000 : 0; last = t;
+    const dt = Math.min(0.05, raw) * timeScale;
     if (!visible || document.hidden) return;
     controls.tick(dt); pivot.rotation.y = view.yaw;
     if (pendingFinal && (pendingFinal.t += dt) >= pendingFinal.at) { tween.retarget(pendingFinal.weights, blendS); pendingFinal = null; }
     const weights = tween.step(dt);
-    for (const o of incoming ? [current, incoming] : [current]) { applyWeights(o, weights); o.mixer.update(dt); applyOutfitMorphs(o); }
+    easeSmile(dt);
+    const shown = incoming ? [current, incoming] : [current];
+    for (const o of shown) { o.springs.restore(); applyWeights(o, weights); o.mixer.update(dt); poseFace(o); }
+    pivot.updateMatrixWorld(true);
+    // The raw gap, not the clamped one, so a tab refocus resets the chains instead of yanking them.
+    for (const o of shown) o.springs.update(raw > 0.05 ? raw : dt);
     if (incoming) {
       dissolveT += dt;
       const p = DISSOLVE_S ? dissolveT / DISSOLVE_S : dissolveT / OUTFIT_FADE_S;
@@ -243,6 +359,8 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
       if (!DISSOLVE_S && p >= 0.5) { current.root.visible = false; incoming.root.visible = true; }
       if (p >= 1) finishOutfitSwap();
     }
+    pivot.updateMatrixWorld(true);
+    for (const o of incoming ? [current, incoming] : [current]) o.uniforms.uRootInv.value.copy(o.root.matrixWorld).invert();
     frame(); renderer.render(scene, camera);
   };
   requestAnimationFrame(tick);
@@ -257,8 +375,15 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
       retargetEmotion();
     },
     resetView: () => controls.reset(),
+    setView(next) { Object.assign(view, next); },
+    setTimeScale(k) { timeScale = k; },
+    // Prototype inspection: every head mesh's non-zero morphs by name, and which meshes the clips drive.
+    inspectMorphs: () => current.morphMeshes.map((m) => ({ mesh: m.name, material: m.material.name, driven: current.drivers.includes(m),
+      morphs: Object.fromEntries(Object.entries(m.morphTargetDictionary).map(([n, i]) => [n, +m.morphTargetInfluences[i].toFixed(3)]).filter(([, v]) => v)) })),
+    setSpringDebug(on) { for (const p of cache.values()) p.then((o) => o.springs.setDebug(on)); },
     preload: (name) => load(name),
-    state: () => ({ ...memo, label, view: { ...view }, swapping: !!incoming, weights: tween.value() }),
+    state: () => ({ ...memo, label, view: { ...view }, swapping: !!incoming, weights: tween.value(),
+      springs: { joints: current.springs.joints, ms: current.springs.cost() } }),
   };
   retargetEmotion();
   return api;
