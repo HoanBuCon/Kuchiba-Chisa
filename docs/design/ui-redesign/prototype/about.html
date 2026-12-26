@@ -22,7 +22,7 @@
 
   /* showcase: sticky scene in a colour block, steps scroll beside it */
   /* the scene bleeds to the rail and both viewport edges; its slanted right edge is the seam to the steps */
-  .showcase { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0; padding-inline-end: var(--space-8); border-block-start: 1px solid var(--line); }
+  .showcase { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0; padding-inline-end: var(--space-8); border-block-start: 1px solid var(--rule); }
   .stage-wrap { position: sticky; inset-block-start: 0; block-size: 100dvh; padding: 0; }
   .stage { position: relative; block-size: 100%; background: var(--block); color: var(--on-block);
     clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }

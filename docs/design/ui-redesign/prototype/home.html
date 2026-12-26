@@ -45,15 +45,19 @@
   .hero .scroll { position: absolute; z-index: 2; inset-inline-start: var(--space-8); inset-block-end: var(--space-5); inline-size: 30%; color: var(--ink-muted); }
 
   /* capabilities: one field partitioned by rules, the lead bleeds to the rail as a colour band */
-  .caps { position: relative; background: var(--surface-0); border-block-start: 1px solid var(--line); }
+  .caps { position: relative; background: var(--surface-0); border-block-start: 1px solid var(--rule); }
   .caps-head { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: end; column-gap: var(--space-7); padding: var(--space-8) var(--space-8) var(--space-6); }
+  /* oversized pale type gives depth instead of a tinted panel */
+  .caps-head { position: relative; overflow: hidden; }
+  .caps-head .ghost { position: absolute; inset-block-start: -.12em; inset-inline-end: -.04em; font-family: var(--font-display); font-weight: 700; font-size: clamp(8rem, 20vw, 18rem); line-height: 1; letter-spacing: -.04em; color: var(--ghost); pointer-events: none; user-select: none; }
+  .caps-head > :not(.ghost) { position: relative; }
   .caps-head h2 { font-size: clamp(3rem, 6vw, 5.5rem); line-height: .95; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
   .caps-head p { color: var(--ink-muted); max-inline-size: 36ch; }
-  .caps-field { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); border-block-start: 1px solid var(--line); }
+  .caps-field { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); border-block-start: 1px solid var(--rule); }
   .cap { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-7) var(--space-8) var(--space-7) var(--space-6); }
   .cap h3 { font-size: var(--text-xl); line-height: var(--lh-xl); }
   .cap p { color: var(--ink-muted); max-inline-size: 46ch; }
-  .cap + .cap { border-block-start: 1px solid var(--line); }
+  .cap + .cap { border-block-start: 1px solid var(--rule); }
   .cap--lead { grid-row: span 2; position: relative; justify-content: flex-end; min-block-size: 600px; padding-inline-start: var(--space-8); background: var(--accent-tint);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); }
   .cap--lead h3 { font-size: var(--text-2xl); line-height: var(--lh-2xl); max-inline-size: 16ch; }
@@ -65,7 +69,7 @@
   .cap .wave { block-size: 40px; inline-size: 100%; }
 
   /* discord and privacy: one full-height diagonal seam splits the band, no boxes */
-  .band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-block-size: 480px; border-block-start: 1px solid var(--line); }
+  .band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-block-size: 480px; border-block-start: 1px solid var(--rule); }
   .band > * { padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); }
   .band h2 { font-size: var(--text-2xl); line-height: var(--lh-2xl); }
   .band p { max-inline-size: 42ch; }
@@ -83,7 +87,7 @@
   .privacy li { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: center; min-block-size: 52px; border-block-end: 1px solid color-mix(in srgb, var(--on-block) 40%, transparent); }
   .privacy li .o-stitch { background: var(--block-thread); }
   .privacy a { color: var(--on-block); font-weight: 600; }
-  footer { padding: var(--space-6) var(--space-8); font-size: var(--text-sm); color: var(--ink-muted); border-block-start: 1px solid var(--line-subtle); display: flex; gap: var(--space-5); }
+  footer { padding: var(--space-6) var(--space-8); font-size: var(--text-sm); color: var(--ink-muted); border-block-start: 1px solid var(--rule); display: flex; gap: var(--space-5); }
 
   /* staged entry: the single orchestrated moment of the page */
   @media (prefers-reduced-motion: no-preference) {
@@ -110,6 +114,7 @@
     .hero-block .readout dd { font-size: var(--text-lg); line-height: var(--lh-lg); }
     .caps-head { grid-template-columns: 1fr; row-gap: var(--space-4); padding: var(--space-7) var(--space-4) var(--space-5); }
     .caps-head h2 { font-size: var(--text-2xl); line-height: var(--lh-2xl); }
+    .caps-head .ghost { font-size: 7rem; }
     .band h2 { font-size: var(--text-xl); line-height: var(--lh-xl); }
     .caps-field, .band { grid-template-columns: 1fr; }
     .cap { padding: var(--space-6) var(--space-4); }
@@ -186,6 +191,7 @@
 
     <section class="caps" id="features" aria-labelledby="feat-title">
       <div class="caps-head">
+        <span class="ghost" aria-hidden="true">Chisa</span>
         <h2 id="feat-title">Chisa làm được gì</h2>
         <p>Ba thứ Chisa làm khác một khung chat thường. Mỗi thứ có trang giải thích riêng.</p>
       </div>

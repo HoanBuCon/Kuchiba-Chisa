@@ -1,6 +1,6 @@
 # Đặc tả thiết kế: giao diện web Chisa, bản làm lại
 
-Ngày: 2026-12-26. Trạng thái: **bản sửa vòng 3, chờ Sếp duyệt** (giai đoạn 1). Chưa sửa `frontend/src`.
+Ngày: 2026-12-26. Trạng thái: **vòng 3 đã được Sếp duyệt ngày 2026-12-26**; giai đoạn 2 (dựng) bắt đầu theo `tech.md` mục 8 (giai đoạn 1). Chưa sửa `frontend/src`.
 Phạm vi: toàn bộ web (`frontend/`). Đây là một **website nhiều trang** cuộn theo section, theo hướng trang Arknights:
 Endfield, không phải một khung chat kiểu ChatGPT. Gồm Trang chủ, Giới thiệu, Trò chuyện, Discord (giữ chỗ), Tài khoản,
 Admin Console, và gói **WP-6** của [thiết kế xoá tài khoản và xuất dữ liệu](../2026-12-26_account-deletion-and-data-export.md).
@@ -140,23 +140,30 @@ quả). Ngưỡng: chữ ≥ 4,5:1, viền control và đồ hoạ mang nghĩa �
 
 | Token | Hex | Dùng cho | Tương phản trên `surface-0` / `-1` / `-2` |
 |---|---|---|---|
-| `--surface-0` | `#FFFFFF` | Nền trang | |
-| `--surface-1` | `#F3F2F2` | Section phụ (Trang chủ "Chisa làm được gì"), câu trả lời của Chisa | |
-| `--surface-2` | `#E6E4E4` | Vùng lõm: ô nhập, rãnh thanh, tin của người dùng | |
-| `--ink` | `#0B0B0C` | Chữ chính, icon | 19,67 / 17,61 / 15,54 |
-| `--ink-muted` | `#55504F` | Chữ phụ, placeholder, nhãn | 7,93 / 7,10 / 6,27 |
-| `--line` | `#7A7474` | Viền control, đường kẻ mang nghĩa | 4,59 / 4,11 / 3,62 |
-| `--line-subtle` | `#DCD9D9` | Phân cách không mang nghĩa | trang trí, miễn 1.4.11 |
-| `--accent` | `#C0122C` | Đỏ Chisa: sợi chỉ, mũi khâu, hành động chính, link đang mở, trạng thái chạy, phá huỷ | 6,24 / 5,59 / 4,93 |
+| `--surface-0` | `#FFFFFF` | Nền trang (Endfield: nền trang `#FFFFFF`) | |
+| `--surface-1` | `#FAFAFA` | Lớp gần trắng thứ hai: cột danh sách chat, vùng giữ chỗ Discord (Endfield: khung modal `#FAFAFA`) | |
+| `--surface-2` | `#F0F0F0` | Lớp thứ ba, chỉ cho chi tiết nhỏ: rãnh hover, menu thả (Endfield: `#F0F0F0`/`#EDEDED`). Không tô vùng lớn, không làm nền ô nhập | |
+| `--ink` | `#191919` | Chữ chính, icon (Endfield: chữ chính `#191919`) | 17,58 / 16,84 / 15,43 |
+| `--ink-muted` | `#5C5C5C` | Chữ phụ, placeholder, nhãn. Endfield dùng `#808080`/`#999999` (3,95 và 2,85:1, không đạt AA), nên lấy cùng sắc trung tính nhưng đậm hơn | 6,69 / 6,41 / 5,87 |
+| `--line` | `#8F8F8F` | Viền control, đường kẻ mang nghĩa (Endfield: đường kẻ mảnh `#8F8F8F`). Chỉ đặt trên `surface-0`/`-1` | 3,23 / 3,10 / 2,84 |
+| `--line-subtle` | `#D9D9D9` | Đường kẻ trong nội dung (hàng nguồn, mục lục, vạch rãnh), thanh cuộn (Endfield: `#D9D9D9`, đường trang trí `#F2F2F2`) | trang trí, miễn 1.4.11 |
+| `--rule` | `#191919` | Đường kẻ chia vùng: rail, thanh trên, cột danh sách, header, composer, panel cảm xúc, chân trang, ranh section | 17,58 |
+| `--ghost` | `#EDEDED` | Chữ nền cỡ cực lớn tạo chiều sâu, `aria-hidden` (Endfield: chữ "ENDFIELD" 213–325 px, sọc đen độ mờ 0,6 trên trắng) | trang trí; chữ `--ink-muted` đè lên vẫn 5,71 |
+| `--accent` | `#C0122C` | Đỏ Chisa: sợi chỉ, mũi khâu, hành động chính, link đang mở, trạng thái chạy, phá huỷ (thay vai trò vàng `#FFFA00` của Endfield) | 6,24 / 5,98 / 5,48 |
 | `--on-accent` | `#FFFFFF` | Chữ trên nền `--accent` | 6,24 |
-| `--accent-tint` | `#F8E1E4` | Nền vùng chọn, vùng phá huỷ | `--ink` 15,82; `--ink-muted` 6,38; `--accent` 5,02 |
-| `--block` | `#0B0B0C` | Khối màu O7 | |
-| `--on-block` | `#FFFFFF` | Chữ trên khối | 19,67 |
-| `--on-block-muted` | `#BDB6B6` | Chữ phụ trên khối | 9,87 |
-| `--block-thread` | `#C0122C` | Sợi chỉ, mũi khâu, thanh tiến độ trên khối | 3,15 (đồ hoạ, không dùng cho chữ) |
-| `--ok` | `#17694D` | Thành công (luôn kèm icon) | 6,64 / 5,94 / 5,24 |
-| `--warn` | `#7A5000` | Cảnh báo (luôn kèm icon) | 7,06 / 6,32 / 5,57 |
-| `--focus` | `#0B0B0C` | Vòng focus 2 px + khe 2 px | 19,67 |
+| `--accent-tint` | `#F8E1E4` | Nền vùng chọn, dải "Trí nhớ", vùng phá huỷ | `--ink` 14,13; `--ink-muted` 5,38; `--accent` 5,02 |
+| `--block` | `#101010` | Khối màu O7 (Endfield: khối đen `#101010`, `#000000`) | |
+| `--on-block` | `#FFFFFF` | Chữ trên khối | 19,03 |
+| `--on-block-muted` | `#BDBDBD` | Chữ phụ trên khối, xám trung tính | 10,13 |
+| `--block-thread` | `#C0122C` | Sợi chỉ, mũi khâu, thanh tiến độ trên khối | 3,05 (đồ hoạ, không dùng cho chữ) |
+| `--ok` | `#17694D` | Thành công (luôn kèm icon) | 6,64 / 6,36 / 5,82 |
+| `--warn` | `#7A5000` | Cảnh báo (luôn kèm icon) | 7,06 / 6,76 / 6,19 |
+| `--focus` | `#191919` | Vòng focus 2 px + khe 2 px | 17,58 |
+
+Hệ trắng lấy từ trang Endfield (đo 2026-12-26, [phân tích tham chiếu](reference-analysis.md) mục 14): mọi màu trung tính
+có R = G = B, không ánh xanh, không ánh hồng; chiều sâu đến từ đường kẻ, chữ nền nhạt và khối đen, không từ nền tô màu.
+Sếp từng chê nền xám ánh lạnh ở vòng 3 ("màu trắng xanh này tệ quá"); vì vậy ô nhập, nút gửi, rãnh thanh cảm xúc không
+tô nền, cột danh sách chỉ dùng `#FAFAFA`.
 
 **Tối (đen, đỏ bản sắc)**
 
@@ -168,7 +175,8 @@ quả). Ngưỡng: chữ ≥ 4,5:1, viền control và đồ hoạ mang nghĩa �
 | `--ink` | `#F5F1F1` | Chữ chính | 18,73 / 17,53 / 16,44 |
 | `--ink-muted` | `#B4A7A9` | Chữ phụ | 9,04 / 8,46 / 7,93 |
 | `--line` | `#7E6468` | Viền control | 3,91 / 3,66 / 3,43 |
-| `--line-subtle` | `#2A1C1F` | Phân cách, viền trong của thẻ | trang trí |
+| `--line-subtle` | `#2A1C1F` | Đường kẻ trong nội dung | trang trí |
+| `--rule` | `#2A1C1F` | Đường kẻ chia vùng (ở chế độ tối giữ như vòng 2; nền vẫn là đen tuyền `#000000`, không đen ánh xanh) | trang trí |
 | `--accent` | `#FF3B53` | Đỏ sáng: sợi chỉ, hành động chính, trạng thái | 6,00 / 5,62 / 5,27 |
 | `--on-accent` | `#000000` | Chữ trên `--accent` | 6,00 |
 | `--accent-tint` | `#2A0C12` | Nền vùng chọn, phá huỷ | `--ink` 16,15; `--ink-muted` 7,80; `--accent` 5,18 |
@@ -521,7 +529,7 @@ chỉ, mũi khâu và khối màu duy nhất là panel cảm xúc.
   Ngại ngùng, Hiếu kỳ, Bình yên, Vui vẻ, Buồn bã, Khó chịu). Không sắp theo giá trị (giữ vị trí để mắt quen).
 - Hình thức chọn theo skill `dataviz`: 8 độ lớn độc lập trên cùng thang 0–100 % là **thanh ngang có nhãn trực tiếp**,
   không phải radar (radar khó so độ dài và đổi hình khi đổi thứ tự trục). Không cần chú giải vì mỗi hàng có tên.
-- Màu: thanh `--ink`, rãnh `--surface-2`, vạch giá trị trước đó `--thread` 2 px (chỉ hiện 1,5 s sau khi đổi, rồi giữ
+- Màu: thanh `--ink`, rãnh không tô (viền `--line` 1 px + vạch `--line-subtle`), vạch giá trị trước đó `--thread` 2 px (chỉ hiện 1,5 s sau khi đổi, rồi giữ
   tĩnh tới lượt sau; không nhấp nháy). Số luôn hiện, chữ dùng màu chữ, không dùng màu thanh.
 - Có bảng tương đương cho trình đọc màn hình: mỗi hàng là `<meter>` có nhãn "Tin tưởng 62 %".
 - `MoodCaption` hiện câu `emotion_caption` của server hoặc câu dự phòng ở `getEmotionStatusSummary` (giữ nguyên chữ).
@@ -620,7 +628,7 @@ tự đọc registry, không sửa file nào khác.
 
 ### 6.7 Khung site
 
-- **Rail** (desktop/tablet): 72 px, dính trái, nền `--surface-0`, viền phải `--line-subtle`. Từ trên xuống: dấu O8 (về
+- **Rail** (desktop/tablet): 72 px, dính trái, nền `--surface-0`, viền phải `--rule`. Từ trên xuống: dấu O8 (về
   Trang chủ); các `RailLink` theo `nav.order` (Trang chủ, Giới thiệu, Trò chuyện, Discord, Tài khoản); khoảng trống;
   `SectionGauge` của trang kể chuyện; nút đổi chế độ màu.
 - **Nút đăng nhập** ở góc trên phải của trang kể chuyện (nút viền, trên khối màu là `btn--on-block`); ở trang công cụ
@@ -1390,14 +1398,16 @@ bị ảnh hưởng vì không trang nào tải chúng.
 dấu O8 (nút thắt) trong ô vuông 40 px, màu `--ink` + `--accent`, `aria-hidden` (tên "Chisa" có ở chữ bên cạnh). Khi có
 ảnh: WebP tĩnh ≤ 20 kB, hai cỡ 64/128 px, thay đúng component `ChisaMark`, không đổi bố cục.
 
-Câu hỏi mới của vòng 3:
+Đã duyệt ở vòng 3 (2026-12-26), theo đề xuất:
 
-- **Q22. Ngoại lệ của cổng Né mẫu cho control.** Cổng 15.4 cấm hộp quanh nội dung. Ô nhập tin nhắn, nút số nguồn trong
-  câu (24 px), nút chính nền đỏ vẫn có khung, vì người dùng cần thấy chỗ bấm và chỗ gõ. Đề xuất: duyệt ngoại lệ này cho
-  control (bo 2 px, viền `--line`), không áp cho nội dung.
-- **Q23. Câu của người dùng không còn nền.** Vòng 3 bỏ nền xám dưới câu của người dùng, thay bằng chữ đậm căn phải treo
-  trên vạch mực 2 px. Đề xuất: giữ (khớp ngôn ngữ đường kẻ). Nếu Sếp thấy khó phân biệt hai bên, phương án dự phòng là
-  thêm nhãn "Bạn" nhỏ trên vạch, vẫn không dùng hộp.
+| Câu | Quyết định |
+|---|---|
+| Q22 | Ô nhập và nút giữ khung mỏng: bo 2 px, viền `--line`. Đây là ngoại lệ duy nhất của luật không khung (NM1), không áp cho nội dung |
+| Q23 | Câu của người dùng không có nền: chữ đậm căn phải, treo trên vạch mực 2 px; được thêm nhãn nhỏ "Bạn" trên vạch nếu cần phân biệt |
+
+Sau duyệt, Sếp nhận xét ảnh chat sáng: nền trắng ánh xám xanh "tệ quá", và yêu cầu học màu trắng của trang Endfield.
+Đã sửa: đo hệ trắng của Endfield và đặt lại token sáng theo đó (mục 3.1): các lớp gần trắng trung tính, tách vùng bằng
+đường kẻ đen `--rule` hoặc khối đen, chiều sâu bằng chữ nền nhạt `--ghost`, không tô nền ô nhập, nút gửi, rãnh thanh.
 
 ## 15. Đối chiếu checklist chống slop
 
@@ -1507,7 +1517,7 @@ chỉ ra là mẫu cần né). Mỗi PR giao diện tự kiểm mọi dòng; m�
 | NM15 | Có khoảng trống chủ ý: mỗi khung nhìn desktop có ít nhất một vùng ≥ 25 % chỉ có nền hoặc hình; chữ nhỏ nhất 12 px chỉ cho nhãn dữ liệu | N14 |
 | NM16 | Mobile 375 px: không vùng nào bị thu hẹp quá 2 lớp lề; không phần tử cố định nào che nội dung | N15 |
 
-Kết quả của prototype vòng 3: đạt NM1–NM16, trừ ngoại lệ control đang hỏi ở Q22 (ô nhập, nút số nguồn, nút chính).
+Kết quả của prototype vòng 3: đạt NM1–NM16; ô nhập, nút số nguồn, nút chính là ngoại lệ control đã duyệt ở Q22.
 
 ## 16. Skill đã dùng và kết quả
 
@@ -1530,7 +1540,7 @@ Vòng 3 (đối chiếu cổng Né mẫu 15.4):
 
 | Skill | Dùng để | Đã đổi gì |
 |---|---|---|
-| `anthropic-skills:built-in-browser` | Mở hoanbucon.id.vn ở 1440 và 375 px, cuộn mọi section, rê chuột, đọc style tính toán (không đăng nhập, không gửi form, không nhận cookie phụ, không tải gì); chụp lại prototype | `reference-analysis.md` mục 13; 9 ảnh `avoid-*`; chụp lại 13 ảnh prototype |
+| `anthropic-skills:built-in-browser` | Mở hoanbucon.id.vn ở 1440 và 375 px, cuộn mọi section, rê chuột, đọc style tính toán (không đăng nhập, không gửi form, không nhận cookie phụ, không tải gì); chụp lại prototype | `reference-analysis.md` mục 13 (chỉ danh sách chữ; ảnh trang đó không đưa vào repo theo yêu cầu của Sếp); chụp lại 13 ảnh prototype |
 | `frontend-design:frontend-design` | Lập lại ngôn ngữ vùng: chọn trường chia bằng đường kẻ, khối màu tràn mép, đường ráp chéo, chữ lớn khoá với số | Trang chủ: ba thẻ thành một trường 7/5 có dải màu tràn tới rail; tiêu đề section cỡ lớn; số của hero dời lên thước dọc; dải Discord/dữ liệu ngăn bằng đường ráp chéo hết chiều cao, bỏ hộp viền đứt. Giới thiệu: sân khấu tràn rail và hai mép khung nhìn, nhãn tính năng cỡ lớn. Trò chuyện: bỏ khung vát và nền dưới câu trả lời, bỏ nền câu người dùng |
 | `ui-design-review:ui-review` | Rà ảnh mới theo NM1–NM16 | Tìm thấy: "Đăng nhập" là nút viền trên khối màu (NM9); lượt đầu ở chat có đường kẻ không nhãn; mục đang mở ở danh sách còn nền hộp (NM1); hình cuộn chỉ mobile đè tiêu đề |
 | `ui-design-review:ui-polish` | Sửa các mục trên | "Đăng nhập" thành chữ có vạch 2 px, vẫn cao 44 px; thêm nhãn "Lời chào"; bỏ nền mục đang mở; hình cuộn chỉ mobile vào dòng chảy; số trên thước không gãy dòng |
@@ -1547,8 +1557,8 @@ và 3), font tự host trong `prototype/fonts/` (OFL, kèm giấy phép):
 | `about.html` | Mở đầu + mục lục, showcase "Trí nhớ" với cuộn chỉ WebGL2 procedural (3D-2) đổi theo 3 bước cuộn, fallback SVG | `about-light-showcase-1440`, `about-dark-showcase-1440`, `about-light-375` |
 | `chat.html` | Trò chuyện trong khung site: danh sách, sợi chỉ, câu trả lời có nguồn, lượt đang chạy, panel cảm xúc khối màu | `chat-light-1440`, `chat-dark-1440`, `chat-dark-375` |
 
-Vòng 3 chụp lại toàn bộ 13 ảnh trên sau khi đổi ngôn ngữ vùng. Ảnh trang cần né nằm cùng thư mục, tên bắt đầu bằng
-`avoid-` (mục 13 của phân tích tham chiếu).
+Vòng 3 chụp lại toàn bộ 13 ảnh trên sau khi đổi ngôn ngữ vùng; các ảnh sáng được chụp lại lần nữa sau khi bỏ nền xám
+(mục 3.1).
 
 Mở bằng một máy chủ tĩnh bất kỳ trong thư mục prototype (font cần http, không mở bằng `file://`); `?theme=dark` hoặc
 `?theme=light` ép chế độ màu. Kết quả phê bình chi tiết ở [prototype/README.md](prototype/README.md).

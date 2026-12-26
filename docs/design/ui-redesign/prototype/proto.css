@@ -21,11 +21,12 @@
 @layer tokens {
   :root {
     color-scheme: light;
-    --surface-0: #FFFFFF; --surface-1: #F3F2F2; --surface-2: #E6E4E4;
-    --ink: #0B0B0C; --ink-muted: #55504F; --line: #7A7474; --line-subtle: #DCD9D9;
+    /* light whites follow the measured Endfield system: neutral R=G=B near-whites, depth from rules not tinted panels */
+    --surface-0: #FFFFFF; --surface-1: #FAFAFA; --surface-2: #F0F0F0;
+    --ink: #191919; --ink-muted: #5C5C5C; --line: #8F8F8F; --line-subtle: #D9D9D9; --rule: #191919; --ghost: #EDEDED;
     --accent: #C0122C; --on-accent: #FFFFFF; --accent-tint: #F8E1E4;
-    --block: #0B0B0C; --on-block: #FFFFFF; --on-block-muted: #BDB6B6; --block-thread: #C0122C;
-    --ok: #17694D; --warn: #7A5000; --focus: #0B0B0C;
+    --block: #101010; --on-block: #FFFFFF; --on-block-muted: #BDBDBD; --block-thread: #C0122C;
+    --ok: #17694D; --warn: #7A5000; --focus: #191919;
     --font-display: "Chakra Petch", system-ui, sans-serif;
     --font-body: "Be Vietnam Pro", system-ui, sans-serif;
     --text-xs: .75rem; --lh-xs: 1rem;
@@ -47,7 +48,7 @@
   [data-theme="dark"] {
     color-scheme: dark;
     --surface-0: #000000; --surface-1: #0F0A0B; --surface-2: #1C1114;
-    --ink: #F5F1F1; --ink-muted: #B4A7A9; --line: #7E6468; --line-subtle: #2A1C1F;
+    --ink: #F5F1F1; --ink-muted: #B4A7A9; --line: #7E6468; --line-subtle: #2A1C1F; --rule: #2A1C1F; --ghost: #1C1114;
     --accent: #FF3B53; --on-accent: #000000; --accent-tint: #2A0C12;
     --block: #C0122C; --on-block: #F5F1F1; --on-block-muted: #F5F1F1; --block-thread: #000000;
     --ok: #4FD1A1; --warn: #F0B44C; --focus: #F5F1F1;
@@ -57,6 +58,7 @@
 
 @layer base {
   html { font-family: var(--font-body); color: var(--ink); background: var(--surface-0); }
+  * { scrollbar-color: var(--line-subtle) transparent; }
   body { font-size: var(--text-md); line-height: var(--lh-md); min-block-size: 100dvh; }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .u-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -93,13 +95,13 @@
   /* site shell */
   .site { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-block-size: 100dvh; }
   .rail { position: sticky; inset-block-start: 0; block-size: 100dvh; display: flex; flex-direction: column; align-items: center;
-    gap: var(--space-2); padding-block: var(--space-4); border-inline-end: 1px solid var(--line-subtle); background: var(--surface-0); z-index: 20; }
+    gap: var(--space-2); padding-block: var(--space-4); border-inline-end: 1px solid var(--rule); background: var(--surface-0); z-index: 20; }
   .brand { display: grid; place-items: center; inline-size: 48px; block-size: 48px; margin-block-end: var(--space-4); color: var(--ink); text-decoration: none; }
   .rail nav ul { display: flex; flex-direction: column; gap: var(--space-1); }
   .rail-link { position: relative; display: grid; place-items: center; inline-size: 48px; block-size: 48px; color: var(--ink-muted); border-radius: var(--radius-control); text-decoration: none; }
   .rail-link .tip { position: absolute; inset-inline-start: 56px; padding: var(--space-1) var(--space-2); background: var(--ink); color: var(--surface-0); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--dur-1) var(--ease-out); }
   .rail-link:focus-visible .tip { opacity: 1; }
-  @media (any-hover: hover) { .rail-link:hover { color: var(--ink); background: var(--surface-1); } .rail-link:hover .tip { opacity: 1; } }
+  @media (any-hover: hover) { .rail-link:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); } .rail-link:hover .tip { opacity: 1; } }
   .rail-link[aria-current="page"] { color: var(--accent); }
   .rail-link[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: -12px; inset-block: 12px; inline-size: var(--orn-thread); background: var(--accent); }
   .gauge { margin-block-start: auto; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; }
@@ -117,7 +119,7 @@
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-block-size: 44px; padding: 0 var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; font-size: var(--text-sm); font-weight: 600; text-decoration: none; cursor: pointer; transition: background var(--dur-1) var(--ease-out); }
   .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .btn--on-block { border: 0; border-block-end: var(--orn-thread) solid var(--on-block); border-radius: 0; padding-inline: 0; color: var(--on-block); }
-  @media (any-hover: hover) { .btn:not(.btn--on-block):hover { background: var(--surface-1); } .btn--primary:hover { background: var(--accent); filter: brightness(1.08); } }
+  @media (any-hover: hover) { .btn:not(.btn--on-block):not(.btn--primary):hover { border-color: var(--ink); } .btn--primary:hover { background: var(--accent); filter: brightness(1.08); } }
 
   .kv { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-6); }
   .kv div { display: flex; flex-direction: column; }
@@ -131,7 +133,7 @@
   .site { grid-template-columns: minmax(0, 1fr); }
   .rail { display: none; }
   .topbar { display: none; }
-  .mobilebar { display: flex; position: sticky; inset-block-start: 0; z-index: 20; align-items: center; justify-content: space-between; block-size: 56px; padding-inline: var(--space-4); background: var(--surface-0); border-block-end: 1px solid var(--line-subtle); }
+  .mobilebar { display: flex; position: sticky; inset-block-start: 0; z-index: 20; align-items: center; justify-content: space-between; block-size: 56px; padding-inline: var(--space-4); background: var(--surface-0); border-block-end: 1px solid var(--rule); }
   .mobilebar .brand { margin: 0; inline-size: auto; display: flex; gap: var(--space-2); font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); }
   .mobilebar .progress { position: absolute; inset-inline: 0; inset-block-end: -1px; block-size: 2px; background: var(--accent); transform-origin: left; }
   .icon-btn { inline-size: 44px; block-size: 44px; display: grid; place-items: center; border: 0; background: none; }

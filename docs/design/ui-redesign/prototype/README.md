@@ -10,7 +10,7 @@ HTML/CSS tĩnh để Sếp duyệt hướng thị giác. Không phải mã sản
 | `about.html` | Giới thiệu: mở đầu + mục lục, showcase "Trí nhớ" với cuộn chỉ WebGL2 procedural (3D-2) đổi theo 3 bước cuộn, fallback SVG |
 | `chat.html` | Trò chuyện trong khung site: danh sách, sợi chỉ, câu trả lời có nguồn, lượt đang chạy, panel cảm xúc khối màu |
 | `fonts/` | Be Vietnam Pro 400/600, Chakra Petch 600/700 (subset `latin`, `vietnamese`) từ `@fontsource` 6.0.0, kèm giấy phép OFL |
-| `screens/` | 13 ảnh prototype (chụp lại ở vòng 3): 1440×900 hai chế độ màu cho mỗi trang, 375×812 một chế độ cho mỗi trang; 9 ảnh `avoid-*` của trang cần né hoanbucon.id.vn (spec 15.4, phân tích tham chiếu mục 13) |
+| `screens/` | 13 ảnh prototype (chụp lại ở vòng 3): 1440×900 hai chế độ màu cho mỗi trang, 375×812 một chế độ cho mỗi trang |
 
 Cách xem: chạy một máy chủ tĩnh trong thư mục này (ví dụ `python -m http.server 8765 --bind 127.0.0.1`) rồi mở
 `http://127.0.0.1:8765/home.html`. Thêm `?theme=dark` hoặc `?theme=light` để ép chế độ màu. Không mở bằng `file://`

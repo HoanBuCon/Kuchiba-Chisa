@@ -313,10 +313,7 @@ Arsenal, Intel, Transmission), rê chuột lên thẻ và nút, đọc style tí
 không gửi form liên hệ, không bấm Turnstile, không nhận cookie phụ, không tải tệp. Màn khởi động được qua bằng nút mở
 trang (không phải đồng ý điều khoản).
 
-Ảnh (`prototype/screens/`): `avoid-hero-1440`, `avoid-info-cards-1440`, `avoid-specs-tiles-1440`,
-`avoid-tile-corners-zoom`, `avoid-project-cards-1440`, `avoid-blog-cards-1440`, `avoid-contact-1440`, `avoid-hero-375`,
-`avoid-stacked-375`. Dòng email và địa chỉ trong `avoid-info-cards-1440` và `avoid-contact-1440` đã được che bằng
-khối xám trước khi đưa vào repo.
+Theo yêu cầu của Sếp, ảnh chụp trang này không được đưa vào repo; danh sách dưới đây là bản ghi duy nhất.
 
 Số đo chung: nền `rgb(5 8 17)`; container tối đa 1280 px, lề 32 px, căn giữa; 6 section cao 850–1 870 px; 7 họ chữ
 (Inter, Fira Code, Rajdhani, Orbitron, Chakra Petch, một font "Cyberpunk", Arial); 212 phần tử dấu góc; 17 hoạt cảnh
@@ -348,3 +345,32 @@ Tóm lại: thứ làm vòng 2 "giống" trang trên không phải màu (đỏ �
 trong, góc vát đặt lên hộp, tiêu đề kèm đường kẻ tới mép, và số xếp thành dải thống kê. Endfield làm ngược lại: khối màu
 tràn mép, đường ráp chéo, đường kẻ và thước chia không gian, thông tin đặt thẳng lên nền, chữ rất lớn khoá với số. Vòng 3
 đi theo cách đó.
+
+## 14. Hệ màu trắng của Endfield (đo cho chế độ sáng)
+
+Sếp chê nền sáng vòng 3 ánh xám xanh và yêu cầu học cách trang Endfield dùng màu trắng. Đo ngày 2026-12-26 bằng hai
+nguồn: `getComputedStyle` trên trang https://endfield.gryphline.com/en-us (chỉ đọc), và lấy mẫu điểm ảnh sáng (tổng
+R+G+B > 600) từ 97 khung hình của video khảo sát (`every2s` và `scenes`, thu về 160×90).
+
+| Vai trò | Giá trị đo | Nơi dùng trên Endfield | Token của Chisa |
+|---|---|---|---|
+| Nền trang | `#FFFFFF` (khung nền 1610×983); video: `#FCFCFC` chiếm đa số điểm sáng | Nền section sáng, băng trang trí | `--surface-0` `#FFFFFF` |
+| Lớp gần trắng thứ hai | `#FAFAFA` | Khung modal (đặt trước, tài khoản) | `--surface-1` `#FAFAFA` |
+| Lớp thứ ba | `#F0F0F0`, `#EDEDED`, `#E6E6E6`; video: `#F0F0F0`–`#F4F4F4`, `#E8E8E8` | Menu ngôn ngữ, mảng trang trí bên phải album, chi tiết nhỏ | `--surface-2` `#F0F0F0` (chỉ chi tiết nhỏ) |
+| Đường kẻ trang trí | `#F2F2F2` 2,7 px (44 lần), `#E6E6E6` 3,3 px, `#D9D9D9` | Khung, vạch trang trí trên nền trắng | `--line-subtle` `#D9D9D9` |
+| Đường kẻ mảnh mang nghĩa | `#8F8F8F` 0,67 px (28 lần) | Đường chia, viền control | `--line` `#8F8F8F` |
+| Chữ chính | `#191919` (đa số), `#000000`, `#141414` | Tiêu đề, thân bài | `--ink` `#191919` |
+| Chữ phụ | `#808080`, `#999999`; icon SVG `#B3B3B3`, `#7C7C7C`, `#999999` | Nhãn, chú thích, icon phụ | `--ink-muted` `#5C5C5C` (cùng sắc, đậm hơn để đạt 4,5:1) |
+| Chữ nền cỡ cực lớn | "ENDFIELD" 213–325 px, màu chữ trong suốt, nền sọc đen −45° cắt theo chữ, độ mờ 0,6 trên nền trắng | Tạo chiều sâu cho section sáng | `--ghost` `#EDEDED` (chữ đặc nhạt; sọc chéo đã dành cho phá huỷ O6) |
+| Khối đen | `#000000`, `#101010` (chân trang, dải 1690×488), `#191919`, `#1F1F1F` | Chân trang, dải nội dung tối | `--block` `#101010` |
+| Màu nhấn | `#FFFA00` vàng | Nút, băng nhấn | Không lấy; Chisa dùng `--accent` `#C0122C` |
+
+Nhận xét:
+
+- Mọi màu trung tính trên trang đều có R = G = B: không ánh xanh, không ánh hồng. Khung hình video lệch rất nhẹ về ấm
+  (B − R trung bình −6,9 trên điểm sáng, do nén và ánh vàng), không có ánh lạnh.
+- Chiều sâu ở phần sáng đến từ ba thứ: đường kẻ mảnh, chữ nền cỡ cực lớn rất nhạt, và khối đen tràn mép. Trang gần như
+  không tô panel bằng xám; các lớp `#FAFAFA`/`#F0F0F0` chỉ xuất hiện ở modal, menu và chi tiết nhỏ.
+- Chữ phụ của Endfield (`#808080`, `#999999`) không đạt AA, nên Chisa giữ sắc trung tính nhưng đậm hơn.
+- Chế độ tối của Chisa không bị ảnh hưởng: nền vẫn là đen tuyền `#000000`, các lớp phụ ánh đỏ (`#0F0A0B`, `#1C1114`),
+  không có đen ánh xanh.
