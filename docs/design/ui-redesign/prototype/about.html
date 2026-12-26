@@ -8,9 +8,10 @@
 <script>
   const q = new URLSearchParams(location.search).get('theme');
   document.documentElement.dataset.theme = q || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  // composition study (reference-analysis 19): ?layout=A|B|C switches the About page composition; no value keeps the current one
+  // composition (reference-analysis 19, spec 6.9.5): the owner's mix is the default; ?layout=A|B|C keeps the study
+  // variants for comparison and ?layout=R8 shows the round-8 layout (no rules apply to it)
   const layout = new URLSearchParams(location.search).get('layout');
-  if (['A', 'B', 'C'].includes(layout)) document.documentElement.dataset.layout = layout;
+  document.documentElement.dataset.layout = ['A', 'B', 'C', 'R8'].includes(layout) ? layout : 'mix';
 </script>
 <link rel="stylesheet" href="proto.css">
 <style>
@@ -58,9 +59,21 @@
   .marks { border-block-start: 1px solid var(--rule); }
   .marks .stage { block-size: var(--stage-min); }
   .marks-copy { flex-direction: column; justify-content: center; gap: var(--space-6); }
-  .solid { margin: 0; inline-size: min(100%, 420px); background: var(--stage-0); cursor: grab; touch-action: pan-y; }
-  .solid img { display: block; inline-size: 100%; block-size: auto; user-select: none; }
-  .solid figcaption { padding: var(--space-2) var(--space-3); color: var(--stage-ink-muted); font-size: var(--text-sm); }
+  /* material view (round 9): the solid Kumokiri takes the particle cloud's place in the same stage, same pose and size */
+  .stage .solid { position: absolute; inset: 0; margin: 0; cursor: grab; touch-action: pan-y; opacity: 0; visibility: hidden; transition: opacity var(--dur-3) var(--ease-out), visibility 0s var(--dur-3); }
+  .solid img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; user-select: none; }
+  .stage #particles { transition: opacity var(--dur-3) var(--ease-out); }
+  .marks.is-solid .stage .solid { opacity: 1; visibility: visible; transition-delay: 0s; }
+  .marks.is-solid .stage #particles { opacity: 0; }
+  .marks.is-solid .stage .grab { display: none; }
+  .stage .views { position: absolute; inset-block-start: calc(var(--space-8) + 10rem); inset-inline-start: var(--page-margin); display: inline-flex; border: 1px solid color-mix(in srgb, var(--stage-ink) 40%, transparent); border-radius: 22px; }
+  .stage .views[hidden] { display: none; }
+  .stage .views button { min-block-size: 44px; padding-inline: var(--space-4); border: 0; border-radius: 22px; background: none; color: var(--stage-ink-muted); font-weight: 600; cursor: pointer; }
+  .stage .views button[aria-pressed="true"] { background: var(--stage-ink); color: var(--stage-0); }
+  .stage .views button:focus-visible { outline: 2px solid var(--stage-ink); outline-offset: 2px; }
+  .stage .views:not([hidden]) ~ .hint { inset-block-start: calc(var(--space-8) + 14rem); }
+  .marks-facts { align-self: stretch; max-inline-size: 36ch; flex-direction: column; gap: var(--space-3); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line-subtle); }
+  .marks-facts[hidden] { display: none; }
   /* Emotion stage (spec 6.9.4, round 8): full-bleed canvas behind a 12-column frame; title top-left, info column right */
   .emotion { --emo-anchor: .37; grid-template-rows: auto 1fr auto; border-block-start: 1px solid var(--rule); }
   .emotion .bust { position: absolute; inset: 0; margin: 0; }
@@ -101,7 +114,6 @@
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 5%, #000 95%, transparent);
     -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 5%, #000 95%, transparent); mask-composite: intersect; }
   .live-canvas:active { cursor: grabbing; }
-  .solid.is-live { position: relative; aspect-ratio: 1; }
   /* test drawer: prototype-only controls, closed by default, opens from the stage's right edge */
   .emo-drawer { position: absolute; z-index: 3; inset-block-end: 0; inset-inline-end: 0; inline-size: min(440px, 100%); color: var(--stage-ink); font-size: var(--text-sm); }
   .emo-drawer summary { display: flex; align-items: center; justify-content: flex-end; min-block-size: 44px; padding-inline: var(--space-5) var(--page-margin); white-space: nowrap; color: var(--stage-ink-muted); font-weight: 600; cursor: pointer; }
@@ -157,6 +169,7 @@
     .stage .models { inset-block-start: calc(var(--space-4) + 2.75rem); inset-inline-start: var(--space-4); gap: var(--space-2); }
     .stage .models .name { font-size: var(--text-md); line-height: var(--lh-md); min-inline-size: 8ch; }
     .stage .hint { display: none; }
+    .stage .views { inset-block-start: calc(var(--space-4) + 6rem); inset-inline-start: var(--space-4); }
     .stage .grab { inset: 34% 14% 26% 4%; }
     .stage .readout dd { font-size: var(--text-md); line-height: var(--lh-md); }
     .steps { padding: 0; }
@@ -167,10 +180,10 @@
   /* Composition study (reference-analysis 19). Desktop only: phones keep one stacked column in every layout. */
   @media (min-width: 768px) {
     /* A: alternating anchors. Memory left, Marks mirrored right, Emotion centred on a Z diagonal. */
-    [data-layout="A"] .marks > .stage { grid-column: 5 / -1; grid-row: 1; margin-inline: 0 calc(-1 * var(--page-margin));
+    :is([data-layout="A"], [data-layout="mix"]) .marks > .stage { grid-column: 5 / -1; grid-row: 1; margin-inline: 0 calc(-1 * var(--page-margin));
       clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); --glow-at: 100% 100%; --cool-at: 0% 0%; }
-    [data-layout="A"] .marks .marks-copy { grid-column: 1 / span 4; grid-row: 1; }
-    [data-layout="A"] .marks .stage :is(.label, .models, .hint) { inset-inline-start: calc(var(--cut) + var(--space-7)); }
+    :is([data-layout="A"], [data-layout="mix"]) .marks .marks-copy { grid-column: 1 / span 4; grid-row: 1; }
+    :is([data-layout="A"], [data-layout="mix"]) .marks .stage :is(.label, .models, .views, .hint) { inset-inline-start: calc(var(--cut) + var(--space-7)); }
     [data-layout="A"] .emotion { --emo-anchor: .5; --glow-at: 50% 100%; --cool-at: 0% 0%; }
     [data-layout="A"] .emotion .stage-head { grid-column: 1 / span 4; }
     [data-layout="A"] .emotion .stage-info { grid-column: 10 / -1; align-self: end; padding-block: var(--space-9) calc(var(--space-9) + 44px); }
@@ -193,9 +206,9 @@
     [data-layout="B"] .emotion .emo-ring { inline-size: min(80svh, 44vw); }
 
     /* C: editorial rhythm. Wide text intro, full-bleed Memory with the steps left, a statement break, mirrored Emotion. */
-    [data-layout="C"] .intro { align-items: start; row-gap: var(--space-8); }
-    [data-layout="C"] .intro > div { grid-column: 1 / span 10; } [data-layout="C"] .intro p { max-inline-size: 52ch; }
-    [data-layout="C"] .intro .toc { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: var(--grid-gap); }
+    :is([data-layout="C"], [data-layout="mix"]) .intro { align-items: start; row-gap: var(--space-8); }
+    :is([data-layout="C"], [data-layout="mix"]) .intro > div { grid-column: 1 / span 10; } :is([data-layout="C"], [data-layout="mix"]) .intro p { max-inline-size: 52ch; }
+    :is([data-layout="C"], [data-layout="mix"]) .intro .toc { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: var(--grid-gap); }
     [data-layout="C"] .showcase .stage-wrap { grid-column: 1 / -1; grid-row: 1; margin-inline: calc(-1 * var(--page-margin)); --glow-at: 100% 100%; --cool-at: 0% 0%; }
     [data-layout="C"] .showcase .stage { clip-path: none; }
     [data-layout="C"] .showcase .steps { grid-column: 1 / span 4; grid-row: 1; position: relative; z-index: 1; }
@@ -205,21 +218,38 @@
     [data-layout="C"] .marks { row-gap: 0; }
     [data-layout="C"] .marks .marks-copy { grid-column: 1 / -1; grid-row: 1; flex-direction: row; align-items: end; justify-content: space-between; padding-block: var(--space-9) var(--space-8); }
     [data-layout="C"] .marks .marks-copy p { font-family: var(--font-display); font-size: var(--text-2xl); line-height: var(--lh-2xl); color: var(--ink); max-inline-size: 30ch; }
-    [data-layout="C"] .marks .solid { inline-size: min(100%, 300px); }
     [data-layout="C"] .marks > .stage { grid-column: 1 / -1; grid-row: 2; margin-inline: calc(-1 * var(--page-margin)); clip-path: none; --glow-at: 50% 0%; --cool-at: 100% 100%; }
     [data-layout="C"] .marks .stage .grab { inset: 18% 30% 22% 30%; }
-    [data-layout="C"] .emotion { --emo-anchor: .64; --glow-at: 100% 100%; --cool-at: 0% 0%; }
-    [data-layout="C"] .emotion .stage-info { grid-column: 1 / span 4; grid-row: 2 / 4; align-self: end; padding-block: var(--space-6) var(--space-9); }
-    [data-layout="C"] .emotion .emo-foot { grid-column: 10 / -1; justify-content: end; padding-block-end: calc(var(--space-6) + 44px); }
+    :is([data-layout="C"], [data-layout="mix"]) .emotion { --emo-anchor: .64; --glow-at: 100% 100%; --cool-at: 0% 0%; }
+    :is([data-layout="C"], [data-layout="mix"]) .emotion .stage-info { grid-column: 1 / span 4; grid-row: 2 / 4; align-self: end; padding-block: var(--space-6) var(--space-9); }
+    :is([data-layout="C"], [data-layout="mix"]) .emotion .emo-foot { grid-column: 10 / -1; justify-content: end; padding-block-end: calc(var(--space-6) + 44px); }
+  }
+
+  /* The owner's mix (spec 6.9.5, 2026-12-26): intro C, Memory B, Marks A, Emotion C, tuned so neighbours differ. */
+  @media (min-width: 768px) {
+    [data-layout="mix"] .showcase .stage-wrap { grid-column: 1 / -1; grid-row: 1; margin-inline: calc(-1 * var(--page-margin)); --glow-at: 50% 100%; --cool-at: 100% 0%; }
+    [data-layout="mix"] .showcase .stage { clip-path: none; }
+    [data-layout="mix"] .showcase .steps { grid-column: 10 / -1; grid-row: 1; position: relative; z-index: 1; }
+    [data-layout="mix"] .showcase .stage .meter { inset-inline-end: auto; inset-inline-start: calc(var(--page-margin) + 30%); }
+    [data-layout="mix"] .showcase .stage .readout { inset-inline-end: 72%; display: grid; gap: var(--space-4); }
+    /* Marks and Emotion both put the subject right, so Marks keeps its copy high on the page surface and Emotion drops
+       its info low on the stage, and Chisa sits a little further left than the Kumokiri cloud: a diagonal, not a repeat. */
+    [data-layout="mix"] .marks .marks-copy { justify-content: flex-start; padding-block-start: var(--space-9); }
+    [data-layout="mix"] .emotion { --emo-anchor: .62; --glow-at: 62% 100%; --cool-at: 0% 0%; }
+  }
+  /* B and the mix put the Memory steps over the busy space-cut: a feathered scrim from the right edge keeps them AA. */
+  @media (min-width: 768px) {
+    :is([data-layout="B"], [data-layout="mix"]) .showcase .stage::after { content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: 42%; pointer-events: none;
+      background: linear-gradient(90deg, color-mix(in srgb, var(--stage-0) 0%, transparent), color-mix(in srgb, var(--stage-0) 88%, transparent) 34%, color-mix(in srgb, var(--stage-0) 94%, transparent)); }
   }
   /* B and C overlay their copy on a stage, so that copy takes the stage's ink */
   @media (min-width: 768px) {
-    [data-layout="B"] :is(.showcase .steps, .marks .marks-copy), [data-layout="C"] .showcase .steps {
+    [data-layout="B"] :is(.showcase .steps, .marks .marks-copy), :is([data-layout="C"], [data-layout="mix"]) .showcase .steps {
       color: var(--stage-ink); --ink: var(--stage-ink); --ink-muted: var(--stage-ink-muted); --line-subtle: var(--stage-line); --line: var(--stage-ink-muted); --surface-0: var(--stage-0); }
   }
   @media (max-width: 767px) {
     [data-layout="B"] .intro > div { text-align: center; } [data-layout="B"] .intro p { margin-inline: auto; }
-    [data-layout="C"] .intro .toc { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--grid-gap); }
+    :is([data-layout="C"], [data-layout="mix"]) .intro .toc { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--grid-gap); }
     [data-layout="C"] .marks .marks-copy { grid-row: 1; } [data-layout="C"] .marks > .stage { grid-row: 2; }
     [data-layout="C"] .marks .marks-copy p { font-family: var(--font-display); font-size: var(--text-xl); line-height: var(--lh-xl); color: var(--ink); }
   }
@@ -311,21 +341,24 @@
       <div class="stage">
         <div class="stage-light" aria-hidden="true"></div>
         <canvas id="particles" aria-hidden="true"></canvas>
+        <figure class="solid" id="kumo-solid" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Kumokiri dạng kim loại. Kéo hoặc dùng phím mũi tên để xoay, lên xuống để mở hoặc khép lưỡi." hidden>
+          <img alt="" width="560" height="560" draggable="false">
+        </figure>
         <div class="grab" id="particles-grab" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Kumokiri, kéo của Chisa. Kéo hoặc dùng phím mũi tên trái phải để xoay, lên xuống để mở hoặc khép lưỡi."></div>
         <div class="models" role="group" aria-label="Mô hình đang xem">
           <button type="button" id="model-prev" aria-label="Mô hình trước"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
           <span class="name" id="model-name" aria-live="polite">Kumokiri</span><span class="count u-num" id="model-count">1/2</span>
           <button type="button" id="model-next" aria-label="Mô hình sau"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
         </div>
+        <div class="views" id="marks-views" role="group" aria-label="Cách xem" hidden>
+          <button type="button" id="view-points" aria-pressed="true">Hạt</button><button type="button" id="view-solid" aria-pressed="false">Kim loại</button>
+        </div>
         <p class="hint" aria-hidden="true">Kéo để xoay</p>
         <h2 class="label" id="marks-title">Dấu ấn</h2>
       </div>
       <div class="marks-copy">
         <p>Kumokiri, cây kéo của Chisa, và Tacet Mark của cô. Kéo để xoay, bấm mũi tên để đổi.</p>
-        <figure class="solid" id="kumo-solid" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Kumokiri dạng kim loại. Kéo hoặc dùng phím mũi tên để xoay, lên xuống để mở hoặc khép lưỡi." hidden>
-          <img alt="" width="560" height="560" draggable="false">
-          <figcaption>Kumokiri, kim loại</figcaption>
-        </figure>
+        <dl class="kv marks-facts" id="marks-facts" hidden><div><dt>Vị trí</dt><dd>Bắp tay phải</dd></div></dl>
       </div>
     </section>
     <section class="emotion l-stage l-grid" id="emotion" aria-labelledby="emo-title">
@@ -375,7 +408,7 @@
 <script>
 function flip() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }
 // the space-cut subject follows the stage composition (reference-analysis 19); phones always centre-left
-function cutCenter() { return matchMedia('(min-width: 768px)').matches ? ({ B: 0.5, C: 0.66 }[document.documentElement.dataset.layout] ?? 0.44) : 0.44; }
+function cutCenter() { return matchMedia('(min-width: 768px)').matches ? ({ B: 0.5, mix: 0.5, C: 0.66 }[document.documentElement.dataset.layout] ?? 0.44) : 0.44; }
 ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelector('.gauge'));
 (function () {
   // Scroll position across the memory section is the only clock: threads tighten, spiral locks, zoom, slash, shatter.
@@ -399,7 +432,9 @@ ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelec
 (async function () {
   const canvas = document.getElementById('particles'), grab = document.getElementById('particles-grab');
   const ALL = [['kumokiri', 'Kumokiri', 'Kumokiri, kéo của Chisa'], ['tacet_mark', 'Tacet Mark', 'Tacet Mark của Chisa']];
-  const show = await window.ParticleShowcase(canvas, { models: ALL.map((m) => m[0]), grab });
+  // Points sampled live from the GLB surface when three.js is vendored (point-sampler.js); else the 16k bake.
+  const sample = await import('./point-sampler.js').then((m) => m.samplePoints).catch(() => null);
+  const show = await window.ParticleShowcase(canvas, { models: ALL.map((m) => m[0]), grab, sample });
   if (!show) { document.getElementById('marks').classList.add('no-webgl'); return; }
   const MODELS = ALL;
   window.__show = show; show.setOpen(0.3);
@@ -408,29 +443,61 @@ ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelec
     const [id, label, aria] = MODELS[(i + MODELS.length) % MODELS.length];
     show.swapTo(id); if (id === 'kumokiri') show.setOpen(0.3); name.textContent = label; count.textContent = `${MODELS.findIndex((m) => m[0] === id) + 1}/${MODELS.length}`;
     grab.setAttribute('aria-label', `${aria}. Kéo hoặc dùng phím mũi tên trái phải để xoay${id === 'kumokiri' ? ', lên xuống để mở hoặc khép lưỡi' : ''}.`);
+    material.forItem(id);
+    facts.hidden = id !== 'tacet_mark';  // canon facts exist only for the mark so far (Chisa/Backstory); none invented
   }
+  const facts = document.getElementById('marks-facts');
+  const material = materialView(show);
   const idx = () => MODELS.findIndex((m) => m[0] === show.current);
   document.getElementById('model-prev').addEventListener('click', () => go(idx() - 1));
   document.getElementById('model-next').addEventListener('click', () => go(idx() + 1));
 })();
+
+// Material view (round 9): the solid Kumokiri replaces the cloud inside the same stage, at the same pose, size and yaw,
+// instead of a small card beside it. Mounted lazily on first use; the hidden renderer stops drawing.
+function materialView(show) {
+  const section = document.getElementById('marks'), views = document.getElementById('marks-views'), solid = document.getElementById('kumo-solid');
+  const points = document.getElementById('view-points'), metal = document.getElementById('view-solid');
+  const lowTier = new URLSearchParams(location.search).get('tier') === 'low' || (navigator.hardwareConcurrency || 8) <= 4;
+  let kumo = null;
+  const mount = async () => {
+    if (kumo) return kumo;
+    const hasThree = await fetch('./vendor/three/build/three.module.js', { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
+    solid.hidden = false;
+    if (hasThree && !lowTier) {
+      const { mountKumokiriLive } = await import('./kumokiri-live.js');
+      const rimSide = getComputedStyle(section.querySelector('.stage-light')).backgroundImage.includes('at 100% 100%') ? 1 : -1;
+      solid.classList.add('is-live');
+      kumo = await mountKumokiriLive(solid, { staging: show.poseOf('kumokiri'), rimSide });
+    } else {
+      const { mountKumokiri } = await import('./model-stills.js');   // weak tier: the baked turntable stills
+      kumo = await mountKumokiri(solid);
+    }
+    window.__kumo = kumo; return kumo;
+  };
+  const set = async (on) => {
+    points.setAttribute('aria-pressed', String(!on)); metal.setAttribute('aria-pressed', String(on));
+    if (on) {
+      const k = await mount(); k?.setYaw?.(show.state().yaw); k?.setActive?.(true);
+      section.classList.add('is-solid'); show.setEnabled(false);
+    } else {
+      if (kumo?.state) show.setYaw(kumo.state().yaw);
+      section.classList.remove('is-solid'); show.setEnabled(true); kumo?.setActive?.(false);
+    }
+  };
+  points.addEventListener('click', () => set(false)); metal.addEventListener('click', () => set(true));
+  views.hidden = false;
+  return { forItem(id) { views.hidden = id !== 'kumokiri'; if (id !== 'kumokiri' && section.classList.contains('is-solid')) set(false); }, set };
+}
 </script>
 <script type="module">
-import { mountKumokiri, mountChisa } from './model-stills.js';
+import { mountChisa } from './model-stills.js';
 import { createWaveRing } from './wave-ring.js';
 // Live three.js models when vendor/three exists (fetch-three.mjs); otherwise the uncommitted Blender stills.
 const hasThree = await fetch('./vendor/three/build/three.module.js', { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
 const followEmotion = () => localStorage.getItem('chisa.outfitFollowsEmotion') !== 'off'; // Tài khoản -> Giao diện (Q33)
 const near = (el) => new Promise((resolve) => { const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); resolve(); } }, { rootMargin: '300px' }); io.observe(el); });
 
-const solid = document.getElementById('kumo-solid');
-(async () => {
-  if (hasThree) {
-    solid.hidden = false; await near(solid);
-    const { mountKumokiriLive } = await import('./kumokiri-live.js');
-    solid.classList.add('is-live'); window.__kumo = await mountKumokiriLive(solid); return;
-  }
-  const k = await mountKumokiri(solid); if (k) { solid.hidden = false; window.__kumo = k; }
-})();
 
 const emo = document.getElementById('emotion'), bust = document.getElementById('chisa-bust');
 const dims = ['joy', 'sadness', 'trust', 'attachment', 'irritation', 'shyness', 'curiosity', 'comfort'];

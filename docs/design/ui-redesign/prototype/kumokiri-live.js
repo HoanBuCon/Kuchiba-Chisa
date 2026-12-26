@@ -12,6 +12,8 @@ const AUTO_YAW_SPEED = THREE.MathUtils.degToRad(6);
 const OPEN_ANGLE = THREE.MathUtils.degToRad(37);   // from the GLB extras: open = rotate blade_secondary by -angle about local Z
 const OPEN_RATE = REDUCED ? 60 : 5;                // 1/s ease towards the open target
 const TASSEL = { stiffness: 30, damping: 5, gain: 0.08, idle: 0.04 }; // spring per axis; gain couples yaw speed into swing
+// Studio rig for the in-stage material view (round 9): warm key top-left, Chisa-red rim from the stage's lit corner, cool fill.
+const LIGHTS = { key: 2.4, rim: 3.2, fill: 0.6, rimColour: '#FF3B53', fillColour: '#8C9CFF' };
 
 async function loadEnvironment(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -29,7 +31,9 @@ async function loadEnvironment(renderer) {
   } finally { pmrem.dispose(); }
 }
 
-export async function mountKumokiriLive(root) {
+// staging (optional) matches the particle stage pose: roll in the picture plane, camera elevation, and the model's
+// half-length as a fraction of min(width, height), so switching between the two views does not jump.
+export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'live-canvas'; canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Kumokiri: kéo để xoay, mũi tên lên xuống để mở hoặc gập lưỡi');
@@ -43,16 +47,30 @@ export async function mountKumokiriLive(root) {
 
   const loader = gltfLoader();
   const gltf = await loader.loadAsync(ASSETS + 'models/kumokiri/kumokiri.glb');
-  const model = gltf.scene, pivot = new THREE.Group();
+  const model = gltf.scene, pivot = new THREE.Group(), tilt = new THREE.Group();
   if (LOW_TIER) model.traverse((o) => { if (o.isMesh && o.material.clearcoat) o.material.clearcoat = 0; });
   const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-  model.position.sub(centre); pivot.add(model); scene.add(pivot);
+  model.position.sub(centre); tilt.add(model); tilt.rotation.z = staging?.roll ?? 0; pivot.add(tilt); scene.add(pivot);
+  const halfLength = Math.max(size.x, size.y) / 2;
+  if (staging?.shift) tilt.position.set(staging.shift[0] * halfLength, staging.shift[1] * halfLength, 0);
+  if (staging) {
+    const key = new THREE.DirectionalLight('#FFF4E8', LIGHTS.key); key.position.set(-1.5, 2.2, 2.0);
+    const rim = new THREE.DirectionalLight(LIGHTS.rimColour, LIGHTS.rim); rim.position.set(2.2 * rimSide, -1.4, -1.8);
+    const fill = new THREE.DirectionalLight(LIGHTS.fillColour, LIGHTS.fill); fill.position.set(-2.0 * rimSide, 0.6, 1.2);
+    scene.add(key, rim, fill);
+  }
   const blade = model.getObjectByName('blade_secondary'), tassel = model.getObjectByName('tassel');
   const bladeRest = blade ? blade.rotation.z : 0, tasselRest = tassel ? tassel.rotation.clone() : null;
 
   const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 100);
   const radius = size.length() / 2;
   camera.position.set(0, radius * 0.25, radius / Math.tan(THREE.MathUtils.degToRad(14)) * 1.05); camera.lookAt(0, 0, 0);
+  const frame = (w, h) => {
+    if (!staging) return;
+    // Half-length on screen = staging.fill * min(w, h) px; the vertical half-FOV maps h / 2 px to d * tan(fov / 2).
+    const d = (halfLength * h) / (2 * staging.fill * Math.min(w, h) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    camera.position.set(0, Math.sin(staging.elevation) * d, Math.cos(staging.elevation) * d); camera.lookAt(0, 0, 0);
+  };
 
   const view = { yaw: -0.12, omega: REDUCED ? 0 : AUTO_YAW_SPEED, zoom: 1 };
   const controls = bindView(canvas, view, { idleSpeed: AUTO_YAW_SPEED, reduced: REDUCED, wheel: false, limits: { min: 0.6, max: 1.4 }, home: { yaw: -0.12, zoom: 1 } });
@@ -64,16 +82,16 @@ export async function mountKumokiriLive(root) {
 
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (w && h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+    if (w && h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); frame(w, h); }
   };
   new ResizeObserver(resize).observe(canvas); resize();
 
-  let last = 0, visible = true, clock = 0;
+  let last = 0, visible = true, clock = 0, active = true;
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(canvas);
   const tick = (t) => {
     requestAnimationFrame(tick);
     const dt = Math.min(0.05, last ? (t - last) / 1000 : 0); last = t;
-    if (!visible || document.hidden) return;
+    if (!visible || !active || document.hidden) return;
     clock += dt;
     controls.tick(dt); pivot.rotation.y = view.yaw; pivot.scale.setScalar(view.zoom);
     open += (openTarget - open) * (1 - Math.exp(-dt * OPEN_RATE));
@@ -90,6 +108,9 @@ export async function mountKumokiriLive(root) {
   requestAnimationFrame(tick);
   return {
     setOpen(v) { openTarget = v ? 1 : 0; },
+    // The stage hands over its yaw so the material view starts exactly where the particle cloud was facing.
+    setYaw(v) { view.yaw = v; },
+    setActive(v) { active = v; if (v) { last = 0; resize(); } },
     resetView: () => controls.reset(),
     state: () => ({ yaw: +view.yaw.toFixed(3), omega: +view.omega.toFixed(3), open: +open.toFixed(3) }),
   };
