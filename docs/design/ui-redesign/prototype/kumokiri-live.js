@@ -1,12 +1,10 @@
 // Live solid Kumokiri (spec 10.11, tech 2.15): PBR metal + clearcoat lit by the prefiltered env map, blade open/close
 // about `pivot`, tassel sway driven by turning speed. Same yaw rule as the particle stage, with idle CCW turn.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { gltfLoader } from './three-loaders.js';
 import { bindView } from './view-controls.js';
 
 const ASSETS = '/frontend/public/game-assets/';
-const DRACO_PATH = new URL('./vendor/three/examples/jsm/libs/draco/gltf/', import.meta.url).href;
 const QUERY = new URLSearchParams(location.search);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || QUERY.has('reduced');
 const LOW_TIER = QUERY.get('tier') === 'low' || (navigator.hardwareConcurrency || 8) <= 4;
@@ -43,7 +41,7 @@ export async function mountKumokiriLive(root) {
   const scene = new THREE.Scene();
   scene.environment = await loadEnvironment(renderer);
 
-  const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO_PATH));
+  const loader = gltfLoader();
   const gltf = await loader.loadAsync(ASSETS + 'models/kumokiri/kumokiri.glb');
   const model = gltf.scene, pivot = new THREE.Group();
   if (LOW_TIER) model.traverse((o) => { if (o.isMesh && o.material.clearcoat) o.material.clearcoat = 0; });
