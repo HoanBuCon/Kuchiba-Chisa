@@ -5,7 +5,7 @@ import { gltfLoader } from './three-loaders.js';
 import { selectOutfit, resolveTransition } from './outfit-policy.js';
 import { targetWeights, createTween, BLEND_S, REDUCED_BLEND_S } from './emotion-blend.js';
 import { bindView, clamp } from './view-controls.js';
-import { readPose, writePose, shapeFace, smileTarget, splitMorphValues, band } from './morph-pose.js';
+import { readPose, writePose, shapeFace, smileTarget, splitMorphValues, band, applyOutfitMorphs } from './morph-pose.js';
 import { loadSpringSpec, createSpringRig } from './spring-rig.js';
 
 const ASSETS = '/frontend/public/game-assets/';
@@ -38,8 +38,6 @@ const RED = new THREE.Color('#E8273E');
 // Bust (zoom 1) to full body (zoom 0): visible height and look-at height, as fractions of model height.
 const FRAMING = { body: { view: 1.12, look: 0.5 }, bust: { view: 0.34, look: 0.86 }, face: { view: 0.17, look: 0.915 } };
 const ZOOM_LIMITS = { min: 0, max: 1.5 }; // 0 full body, 1 bust (home), 1.5 face
-// Expression morphs only the swimsuit GLB carries, driven on top of the shared clips; mapping approved 2026-12-26 (spec 10.10).
-const OUTFIT_MORPHS = { swimsuit: { joy: 'swimsuit__star_eyes', attachment: 'swimsuit__heart_eyes', shyness: 'swimsuit__blush', sadness: 'swimsuit__tears', curiosity: 'swimsuit__question', irritation: 'swimsuit__sweat' } };
 
 function gradient(steps) {
   const tex = new THREE.DataTexture(new Uint8Array(steps), steps.length, 1, THREE.RedFormat);
@@ -341,12 +339,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     const target = smileTarget(emotions, label);
     smileRamp = REDUCED ? target : target + (smileRamp - target) * Math.exp(-dt * SMILE_EASE);
   };
-  const outfitMorphs = (o, pose) => {
-    const table = OUTFIT_MORPHS[o.name];
-    if (!table || !emotions) return;
-    const show = targetWeights(emotions, o.name, o.clips);
-    for (const [dim, morph] of Object.entries(table)) pose.set(morph, dim === show.label ? clamp((emotions[dim] - 0.5) / 0.4, 0, 1) : 0);
-  };
+  const outfitMorphs = (o, pose) => applyOutfitMorphs(pose, o.name, emotions, emotions && targetWeights(emotions, o.name, o.clips).label);
   // One name-keyed pose per frame, from the clip-driven meshes to every head mesh (face, eyes, lashes, brows, mouth).
   const poseFace = (o) => {
     const pose = readPose(o.drivers);

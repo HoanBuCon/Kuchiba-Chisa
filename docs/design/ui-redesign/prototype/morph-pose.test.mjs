@@ -1,7 +1,7 @@
 // Name-bound face morphs and the eye safety net: node --test docs/design/ui-redesign/prototype/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readPose, writePose, shapeFace, smileTarget, splitMorphValues } from './morph-pose.js';
+import { readPose, writePose, shapeFace, smileTarget, splitMorphValues, applyOutfitMorphs, OUTFIT_MORPHS } from './morph-pose.js';
 
 const mesh = (names) => ({
   morphTargetDictionary: Object.fromEntries(names.map((n, i) => [n, i])),
@@ -67,4 +67,24 @@ test('"^^" ramps over joy 0.75-0.95 and only when joy leads', () => {
   assert.ok(smileTarget({ joy: 0.85 }, 'joy') > 0.4 && smileTarget({ joy: 0.85 }, 'joy') < 0.6);
   assert.equal(smileTarget({ joy: 1 }, 'attachment'), 0);
   assert.equal(smileTarget(null, 'joy'), 0);
+});
+
+test('swimsuit heart eyes stay at 0 at full attachment, even when a clip keys them', () => {
+  const pose = new Map([['swimsuit__heart_eyes', 0.9]]);
+  applyOutfitMorphs(pose, 'swimsuit', { attachment: 0.95, joy: 0.6 }, 'attachment');
+  assert.equal(pose.get('swimsuit__heart_eyes'), 0);
+  assert.ok(!Object.values(OUTFIT_MORPHS.swimsuit).includes('swimsuit__heart_eyes'));
+  assert.ok(Object.values(OUTFIT_MORPHS.swimsuit).every((m) => pose.get(m) === 0));
+});
+
+test('the dominant dimension still drives its swimsuit morph and the rest stay off', () => {
+  const pose = applyOutfitMorphs(new Map(), 'swimsuit', { joy: 0.9, shyness: 0.8 }, 'joy');
+  assert.equal(pose.get('swimsuit__star_eyes'), 1);
+  assert.equal(pose.get('swimsuit__blush'), 0);
+  assert.equal(pose.get('swimsuit__heart_eyes'), 0);
+});
+
+test('outfits without their own morphs are left untouched', () => {
+  const pose = applyOutfitMorphs(new Map([['E_Close', 0.4]]), 'default', { joy: 0.9 }, 'joy');
+  assert.deepEqual([...pose], [['E_Close', 0.4]]);
 });

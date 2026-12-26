@@ -64,3 +64,21 @@ export function shapeFace(pose, smile, eyes = EYE_RULES, brows = BROW_RULES) {
 export function smileTarget(emotions, label, rules = EYE_RULES) {
   return emotions && label === 'joy' ? band(Number(emotions.joy ?? 0), rules.smileRamp) : 0;
 }
+
+// Expression morphs only one outfit's GLB carries, driven on top of the shared clips (owner-approved 2026-12-26, spec 10.10b).
+export const OUTFIT_MORPHS = Object.freeze({
+  swimsuit: Object.freeze({ joy: 'swimsuit__star_eyes', shyness: 'swimsuit__blush', sadness: 'swimsuit__tears', curiosity: 'swimsuit__question', irritation: 'swimsuit__sweat' }),
+});
+// Owner removed the heart eyes (2026-12-26): held at 0 every frame, even if a clip or the GLB's default weights key them.
+export const SILENCED_MORPHS = Object.freeze({ swimsuit: Object.freeze(['swimsuit__heart_eyes']) });
+const OUTFIT_MORPH_RAMP = Object.freeze([0.5, 0.9]);  // dominant value over which the outfit morph goes from 0 to full
+
+// Only the dominant dimension's outfit morph is on; silenced morphs are always written as 0.
+export function applyOutfitMorphs(pose, outfit, emotions, label) {
+  for (const morph of SILENCED_MORPHS[outfit] ?? []) pose.set(morph, 0);
+  const table = OUTFIT_MORPHS[outfit];
+  if (!table || !emotions) return pose;
+  const [lo, hi] = OUTFIT_MORPH_RAMP;
+  for (const [dim, morph] of Object.entries(table)) pose.set(morph, dim === label ? clamp01((emotions[dim] - lo) / (hi - lo)) : 0);
+  return pose;
+}
