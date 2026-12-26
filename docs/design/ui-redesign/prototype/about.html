@@ -226,7 +226,9 @@
 
   /* The owner's mix (spec 6.9.5, 2026-12-26): intro C, Memory B, Marks A, Emotion C, tuned so neighbours differ. */
   @media (min-width: 768px) {
-    [data-layout="mix"] .showcase .stage-wrap { grid-column: 1 / -1; grid-row: 1; margin-inline: calc(-1 * var(--page-margin)); --glow-at: 50% 100%; --cool-at: 100% 0%; }
+    /* --cut-x is the space-cut centre as a share of the stage width; the red glow corner follows it. */
+    [data-layout="mix"] .showcase { --cut-x: .5; }
+    [data-layout="mix"] .showcase .stage-wrap { grid-column: 1 / -1; grid-row: 1; margin-inline: calc(-1 * var(--page-margin)); --glow-at: calc(var(--cut-x) * 100%) 100%; --cool-at: 100% 0%; }
     [data-layout="mix"] .showcase .stage { clip-path: none; }
     [data-layout="mix"] .showcase .steps { grid-column: 10 / -1; grid-row: 1; position: relative; z-index: 1; }
     /* The ruler lives in the left page-margin gutter beside the title and fact list, never across the space-cut figure. */
@@ -238,6 +240,8 @@
     [data-layout="mix"] .marks .marks-copy { justify-content: center; }
     [data-layout="mix"] .emotion { --emo-anchor: .62; --glow-at: 62% 100%; --cool-at: 0% 0%; }
   }
+  /* Desktop: the space-cut core shifts left of centre so it clears the step column on the right (owner, 26/12). */
+  @media (min-width: 1280px) { [data-layout="mix"] .showcase { --cut-x: .445; } }
   /* B and the mix put the Memory steps over the busy space-cut: a feathered scrim from the right edge keeps them AA. */
   @media (min-width: 768px) {
     :is([data-layout="B"], [data-layout="mix"]) .showcase .stage::after { content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: 42%; pointer-events: none;
@@ -409,7 +413,11 @@
 <script>
 function flip() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }
 // the space-cut subject follows the stage composition (reference-analysis 19); phones always centre-left
-function cutCenter() { return matchMedia('(min-width: 768px)').matches ? ({ B: 0.5, mix: 0.5, C: 0.66 }[document.documentElement.dataset.layout] ?? 0.44) : 0.44; }
+function cutCenter() {
+  const token = parseFloat(getComputedStyle(document.getElementById('memory')).getPropertyValue('--cut-x'));
+  if (Number.isFinite(token)) return token;
+  return matchMedia('(min-width: 768px)').matches ? ({ B: 0.5, C: 0.66 }[document.documentElement.dataset.layout] ?? 0.44) : 0.44;
+}
 ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelector('.gauge'));
 (function () {
   // Scroll position across the memory section is the only clock: threads tighten, spiral locks, zoom, slash, shatter.
