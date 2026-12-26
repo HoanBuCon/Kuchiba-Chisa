@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Tài liệu | SRS cho hệ thống mới của Kuchiba Chisa: hai chế độ Advanced RAG / Agentic RAG, phân quyền 4 vai trò, trí nhớ và cảm xúc |
-| Phiên bản | 2.8.5 |
+| Phiên bản | 2.8.6 |
 | Ngày lập / phê duyệt | 2026-10-30 / **2026-10-31** |
 | Trạng thái | **ĐÃ PHÊ DUYỆT** bởi chủ dự án. Là baseline yêu cầu cho hệ thống mới, **thay thế** [SRS v1.1](../reports/SRS_Kuchiba_Chisa.md) cho mọi phát triển mới. v1.1 được giữ nguyên làm tài liệu lịch sử và chỉ áp dụng cho việc sửa lỗi hệ hiện tại trong thời gian chuyển đổi. Các mục "Vấn đề mở" (mục 12) vẫn cần quyết định riêng |
 | Bản chất dự án | Dự án cá nhân; không còn ràng buộc với đồ án môn học |
@@ -51,6 +51,7 @@
 | 2.8.3 | 2026-12-25 | Chủ dự án | Kênh Discord **Private** có phạm vi ký ức riêng: workload JWT thêm claim tuỳ chọn `memory_scope` (ID kênh, chỉ ở chế độ Private), tenant vẫn là guild (IAM-009); thread và owner ký ức riêng cho kênh Private (CONV-001); consent theo phạm vi, kênh Private chưa chọn thì kế thừa lựa chọn ở guild (MEM-001, MEM-008); xoá theo guild bao phủ cả owner của kênh Private (SEC-DATA-002) |
 | 2.8.4 | 2026-12-25 | Chủ dự án | Theo khảo sát lần 2 (`docs/reviews/2026-12-25_second-survey-evals-ingestion-db-auth.md`): claim `sub`/`tenant_id` của workload phải là ID Discord dạng số, lệnh admin cả guild ký `sub=0` (IAM-009); member là mọi principal không phải khách vãng lai web, người dùng Discord quản lý được trí nhớ qua API v2; xoá cài đặt ở guild thì mọi phạm vi về mặc định bật (MEM-001, MEM-007, MEM-008); thao tác gửi email từ chối khi kho giới hạn tần suất lỗi (IAM-004); quét an toàn báo đủ mọi luật, ngoại lệ chỉ miễn đúng luật của nó (ING-006, SEC-RAG-001); đọc artifact kiểm checksum và `schema_version` (ING-007); thiếu số đếm knowledge thì cổng dữ liệu không đạt (ING-008) |
 | 2.8.5 | 2026-12-25 | Chủ dự án | Bỏ vòng đời corpus release (chưa từng nối vào v2, chặn việc xoá bảng v1; ADR-0002 có ghi chú): runtime chọn và lùi phiên bản bằng `KNOWLEDGE_CORPUS_VERSION` sau khi cổng đạt, không còn tự publish/`HELD`/tự rollback; gỡ các route admin release (ING-008, ADM-005, REL-006, SEC-ADM-006, SEC-ADM-009, STD-OPS-003, phụ lục A) |
+| 2.8.6 | 2026-12-26 | Chủ dự án | Sự kiện `turn.completed` thêm `mood_valence` (−1..1, `null` khi không có trạng thái cảm xúc) để giao diện chọn trang phục theo cùng ngưỡng tâm trạng âm của lõi RESONA; chỉ thêm, không đổi trường cũ, không ghi vào telemetry (mục 8.2, EMO-001, MON-013) |
 
 ## Quyết định đã chốt của chủ dự án (đầu vào của tài liệu)
 
@@ -1329,7 +1330,7 @@ Xem SEC-DATA-003.
 | `evidence.added` | evidence_id, source_kind, title, url?, tier (không có nội dung thô; không phát cho trí nhớ) |
 | `interrupt` | prompt (hằng số giọng Chisa), options, expires_at |
 | `token` | delta văn bản đã qua output guard theo đoạn; các delta ghép lại PHẢI khớp đúng `response` |
-| `turn.completed` | response, citations, emotions, emotion_caption, usage (CU) |
+| `turn.completed` | response, citations, emotions, emotion_caption, mood_valence (−1..1, `null` khi không có trạng thái cảm xúc; không làm tròn để giữ đúng ngưỡng âm của lõi), usage (CU) |
 | `turn.failed` | code, message (hằng số giọng Chisa) |
 
 Lượt companion và Advanced phát sự kiện trực tiếp trên kết nối SSE. Lượt Agentic phát qua Redis Streams để nối lại được (CH-001).
