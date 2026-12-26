@@ -5,7 +5,7 @@ import { gltfLoader } from './three-loaders.js';
 import { selectOutfit, resolveTransition } from './outfit-policy.js';
 import { targetWeights, createTween, BLEND_S, REDUCED_BLEND_S } from './emotion-blend.js';
 import { bindView, clamp } from './view-controls.js';
-import { readPose, writePose, shapeFace, applyJoyRelax, splitMorphValues, band, applyOutfitMorphs } from './morph-pose.js';
+import { readPose, writePose, shapeFace, shapeMouth, applyJoyRelax, splitMorphValues, band, applyOutfitMorphs } from './morph-pose.js';
 import { loadSpringSpec, createSpringRig } from './spring-rig.js';
 
 const ASSETS = '/frontend/public/game-assets/';
@@ -341,6 +341,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     applyOutfitMorphs(pose, o.name, emotions, lead);
     applyJoyRelax(pose, emotions, lead);
     shapeFace(pose);
+    shapeMouth(pose, emotions);
     for (const m of o.morphMeshes) writePose(m, pose);
   };
 

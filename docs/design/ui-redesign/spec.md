@@ -1603,13 +1603,17 @@ trong GLB; các luật dưới đây giữ đúng dù GLB cũ hay mới.
 1. **Morph theo tên.** Mỗi lưới đầu (mặt, mắt, mi, lông mày, răng, lưỡi, miệng) đọc và ghi morph qua
    `morphTargetDictionary` của chính nó, không bao giờ theo chỉ số, không chép mảng giữa lưới. Track `weights` của glTF
    tách thành một track mỗi tên (bỏ track toàn 0); track scale bị bỏ, không clip nào được phóng to bộ phận mặt. Mỗi
-   khung lấy một tư thế theo tên từ các lưới clip điều khiển rồi ghi vào mọi lưới đầu có tên đó (`morph-pose.js`, 12 test).
+   khung lấy một tư thế theo tên từ các lưới clip điều khiển rồi ghi vào mọi lưới đầu có tên đó (`morph-pose.js`, 17 test).
 2. **Lưới an toàn cho mắt.** Vui giữ mắt mở như mọi cảm xúc khác (Sếp quyết 26/12, cố định): `E_Smile_L/R` luôn ghi 0
    trên cả ba trang phục, kể cả khi clip có key. Vui thể hiện bằng lông mày (`B_Happy`), miệng cười và tư thế. Chớp mắt
    (`E_Close`) là thủ tục, luôn chạy. Mí trên hơi thư giãn khi vui chỉ qua morph gốc `E_JoyRelax` do agent 3D vẽ trên
    rig gốc (chờ Sếp duyệt, chưa có trong GLB): có morph thì lấy giá trị clip, clip không key thì dốc mượt theo joy
    0,55–0,9 khi joy trội; không có morph thì bỏ qua. Tổng `E_Sad`, `E_Anger`, `E_Insipid`, `E_Stare`, `E_Focus`,
    `E_JoyRelax` bị kẹp ở 0,6; chớp mắt và nước mắt được miễn. Lông mày: các dáng `B_Happy/Sad/Anger/Cheerful/Flat` là thay thế, tổng ≤ 1; `B_*_Add` không kẹp.
+   **Miệng (Sếp 26/12, "chỉnh nhẹ"):** clip giữ `M_Smile_L/R` khoảng 0,5 ở mọi trạng thái nên buồn vẫn như cười. Renderer
+   nhân `M_Smile` với `1 − smoothstep(0,25; 0,6; max(sadness, irritation))`, thêm `M_Ennui_L/R` tới 0,35 theo sadness
+   0,3–0,8 và `M_Anger` tới 0,25 theo irritation 0,3–0,8 (đã xem cận mặt; `M_Trapezoid` là dáng há miệng nên không
+   dùng). Nhóm cười và nhóm tiêu cực tổng ≤ 1. Vui, tin tưởng, dễ chịu, gắn bó giữ nguyên miệng của clip.
 3. **Viền.** Vỏ lộn ngược đẩy theo không gian màn hình, 1,25 px ở khung mặc định, như nhau cho cả 3 trang phục; pháp
    tuyến trung bình theo vị trí (sinh lúc nạp) để vỏ không rách ở đường nối UV. Không viền cho tóc, mọi lưới đầu có
    morph (mắt, mi, lông mày, răng, miệng), vật liệu BLEND và decal; vật liệu MASK có viền nhưng bỏ phần bị cắt theo

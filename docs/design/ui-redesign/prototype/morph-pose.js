@@ -12,6 +12,17 @@ export const EYE_RULES = Object.freeze({
 // Brow shapes are alternatives, not layers: stacking two (joy keys B_Happy 0.8 + B_Cheerful 0.35) inflates the brow.
 export const BROW_RULES = Object.freeze({ shapes: Object.freeze(['B_Happy', 'B_Sad', 'B_Anger', 'B_Cheerful', 'B_Flat']), cap: 1 });
 
+// The clips hold M_Smile near 0.5 in every state, so sad and irritated faces still smiled (owner, 2026-12-26): the
+// renderer fades the smile out under negative emotions and adds a light native negative mouth. Kept subtle on purpose.
+export const MOUTH_RULES = Object.freeze({
+  smile: Object.freeze(['M_Smile_L', 'M_Smile_R']),
+  smileFade: Object.freeze([0.25, 0.6]),                      // max(sadness, irritation) over which the smile fades out
+  negative: Object.freeze([
+    Object.freeze({ dim: 'sadness', shapes: Object.freeze(['M_Ennui_L', 'M_Ennui_R']), peak: 0.35, ramp: Object.freeze([0.3, 0.8]) }),
+    Object.freeze({ dim: 'irritation', shapes: Object.freeze(['M_Anger']), peak: 0.25, ramp: Object.freeze([0.3, 0.8]) }),
+  ]),
+});
+
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 export const band = (v, [a, b]) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -55,6 +66,26 @@ export function applyJoyRelax(pose, emotions, label, eyes = EYE_RULES) {
   if (!pose.has(eyes.joyRelax) || pose.get(eyes.joyRelax) > 0) return pose;
   const joy = emotions && label === 'joy' ? Number(emotions.joy ?? 0) : 0;
   pose.set(eyes.joyRelax, band(joy, eyes.joyRelaxRamp));
+  return pose;
+}
+
+const groupMax = (pose, names) => names.reduce((m, n) => Math.max(m, pose.get(n) ?? 0), 0);
+const scaleAll = (pose, names, k) => names.forEach((n) => { if (pose.has(n)) pose.set(n, pose.get(n) * k); });
+
+// Mouth layer: negative emotions fade the smile and add a light negative shape; smile and negative weights sum to <= 1.
+// Only names the rig has are touched, so a mesh without these keys is left as it is.
+export function shapeMouth(pose, emotions, rules = MOUTH_RULES) {
+  if (!emotions) return pose;
+  const value = (dim) => Number(emotions[dim] ?? 0);
+  const negativeLead = Math.max(...rules.negative.map((r) => value(r.dim)));
+  scaleAll(pose, rules.smile, 1 - band(negativeLead, rules.smileFade));
+  for (const r of rules.negative) {
+    const target = r.peak * band(value(r.dim), r.ramp);
+    r.shapes.forEach((n) => { if (pose.has(n)) pose.set(n, Math.max(pose.get(n), target)); });
+  }
+  const negativeNames = rules.negative.flatMap((r) => r.shapes);
+  const sum = groupMax(pose, rules.smile) + groupMax(pose, negativeNames);
+  if (sum > 1) scaleAll(pose, [...rules.smile, ...negativeNames], 1 / sum);
   return pose;
 }
 

@@ -386,7 +386,7 @@ Draco cùng origin (`vendor/three/examples/jsm/libs/draco/gltf/`, Q25; một loa
 `MeshToonMaterial` dải 3 bậc (mặt 2 bậc sáng), rim (không trên mắt), đèn chính 2,2 trên-trước-trái + hemisphere 0,95 để
 mặt sáng đúng bằng màu texture, sRGB, **không tone map** (Neutral nén và làm bạc da sáng của đồ bơi), mép canvas mờ bằng
 `mask-image`, `_hq` khi manifest có `hq` ở bậc cao. Luật mặt, viền, decal và vật lý: spec 10.10d.
-- *Morph theo tên* (`morph-pose.js`, 12 test): lúc nạp, track `X.morphTargetInfluences` (giá trị theo thứ tự morph của
+- *Morph theo tên* (`morph-pose.js`, 17 test): lúc nạp, track `X.morphTargetInfluences` (giá trị theo thứ tự morph của
   chính lưới X) tách thành `X.morphTargetInfluences[<tên>]`, PropertyBinding tìm chỉ số qua `morphTargetDictionary`;
   track toàn 0 bị bỏ (mixer trộn phần thiếu với giá trị gốc 0, nên kết quả như cũ và ít interpolant hơn); track `scale`
   bị bỏ. Mỗi khung: `readPose(lưới được clip điều khiển)` → morph riêng trang phục → `shapeFace` (luật mắt, lông mày)
@@ -396,6 +396,10 @@ mặt sáng đúng bằng màu texture, sRGB, **không tone map** (Neutral nén 
   `E_JoyRelax` (tức lưới có morph đó trong `morphTargetDictionary`): giá trị clip > 0 thì giữ, ngược lại
   `smoothstep(joy, 0,55, 0,9)` khi joy trội. `shapeFace` kẹp tổng `E_Sad/Anger/Insipid/Stare/Focus/JoyRelax` ở 0,6 và dáng
   lông mày ≤ 1. `E_Close` do chớp mắt thủ tục điều khiển, luôn chạy.
+- *Lớp miệng* (`shapeMouth`, `MOUTH_RULES`, sau `shapeFace`): làm mờ `M_Smile_L/R` theo max(sadness, irritation) dải
+  0,25–0,6; mỗi chiều tiêu cực nâng dáng của nó lên `peak · smoothstep(ramp)` (sadness → `M_Ennui_L/R` 0,35; irritation →
+  `M_Anger` 0,25; dải 0,3–0,8), lấy max với giá trị clip; nếu max nhóm cười + max nhóm tiêu cực > 1 thì chia đều cả hai.
+  Chỉ chạm tên mà rig có.
 - *Viền*: vỏ `BackSide` dùng thuộc tính `smoothNormal` (trung bình theo vị trí lượng tử 1e-4), đẩy `uWidth` px theo
   hướng pháp tuyến chiếu trên màn hình (×`gl_Position.w`), màu = texture × màu × 0,32, `discard` theo `alphaTest` của
   vật liệu MASK; bề rộng `1,25 × (1 − smoothstep(1,05; 1,4; zoom))` px × DPR, ẩn khi < 0,1 px hoặc đang đổi trang phục.

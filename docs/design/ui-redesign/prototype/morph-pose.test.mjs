@@ -1,7 +1,7 @@
 // Name-bound face morphs and the eye safety net: node --test docs/design/ui-redesign/prototype/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readPose, writePose, shapeFace, applyJoyRelax, splitMorphValues, applyOutfitMorphs, OUTFIT_MORPHS } from './morph-pose.js';
+import { readPose, writePose, shapeFace, shapeMouth, applyJoyRelax, splitMorphValues, applyOutfitMorphs, OUTFIT_MORPHS } from './morph-pose.js';
 
 const mesh = (names) => ({
   morphTargetDictionary: Object.fromEntries(names.map((n, i) => [n, i])),
@@ -100,4 +100,37 @@ test('E_JoyRelax shares the 0.6 eye-closer budget', () => {
   const pose = shapeFace(applyJoyRelax(new Map([['E_JoyRelax', 0], ['E_Sad', 0.4], ['E_Close', 1]]), { joy: 1 }, 'joy'));
   assert.ok(Math.abs(pose.get('E_JoyRelax') + pose.get('E_Sad') - 0.6) < 1e-9);
   assert.equal(pose.get('E_Close'), 1);
+});
+
+const mouth = () => new Map([['M_Smile_L', 0.5], ['M_Smile_R', 0.5], ['M_Ennui_L', 0], ['M_Ennui_R', 0], ['M_Anger', 0]]);
+
+test('sadness fades the clip smile out and adds a light ennui mouth', () => {
+  const pose = shapeMouth(mouth(), { sadness: 0.8, joy: 0.1 });
+  assert.equal(pose.get('M_Smile_L'), 0);
+  assert.ok(Math.abs(pose.get('M_Ennui_L') - 0.35) < 1e-9 && pose.get('M_Ennui_R') === pose.get('M_Ennui_L'));
+  assert.equal(pose.get('M_Anger'), 0);
+  const mild = shapeMouth(mouth(), { sadness: 0.425 });
+  assert.ok(mild.get('M_Smile_L') > 0.2 && mild.get('M_Smile_L') < 0.3, 'half-way through the fade');
+});
+
+test('irritation fades the smile and adds a light anger mouth', () => {
+  const pose = shapeMouth(mouth(), { irritation: 0.9 });
+  assert.equal(pose.get('M_Smile_R'), 0);
+  assert.ok(Math.abs(pose.get('M_Anger') - 0.25) < 1e-9);
+  assert.equal(pose.get('M_Ennui_L'), 0);
+});
+
+test('positive states keep the clip mouth unchanged', () => {
+  for (const emotions of [{ joy: 0.9 }, { trust: 0.8 }, { comfort: 0.8, sadness: 0.1 }, { attachment: 0.95, irritation: 0.05 }]) {
+    assert.deepEqual([...shapeMouth(mouth(), emotions)], [...mouth()]);
+  }
+});
+
+test('smile and negative mouth shapes never sum past 1', () => {
+  const pose = shapeMouth(new Map([['M_Smile_L', 1], ['M_Ennui_L', 0.6]]), { sadness: 0.3 });
+  assert.ok(pose.get('M_Smile_L') + pose.get('M_Ennui_L') <= 1 + 1e-9);
+});
+
+test('the mouth layer leaves rigs without those keys untouched', () => {
+  assert.deepEqual([...shapeMouth(new Map([['E_Close', 0.5]]), { sadness: 1 })], [['E_Close', 0.5]]);
 });
