@@ -395,7 +395,11 @@ mặt sáng đúng bằng màu texture, sRGB, **không tone map** (Neutral nén 
   `applyOutfitMorphs` (gồm `SILENCED_MORPHS`) → `applyJoyRelax` → `shapeFace`. `applyJoyRelax` chỉ chạy khi tư thế có tên
   `E_JoyRelax` (tức lưới có morph đó trong `morphTargetDictionary`): giá trị clip > 0 thì giữ, ngược lại
   `smoothstep(joy, 0,55, 0,9)` khi joy trội. `shapeFace` kẹp tổng `E_Sad/Anger/Insipid/Stare/Focus/JoyRelax` ở 0,6 và dáng
-  lông mày ≤ 1. `E_Close` do chớp mắt thủ tục điều khiển, luôn chạy.
+  lông mày ≤ 1. Sau đó `composeBlink(pose, blink)` (`blink.js`): `E_Close` = max(clip, thủ tục), các mí trong
+  `EYE_RULES.others` nhân (1 − chớp). `createBlinker({ rng, reduced })` là đồng hồ thuần, RNG tiêm được (`seededRng`);
+  `step(dt, canStart)` với `canStart = !incoming` nên lúc đổi trang phục không bắt đầu lần mới; khung khuất đã thoát sớm
+  nên đồng hồ dừng theo. **Đang tắt** (`BLINK_ENABLED = false`, chờ agent 3D sửa `E_Close` của GLB 22:26): khi tắt,
+  `composeBlink` ép `E_Close` về 0, kể cả giá trị clip.
 - *Lớp miệng* (`shapeMouth`, `MOUTH_RULES`, sau `shapeFace`): làm mờ `M_Smile_L/R` theo max(sadness, irritation) dải
   0,25–0,6; mỗi chiều tiêu cực nâng dáng của nó lên `peak · smoothstep(ramp)` (sadness → `M_Ennui_L/R` 0,35; irritation →
   `M_Anger` 0,25; dải 0,3–0,8), lấy max với giá trị clip; nếu max nhóm cười + max nhóm tiêu cực > 1 thì chia đều cả hai.

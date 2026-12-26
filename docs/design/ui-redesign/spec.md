@@ -1616,7 +1616,16 @@ trong GLB; các luật dưới đây giữ đúng dù GLB cũ hay mới.
    (`E_Close`) là thủ tục, luôn chạy. Mí trên hơi thư giãn khi vui chỉ qua morph gốc `E_JoyRelax` do agent 3D vẽ trên
    rig gốc (chờ Sếp duyệt, chưa có trong GLB): có morph thì lấy giá trị clip, clip không key thì dốc mượt theo joy
    0,55–0,9 khi joy trội; không có morph thì bỏ qua. Tổng `E_Sad`, `E_Anger`, `E_Insipid`, `E_Stare`, `E_Focus`,
-   `E_JoyRelax` bị kẹp ở 0,6; chớp mắt và nước mắt được miễn. Lông mày: các dáng `B_Happy/Sad/Anger/Cheerful/Flat` là thay thế, tổng ≤ 1; `B_*_Add` không kẹp.
+   `E_JoyRelax` bị kẹp ở 0,6; chớp mắt và nước mắt được miễn.
+   **Chớp mắt thủ tục (`blink.js`, 6 test), đang TẮT (`BLINK_ENABLED = false`):** cách nhau ngẫu nhiên 2,5–6 s, 15 % chớp
+   đôi (lần hai bắt đầu 180 ms sau khi lần một mở xong); mỗi lần nhắm 70 ms (ease-in), giữ 30 ms, mở 120 ms (ease-out).
+   Trọng số = max(`E_Close` của clip, thủ tục), áp sau lớp kẹp mắt và `E_JoyRelax`; các mí khác nhân (1 − chớp). Dừng khi
+   canvas khuất hoặc tab ẩn và trong lúc đổi trang phục (lần đang chạy được mở xong). Giảm chuyển động vẫn chớp nhưng không
+   chớp đôi. Tắt vì `E_Close` của GLB 22:26 vẫn là dải mắt nhắm cũ (vòng cung mảnh, nét kẻ đỏ vỡ), cùng lỗi "^^" đã bị
+   loại (Sếp 26/12). Khi tắt, `E_Close` bị ép về 0 nên clip cũng không đưa nó lên màn. Bật lại khi agent 3D giao
+   `E_Close` sạch. Ngoại lệ NM14 (quyết định của điều phối): chớp mắt là vi biểu cảm của nhân vật sống, không phải hoạt
+   cảnh trang trí lặp.
+   Lông mày: các dáng `B_Happy/Sad/Anger/Cheerful/Flat` là thay thế, tổng ≤ 1; `B_*_Add` không kẹp.
    **Miệng (Sếp 26/12, "chỉnh nhẹ"):** clip giữ `M_Smile_L/R` khoảng 0,5 ở mọi trạng thái nên buồn vẫn như cười. Renderer
    nhân `M_Smile` với `1 − smoothstep(0,25; 0,6; max(sadness, irritation))`, thêm `M_Ennui_L/R` tới 0,35 theo sadness
    0,3–0,8 và `M_Anger` tới 0,25 theo irritation 0,3–0,8 (đã xem cận mặt; `M_Trapezoid` là dáng há miệng nên không
@@ -2065,7 +2074,7 @@ chỉ ra là mẫu cần né). Mỗi PR giao diện tự kiểm mọi dòng; m�
 | NM11 | Không emoji; không icon đứng đầu mọi tiêu đề hay mọi ô; icon chỉ cho control và trạng thái | N10 |
 | NM12 | Một màu nhấn (`--accent`) + vai trò khối; không cyan, vàng, xanh lá trang trí; không gradient (ngoại lệ duy nhất, Sếp duyệt 26/12: nền sân khấu `--stage-bg`, mục 3.5.2); không băng cảnh báo sọc vàng đen | N11 |
 | NM13 | Không glow, không `text-shadow`, không bóng màu, không scanline hay lưới nền | N12 |
-| NM14 | Không hoạt cảnh lặp vô hạn ngoài tiến trình thật (A1); không màn khởi động chặn nội dung; không widget nổi cố định đè nội dung | N13 |
+| NM14 | Không hoạt cảnh lặp vô hạn ngoài tiến trình thật (A1); không màn khởi động chặn nội dung; không widget nổi cố định đè nội dung. Ngoại lệ (điều phối quyết định 26/12): chớp mắt thủ tục của Chisa là vi biểu cảm, không phải vòng lặp trang trí (10.10d) | N13 |
 | NM15 | Có khoảng trống chủ ý: mỗi khung nhìn desktop có ít nhất một vùng ≥ 25 % chỉ có nền hoặc hình; chữ nhỏ nhất 12 px chỉ cho nhãn dữ liệu | N14 |
 | NM16 | Mobile 375 px: không vùng nào bị thu hẹp quá 2 lớp lề; không phần tử cố định nào che nội dung | N15 |
 
