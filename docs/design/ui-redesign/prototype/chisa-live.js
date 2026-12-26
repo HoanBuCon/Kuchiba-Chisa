@@ -290,10 +290,13 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     onChange?.({ outfit: memo.shown, clip: Object.keys(next.weights).sort((x, y) => next.weights[y] - next.weights[x])[0], label, pending: memo.pending, transition: trans });
   };
 
+  // The latest outfit the policy asked for: a request made mid-swap or mid-load is replayed when the current swap ends.
+  let wantedOutfit = spec.default;
   const startOutfitSwap = async (name) => {
+    wantedOutfit = name;
     const next = await load(name);
-    if (incoming || next === current) return;
     if (physicsOn) await attachSprings(next);
+    if (incoming || next === current || name !== wantedOutfit) return;
     copyClipTimes(current, next); applyWeights(next, tween.value()); next.mixer.update(0); next.springs.adopt(current.springs);
     incoming = next; dissolveT = 0; pivot.add(next.root);
     const seeded = current.name === 'default' && name === 'torn';
@@ -308,6 +311,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     current.uniforms.uDissolveOn.value = 0; incoming.uniforms.uDissolveOn.value = 0;
     incoming.root.visible = true;
     current = incoming; incoming = null;
+    if (wantedOutfit !== current.name) startOutfitSwap(wantedOutfit);
   };
 
   const resize = () => {
@@ -406,6 +410,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     physics: () => physicsOn,
     // Prototype inspection: each simulated joint's swing away from its animated rest (world units) by chain group.
     inspectSprings: () => current.springs.list().map((j) => ({ bone: j.bone.name, head: [...j.head], rest: [...j.rest], tail: [...j.state.tail], L: j.state.length })),
+    inspectColliders: () => current.springs.colliders().map(({ name, shape, center, a, b, radius }) => ({ name, shape, center: [...center], a: [...a], b: [...b], radius })),
     setSpringDebug(on) { for (const p of cache.values()) p.then((o) => o.springs.setDebug(on)); },
     preload: (name) => load(name),
     state: () => ({ ...memo, label, view: { ...view }, swapping: !!incoming, weights: tween.value(),
