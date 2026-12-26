@@ -47,7 +47,7 @@ Sự kiện SSE `turn.completed` (`app/application/turns/delivery.py`, SRS §8.2
   - Chiều trội quyết định clip `<chiều>` hoặc `<chiều>_low`. Clip hiện dần khi giá trị đi từ 0,15 lên 0,35 (smoothstep; dưới mức đó là `idle`). Sau đó chia giữa `_low` và bản đầy đủ theo h = clamp((v−0,5)/0,4): trọng số `_low` = 1−h, bản đầy đủ = h. Mỗi lần đổi, trọng số chuyển dần trong 0,6 giây (0,15 giây khi giảm chuyển động). Clip không bao giờ reset.
   - Clip riêng của từng trang phục (`<outfit>__<tên>`) được ưu tiên hơn clip chung.
   - Có 33 morph mặt dùng chung cho cả 3 trang phục.
-  - **Đề xuất, chưa duyệt:** morph riêng của đồ bơi theo chiều trội: joy → star_eyes, attachment → heart_eyes, shyness → blush, sadness → tears, curiosity → question, irritation → sweat.
+  - **Đã duyệt 26/12:** morph riêng của đồ bơi theo chiều trội: joy → star_eyes, attachment → heart_eyes, shyness → blush, sadness → tears, curiosity → question, irritation → sweat.
 - **Chuyển tiếp.**
   - Đổi cảm xúc: crossfade tư thế 0,5–0,8 giây và nội suy morph mặt. Nhịp thở và chớp mắt không bị ngắt.
   - Clip chuyển tiếp, nếu có, được chọn theo thứ tự `[<outfit>__]trans__<từ>__<tới>`, rồi `[<outfit>__]trans__to_<tới>`; không có thì chỉ crossfade (`resolveTransition`).
