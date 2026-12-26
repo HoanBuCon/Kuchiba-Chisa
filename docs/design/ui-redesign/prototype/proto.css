@@ -55,12 +55,15 @@
     /* stage light (spec 3.5.2, owner 2026-12-26): Chisa red from one corner, a faint cool falloff from the opposite one */
     --stage-glow: oklch(65.5% .225 18 / .16); --stage-glow-0: oklch(65.5% .225 18 / 0);
     --stage-cool: oklch(55% .17 277 / .07); --stage-cool-0: oklch(55% .17 277 / 0);
+  }
+  /* the stage light is recomputed on each stage so a layout can move the red corner onto the subject (spec 3.5.2) */
+  :root, .stage-light {
     /* noise tile dithers the 8-bit ramps so the faint gradients do not band */
     --stage-bg:
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-      radial-gradient(115% 95% at 0% 100%, var(--stage-glow), var(--stage-glow-0) 64%),
-      radial-gradient(80% 70% at 100% 0%, var(--stage-cool), var(--stage-cool-0) 60%),
-      var(--stage-0);;
+      radial-gradient(115% 95% at var(--glow-at, 0% 100%), var(--stage-glow), var(--stage-glow-0) 64%),
+      radial-gradient(80% 70% at var(--cool-at, 100% 0%), var(--stage-cool), var(--stage-cool-0) 60%),
+      var(--stage-0);
   }
   [data-theme="dark"] {
     color-scheme: dark;

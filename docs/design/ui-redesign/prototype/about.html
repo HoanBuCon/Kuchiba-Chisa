@@ -8,6 +8,9 @@
 <script>
   const q = new URLSearchParams(location.search).get('theme');
   document.documentElement.dataset.theme = q || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  // composition study (reference-analysis 19): ?layout=A|B|C switches the About page composition; no value keeps the current one
+  const layout = new URLSearchParams(location.search).get('layout');
+  if (['A', 'B', 'C'].includes(layout)) document.documentElement.dataset.layout = layout;
 </script>
 <link rel="stylesheet" href="proto.css">
 <style>
@@ -160,6 +163,66 @@
     .step { min-block-size: 60dvh; padding-inline-start: var(--space-5); }
     .step h2 { font-size: var(--text-xl); line-height: var(--lh-xl); }
   }
+
+  /* Composition study (reference-analysis 19). Desktop only: phones keep one stacked column in every layout. */
+  @media (min-width: 768px) {
+    /* A: alternating anchors. Memory left, Marks mirrored right, Emotion centred on a Z diagonal. */
+    [data-layout="A"] .marks > .stage { grid-column: 5 / -1; grid-row: 1; margin-inline: 0 calc(-1 * var(--page-margin));
+      clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); --glow-at: 100% 100%; --cool-at: 0% 0%; }
+    [data-layout="A"] .marks .marks-copy { grid-column: 1 / span 4; grid-row: 1; }
+    [data-layout="A"] .marks .stage :is(.label, .models, .hint) { inset-inline-start: calc(var(--cut) + var(--space-7)); }
+    [data-layout="A"] .emotion { --emo-anchor: .5; --glow-at: 50% 100%; --cool-at: 0% 0%; }
+    [data-layout="A"] .emotion .stage-head { grid-column: 1 / span 4; }
+    [data-layout="A"] .emotion .stage-info { grid-column: 10 / -1; align-self: end; padding-block: var(--space-9) calc(var(--space-9) + 44px); }
+    [data-layout="A"] .emotion .emo-ring { inline-size: min(84svh, 46vw); }
+
+    /* B: every stage full-bleed with the subject centred, a small title left and the detail column right. */
+    [data-layout="B"] .intro { justify-items: center; text-align: center; padding-block: var(--space-9); }
+    [data-layout="B"] .intro > div { grid-column: 3 / span 8; } [data-layout="B"] .intro p { margin-inline: auto; }
+    [data-layout="B"] .intro .toc { grid-column: 2 / span 10; inline-size: 100%; flex-direction: row; column-gap: var(--grid-gap); margin-block-start: var(--space-7); }
+    [data-layout="B"] .intro .toc a { flex: 1; text-align: start; }
+    [data-layout="B"] :is(.showcase .stage-wrap, .marks > .stage) { grid-column: 1 / -1; grid-row: 1; margin-inline: calc(-1 * var(--page-margin)); --glow-at: 50% 100%; --cool-at: 100% 0%; }
+    [data-layout="B"] :is(.showcase, .marks) .stage { clip-path: none; }
+    [data-layout="B"] :is(.showcase .steps, .marks .marks-copy) { grid-column: 10 / -1; grid-row: 1; position: relative; z-index: 1; }
+    [data-layout="B"] .marks .stage .grab { inset: 18% 30% 22% 30%; }
+    [data-layout="B"] .showcase .stage .meter { inset-inline-end: auto; inset-inline-start: calc(var(--page-margin) + 30%); }
+    [data-layout="B"] .showcase .stage .readout { inset-inline-end: 72%; display: grid; gap: var(--space-4); }
+    [data-layout="B"] .emotion { --emo-anchor: .5; --glow-at: 50% 100%; }
+    [data-layout="B"] .emotion .stage-head { grid-column: 1 / span 4; }
+    [data-layout="B"] .emotion .stage-info { grid-column: 10 / -1; }
+    [data-layout="B"] .emotion .emo-ring { inline-size: min(80svh, 44vw); }
+
+    /* C: editorial rhythm. Wide text intro, full-bleed Memory with the steps left, a statement break, mirrored Emotion. */
+    [data-layout="C"] .intro { align-items: start; row-gap: var(--space-8); }
+    [data-layout="C"] .intro > div { grid-column: 1 / span 10; } [data-layout="C"] .intro p { max-inline-size: 52ch; }
+    [data-layout="C"] .intro .toc { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: var(--grid-gap); }
+    [data-layout="C"] .showcase .stage-wrap { grid-column: 1 / -1; grid-row: 1; margin-inline: calc(-1 * var(--page-margin)); --glow-at: 100% 100%; --cool-at: 0% 0%; }
+    [data-layout="C"] .showcase .stage { clip-path: none; }
+    [data-layout="C"] .showcase .steps { grid-column: 1 / span 4; grid-row: 1; position: relative; z-index: 1; }
+    [data-layout="C"] .showcase .stage :is(.label, .beat, .readout) { inset-inline-start: calc(var(--page-margin) + 36%); }
+    [data-layout="C"] .showcase .stage .readout { inset-inline-end: var(--space-9); }
+    [data-layout="C"] .showcase .stage .meter { inset-inline-end: var(--page-margin); }
+    [data-layout="C"] .marks { row-gap: 0; }
+    [data-layout="C"] .marks .marks-copy { grid-column: 1 / -1; grid-row: 1; flex-direction: row; align-items: end; justify-content: space-between; padding-block: var(--space-9) var(--space-8); }
+    [data-layout="C"] .marks .marks-copy p { font-family: var(--font-display); font-size: var(--text-2xl); line-height: var(--lh-2xl); color: var(--ink); max-inline-size: 30ch; }
+    [data-layout="C"] .marks .solid { inline-size: min(100%, 300px); }
+    [data-layout="C"] .marks > .stage { grid-column: 1 / -1; grid-row: 2; margin-inline: calc(-1 * var(--page-margin)); clip-path: none; --glow-at: 50% 0%; --cool-at: 100% 100%; }
+    [data-layout="C"] .marks .stage .grab { inset: 18% 30% 22% 30%; }
+    [data-layout="C"] .emotion { --emo-anchor: .64; --glow-at: 100% 100%; --cool-at: 0% 0%; }
+    [data-layout="C"] .emotion .stage-info { grid-column: 1 / span 4; grid-row: 2 / 4; align-self: end; padding-block: var(--space-6) var(--space-9); }
+    [data-layout="C"] .emotion .emo-foot { grid-column: 10 / -1; justify-content: end; padding-block-end: calc(var(--space-6) + 44px); }
+  }
+  /* B and C overlay their copy on a stage, so that copy takes the stage's ink */
+  @media (min-width: 768px) {
+    [data-layout="B"] :is(.showcase .steps, .marks .marks-copy), [data-layout="C"] .showcase .steps {
+      color: var(--stage-ink); --ink: var(--stage-ink); --ink-muted: var(--stage-ink-muted); --line-subtle: var(--stage-line); --line: var(--stage-ink-muted); --surface-0: var(--stage-0); }
+  }
+  @media (max-width: 767px) {
+    [data-layout="B"] .intro > div { text-align: center; } [data-layout="B"] .intro p { margin-inline: auto; }
+    [data-layout="C"] .intro .toc { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--grid-gap); }
+    [data-layout="C"] .marks .marks-copy { grid-row: 1; } [data-layout="C"] .marks > .stage { grid-row: 2; }
+    [data-layout="C"] .marks .marks-copy p { font-family: var(--font-display); font-size: var(--text-xl); line-height: var(--lh-xl); color: var(--ink); }
+  }
 }
 </style>
 </head>
@@ -311,10 +374,12 @@
 <script src="particles.js"></script>
 <script>
 function flip() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }
+// the space-cut subject follows the stage composition (reference-analysis 19); phones always centre-left
+function cutCenter() { return matchMedia('(min-width: 768px)').matches ? ({ B: 0.5, C: 0.66 }[document.documentElement.dataset.layout] ?? 0.44) : 0.44; }
 ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelector('.gauge'));
 (function () {
   // Scroll position across the memory section is the only clock: threads tighten, spiral locks, zoom, slash, shatter.
-  const section = document.getElementById('memory'), cut = window.SpaceCut(document.getElementById('cut'), { centerX: 0.44, centerY: 0.5, transparent: true });
+  const section = document.getElementById('memory'), cut = window.SpaceCut(document.getElementById('cut'), { centerX: cutCenter(), centerY: 0.5, transparent: true });
   if (!cut) { section.classList.add('no-webgl'); return; }
   window.__cut = cut;
   const steps = [...section.querySelectorAll('.step')], fill = section.querySelector('.meter .fill'), beat = document.getElementById('beat');
