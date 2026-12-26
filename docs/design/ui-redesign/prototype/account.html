@@ -12,11 +12,12 @@
 <style>
 @layer pages {
   .acct { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-block-size: 100dvh; }
-  .acct-nav { border-inline-end: 1px solid var(--line); padding: var(--space-7) 0; }
+  /* tool page (spec 3.5): same 64 px top rhythm as stage titles, body inset by the page margin */
+  .acct-nav { border-inline-end: 1px solid var(--line); padding: var(--space-8) 0; }
   .acct-nav h1 { font-size: var(--text-xl); padding-inline: var(--space-5); margin-block-end: var(--space-5); }
   .acct-nav a { display: block; padding: var(--space-3) var(--space-5); color: var(--ink-muted); text-decoration: none; border-inline-start: 3px solid transparent; }
   .acct-nav a[aria-current="page"] { color: var(--ink); border-inline-start-color: var(--accent); }
-  .acct-body { padding: var(--space-7) var(--space-8); max-inline-size: 72ch; }
+  .acct-body { padding: var(--space-8) var(--page-margin); max-inline-size: calc(72ch + 2 * var(--page-margin)); }
   .acct-body h2 { font-size: var(--text-xl); padding-block-end: var(--space-3); border-block-end: 1px solid var(--line); margin-block-end: var(--space-5); }
   .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-5); align-items: center; padding-block: var(--space-4); border-block-end: 1px solid var(--line-subtle); }
   .row p { margin: var(--space-1) 0 0; color: var(--ink-muted); font-size: var(--text-sm); max-inline-size: 52ch; }
@@ -27,7 +28,7 @@
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 2px; }
   .seg button { min-block-size: 36px; padding-inline: var(--space-4); background: none; border: 0; color: var(--ink-muted); cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface-0); }
-  @media (max-width: 767px) { .acct { grid-template-columns: 1fr; } .acct-nav { border-inline-end: 0; border-block-end: 1px solid var(--line); padding-block: var(--space-5); } .acct-body { padding: var(--space-6) var(--space-5); } }
+  @media (max-width: 767px) { .acct { grid-template-columns: 1fr; } .acct-nav { border-inline-end: 0; border-block-end: 1px solid var(--line); padding-block: var(--space-5); } .acct-body { padding: var(--space-6) var(--page-margin); } }
 }
 </style>
 </head>

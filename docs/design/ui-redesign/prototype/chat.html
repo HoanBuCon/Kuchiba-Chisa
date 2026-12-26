@@ -63,7 +63,7 @@
   kbd { font: inherit; font-weight: 600; color: var(--ink); }
 
   /* Bust framing of the rigged Chisa (spec 10.10): only at >= 1280 px, the spool and meters stay below that (Q27). */
-  .context .bust { margin: 0; position: relative; background: var(--stage-0); aspect-ratio: 400 / 480; max-block-size: 46dvh; display: none; }
+  .context .bust { margin: 0; position: relative; background: var(--stage-bg); aspect-ratio: 400 / 480; max-block-size: 46dvh; display: none; }
   .context .bust img { inline-size: 100%; block-size: 100%; object-fit: contain; object-position: bottom; }
   .context .bust .outfit { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2); padding: 2px var(--space-2); background: var(--stage-0); color: var(--stage-ink-muted); font-size: var(--text-xs, 12px); border-inline-start: 2px solid var(--stage-thread); }
   @media (min-width: 1280px) { .context .bust:not([hidden]) { display: block; } .context .bust:not([hidden]) ~ #resonance { display: none; } }
