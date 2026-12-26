@@ -275,6 +275,54 @@ dùng lưới 12 cột, lề ngoài `--space-7` (48 px) desktop, `--space-5` (24
 - Căn trái mọi nội dung đọc. Căn giữa chỉ cho màn trống và màn "Đã lên lịch xoá".
 - Lưới 8 px chỉ hiện qua thước vạch O4, không phủ cả trang.
 
+#### 3.5.1 Hệ bố cục chung (vòng 8, thay lề 48 px và các tỉ lệ 46/54, 7/5, 50/50 ở trên)
+
+Sếp nhận xét bố cục loạn vì vùng to vùng nhỏ không theo luật. Đo ở 1440×900 và 1920×1080 trước khi sửa:
+
+| Chỗ lệch (trước vòng 8) | 1440 | 1920 |
+|---|---|---|
+| Lề trái của tiêu đề section | 136 px ở hầu hết section, 120 px ở Cảm xúc (lề 48 thay vì 64) | 136 / 120 px, không lớn theo màn |
+| Cột phải bắt đầu ở | 693 (hero 46/54), 749 (Giới thiệu 7/5), 787 (Dấu ấn), 748 (band 50/50) | 913 / 1029 / 1067 / 987 |
+| Cỡ tiêu đề section | 86 px (Trí nhớ, Dấu ấn), 72 px (h1 Giới thiệu), 40 px (band), **24 px (Cảm xúc)** | 88 / 72 / 40 / 24 |
+| Chiều cao vùng 3D | 100dvh (hero, Trí nhớ), 86dvh = 772 px (Dấu ấn), **80dvh = 718 px, canvas 789 px rộng (Cảm xúc)** | 1076 / 926 / 862 |
+| Lề trên của section | 96 (mở đầu Giới thiệu), 64 (khả năng), 48 (Cảm xúc), 0 (sân khấu) | như trên |
+
+Một hệ duy nhất cho mọi trang:
+
+- **Lưới 12 cột** trong vùng nội dung (sau rail 72 px): lề trang `--page-margin = clamp(16px, 4.444vw, 96px)` (64 px ở
+  1440, 85 px ở 1920, 17 px ở 375), khe cột `--grid-gap = clamp(16px, 1.667vw, 32px)` (24 ở 1440, 32 ở 1920). Mobile
+  dưới 768 px còn 4 cột. Class `.l-grid`.
+- **Hai cột cố định cho mọi section kể chuyện:** cột đọc 1–7 (tiêu đề, đoạn dẫn) và cột thông tin 9–12 (mục lục, bước,
+  đoạn dẫn phụ, cột thông tin của sân khấu). Cột 8 để trống làm khoảng thở. Vùng tràn mép (sân khấu, khối màu) chiếm
+  cột 1–8 và bù lề âm để chạm rail; nhãn bên trong vẫn đứng ở lề trang. Sau vòng 8, mọi tiêu đề bắt đầu ở x = 136 (1440)
+  và 157 (1920), mọi cột phải ở x = 966 và 1284.
+- **Sân khấu** (`.l-stage`): cao tối thiểu `100svh`, nền tối, chữ `--stage-ink`; tiêu đề nhỏ-trên-lớn ở góc trên trái
+  (`StageHead`, cột 1–6, cách mép trên 64 px), cột thông tin bên phải (`StageInfo`, cột 9–12, căn giữa dọc). Hero,
+  Trí nhớ, Dấu ấn, Cảm xúc đều cao đúng một khung nhìn (896–900 px ở 1440, 1076–1080 ở 1920).
+- **Thang chữ tiêu đề:** `--text-section = clamp(48px, 6vw, 88px)` cho mọi h1/h2 section kể chuyện (kể cả h1 Giới
+  thiệu); `--text-3xl` 56 px cho tên lớn trong cột thông tin; `--text-2xl` 40 px cho tiêu đề phụ (band); hero giữ
+  `--text-hero`.
+- **Nhịp dọc:** section bắt đầu cách 64 px (`--space-8`), mở đầu trang 96 px; khoảng giữa nhóm 24–32 như mục 3.3.
+- **Trang công cụ** (Trò chuyện, Tài khoản) giữ vùng có tên ở bảng trên; Tài khoản dùng lề trang và nhịp 64 px như sân
+  khấu; khung Chisa trong panel ngữ cảnh dùng nền sân khấu chung.
+
+#### 3.5.2 Nền sân khấu (vòng 8, Sếp 26/12, ngoại lệ của NM12)
+
+Sếp muốn nền sân khấu có gradient đỏ nhẹ ở góc, theo cách Endfield đặt model trên sân khấu tối có ánh sáng màu. Một token
+`--stage-bg` dùng cho mọi sân khấu 3D (Cảm xúc, Dấu ấn, Trí nhớ, khung Chisa ở trang Trò chuyện):
+
+- Đáy là `--stage-0`.
+- Đỏ Chisa từ **góc dưới trái**: `radial-gradient(115% 95% at 0% 100%)`, `oklch(65.5% .225 18 / .16)` (đúng tông
+  `--stage-thread` #FF3B53), tắt ở 64 %. Chọn góc dưới trái vì nó đối diện cả tiêu đề (trên trái, ở xa theo chiều dọc)
+  lẫn cột thông tin (phải): ánh đỏ rọi lên thân Chisa như đèn sàn mà không nằm sau chữ đọc, nên tương phản chữ không đổi.
+- Lạnh rất nhẹ từ góc trên phải: `oklch(55% .17 277 / .07)` (tông tím của lõi cắt không gian), tắt ở 60 %, để góc đối
+  diện không phẳng.
+- Nhiễu `feTurbulence` 160 px, alpha 6 %, phủ trên cùng để dải 8-bit không thành vân.
+- Cắt không gian ở Giới thiệu vẽ trên canvas trong suốt (`transparent: true`), nét cộng sáng cộng lên nền này; ở `/clear`
+  và thẻ khả năng vẫn nền đặc.
+- Tương phản: chữ phụ `--stage-ink-muted` trên điểm đỏ nhất (≈ rgb 60 25 29) là 6,7:1; chữ chính trên mọi điểm của nền
+  trên 14:1. Chữ không bao giờ nằm trên model; nút đặt lại góc nhìn nằm trên model nên có nền `--stage-0`.
+
 ### 3.6 Bán kính, viền, cao độ
 
 | Token | Giá trị | Vai trò |
@@ -440,6 +488,11 @@ thái mặc định, hover (chỉ khi `any-hover`), focus, đang chạy, vô hi�
 | `KnotMark` | Dấu O8 | `role="img"` + "Chisa" khi đứng một mình |
 | `FactList` | Khoá–giá trị trên khối màu, mỗi mục đặt tại một vạch của thước O4 (có đường dẫn ngắn tới thước) hoặc nằm dưới một đường kẻ ngang; không thành ô thống kê | `<dl>` |
 | `ScrollSteps` | Danh sách bước của showcase; mỗi bước có "Bước n/N", tiêu đề, đoạn chữ; bước đang xem có mũi khâu đặc | `aria-current="step"` |
+| `StageSection` | Section cao tối thiểu `100svh`, nền `--stage-bg` (mục 3.5.2), lưới 12 cột; canvas 3D phủ kín cả section phía sau chữ | `section aria-labelledby` |
+| `StageHead` | Tiêu đề nhỏ-trên-lớn ở cột 1–6, cách mép trên 64 px: dòng nhỏ `--text-sm` màu phụ, h2 `--text-section` | h2 thật; dòng nhỏ là chữ thường, không chip |
+| `StageInfo` | Cột thông tin 9–12 căn giữa dọc: nhãn nhỏ, tên lớn `--text-3xl`, dòng phụ, `StagePager`, hàng gạch tiến độ, đoạn mô tả dưới một đường kẻ | tên lớn `aria-live="polite"` |
+| `StagePager` | Viên thuốc viền mảnh 44 px cao: nút trước, "n/N", nút sau (control duy nhất có khung trên sân khấu, Q22); hàng gạch 32×2 px bên dưới, gạch hiện tại `--stage-thread` | `role="group"`, nút có tên "Bước trước"/"Bước sau"; hàng gạch `aria-hidden` |
+| `StageRing` | Vòng đo quanh model: thước O4 uốn tròn (120 vạch nhỏ, 12 vạch lớn), vòng trong bán kính 1/φ của vòng ngoài (motif xoắn vàng của cắt không gian) chỉ vẽ 61,8 % chu vi; cung đỏ duy nhất là vị trí trong chuỗi. Không chạm cột thông tin | `aria-hidden` |
 | `ComingSoonSlot` | Vùng giữ chỗ cho module chưa mở trên nền `--surface-1` (không viền đứt): "Chưa mở" có mũi khâu rỗng, danh sách điều sẽ có treo trên một sợi chỉ đứt nét dọc | không có nút giả |
 
 ## 6. Kiến trúc thông tin, trang và trạng thái
@@ -790,6 +843,33 @@ cảnh đổi theo bước. Năm section.
   mũi khâu vẫn chạy.
 - Ranh giới giữa hai showcase: mép trên chéo O3 và đổi nền `--surface-0`/`--surface-1` xen kẽ; sân khấu đổi bên (trái,
   phải, trái…) để nhịp không đơn điệu.
+
+**Section Cảm xúc dạng sân khấu (vòng 8, thay khung 7/5 với tượng bán thân 80dvh)**
+
+```
+┌────┬──────────────────────────────────────────────────────────────────────┐
+│    │ Giới thiệu                    ╭──·─·─·─╮                              │
+│    │ Cảm xúc (h2 lớn)           ·╱    ◜◝     ╲·        Lúc này               │
+│    │                           ·│   (Chisa,   │·       Vui (56 px)          │
+│    │                           ·│  đầu tới    │·       Trang phục Thường ngày│
+│    │                            ·╲  hông)    ╱·        ( ‹  1/5  › )         │
+│    │                              ╰──·─·─·─╯           ▬ ─ ─ ─ ─             │
+│    │ ▒ đỏ nhẹ từ góc                                  Mô tả …               │
+│    │ [Đặt lại góc nhìn]                          Bảng thử (ngăn kéo, đóng) │
+└────┴──────────────────────────────────────────────────────────────────────┘
+```
+
+- Canvas phủ kín section (tràn mép rail tới mép phải), mép canvas mờ dần như cũ. Tâm model đặt ở 37 % bề rộng
+  (`--emo-anchor`, camera dịch bằng `setViewOffset`, không cắt canvas) để model nằm giữa cột 1–8.
+- Khung mặc định (zoom 1) là cận từ đỉnh đầu tới hông, mặt ở khoảng 1/3 trên (`home: { view: 0.48, look: 0.81 }`):
+  model rộng khoảng 49 % bề rộng sân khấu, vùng của model (cột 1–8) chiếm 62 %. Zoom 0 vẫn là toàn thân, 1,5 cận mặt.
+- Cột thông tin: "Lúc này", tên cảm xúc trội (Vui, Buồn, Tin tưởng, Gắn bó, Bực bội, Ngại ngùng, Tò mò, Dễ chịu; không có
+  cảm xúc trội là "Bình thản"), "Trang phục" + tên (Thường ngày, Áo khoác sờn rách, Đồ bơi), `StagePager` đi tới lui
+  trong chuỗi mẫu 5 bước, tên bước, đoạn mô tả giữ nguyên chữ, dòng gợi ý "Kéo để xoay, cuộn để phóng to".
+- Bảng thanh trượt chỉ có trong bản dựng thử: ngăn kéo `<details>` đóng sẵn ở góc dưới phải, mở ra đè lên sân khấu.
+- Section luôn hiện và giữ đúng 100svh từ đầu: nạp model không làm xê dịch bố cục (đo CLS = 0).
+- Mobile: sân khấu xếp chồng, model chiếm 62svh đầu (vẫn cận đầu tới hông, tâm 50 %), tiêu đề đè lên phần trên của
+  canvas, cột thông tin xuống dưới, ngăn kéo cuối cùng.
 
 ### 6.10 Discord `/discord` (module giữ chỗ)
 
@@ -1358,7 +1438,8 @@ chốt Kumokiri) và các điểm đang bay. Mỗi model có hệ số sáng ri�
 model mảnh dồn điểm nên dễ cháy trắng; hệ số nội suy trong lúc đổi.
 
 **Sân khấu.** Nền `--stage-0`: đen #000 ở chế độ sáng (khối đen trong trang trắng, như Endfield đặt model trên nền tối),
-#0F0A0B ở chế độ tối để tách khỏi nền trang #000. Không vignette (NM12: không gradient), không lưới nền (NM13).
+#0F0A0B ở chế độ tối để tách khỏi nền trang #000. Không vignette, không lưới nền (NM13). Vòng 8: nền sân khấu dùng
+`--stage-bg` (đỏ nhẹ từ góc dưới trái, mục 3.5.2), ngoại lệ NM12 Sếp đã duyệt.
 Bộ chọn model: nút trước/sau 44 px khung mỏng (Q22), tên model (`aria-live="polite"`), số "2/3". Mỗi model có tỉ lệ,
 góc nghiêng, độ lệch tâm và góc nghỉ riêng (Kumokiri nằm chéo 24°, lệch trái để cân với thước dọc).
 
@@ -1473,6 +1554,8 @@ Sếp chọn cho người dùng tự nhìn gần để thấy khác biệt giữ
 - Cảm ứng: `touch-action: pan-y`, một ngón vuốt dọc vẫn cuộn trang, một ngón kéo ngang xoay, hai ngón phóng.
 - Bàn phím (canvas có focus): `+`/`-` phóng, mũi tên trái/phải xoay, `0` hoặc Home đặt lại. Nút "Đặt lại góc nhìn".
 - Pure helpers trong `view-controls.js` (4 test).
+- Vòng 8: trang có thể truyền khung riêng cho zoom 1 (`home`) và tâm ngang (`anchorX`); sân khấu Cảm xúc dùng cận đầu tới
+  hông, khung chat giữ cận ngực.
 
 ### 10.10d Mặt, viền và tóc váy có vật lý (vòng 7, Sếp 26/12)
 
@@ -1904,7 +1987,7 @@ chỉ ra là mẫu cần né). Mỗi PR giao diện tự kiểm mọi dòng; m�
 | NM1 | Không vùng nội dung nào có viền bốn cạnh, nền mờ hoặc nền khác màu chỉ để "đóng hộp"; vùng được chia bằng đường kẻ tràn mép hoặc khối màu tràn mép | N1 |
 | NM2 | Không hộp lồng hộp: tối đa một cấp vùng; trong vùng là chữ, danh sách hàng kẻ, hình | N1, N15 |
 | NM3 | Vết cắt O3 chỉ ở khối màu tràn mép hoặc đường ráp chéo hết chiều cao; tối đa một vết mỗi khối; không vát cả bốn góc; nút và thẻ nhỏ không vát | N2 |
-| NM4 | Không dấu góc chữ L, không ngoặc góc, không khung HUD | N3 |
+| NM4 | Không dấu góc chữ L, không ngoặc góc, không khung HUD (vòng 8: `StageRing` là thước O4 uốn tròn quanh model, không đóng khung chữ hay nội dung nên không tính là khung HUD) | N3 |
 | NM5 | Không lưới gồm 3 ô trở lên giống hệt nhau (cùng cỡ, cùng cấu trúc) cho nội dung; danh sách dài là hàng kẻ | N4 |
 | NM6 | Ít nhất một phần tử mỗi section chạm mép khung nhìn hoặc rail (khối màu, đường kẻ, hình tràn); bố cục không cân đối hai bên | N5 |
 | NM7 | Tiêu đề section không có chip mã (`[03_SPECS]`), không `//`, không icon đứng trước; không dùng kiểu "tiêu đề + một đường kẻ tới mép phải" làm khung section | N6 |
@@ -1912,7 +1995,7 @@ chỉ ra là mẫu cần né). Mỗi PR giao diện tự kiểm mọi dòng; m�
 | NM9 | Nút chính nền đặc; hành động phụ là chữ có vạch 2 px; không nút viền mảnh có nền tô 6 %; không viết hoa; không mũi tên/icon đuôi trang trí | N8 |
 | NM10 | Không chữ mono cho nhãn, không nhãn trong ngoặc vuông, không mã kiểu `PRJ_04`, không chip trạng thái màu xanh, không nav đánh số `[01]`; số lớn chỉ đứng cạnh thước O4 hoặc trong câu, không trong ô "số lớn + nhãn nhỏ" | N9 |
 | NM11 | Không emoji; không icon đứng đầu mọi tiêu đề hay mọi ô; icon chỉ cho control và trạng thái | N10 |
-| NM12 | Một màu nhấn (`--accent`) + vai trò khối; không cyan, vàng, xanh lá trang trí; không gradient; không băng cảnh báo sọc vàng đen | N11 |
+| NM12 | Một màu nhấn (`--accent`) + vai trò khối; không cyan, vàng, xanh lá trang trí; không gradient (ngoại lệ duy nhất, Sếp duyệt 26/12: nền sân khấu `--stage-bg`, mục 3.5.2); không băng cảnh báo sọc vàng đen | N11 |
 | NM13 | Không glow, không `text-shadow`, không bóng màu, không scanline hay lưới nền | N12 |
 | NM14 | Không hoạt cảnh lặp vô hạn ngoài tiến trình thật (A1); không màn khởi động chặn nội dung; không widget nổi cố định đè nội dung | N13 |
 | NM15 | Có khoảng trống chủ ý: mỗi khung nhìn desktop có ít nhất một vùng ≥ 25 % chỉ có nền hoặc hình; chữ nhỏ nhất 12 px chỉ cho nhãn dữ liệu | N14 |
