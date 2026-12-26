@@ -494,3 +494,84 @@ mảnh vỡ lấy màu của lớp chúng vỡ ra. Câu hỏi Q31 (tím có trá
 
 Mô hình Endfield tiếp tục quay chậm khi không ai chạm (≤ 6°/s quanh trục đứng). Web dùng 6°/s, chiều cố định ngược kim
 đồng hồ nhìn từ trên (mặt trước đi từ trái sang phải), cùng chiều với xoáy khi đổi model.
+
+## 19. Bố cục trang Giới thiệu: nghiên cứu và ba phương án (26/12)
+
+Sếp nhận xét trang Giới thiệu lệch trái: cả bốn phần đều đặt hình bên trái, chữ bên phải, nên trang nặng một bên và
+đơn điệu. Mục này gom nguyên tắc từ nguồn có kiểm chứng, đề xuất ba hệ bố cục và ghi khuyến nghị. Bản dựng thử:
+`prototype/about.html?layout=A|B|C`; không có tham số thì giữ bố cục hiện tại.
+
+### 19.1 Nguồn và điều rút ra
+
+| Nguồn | Phát hiện | Áp dụng cho Chisa |
+|---|---|---|
+| Flaherty, "Zigzag Image–Text Layouts Make Scanning Less Efficient", NN/g 2017 | Ảnh mang thông tin được nhìn dù bố cục thẳng hay zigzag; ảnh trang trí trong zigzag khó bỏ qua và làm mắt vấp | Chỉ đổi phía khi mỗi sân khấu **là** nội dung (3D tương tác, không trang trí). Không zigzag cho khối chữ thuần |
+| Pernice, "F-Shaped Pattern of Reading on the Web", NN/g 2017 | Chữ không có tín hiệu định dạng bị đọc theo hình F, nội dung bên phải bị bỏ sót | Tiêu đề lớn và nhãn phải nằm ở mép trái hoặc ngay trên chủ thể; cột phải chỉ chứa chi tiết, không chứa điều quan trọng nhất |
+| Pernice, "Text Scanning Patterns: Eyetracking Evidence", NN/g 2019 | Quét kiểu "bánh tầng" (đọc tiêu đề và tiêu đề phụ) hiệu quả nhất | Mỗi sân khấu có đúng một tiêu đề lớn + một nhãn nhỏ; giữ hệ tiêu đề Section/Step hiện có |
+| Butterick, *Practical Typography*, "Line length" | 45–90 ký tự mỗi dòng | Cột chữ giữ `max-inline-size` 36–52ch; chữ căn giữa chỉ dùng cho câu ngắn (≤ 3 dòng) |
+| WCAG 2.2: 1.4.10 Reflow, 1.4.8 Visual Presentation | Không cuộn hai chiều ở 320 px; dòng ≤ 80 ký tự | Mọi phương án về một cột trên điện thoại; không phương án nào đổi thứ tự đọc DOM |
+| Endfield (mục 2, 12 ở trên, đo trực tiếp) | Bất đối xứng 40/60, mỗi section là một "phòng" có ranh giới mạnh | Giữ ranh giới section; nhưng Endfield **đổi phía** giữa các khu (Cán viên chữ trái, Truyền sử 3D giữa vòng tròn), không lặp một phía |
+| Trang sản phẩm Apple, trang chủ HoYoverse và Wuthering Waves (khảo sát chung, chưa đo bằng công cụ) | Nhịp: một khoảnh khắc căn giữa tràn màn hình, xen các đoạn chia đôi đổi phía, và câu nhấn lớn làm điểm nghỉ | Dùng làm khung cho phương án A và C |
+
+Nguyên tắc rút gọn:
+
+1. **Cân trọng lượng thị giác theo trang, không theo từng section.** Một section lệch là bình thường (bất đối xứng tạo
+   lực); bốn section lệch cùng phía thì cả trang nghiêng.
+2. **Nhịp bằng biến thể có quy luật.** Đổi neo (trái, phải, giữa) theo thứ tự đoán được; ít nhất một khoảnh khắc căn giữa
+   tràn màn hình làm cao trào.
+3. **Một tiêu điểm mỗi khung nhìn.** Chủ thể 3D đặt gần điểm một phần ba hoặc chính giữa; chữ không chồng lên mặt hay
+   tâm chủ thể. Ánh đỏ `--stage-bg` đặt **phía sau chủ thể**, không phía sau chữ.
+4. **Chữ quan trọng ở mép trái hoặc trên chủ thể; chi tiết ở cột phải.** Đúng với dữ liệu F-pattern.
+5. **Điện thoại: một cột, thứ tự DOM.** Bố cục desktop chỉ đổi vị trí bằng CSS grid, không đổi thứ tự đọc.
+
+### 19.2 Ba hệ bố cục
+
+Ký hiệu neo: T (chủ thể trái), P (phải), G (giữa), TB (tràn màn hình). Lưới 12 cột, lề `--page-margin` giữ nguyên.
+
+| Section | Hiện tại | A: đổi neo, kết ở giữa | B: chủ thể luôn giữa | C: nhịp biên tập |
+|---|---|---|---|---|
+| Mở đầu | Chữ cột 1–7, mục lục 9–12 | Giữ nguyên | Căn giữa cột 3–10, mục lục thành hàng ngang | Tiêu đề rộng cột 1–10, mục lục thành 4 cột ngang |
+| Trí nhớ | Sân khấu T (1–8), bước 9–12 | Giữ T | TB, vết cắt giữa (0,5), bước đè cột 10–12 | TB, vết cắt lệch phải (0,66), bước đè cột 1–4 |
+| Dấu ấn | Sân khấu T (1–8), chữ 9–12 | **Lật P**: chữ 1–4, sân khấu 5–12 cắt chéo mép trái | TB, kéo ở giữa, chữ đè cột 10–12 | **Câu nhấn** lớn tràn ngang, rồi sân khấu TB bên dưới |
+| Cảm xúc | Chisa ở 0,37, cột tin 9–12 | **G**: Chisa 0,5, tiêu đề trên trái, cột tin dưới phải (đường chéo Z) | G: Chisa 0,5, tiêu đề trái, cột tin 10–12 | **Lật P**: Chisa 0,64, cột tin trái dưới, nút đặt lại phải |
+| Góc ánh đỏ | Dưới trái mọi nơi | Trí nhớ dưới trái, Dấu ấn dưới phải, Cảm xúc dưới giữa | Dưới giữa mọi sân khấu | Trí nhớ dưới phải, Dấu ấn trên giữa, Cảm xúc dưới phải |
+| Vòng sóng | Tâm 0,37 | Tâm 0,5, `min(84svh, 46vw)` | Tâm 0,5, `min(80svh, 44vw)` | Tâm 0,64 |
+| Chuyển section | Viền 1 px | Viền 1 px; cạnh chéo đổi phía theo sân khấu | Viền 1 px; các sân khấu nối liền nhau | Viền 1 px; câu nhấn làm khoảng nghỉ trước Dấu ấn |
+| Điện thoại | Một cột | Như hiện tại | Mở đầu căn giữa, còn lại như hiện tại | Mục lục 2×2; câu nhấn đứng trước sân khấu Dấu ấn |
+
+Kỹ thuật: góc ánh sáng là biến `--glow-at` / `--cool-at` (mặc định `0% 100%` / `100% 0%`), `--stage-bg` được tính lại
+trên từng `.stage-light` nên mỗi section đặt góc riêng mà không thêm gradient mới. Tâm vết cắt Trí nhớ đọc theo bố cục khi
+khởi tạo (`cutCenter()`), tâm Chisa và vòng sóng theo `--emo-anchor`.
+
+Ảnh chụp (1440 × 900, mỗi section một ảnh; 375 gộp 2–3 khung):
+`screens/layout-{A,B,C}-{intro,memory,marks,emotion}-1440.jpg`, `screens/layout-{A,B,C}-375.jpg`.
+
+### 19.3 Đánh giá
+
+| Tiêu chí | A | B | C |
+|---|---|---|---|
+| Cân trái phải cả trang | Tốt: T, P, G | Tốt nhất về đối xứng, nhưng tĩnh | Tốt: rộng, TB-trái, câu nhấn, P |
+| Nhịp và biến thể | Rõ, đoán được | Yếu: ba sân khấu giống nhau, mất nhịp | Mạnh nhất, nhưng nhiều kiểu nhất phải bảo trì |
+| Chữ đọc được | Tốt: chữ không đè canvas | Kém hơn: bước Trí nhớ và chữ Dấu ấn đè lên hình động | Bước Trí nhớ đè lên vết cắt (đọc được nhưng nhiễu) |
+| F-pattern | Tiêu đề luôn trái hoặc trên chủ thể | Tiêu đề trái, chi tiết phải: khớp | Câu nhấn trái; cột tin Cảm xúc ở trái: khớp |
+| Rủi ro NM | Thấp | NM15 (vùng trống) mất ở sân khấu TB | Thấp; câu nhấn lớn cần giữ đúng một lần |
+| Điện thoại | Như hiện tại | Như hiện tại | Đổi thứ tự hiển thị Dấu ấn (CSS), DOM giữ nguyên |
+| Công sức chuyển sang app | Ít nhất | Trung bình (lớp đè chữ) | Nhiều nhất |
+
+### 19.4 Khuyến nghị: A, mượn một nét của C
+
+Chọn **A**. Lý do:
+
+1. Sửa đúng lỗi Sếp nêu (lệch trái, đơn điệu) bằng nhịp T → P → G mà không đè chữ lên canvas, nên giữ được độ dễ đọc đã đo
+   ở vòng 8.
+2. Khớp dữ liệu NN/g: mỗi lần đổi phía đều là một sân khấu mang thông tin (3D tương tác), không phải ảnh trang trí, nên
+   zigzag không gây vấp; tiêu đề vẫn ở trái hoặc ngay trên chủ thể.
+3. Cảm xúc được đặt giữa làm cao trào ở cuối trang, giống khu Truyền sử của Endfield, và vòng sóng có tâm đối xứng nên
+   đọc rõ nhất.
+4. Ít thay đổi nhất khi chuyển sang app thật; điện thoại không đổi.
+
+Đánh đổi: phần mở đầu và Trí nhớ vẫn trái; nếu Sếp muốn mở đầu mạnh hơn, mượn phần mở đầu rộng của C (tiêu đề cột 1–10,
+mục lục 4 cột ngang) mà không đổi phần còn lại. Không khuyến nghị B: ba sân khấu tràn màn hình giống nhau làm mất nhịp, và
+chữ đè lên hình động khó đạt tương phản ổn định.
+
+Chờ Sếp chọn; mặc định vẫn là bố cục hiện tại.
