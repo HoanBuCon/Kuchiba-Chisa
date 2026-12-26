@@ -402,6 +402,8 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
       if (physicsOn) await attachSprings(current);
     },
     physics: () => physicsOn,
+    // Prototype inspection: each simulated joint's swing away from its animated rest (world units) by chain group.
+    inspectSprings: () => current.springs.list().map((j) => ({ bone: j.bone.name, head: [...j.head], rest: [...j.rest], tail: [...j.state.tail], L: j.state.length })),
     setSpringDebug(on) { for (const p of cache.values()) p.then((o) => o.springs.setDebug(on)); },
     preload: (name) => load(name),
     state: () => ({ ...memo, label, view: { ...view }, swapping: !!incoming, weights: tween.value(),

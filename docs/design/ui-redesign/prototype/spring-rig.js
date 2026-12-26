@@ -38,13 +38,14 @@ function buildJoints(root, chain) {
   const bones = chainBones(root, chain), joints = [];
   let prevOffset = null;
   bones.forEach((bone, i) => {
+    if (i < chain.fixedRoots) return;
     const offset = tailOffset(bone, bones[i + 1], prevOffset);
     if (!offset || offset.lengthSq() < 1e-12) return;
     prevOffset = offset;
     const head = bone.getWorldPosition(new THREE.Vector3()), tail = offset.clone().applyMatrix4(bone.matrixWorld);
     const L = head.distanceTo(tail);
     joints.push({ bone, offset, axis: offset.clone().normalize(), bind: bone.quaternion.clone(), anim: new THREE.Quaternion(),
-      state: createJoint(toArr(vec(), head), toArr(vec(), tail.sub(head).normalize()), L), scale: 1 });
+      state: createJoint(toArr(vec(), head), toArr(vec(), tail.sub(head).normalize()), L), fresh: true, rest: vec(), head: vec() });
   });
   return joints;
 }
@@ -95,9 +96,10 @@ export function createSpringRig(root, spec, { tier = 'high' } = {}) {
         setLocal(j, j.anim);
         j.bone.matrixWorld.decompose(_t, _qw, _s);
         toArr(head, _t); toArr(rest, _v.copy(j.offset).applyMatrix4(j.bone.matrixWorld).sub(_t).normalize());
-        c.p.scale = _s.x;
-        if (mode === 'reset') resetJoint(j.state, head, rest);
-        if (mode === 'step') stepJoint(j.state, head, rest, c.p, c.colliders, h, wind, dir);
+        c.p.scale = _s.x; j.rest.set(rest); j.head.set(head); // kept for inspection in the page
+        // First frame (load or swap without a matching bone): tails start on the animated rest pose, never at bind.
+        if (mode === 'reset' || j.fresh) { resetJoint(j.state, head, rest); j.fresh = false; }
+        else if (mode === 'step') stepJoint(j.state, head, rest, c.p, c.colliders, h, wind, dir);
         _v.set(j.state.tail[0] - head[0], j.state.tail[1] - head[1], j.state.tail[2] - head[2]).normalize();
         _v.applyQuaternion(_qw.invert());
         setLocal(j, _q.copy(j.anim).multiply(_qd.setFromUnitVectors(j.axis, _v)));
@@ -129,7 +131,7 @@ export function createSpringRig(root, spec, { tier = 'high' } = {}) {
     // Carries chain state over an outfit swap for every joint whose bone name matches.
     adopt(other) {
       const map = new Map(other.list().map((j) => [j.bone.name, j.state]));
-      for (const j of all) { const s = map.get(j.bone.name); if (s) { j.state.tail.set(s.tail); j.state.prev.set(s.prev); } }
+      for (const j of all) { const s = map.get(j.bone.name); if (s) { j.state.tail.set(s.tail); j.state.prev.set(s.prev); j.fresh = false; } }
     },
     list: () => all,
     setDebug(on) {

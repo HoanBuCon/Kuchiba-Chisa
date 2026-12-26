@@ -9,9 +9,10 @@ export const MAX_STEPS = 4;
 const COLLIDE_PASSES = 2;            // a slow frame catches up at most this many steps, then drops the remainder
 // Forces are relative to the bone length, so one parameter set works at any model scale.
 export const SPRING_DEFAULTS = Object.freeze({
-  stiffness: 4, drag: 0.4, gravity: 1, gravityDir: Object.freeze([0, -1, 0]), hitRadius: 0.02, maxAngleDeg: 35, wind: 1,
+  stiffness: 4, drag: 0.4, gravity: 1, gravityDir: Object.freeze([0, -1, 0]), hitRadius: 0.02, maxAngleDeg: 8, wind: 1,
+  fixedRoots: 1,   // leading bones that follow the clip only: a strand never pivots at the scalp
 });
-export const WIND = Object.freeze({ amplitude: 0.35, dir: Object.freeze([0.6, 0, 0.8]) }); // a faint idle breeze
+export const WIND = Object.freeze({ amplitude: 0.12, dir: Object.freeze([0.6, 0, 0.8]) }); // a faint idle breeze
 
 export const vec = (x = 0, y = 0, z = 0) => Float64Array.of(x, y, z);
 const sub = (o, a, b) => { o[0] = a[0] - b[0]; o[1] = a[1] - b[1]; o[2] = a[2] - b[2]; return o; };
@@ -55,9 +56,9 @@ export function createClock() {
   };
 }
 
-// A faint breeze that never repeats exactly; scaled per chain by `wind`.
+// A faint breeze that never repeats exactly; zero-mean, so at rest the strands sway about the clip pose, never off it.
 export function idleWind(t, out = vec()) {
-  const k = WIND.amplitude * (0.6 + 0.4 * Math.sin(t * 0.9) + 0.25 * Math.sin(t * 2.3 + 1.1));
+  const k = WIND.amplitude * (0.6 * Math.sin(t * 0.9) + 0.4 * Math.sin(t * 2.3 + 1.1));
   out[0] = WIND.dir[0] * k; out[1] = WIND.dir[1] * k; out[2] = WIND.dir[2] * k;
   return out;
 }

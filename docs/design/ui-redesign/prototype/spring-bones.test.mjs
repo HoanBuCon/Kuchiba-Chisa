@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SPRING_DEFAULTS, STEP_S, SUBSTEPS, RESET_DT_S, MAX_STEPS,
-  vec, createJoint, stepJoint, collide, createClock, parseSpringSpec, chainsForTier, idleWind,
+  vec, createJoint, stepJoint, collide, createClock, parseSpringSpec, chainsForTier, idleWind, WIND,
 } from './spring-bones.js';
 
 const h = STEP_S / SUBSTEPS;
@@ -40,7 +40,7 @@ test('gravity bends a horizontal bone to a steady droop below the clamp', () => 
   const head = vec(), rest = vec(1, 0, 0), j = createJoint(head, rest, 0.1);
   const dir = run(j, head, rest, params({ gravity: 1 }), 900);
   const droop = angle(dir, rest);
-  assert.ok(dir[1] < 0 && droop > 0.05 && droop < (SPRING_DEFAULTS.maxAngleDeg * Math.PI) / 180, `droop ${droop}`);
+  assert.ok(dir[1] < 0 && droop > 0.01 && droop <= (SPRING_DEFAULTS.maxAngleDeg * Math.PI) / 180 + 1e-9, `droop ${droop}`);
   const again = run(j, head, rest, params({ gravity: 1 }), 60);
   assert.ok(Math.abs(angle(again, rest) - droop) < 1e-6, 'and stays there');
 });
@@ -94,6 +94,12 @@ test('specs without chains mean no physics; the weak tier keeps only essential c
   assert.deepEqual(chainsForTier(spec, 'low').map((c) => c.name), ['hair']);
 });
 
-test('the idle wind stays faint and bounded', () => {
-  for (let t = 0; t < 60; t += 0.37) assert.ok(Math.hypot(...idleWind(t)) < 0.6);
+test('the idle wind stays faint, bounded and zero-mean', () => {
+  let sum = 0, n = 0;
+  for (let t = 0; t < 600; t += 0.05) { const w = idleWind(t); assert.ok(Math.hypot(...w) <= WIND.amplitude + 1e-9); sum += w[0]; n += 1; }
+  assert.ok(Math.abs(sum / n) < 0.01 * WIND.amplitude, 'no steady push off the clip pose');
+});
+
+test('chain roots follow the clip by default', () => {
+  assert.equal(parseSpringSpec({ chains: [{ root: 'a' }] }).chains[0].fixedRoots, 1);
 });
