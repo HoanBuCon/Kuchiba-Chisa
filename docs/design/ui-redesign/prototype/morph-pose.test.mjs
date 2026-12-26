@@ -1,7 +1,7 @@
 // Name-bound face morphs and the eye safety net: node --test docs/design/ui-redesign/prototype/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readPose, writePose, shapeFace, smileTarget, splitMorphValues, applyOutfitMorphs, OUTFIT_MORPHS } from './morph-pose.js';
+import { readPose, writePose, shapeFace, smileTarget, splitMorphValues, applyOutfitMorphs, OUTFIT_MORPHS, EYE_RULES, SOFT_SMILE_CAP } from './morph-pose.js';
 
 const mesh = (names) => ({
   morphTargetDictionary: Object.fromEntries(names.map((n, i) => [n, i])),
@@ -62,9 +62,9 @@ test('stacked brow shapes are held to one full shape', () => {
 });
 
 test('"^^" ramps over joy 0.75-0.95 and only when joy leads', () => {
-  assert.equal(smileTarget({ joy: 0.7 }, 'joy'), 0);
-  assert.equal(smileTarget({ joy: 0.95 }, 'joy'), 1);
-  assert.ok(smileTarget({ joy: 0.85 }, 'joy') > 0.4 && smileTarget({ joy: 0.85 }, 'joy') < 0.6);
+  assert.equal(smileTarget({ joy: 0.7 }, 'joy', EYE_RULES, true), 0);
+  assert.equal(smileTarget({ joy: 0.95 }, 'joy', EYE_RULES, true), 1);
+  assert.ok(smileTarget({ joy: 0.85 }, 'joy', EYE_RULES, true) > 0.4 && smileTarget({ joy: 0.85 }, 'joy', EYE_RULES, true) < 0.6);
   assert.equal(smileTarget({ joy: 1 }, 'attachment'), 0);
   assert.equal(smileTarget(null, 'joy'), 0);
 });
@@ -87,4 +87,13 @@ test('the dominant dimension still drives its swimsuit morph and the rest stay o
 test('outfits without their own morphs are left untouched', () => {
   const pose = applyOutfitMorphs(new Map([['E_Close', 0.4]]), 'default', { joy: 0.9 }, 'joy');
   assert.deepEqual([...pose], [['E_Close', 0.4]]);
+});
+
+test('with the closed smile gated off, full joy keeps the eyes open (E_Smile at most the soft cap)', () => {
+  assert.equal(SOFT_SMILE_CAP, 0.35);
+  assert.equal(smileTarget({ joy: 1 }, 'joy'), SOFT_SMILE_CAP);
+  assert.ok(smileTarget({ joy: 0.8 }, 'joy') <= SOFT_SMILE_CAP);
+  const pose = shapeFace(new Map([['E_Smile_L', 1], ['E_Smile_R', 1], ['E_Close', 1]]), smileTarget({ joy: 1 }, 'joy'));
+  assert.ok(pose.get('E_Smile_L') <= SOFT_SMILE_CAP && pose.get('E_Smile_R') <= SOFT_SMILE_CAP);
+  assert.equal(pose.get('E_Close'), 1);  // below the blink-suppress band, so blinking stays alive
 });

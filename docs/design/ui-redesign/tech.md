@@ -378,6 +378,9 @@ mặt sáng đúng bằng màu texture, sRGB, **không tone map** (Neutral nén 
   track toàn 0 bị bỏ (mixer trộn phần thiếu với giá trị gốc 0, nên kết quả như cũ và ít interpolant hơn); track `scale`
   bị bỏ. Mỗi khung: `readPose(lưới được clip điều khiển)` → morph riêng trang phục → `shapeFace` (luật mắt, lông mày)
   → `writePose` cho mọi lưới đầu. Mixer trộn kiểu nội suy (tổng trọng số 1, không additive), nên không cộng delta hai lần.
+- *Cổng cười nhắm mắt* (26/12, chờ Sếp duyệt bản làm lại của agent 3D): `CLOSED_SMILE_ENABLED = false` trong
+  `morph-pose.js` giới hạn `E_Smile_L/R` ở `SOFT_SMILE_CAP = 0,35` trên mọi trang phục, nên joy cao vẫn mở mắt, mống mắt
+  thấy rõ, cười nhẹ như `joy_low`; mức 0,35 nằm dưới dải tắt chớp mắt (0,4–0,6) nên vẫn chớp. Bật lại: đổi một dòng thành `true`.
 - *Viền*: vỏ `BackSide` dùng thuộc tính `smoothNormal` (trung bình theo vị trí lượng tử 1e-4), đẩy `uWidth` px theo
   hướng pháp tuyến chiếu trên màn hình (×`gl_Position.w`), màu = texture × màu × 0,32, `discard` theo `alphaTest` của
   vật liệu MASK; bề rộng `1,25 × (1 − smoothstep(1,05; 1,4; zoom))` px × DPR, ẩn khi < 0,1 px hoặc đang đổi trang phục.

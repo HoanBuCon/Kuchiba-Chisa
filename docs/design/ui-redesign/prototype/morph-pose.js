@@ -60,9 +60,15 @@ export function shapeFace(pose, smile, eyes = EYE_RULES, brows = BROW_RULES) {
   return pose;
 }
 
+// Owner gate (2026-12-26): the closed-eye "^^" is off until the 3D agent's rework is approved; flip to true to restore it.
+export const CLOSED_SMILE_ENABLED = false;
+// While the gate is off, joy keeps the eyes open and relaxed like joy_low: E_Smile never exceeds this.
+export const SOFT_SMILE_CAP = 0.35;
+
 // Target "^^" weight for the current emotion: only a joy-dominant state at high joy closes the eyes (joy_low stays open).
-export function smileTarget(emotions, label, rules = EYE_RULES) {
-  return emotions && label === 'joy' ? band(Number(emotions.joy ?? 0), rules.smileRamp) : 0;
+export function smileTarget(emotions, label, rules = EYE_RULES, closedSmile = CLOSED_SMILE_ENABLED) {
+  const full = emotions && label === 'joy' ? band(Number(emotions.joy ?? 0), rules.smileRamp) : 0;
+  return closedSmile ? full : Math.min(full, SOFT_SMILE_CAP);
 }
 
 // Expression morphs only one outfit's GLB carries, driven on top of the shared clips (owner-approved 2026-12-26, spec 10.10b).
