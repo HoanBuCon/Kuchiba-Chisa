@@ -215,6 +215,7 @@ class TurnDelivery:
                     StateManager.get_emotion_summary_caption(emotion) if emotion else None
                 ),
                 # Unrounded: the core reads any value below zero as negative mood.
+                # The web avatar depends on it; see docs/design/avatar-resona-contract.md.
                 "mood_valence": (
                     clamp(emotion.mood_valence, MOOD_MIN, MOOD_MAX) if emotion else None
                 ),
