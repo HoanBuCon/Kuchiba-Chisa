@@ -374,3 +374,25 @@ Nhận xét:
 - Chữ phụ của Endfield (`#808080`, `#999999`) không đạt AA, nên Chisa giữ sắc trung tính nhưng đậm hơn.
 - Chế độ tối của Chisa không bị ảnh hưởng: nền vẫn là đen tuyền `#000000`, các lớp phụ ánh đỏ (`#0F0A0B`, `#1C1114`),
   không có đen ánh xanh.
+
+## 15. Tương tác chuột với 3D của Endfield (đo 2026-12-26)
+
+Khảo sát chỉ đọc trên `https://endfield.gryphline.com/en-us`, khung nhìn 1024×768 và 1211×908 CSS px: không đăng nhập,
+không nhận cookie phụ, không tải gì. Gắn bộ đếm sự kiện `passive` lên canvas để biết sự kiện nào tới được canvas.
+
+| Câu hỏi | Kết quả đo |
+|---|---|
+| Phần tử 3D | Một canvas WebGL2 duy nhất (three.js, có `__THREE__`) trong section `#lore`, gần tràn khung nhìn trừ rail; đám mây điểm tàu "DIJIANG", nút trước/sau chuyển model (carousel lore). Hero và Operators là video, ảnh và chuyển động CSS, không phải WebGL |
+| Rê chuột (hover, parallax) | Không thấy parallax theo con trỏ: đứng yên ở (150, 120) và (900, 700) cho hai ảnh khác nhau chỉ ở mức trôi tự thân. Model tự trôi rất chậm (xoay và chao nhẹ) khi không ai chạm |
+| Kéo để xoay | Có. Kéo ngang 400 px làm tàu quay khoảng 90° (từ nhìn ngang sang nhìn gần mũi tàu). Canvas nhận `pointerdown`, `pointermove`, `pointerup` |
+| Quán tính và lò xo | Sau khi thả, model **không** đứng ở góc vừa kéo: trong khoảng 1 s nó quay về tư thế mặc định (nhìn ngang) theo đường giảm tốc rồi tiếp tục trôi tự thân. Cảm giác là lò xo có giảm chấn, không có quán tính văng tiếp |
+| Click, chọn | Không có điểm chọn trên model; chọn model bằng nút trước/sau và thanh tiến trình bên phải |
+| Gắn với cuộn | Không: lăn chuột trên canvas vẫn cuộn trang (đo: sự kiện `wheel` tới canvas, `scrollY` tăng 200 px). Không chiếm cuộn |
+| Con trỏ | `cursor: grab` trên canvas. Không đo được việc đổi sang `grabbing` trong lúc giữ |
+| Cảm ứng | `touch-action: auto` trên canvas, nên vuốt dọc vẫn cuộn trang; chưa kiểm được kéo xoay bằng ngón tay |
+| Easing | Quay về tư thế mặc định theo kiểu giảm tốc mượt (ease-out), không nảy |
+
+**Học gì:** model là thứ duy nhất phản hồi chuột, phản hồi bằng cách cho xoay xem và tự về tư thế đẹp; không chiếm cuộn,
+không parallax trang trí. **Khác của Chisa:** chúng ta thêm quán tính ngắn (giảm chấn 0,92 mỗi khung) để cảm giác cầm vật
+thật, nhưng vẫn quay về sau 2,5 s đứng yên; thêm bàn phím và đường cho giảm chuyển động mà Endfield không có; parallax
+chỉ có ở khung chỉ hero và gắn với ý nghĩa (nút thắt nghiêng về phía người dùng), không phải trang trí (spec mục 10.5).

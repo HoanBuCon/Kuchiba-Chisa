@@ -29,6 +29,12 @@
   .stage canvas, .stage svg.fallback { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
   .stage svg.fallback { display: none; }
   .no-webgl .stage canvas { display: none; } .no-webgl .stage svg.fallback { display: block; }
+  /* the model itself is the drag handle; vertical swipes still scroll the page */
+  .stage .grab { position: absolute; inset: 18% 20% 22% 10%; cursor: grab; touch-action: pan-y; outline-offset: -4px; }
+  .stage .grab.dragging { cursor: grabbing; }
+  .no-webgl .stage .grab { display: none; }
+  .stage .hint { position: absolute; inset-block-start: calc(var(--space-7) + 6rem); inset-inline-start: var(--space-8); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--on-block-muted); }
+  .no-webgl .stage .hint { display: none; }
   .stage .label { position: absolute; inset-block-start: var(--space-7); inset-inline-start: var(--space-8); font-family: var(--font-display); font-size: clamp(3rem, 6vw, 5.5rem); line-height: .95; font-weight: 700; letter-spacing: -.02em; }
   .stage .readout { position: absolute; inset-inline-start: var(--space-8); inset-inline-end: calc(var(--cut) + var(--space-7)); inset-block-end: var(--space-7); padding-block-start: var(--space-3); border-block-start: 1px solid var(--on-block); }
   .stage .readout dt { color: var(--on-block-muted); } .stage .readout dd { color: var(--on-block); }
@@ -70,11 +76,11 @@
       <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 22h12" stroke="var(--accent)" stroke-width="2"/><path d="M18 22c9 0 9-14 0-14s-9 14 0 14h12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 18h4l2 2v4h-4l-2-2Z" fill="var(--accent)"/></svg>
     </a>
     <nav><ul>
-      <li><a class="rail-link" href="home.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3Z"/><path d="M9 21v-6h6v6"/></svg><span class="tip">Trang chủ</span><span class="u-hidden">Trang chủ</span></a></li>
-      <li><a class="rail-link" href="about.html" aria-current="page"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg><span class="tip">Giới thiệu</span><span class="u-hidden">Giới thiệu</span></a></li>
-      <li><a class="rail-link" href="chat.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span class="tip">Trò chuyện</span><span class="u-hidden">Trò chuyện</span></a></li>
-      <li><a class="rail-link" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></svg><span class="tip">Bot Discord</span><span class="u-hidden">Bot Discord</span></a></li>
-      <li><a class="rail-link" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="tip">Tài khoản</span><span class="u-hidden">Tài khoản</span></a></li>
+      <li><a class="rail-link" href="home.html"><svg data-icon="home" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3Z"/><path d="M9 21v-6h6v6"/></svg><span class="tip">Trang chủ</span><span class="u-hidden">Trang chủ</span></a></li>
+      <li><a class="rail-link" href="about.html" aria-current="page"><svg data-icon="about" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg><span class="tip">Giới thiệu</span><span class="u-hidden">Giới thiệu</span></a></li>
+      <li><a class="rail-link" href="chat.html"><svg data-icon="chat" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span class="tip">Trò chuyện</span><span class="u-hidden">Trò chuyện</span></a></li>
+      <li><a class="rail-link" href="#"><svg data-icon="discord" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></svg><span class="tip">Bot Discord</span><span class="u-hidden">Bot Discord</span></a></li>
+      <li><a class="rail-link" href="#"><svg data-icon="account" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="tip">Tài khoản</span><span class="u-hidden">Tài khoản</span></a></li>
     </ul></nav>
     <div class="gauge" aria-label="Vị trí trong trang">
       <ol>
@@ -113,6 +119,8 @@
       <div class="stage-wrap">
         <div class="stage">
           <canvas id="spool" aria-hidden="true"></canvas>
+          <div class="grab" id="spool-grab" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Cuộn chỉ trí nhớ, quấn 2 phần 3. Kéo hoặc dùng phím mũi tên trái phải để xoay."></div>
+          <p class="hint" aria-hidden="true">Kéo để xoay cuộn chỉ</p>
           <svg class="fallback" viewBox="0 0 400 400" aria-hidden="true"><g fill="none" stroke="var(--on-block)" stroke-width="1.5"><ellipse cx="200" cy="110" rx="90" ry="24"/><ellipse cx="200" cy="290" rx="90" ry="24"/><path d="M110 110v180M290 110v180"/></g><g fill="none" stroke="var(--block-thread)" stroke-width="2.5"><path d="M112 150c40 18 136 18 176 0M112 180c40 18 136 18 176 0M112 210c40 18 136 18 176 0M112 240c40 18 136 18 176 0"/></g></svg>
           <h2 class="label" id="mem-title">Trí nhớ</h2>
           <div class="meter" aria-hidden="true"><div class="fill"></div><div class="o-ruler--v"></div></div>
@@ -149,11 +157,13 @@ function flip() { const r = document.documentElement; r.dataset.theme = r.datase
 (function () {
   const c = document.getElementById('spool');
   const gl = c.getContext('webgl2', { antialias: false, alpha: true });
-  if (!gl || matchMedia('(prefers-reduced-motion: reduce)').matches) { document.documentElement.classList.add('no-webgl'); return; }
+  if (!gl) { document.documentElement.classList.add('no-webgl'); return; }
+  // Reduced motion keeps manual rotation but drops inertia, idle return easing and scroll tweening.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('reduced'); // ?reduced emulates the OS setting for review
   const vs = `#version 300 es
-  in vec3 p; in float k; uniform float wound; uniform float rot; uniform vec2 asp; uniform float size; out float vk; out float vis;
+  in vec3 p; in float k; uniform float wound; uniform float rot; uniform float pitch; uniform vec2 asp; uniform float size; out float vk; out float vis;
   void main(){ float a = rot; mat3 r = mat3(cos(a),0.,-sin(a), 0.,1.,0., sin(a),0.,cos(a));
-    vec3 q = r * p; float tilt = .42; q = vec3(q.x, q.y*cos(tilt) - q.z*sin(tilt), q.y*sin(tilt) + q.z*cos(tilt));
+    vec3 q = r * p; float tilt = .42 + pitch; q = vec3(q.x, q.y*cos(tilt) - q.z*sin(tilt), q.y*sin(tilt) + q.z*cos(tilt));
     float persp = 1.0 / (4.2 - q.z); gl_Position = vec4(q.x * persp * asp.x, q.y * persp * asp.y, 0., 1.);
     vk = k; vis = (k > .5) ? step(p.y, mix(-0.9, 0.9, wound)) : 1.0; gl_PointSize = size * persp * (k > .5 ? 1.6 : 1.0); }`;
   const fs = `#version 300 es
@@ -179,12 +189,34 @@ function flip() { const r = document.documentElement; r.dataset.theme = r.datase
     gl.uniform3fv(gl.getUniformLocation(pr, 'red'), hex(cs.getPropertyValue('--block-thread')));
     gl.uniform2f(gl.getUniformLocation(pr, 'asp'), 2.7 * m / w, 2.7 * m / h);
     gl.uniform1f(gl.getUniformLocation(pr, 'size'), 3.2 * dpr);
-    gl.uniform1f(gl.getUniformLocation(pr, 'rot'), .5 + wound * 1.2);
+    gl.uniform1f(gl.getUniformLocation(pr, 'rot'), .5 + wound * 1.2 + yaw);
+    gl.uniform1f(gl.getUniformLocation(pr, 'pitch'), pitch);
     gl.uniform1f(gl.getUniformLocation(pr, 'wound'), wound);
     gl.drawArrays(gl.POINTS, 0, ks.length);
   }
   // Renders only when the scroll target changes; no idle animation (A1).
-  function tick() { wound += (target - wound) * .18; draw(); if (Math.abs(target - wound) > .002) requestAnimationFrame(tick); }
+  // Pointer state: yaw/pitch offsets on top of the scroll-driven pose, velocity for inertia, last input time for idle return.
+  let yaw = 0, pitch = 0, vYaw = 0, dragging = false, lastX = 0, lastY = 0, lastInput = 0, frame = 0;
+  const DAMPING = .92, IDLE_MS = 2500, RETURN = .06, MAX_PITCH = .35, RAD_PER_PX = .008, KEY_STEP = .26;
+  function step() {
+    frame = 0;
+    wound = reduced ? target : wound + (target - wound) * .18;
+    if (!dragging && !reduced) { yaw += vYaw; vYaw *= DAMPING; if (Math.abs(vYaw) < .0005) vYaw = 0; }
+    const idle = !dragging && performance.now() - lastInput > IDLE_MS;
+    if (idle) { if (reduced) { yaw = 0; pitch = 0; } else { yaw += (0 - yaw) * RETURN; pitch += (0 - pitch) * RETURN; } }
+    draw();
+    const settled = Math.abs(target - wound) < .002 && vYaw === 0 && Math.abs(yaw) < .002 && Math.abs(pitch) < .002;
+    if (!settled || dragging || !idle) schedule();
+  }
+  function schedule() { if (!frame) frame = requestAnimationFrame(step); }
+  const tick = schedule;
+  const grab = document.getElementById('spool-grab');
+  grab.addEventListener('pointerdown', (e) => { dragging = true; vYaw = 0; lastX = e.clientX; lastY = e.clientY; lastInput = performance.now(); try { grab.setPointerCapture(e.pointerId); } catch { /* synthetic pointers in tests have no capture target */ } grab.classList.add('dragging'); schedule(); });
+  grab.addEventListener('pointermove', (e) => { if (!dragging) return; const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
+    yaw += dx * RAD_PER_PX; vYaw = dx * RAD_PER_PX; if (e.pointerType !== 'touch') pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + dy * RAD_PER_PX * .5)); lastInput = performance.now(); schedule(); });
+  const end = () => { dragging = false; if (reduced) vYaw = 0; grab.classList.remove('dragging'); lastInput = performance.now(); schedule(); };
+  grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
+  grab.addEventListener('keydown', (e) => { const d = { ArrowLeft: -KEY_STEP, ArrowRight: KEY_STEP }[e.key]; if (d === undefined) return; e.preventDefault(); yaw += d; vYaw = 0; lastInput = performance.now(); schedule(); });
   const steps = [...document.querySelectorAll('.step')], fill = document.querySelector('.meter .fill');
   // The step crossing the lower part of the viewport drives the scene (scroll-driven, no idle motion).
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; const i = +e.target.dataset.step;
@@ -193,7 +225,9 @@ function flip() { const r = document.documentElement; r.dataset.theme = r.datase
   steps.forEach((s) => io.observe(s));
   new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   addEventListener('resize', draw); fill.style.blockSize = '66%'; draw();
+  window.__spool = () => ({ yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), vYaw: +vYaw.toFixed(4), dragging });
 })();
 </script>
+<script src="proto-assets.js"></script>
 </body>
 </html>

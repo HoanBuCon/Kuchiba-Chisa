@@ -1,6 +1,7 @@
 # Đặc tả thiết kế: giao diện web Chisa, bản làm lại
 
 Ngày: 2026-12-26. Trạng thái: **vòng 3 đã được Sếp duyệt ngày 2026-12-26**; giai đoạn 2 (dựng) bắt đầu theo `tech.md` mục 8 (giai đoạn 1). Chưa sửa `frontend/src`.
+Vòng 4 (chờ duyệt): tương tác chuột/chạm/bàn phím cho 3D (mục 10.5), asset game không commit (10.6), icon game (10.7), Q24–Q27 (mục 14).
 Phạm vi: toàn bộ web (`frontend/`). Đây là một **website nhiều trang** cuộn theo section, theo hướng trang Arknights:
 Endfield, không phải một khung chat kiểu ChatGPT. Gồm Trang chủ, Giới thiệu, Trò chuyện, Discord (giữ chỗ), Tài khoản,
 Admin Console, và gói **WP-6** của [thiết kế xoá tài khoản và xuất dữ liệu](../2026-12-26_account-deletion-and-data-export.md).
@@ -151,7 +152,7 @@ quả). Ngưỡng: chữ ≥ 4,5:1, viền control và đồ hoạ mang nghĩa �
 | `--ghost` | `#EDEDED` | Chữ nền cỡ cực lớn tạo chiều sâu, `aria-hidden` (Endfield: chữ "ENDFIELD" 213–325 px, sọc đen độ mờ 0,6 trên trắng) | trang trí; chữ `--ink-muted` đè lên vẫn 5,71 |
 | `--accent` | `#C0122C` | Đỏ Chisa: sợi chỉ, mũi khâu, hành động chính, link đang mở, trạng thái chạy, phá huỷ (thay vai trò vàng `#FFFA00` của Endfield) | 6,24 / 5,98 / 5,48 |
 | `--on-accent` | `#FFFFFF` | Chữ trên nền `--accent` | 6,24 |
-| `--accent-tint` | `#F8E1E4` | Nền vùng chọn, dải "Trí nhớ", vùng phá huỷ | `--ink` 14,13; `--ink-muted` 5,38; `--accent` 5,02 |
+| `--accent-tint` | `#F8E1E4` | Nền vùng chọn, vùng phá huỷ (không còn dùng cho dải "Trí nhớ", xem `--lead-fill`) | `--ink` 14,13; `--ink-muted` 5,38; `--accent` 5,02 |
 | `--block` | `#101010` | Khối màu O7 (Endfield: khối đen `#101010`, `#000000`) | |
 | `--on-block` | `#FFFFFF` | Chữ trên khối | 19,03 |
 | `--on-block-muted` | `#BDBDBD` | Chữ phụ trên khối, xám trung tính | 10,13 |
@@ -180,6 +181,7 @@ tô nền, cột danh sách chỉ dùng `#FAFAFA`.
 | `--accent` | `#FF3B53` | Đỏ sáng: sợi chỉ, hành động chính, trạng thái | 6,00 / 5,62 / 5,27 |
 | `--on-accent` | `#000000` | Chữ trên `--accent` | 6,00 |
 | `--accent-tint` | `#2A0C12` | Nền vùng chọn, phá huỷ | `--ink` 16,15; `--ink-muted` 7,80; `--accent` 5,18 |
+| `--lead-fill` | sáng `#FFFFFF`, tối `#2A0C12` | Nền mục dẫn của trường "Chisa làm được gì". Sáng: trắng, tách bằng đường kẻ `--rule` dọc (hệ trắng Endfield không có nền hồng); tối: giữ đỏ sẫm | như `--surface-0` / `--accent-tint` |
 | `--block` | `#C0122C` | Khối màu O7: đỏ Chisa | |
 | `--on-block` | `#F5F1F1` | Chữ trên khối | 5,57 |
 | `--on-block-muted` | `#F5F1F1` | Chữ phụ trên khối (cùng màu; phân cấp bằng cỡ và độ đậm) | 5,57 |
@@ -615,7 +617,7 @@ vẽ số liệu toàn cục. Nếu Sếp thấy không cần: bỏ (Q10).
 | `id` | Khoá duy nhất | `discord` |
 | `path` | Mẫu đường dẫn | `/discord` |
 | `label` | Nhãn tiếng Việt trên rail và tiêu đề tab | `Discord` |
-| `icon` | Icon lucide | `Bot` |
+| `icon` | Khoá icon: PNG game nếu có trong manifest (10.7), không thì SVG của dự án | `discord` |
 | `nav` | Có hiện trên rail không, thứ tự | `{ order: 40 }` |
 | `layout` | `story` hoặc `tool` | `story` |
 | `access` | `public`, `account`, `admin` | `public` |
@@ -687,7 +689,7 @@ Mục tiêu: trong 3 giây người xem biết đây là Chisa, Chisa làm gì, 
 │  được gì   (h2 rất lớn)                    khung chat thường…
 ├───────────────────────────────────────┬──────────────────────── (kẻ --line tràn mép)
 │░░░ cuộn chỉ SVG tràn ra mép trái ░░░░░│ Nói về lore có dẫn nguồn
-│░░ (dải --accent-tint tràn tới rail) ░░│ đoạn chữ
+│░░ (dải --lead-fill tràn tới rail) ░░░│ đoạn chữ
 │░░                                    ░│ ╷╷╷╷╷╷╷╷╷╷╷╷╷╷╷  7 bậc nguồn
 │░░ Nhớ những gì hai người đã kể (2xl) ░├────────────────────────
 │░░ đoạn chữ                           ░│ Có cảm xúc thật sự thay đổi
@@ -698,8 +700,8 @@ Mục tiêu: trong 3 giây người xem biết đây là Chisa, Chisa làm gì, 
 
 - Nền `--surface-0`, mở bằng đường kẻ `--line` tràn mép. `SectionHead`: h2 "Chisa làm được gì" cỡ lớn bên trái, đoạn dẫn
   "Ba thứ Chisa làm khác một khung chat thường. Mỗi thứ có trang giải thích riêng." căn đáy ở cột phải.
-- Một **trường** chia 7/5 bằng đường kẻ, không phải ba thẻ. Bên trái là dải màu `--accent-tint` tràn tới rail, cao hết
-  hai hàng, cắt một góc dưới phải 64 px làm đường ráp; hình cuộn chỉ SVG tràn ra khỏi mép trái, đầu chỉ chạy từ rail
+- Một **trường** chia 7/5 bằng đường kẻ, không phải ba thẻ. Bên trái là dải `--lead-fill` tràn tới rail (sáng: trắng, ngăn với cột phải bằng đường kẻ
+  `--rule` dọc; tối: đỏ sẫm), cao hết hai hàng, cắt một góc dưới phải 64 px làm đường ráp; hình cuộn chỉ SVG tràn ra khỏi mép trái, đầu chỉ chạy từ rail
   vào. Bên phải là hai mục đặt thẳng trên nền, ngăn nhau bằng một đường kẻ `--line` chạy hết cột. Không viền, không
   icon trang trí, không đánh số.
   - Trí nhớ (dải màu): tiêu đề `--text-2xl` "Nhớ những gì hai người đã kể", đoạn "Mỗi cuộc trò chuyện được khâu vào trí
@@ -718,7 +720,7 @@ Mục tiêu: trong 3 giây người xem biết đây là Chisa, Chisa làm gì, 
   `/discord`. Phải: khối màu O7 tràn tới mép phải, "Dữ liệu là của bạn", "Tải toàn bộ dữ liệu về máy, hoặc xoá tài khoản. Sau khi bấm xoá, bạn có 7 ngày
   để huỷ.", danh sách ba link là các hàng cao 52 px ngăn bằng đường kẻ, mỗi hàng có mũi khâu đặc: "Tải dữ liệu của bạn", "Xoá tài khoản" (cả hai tới
   `/tai-khoan/quyen-rieng-tu`), "Đọc thông báo quyền riêng tư" (`/privacy.html`).
-- Chân trang (trong section): "Dự án cá nhân, không liên kết với Kuro Games." + link quyền riêng tư.
+- Chân trang (trong section): câu ghi công Kuro Games ở mục 10.6 + link quyền riêng tư.
 - Mobile: xếp dọc, khối màu sau ô Discord.
 
 Trạng thái của Trang chủ: trang tĩnh, không gọi API ngoài `capabilities` (để biết có nút đăng nhập Google/Discord). Lỗi
@@ -1108,7 +1110,8 @@ Mọi vùng dữ liệu có đủ 4 trạng thái (S1, S2). Quy tắc chung:
 ### 10.1 Danh sách
 
 Mọi cảnh là **đám mây điểm và đường chỉ** (không mesh tô bóng, không texture), cùng ngôn ngữ "bản vẽ kỹ thuật" và cùng
-một renderer. Không có model nhân vật.
+một renderer. Từ 2026-12-26 Sếp cho dùng model Chisa, Kumokiri và Tacet Mark (mục 10.6); chúng cũng được vẽ bằng điểm và
+đường, không tô bóng, để cùng một ngôn ngữ với các cảnh procedural.
 
 | Mã | Cảnh | Ở đâu | Vì sao | Loại |
 |---|---|---|---|---|
@@ -1118,7 +1121,9 @@ một renderer. Không có model nhân vật.
 | **3D-4** | `BookScene`: **sách cũ mở** | Showcase "Dẫn nguồn" | Tư liệu gốc; sợi chỉ nối trang sách tới số nguồn | **needs model** (placeholder procedural) |
 | **3D-5** | `ForkScene`: **âm thoa** và sóng | Showcase "Cảm xúc" | Cộng hưởng là ngôn ngữ của Wuthering Waves; âm thoa phát 8 dải sóng | **needs model** hoặc procedural (âm thoa là hình đơn giản, dựng bằng code được) |
 | **3D-6** | `NetworkScene`: **mạng chỉ** nối nhiều nút | Showcase "Discord" | Một Chisa, nhiều máy chủ, ký ức riêng mỗi máy chủ | **procedural** |
-| **3D-7** | `ShearsScene`: **kéo thợ may** | Showcase "Trí nhớ" bước 3 (kéo khép cắt chỉ); panel trái hộp đăng nhập ≥ 1024 px | Motif cắt chỉ = xoá ký ức (đã duyệt) | **needs model** (placeholder procedural) |
+| **3D-7** | `KumokiriScene`: **Kumokiri**, vũ khí kéo của Chisa (thay kéo thợ may M1) | Showcase "Trí nhớ" bước 3 (hai lưỡi khép cắt chỉ); panel trái hộp đăng nhập ≥ 1024 px | Motif cắt chỉ = xoá ký ức (đã duyệt), nay bằng chính vũ khí của Chisa | **asset game** `kumokiri.glb` (mục 10.6); thiếu thì placeholder procedural kéo |
+| **3D-8** | `ChisaFigure`: **model Chisa** vẽ bằng điểm | Showcase "Cảm xúc" ở Giới thiệu; đầu panel cảm xúc ở Trò chuyện (≥ 1280 px) | Tư thế và ánh sáng đổi theo trạng thái RESONA thật, nên hình cho biết cảm xúc hiện tại | **asset game** `chisa_web.glb`; thiếu thì dấu O8 (`ChisaMark`) |
+| **3D-9** | `TacetMark`: **Tacet Mark** | SVG: dấu thương hiệu trên rail và loader; GLB: tuỳ chọn ở mở đầu Giới thiệu | Dấu Âm Hằng của Chisa, nhận diện nhân vật | **asset game** `tacet_mark.svg` / `.glb`; thiếu thì dấu O8 |
 
 Tại một thời điểm chỉ có **một** canvas WebGL (`SceneHost`): cảnh trong khung nhìn mượn canvas, cảnh rời khung nhìn nhả.
 Trang Trò chuyện chỉ nạp 3D-3; Trang chủ chỉ 3D-1; Giới thiệu nạp từng cảnh khi section của nó sắp vào khung nhìn.
@@ -1134,20 +1139,20 @@ Trang Trò chuyện chỉ nạp 3D-3; Trang chủ chỉ 3D-1; Giới thiệu n�
 | 3D-6 mạng chỉ | 7 nút (vòng điểm) đặt trên mặt cầu, sợi chỉ cong nối nút trung tâm tới từng nút | Bước 2 tách mỗi nút thành vòng ký ức riêng | ≤ 6 000 |
 
 - Màu lấy từ token qua `getComputedStyle` để khớp chế độ màu; đổi chế độ thì cảnh vẽ lại một lần.
-- Camera cố định, nghiêng 20 tới 25°. Kéo chuột/ngón tay xoay được ở Giới thiệu (người dùng chủ động, có giới hạn ±25°).
-  Không tự xoay.
-- Canvas `aria-hidden`; nội dung đọc được nằm ở chữ của bước và `FactList`.
+- Camera cố định, nghiêng 20 tới 25°. Tương tác chuột, chạm, bàn phím theo mục 10.5. Không tự xoay khi không ai chạm.
+- Canvas `aria-hidden`; lớp bắt kéo phía trên canvas có nhãn (mục 10.5); nội dung đọc được nằm ở chữ của bước và
+  `FactList`.
 
 ### 10.3 Model cần tìm (giao agent khác tìm)
 
 Quy tắc chung cho mọi model: giấy phép **CC0** (ưu tiên) hoặc **CC-BY 4.0** (ghi công trong
 `docs/design/ui-redesign/CREDITS.md` và trang Giới thiệu); không CC-BY-NC, không "Editorial", không model trích từ game,
-không gì của Kuro Games, Gryphline, Hypergryph. Định dạng glTF/GLB, OBJ hoặc FBX (chỉ dùng lúc build). Không cần
+không gì của Gryphline, Hypergryph. Asset của Kuro Games theo mục 10.6 (Sếp duyệt 2026-12-26), không theo mục này. Định dạng glTF/GLB, OBJ hoặc FBX (chỉ dùng lúc build). Không cần
 texture. Nguồn gợi ý: Poly Haven, Kenney, ambientCG, Smithsonian 3D (CC0), Sketchfab lọc CC0/CC-BY, Quaternius, Poly Pizza.
 
 | Mã | Vật thể | Yêu cầu hình | Polycount | Phong cách | Nếu không tìm được |
 |---|---|---|---|---|---|
-| **M1** (3D-7) | **Kéo thợ may (tailor's shears)** cổ điển, hai lưỡi dài, tay cầm vòng, không thương hiệu | Hai lưỡi là hai đối tượng hoặc tách được để xoay quanh chốt | 2 000–50 000 tam giác | Thực tế hoặc low-poly sạch; không hoạt hình | Placeholder procedural: hai lưỡi là tam giác dài rải điểm, hai vòng tay cầm, một chốt |
+| **M1** (3D-7, chỉ còn là placeholder khi chưa có `kumokiri.glb`) | **Kéo thợ may (tailor's shears)** cổ điển, hai lưỡi dài, tay cầm vòng, không thương hiệu | Hai lưỡi là hai đối tượng hoặc tách được để xoay quanh chốt | 2 000–50 000 tam giác | Thực tế hoặc low-poly sạch; không hoạt hình | Placeholder procedural: hai lưỡi là tam giác dài rải điểm, hai vòng tay cầm, một chốt |
 | **M2** (3D-4) | **Sách bìa cứng cũ, đang mở** khoảng 90–120°, thấy gáy và mép trang | Một mesh; trang có độ cong; tốt nhất có vài trang rời để lật (không bắt buộc) | 1 000–30 000 tam giác | Thực tế, không chữ, không logo trên bìa | Placeholder procedural: hai mặt cong (trang) + hộp mỏng (bìa), rải điểm |
 | **M3** (3D-5, tuỳ chọn) | **Âm thoa** kim loại có đế cộng hưởng hoặc không | Hai nhánh song song, cuống | 500–10 000 tam giác | Thực tế | Dựng procedural (10.2), không cần tìm |
 
@@ -1161,15 +1166,92 @@ three.js (`tech.md` mục 2.6).
 3D chỉ chạy khi **tất cả** đúng:
 
 - Có WebGL2 (`canvas.getContext('webgl2')` thành công);
-- Không `prefers-reduced-motion: reduce`;
 - Không `navigator.connection.saveData`;
 - `navigator.deviceMemory` không có hoặc > 2;
 - Công tắc "Hiệu ứng 3D" ở `/tai-khoan/giao-dien` đang bật (mặc định bật);
 - Vùng chứa đang hoặc sắp hiển thị (IntersectionObserver, lề 50 % khung nhìn) và tab đang mở.
 
+Giảm chuyển động không tắt 3D (từ 2026-12-26): cảnh vẫn hiện và xoay tay được, chỉ bỏ parallax, quán tính và nội suy (10.5).
+
 Ngược lại: SVG 2D tĩnh, cùng kích thước, cùng dữ liệu, đổi theo bước như 3D (không nội suy). Mất context WebGL
 (`webglcontextlost`): chuyển ngay sang 2D, không thử lại trong phiên. Phương án 2D luôn hiện trước, cảnh 3D thay vào khi
 sẵn sàng, nên không có ô trống lúc nạp.
+
+### 10.5 Tương tác chuột, chạm, bàn phím
+
+Học từ Endfield (`reference-analysis.md` mục 15): model là thứ duy nhất phản hồi chuột, cho xoay để xem và tự về tư thế
+đẹp, không chiếm cuộn. Luật: mỗi tương tác phải lộ ra hoặc điều khiển một thứ thật (một góc nhìn, một con số, một trạng
+thái), không có hiệu ứng chỉ để vui mắt.
+
+| Cảnh | Chuột | Chạm | Bàn phím | Giảm chuyển động |
+|---|---|---|---|---|
+| 3D-1 khung chỉ (hero) | Rê trong khối hero: nút thắt nghiêng về con trỏ tối đa 28 px, các sợi căng lại theo (đầu sợi ở mép khung đứng yên); rời khối thì về giữa. Nội suy 0,14 mỗi khung, dừng vòng vẽ khi tới đích | Không có (không có "rê" khi chạm) | Không có (thuần trang trí có nghĩa, không chứa thông tin riêng) | Tắt hẳn |
+| 3D-2 cuộn chỉ, 3D-4 sách, 3D-5 âm thoa, 3D-6 mạng chỉ (Giới thiệu) | Kéo trên model: ngang xoay quanh trục đứng (0,008 rad/px), dọc nghiêng ±0,35 rad. Thả: quán tính, vận tốc × 0,92 mỗi khung. Đứng yên 2,5 s: về tư thế của bước hiện tại, nội suy 0,06 mỗi khung. Con trỏ `grab`, lúc giữ `grabbing` | Kéo ngang trên model xoay; vuốt dọc cuộn trang (`touch-action: pan-y` trên lớp bắt kéo, chỉ phủ vùng model, không phủ cả sân khấu). Không nghiêng dọc khi chạm | Lớp bắt kéo `tabindex="0"`, `role="img"`, `aria-roledescription="mô hình 3D"`, nhãn nêu tên vật và trạng thái ("Cuộn chỉ trí nhớ, quấn 2 phần 3. Kéo hoặc dùng phím mũi tên trái phải để xoay."). ←/→ xoay 15° mỗi lần, không cuộn trang | Vẫn kéo xoay được; không quán tính; về tư thế ngay (không nội suy) sau 2,5 s; bước cuộn đổi trạng thái tức thì |
+| 3D-7 Kumokiri | Như hàng trên, thêm: kéo trên một lưỡi (raycast trúng `blade_main` hoặc `blade_secondary`) thì **mở/khép hai lưỡi quanh `pivot`** (0°–38°), kéo chỗ khác thì xoay. Ở bước 3 của "Trí nhớ", khép hết lưỡi = sợi chỉ đứt (cùng hành động với `/clear`, chỉ minh hoạ, không gọi API) | Một ngón: xoay; mở/khép bằng nút "Mở lưỡi" bên dưới (vùng chạm 44 px) vì kéo trên lưỡi nhỏ quá với ngón tay | ←/→ xoay, ↑/↓ mở/khép lưỡi; nhãn nêu góc mở ("Kumokiri, lưỡi mở 20 độ") | Như hàng trên; cắt chỉ hiện ngay, không hoạt cảnh |
+| 3D-8 Chisa | Kéo xoay quanh trục đứng (không nghiêng, tránh góc nhìn xấu). Quán tính, về tư thế sau 2,5 s. Tư thế = chiều RESONA trội nhất (`trust`, `attachment`, `shyness`, `curiosity`, `calm`, `joy`, `sadness`, `annoyance`, hoặc `idle` khi chưa có dữ liệu); chuyển tư thế 600 ms khi chiều trội đổi. Ánh sáng: độ sáng điểm theo cường độ chiều trội, một đèn viền `--accent` khi chiều trội là `annoyance` hoặc `sadness` | Như cuộn chỉ | ←/→ xoay; nhãn nêu tư thế bằng chữ ("Chisa, đang bình yên") và đọc cùng `EmotionMeter` | Không đổi tư thế bằng hoạt cảnh: đổi thẳng sang tư thế cuối; vẫn xoay tay được |
+| 3D-3 cuộn cộng hưởng (chat) | Rê lên một dải: dải đó tô `--accent`, chú thích nổi cạnh con trỏ "Gắn bó 0,62" (tên chiều + giá trị thật, cùng số với `EmotionMeter`). Không xoay (panel hẹp, không cần) | Chạm một dải: hiện chú thích 3 s | Mỗi chiều đã có trong `EmotionMeter` (danh sách đọc được), canvas không cần focus | Chú thích hiện không mờ dần |
+
+**Không có WebGL** (hoặc điều kiện 10.4 không đạt): SVG tĩnh, không kéo, không lớp bắt kéo, không chú thích nổi; nhãn
+của SVG nêu cùng trạng thái. Điều kiện 10.4 đổi một chỗ: giảm chuyển động **không** tắt 3D nữa (vì xoay tay vẫn được),
+chỉ tắt parallax, quán tính và mọi nội suy.
+
+**Hiệu năng:** sự kiện con trỏ chỉ gắn trên lớp bắt kéo hoặc khối hero, gộp về một lần vẽ mỗi khung
+(`requestAnimationFrame`), không setState của React khi rê (giá trị nằm trong ref của cảnh); `setPointerCapture` khi kéo
+để thả ngoài canvas vẫn kết thúc; vòng vẽ dừng khi đã đứng yên và đã về tư thế. Hint "Kéo để xoay ..." là chữ 12 px trên
+sân khấu, ẩn khi không có WebGL.
+
+### 10.6 Asset từ game (Sếp duyệt 2026-12-26)
+
+Quyết định của Sếp thay luật cũ "không dùng asset của Kuro Games": được dùng icon giao diện, Tacet Mark, Kumokiri và
+model Chisa, với ba điều kiện:
+
+1. **Không commit** vào repo (repo công khai). Mọi tệp nằm trong `frontend/public/game-assets/`, thư mục này nằm trong
+   `.gitignore`. Triển khai chép thư mục lên VPS riêng (`tech.md` mục 8, WP-UI-13).
+2. **Luôn có phương án thay của dự án**: thiếu tệp thì dùng SVG hoặc placeholder procedural của chúng ta, không lỗi,
+   không ô trống (`tech.md` mục 2.10).
+3. **Ghi công** ở chân trang mọi trang: "Dự án cá nhân của người hâm mộ, không liên kết với Kuro Games. Nhân vật Chisa,
+   icon và thiết kế trong game thuộc về Kuro Games." Model của tác giả khác (nếu có) ghi tên và giấy phép theo yêu cầu
+   giấy phép, ở trang Giới thiệu và `CREDITS` triển khai cùng thư mục asset.
+
+Lời thoại persona không đổi (CON-001).
+
+| Asset | Tệp (do agent dựng 3D xuất ra `chisa_game_assets/`, chép vào `game-assets/`) | Ở đâu | Thay khi thiếu |
+|---|---|---|---|
+| Tacet Mark | `tacet_mark.svg`, `tacet_mark.glb`, `tacet_mark.webp` | SVG: dấu trên đầu rail (thay O8 ở vị trí thương hiệu), loader chuyển trang (vẽ dần nét, một lần, không lặp), favicon thì **không** (favicon được commit). GLB: tuỳ chọn ở mở đầu Giới thiệu, xoay tay được | Dấu O8 |
+| Kumokiri | `kumokiri.glb` (node `blade_main`, `blade_secondary`, `pivot`), `kumokiri.webp` | 3D-7: showcase "Trí nhớ" bước 3 và panel trái hộp đăng nhập | Kéo procedural (M1 placeholder) |
+| Chisa | `chisa_web.glb` (khoảng 3 MB, Draco, khung xương, 9 hoạt cảnh tư thế theo tên chiều RESONA + `idle`, không morph mặt), `chisa_web.webp` | 3D-8: showcase "Cảm xúc" ở Giới thiệu; đầu panel cảm xúc ở Trò chuyện ≥ 1280 px. Nạp lười khi vùng sắp vào khung nhìn; máy yếu, `saveData` hoặc tắt "Hiệu ứng 3D" thì dùng ảnh WebP tĩnh | Ảnh WebP; thiếu cả ảnh thì `ChisaMark` |
+| Icon giao diện | `icons/*.png` (mục 10.7) | Rail, nút tài khoản, trạng thái | SVG một nét của dự án |
+
+Avatar trong chat vẫn để trống tạm (Sếp gửi sau); model Chisa không thay avatar.
+
+### 10.7 Icon từ game
+
+Nguồn: `Category:UI_Icons` trên wiki Wuthering Waves (fandom), tải qua MediaWiki API, khoảng 1 yêu cầu mỗi giây,
+User-Agent chung, chỉ những icon có chỗ dùng. Danh mục chỉ có 84 icon, chủ yếu là menu game (nhiệm vụ, ba lô, sự kiện),
+nên chỉ thay được icon điều hướng và vài nút tài khoản; nút thao tác (gửi, xoá, đóng, menu, đổi chế độ màu) và trạng
+thái vẫn dùng SVG.
+
+| Chỗ dùng | Icon game (tên tệp wiki) | Tệp cục bộ | Vì sao hợp |
+|---|---|---|---|
+| Rail: Trang chủ | Icon Map | `icons/home.png` | Bản đồ = điểm xuất phát |
+| Rail: Giới thiệu | Icon Guidebook | `icons/about.png` | Sổ hướng dẫn |
+| Rail: Trò chuyện | Icon Friends | `icons/chat.png` | Bạn bè, trò chuyện |
+| Rail: Discord | Icon Co-op Mode | `icons/discord.png` | Chơi nhiều người, máy chủ chung |
+| Rail: Tài khoản | Icon Resonators | `icons/account.png` | Hồ sơ nhân vật |
+| Tài khoản: Giao diện | Icon Settings | `icons/settings.png` | Cài đặt |
+| Rail: Admin | Icon Utilities | `icons/admin.png` | Công cụ |
+| Thông báo quyền riêng tư | Icon Announcement | `icons/notice.png` | Thông báo |
+| Đăng xuất | Icon Quit Game | `icons/signout.png` | Thoát |
+| Tài khoản: Trí nhớ | Icon Data Bank | `icons/memory.png` | Kho dữ liệu |
+| Tài khoản: Tải dữ liệu | Icon Backpack | `icons/export.png` | Mang đồ theo |
+
+Đã tải **11** tệp PNG gốc (84–132 px, tổng 78 kB; wiki mặc định trả WebP nên tải kèm `format=original`). Giữ SVG cho: gửi, dừng, xoá/cắt, đóng, menu, mũi tên bước, đổi
+chế độ màu, cảnh báo, ok, đang chạy, 8 chiều cảm xúc (danh mục không có icon cảm xúc; cảm xúc đọc bằng chữ và thanh).
+
+Cách hiển thị: icon game là ảnh màu trên nền trong suốt; dùng làm **mask** (`mask-image`) tô bằng `currentColor`, nên
+đổi màu theo chế độ và trạng thái như SVG, đạt tương phản như chữ cạnh nó (≥ 4,5:1 cho icon trạng thái, ≥ 3:1 cho icon
+control). Kích thước 28 px (nét của icon game mảnh, 24 px làm mất chi tiết; đo trên prototype) trong vùng chạm 44 px; màu `--ink` thay vì `--ink-muted` vì cùng lý do. Ảnh luôn `aria-hidden`; tên nằm ở nhãn của link hoặc nút (nút chỉ có
+icon giữ `aria-label` và tooltip như cũ). Không dùng icon game để trang trí đầu tiêu đề (NM11).
 
 ## 11. Hướng dẫn câu chữ tiếng Việt
 
@@ -1409,6 +1491,17 @@ Sau duyệt, Sếp nhận xét ảnh chat sáng: nền trắng ánh xám xanh "t
 Đã sửa: đo hệ trắng của Endfield và đặt lại token sáng theo đó (mục 3.1): các lớp gần trắng trung tính, tách vùng bằng
 đường kẻ đen `--rule` hoặc khối đen, chiều sâu bằng chữ nền nhạt `--ghost`, không tô nền ô nhập, nút gửi, rãnh thanh.
 
+Vòng 4 (2026-12-26): Sếp duyệt dùng asset game (icon, Tacet Mark, Kumokiri, model Chisa) với điều kiện không commit, có
+phương án thay và ghi công (10.6), và yêu cầu model 3D tương tác được bằng chuột (10.5). Khối hồng `--accent-tint` sau
+"Trí nhớ" ở chế độ sáng được thay bằng nền trắng + đường kẻ dọc (`--lead-fill`, mục 3.1). Câu hỏi mới:
+
+| Câu | Hỏi | Đề xuất |
+|---|---|---|
+| Q24 | Danh mục UI_Icons chỉ có 84 icon menu game, nên chỉ thay được 11 chỗ (rail, mục tài khoản, đăng xuất, thông báo). Nút thao tác, trạng thái và 8 chiều cảm xúc vẫn là SVG. Chấp nhận phạm vi này? | Chấp nhận; nếu Sếp muốn thêm, chỉ ra danh mục icon khác trên wiki |
+| Q25 | `chisa_web.glb` nén Draco cần bộ giải WebAssembly (khoảng 280 kB, thêm `'wasm-unsafe-eval'` vào CSP). Hay nhờ agent dựng 3D xuất bản không Draco (chỉ lượng tử hoá, Caddy nén br, tệp có thể 5–7 MB)? | Giữ Draco, nạp bộ giải lười từ `game-assets/draco/` |
+| Q26 | Có tệp `tacet_mark.svg` thì Tacet Mark thay dấu O8 ở đầu rail và loader. Dấu O8 vẫn là favicon và avatar tạm (vì được commit). Đồng ý? | Đồng ý |
+| Q27 | Model Chisa ở panel cảm xúc chỉ hiện khi màn ≥ 1280 px (panel hẹp hơn thì chỉ cuộn cộng hưởng + thanh). Đồng ý? | Đồng ý |
+
 ## 15. Đối chiếu checklist chống slop
 
 Nguồn: [ai-slop-guide.md](ai-slop-guide.md) mục 4 và 5.
@@ -1430,7 +1523,7 @@ Nguồn: [ai-slop-guide.md](ai-slop-guide.md) mục 4 và 5.
 | P2 | Không dùng `backdrop-filter`; lớp phủ hộp thoại là màu đặc có alpha |
 | P3 | Bán kính theo vai trò (3.6); 3 bậc cao độ; không glow |
 | P4 | Không ảnh dưới chữ; bỏ ảnh nền 7 % của luồng chat; 3D nằm trong khung riêng, không dưới chữ |
-| W1 | Không emoji trong chrome; icon lucide-react một nét; emoji trong câu tâm trạng: Q4 |
+| W1 | Không emoji trong chrome; icon điều hướng là PNG game tô bằng mask (10.7), còn lại SVG một nét; emoji trong câu tâm trạng: Q4 |
 | W2 | 0 dấu "!" trong chrome; không câu quảng cáo (11) |
 | W3 | Bảng thuật ngữ (4); một quy tắc đặt dấu "xoá" |
 | W4 | Không trộn tiếng Anh; danh sách tên riêng được phép (4) |
@@ -1546,6 +1639,16 @@ Vòng 3 (đối chiếu cổng Né mẫu 15.4):
 | `ui-design-review:ui-polish` | Sửa các mục trên | "Đăng nhập" thành chữ có vạch 2 px, vẫn cao 44 px; thêm nhãn "Lời chào"; bỏ nền mục đang mở; hình cuộn chỉ mobile vào dòng chảy; số trên thước không gãy dòng |
 | `design:design-critique` | Phê bình thứ bậc và nhất quán sau khi sửa | Mắt đi đúng thứ tự: chữ "Chisa" → khối màu → nút chính. Nhất quán: một kiểu vạch cho mọi hành động phụ. Còn mở: nút số nguồn 24 px dưới 44 px trên mobile (đã có từ vòng 1, nằm trong ngoại lệ Q22, đề xuất vùng chạm mở rộng bằng `::after` khi dựng thật) |
 
+Vòng 4 (tương tác 3D và asset game):
+
+| Skill | Dùng để | Đã đổi gì |
+|---|---|---|
+| `anthropic-skills:built-in-browser` | Đo tương tác chuột của canvas lore Endfield (kéo, thả, rê, lăn chuột, đếm sự kiện); kiểm prototype bằng chuột, bàn phím, 375 px, giảm chuyển động | `reference-analysis.md` mục 15; ảnh giữa lúc kéo `about-light-drag-1440` |
+| `frontend-design:frontend-design` | Chọn tương tác có nghĩa: parallax chỉ ở nút thắt hero, chú thích cuộn cộng hưởng hiện đúng số của thanh | Bỏ ý định xoay tự động và parallax cả trang |
+| `design:accessibility-review` | Lớp bắt kéo có nhãn, phím mũi tên, giảm chuyển động vẫn xoay tay; icon game làm mask tô `currentColor` | Mục 10.5, 10.7; icon 28 px màu `--ink` |
+
+Plugin "Three.js Games and 3D Sites": skill `threejs-website`/`threejs-game` chưa hiện trong phiên này, xem `tech.md` 2.11.
+
 ## 17. Prototype và tự phê bình
 
 Ba trang HTML/CSS tĩnh trong `docs/design/ui-redesign/prototype/`, dùng chung `proto.css` (token và hoa văn của mục 2.5
@@ -1559,6 +1662,12 @@ và 3), font tự host trong `prototype/fonts/` (OFL, kèm giấy phép):
 
 Vòng 3 chụp lại toàn bộ 13 ảnh trên sau khi đổi ngôn ngữ vùng; các ảnh sáng được chụp lại lần nữa sau khi bỏ nền xám
 (mục 3.1).
+
+Vòng 4: `about.html` kéo xoay cuộn chỉ (quán tính, tự về sau 2,5 s, ←/→, `?reduced` giả lập giảm chuyển động),
+`home.html` nút thắt hero theo con trỏ, `chat.html` rê lên cuộn cộng hưởng hiện tên chiều và giá trị, chân trang ghi công
+Kuro Games; `proto-assets.js` thay icon rail bằng icon game nếu có `frontend/public/game-assets/icons/` (cần chạy máy
+chủ tĩnh ở gốc repo, mở `/docs/design/ui-redesign/prototype/...`). Ảnh chụp lại: `home-light-hero-1440`,
+`home-light-features-1440`; ảnh mới: `about-light-drag-1440`.
 
 Mở bằng một máy chủ tĩnh bất kỳ trong thư mục prototype (font cần http, không mở bằng `file://`); `?theme=dark` hoặc
 `?theme=light` ép chế độ màu. Kết quả phê bình chi tiết ở [prototype/README.md](prototype/README.md).

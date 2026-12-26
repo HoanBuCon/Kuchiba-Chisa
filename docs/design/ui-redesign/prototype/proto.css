@@ -23,7 +23,7 @@
     color-scheme: light;
     /* light whites follow the measured Endfield system: neutral R=G=B near-whites, depth from rules not tinted panels */
     --surface-0: #FFFFFF; --surface-1: #FAFAFA; --surface-2: #F0F0F0;
-    --ink: #191919; --ink-muted: #5C5C5C; --line: #8F8F8F; --line-subtle: #D9D9D9; --rule: #191919; --ghost: #EDEDED;
+    --ink: #191919; --ink-muted: #5C5C5C; --line: #8F8F8F; --line-subtle: #D9D9D9; --rule: #191919; --ghost: #EDEDED; --lead-fill: #FFFFFF;
     --accent: #C0122C; --on-accent: #FFFFFF; --accent-tint: #F8E1E4;
     --block: #101010; --on-block: #FFFFFF; --on-block-muted: #BDBDBD; --block-thread: #C0122C;
     --ok: #17694D; --warn: #7A5000; --focus: #191919;
@@ -48,7 +48,7 @@
   [data-theme="dark"] {
     color-scheme: dark;
     --surface-0: #000000; --surface-1: #0F0A0B; --surface-2: #1C1114;
-    --ink: #F5F1F1; --ink-muted: #B4A7A9; --line: #7E6468; --line-subtle: #2A1C1F; --rule: #2A1C1F; --ghost: #1C1114;
+    --ink: #F5F1F1; --ink-muted: #B4A7A9; --line: #7E6468; --line-subtle: #2A1C1F; --rule: #2A1C1F; --ghost: #1C1114; --lead-fill: #2A0C12;
     --accent: #FF3B53; --on-accent: #000000; --accent-tint: #2A0C12;
     --block: #C0122C; --on-block: #F5F1F1; --on-block-muted: #F5F1F1; --block-thread: #000000;
     --ok: #4FD1A1; --warn: #F0B44C; --focus: #F5F1F1;
@@ -126,6 +126,7 @@
   .kv dt { font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--ink-muted); font-weight: 600; }
   .kv dd { font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--lh-lg); font-weight: 600; }
 
+  .gicon { display: block; inline-size: 28px; block-size: 28px; color: var(--ink); background: currentColor; -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
   .link { font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 }
 

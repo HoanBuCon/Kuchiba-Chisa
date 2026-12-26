@@ -34,7 +34,7 @@ Lớp dữ liệu (`chatV2.js`, `auth.js`, `turnstile.js`, `memoryApi.js`, `admi
 |---|---|
 | **React 19 + Vite 7** | Đang chạy tốt, lớp dữ liệu và test gắn với nó. Website vẫn là SPA sau Caddy (đã có `try_files … /index.html`); không cần SSR vì không phụ thuộc SEO và mọi trang đều đọc phiên ở client |
 | **react-markdown** | Đang render câu trả lời và plugin `rehypeCitations` |
-| **lucide-react** | Icon một nét, tree-shake theo icon; hợp quy tắc W1 |
+| **lucide-react** | Icon một nét, tree-shake theo icon; giữ cho icon thao tác và trạng thái, và là phương án thay khi thiếu icon game (spec 10.7) |
 | **axios** | Lớp dữ liệu đang dùng; không đụng (stream SSE đã dùng `fetch`) |
 | **`node --test`** | Test hiện có; thêm test cho logic mới cùng kiểu |
 
@@ -160,6 +160,73 @@ sang react-router sau này chỉ sửa một thư mục.
   khôi phục vị trí đã lưu trong `history.state`.
 - Tiêu đề tab: `"<label> – Chisa"` từ registry.
 - Trang 404 phía client cho route không khớp; Caddy vẫn trả 200 `index.html` (SPA), chấp nhận vì không có SEO.
+
+### 2.10 Asset từ game: manifest và phương án thay
+
+Asset của Kuro Games (spec 10.6) không được commit. Chúng nằm ở `frontend/public/game-assets/` (trong `.gitignore`),
+Vite chép nguyên vào `dist/game-assets/` khi build nếu thư mục có mặt; máy dev hay CI không có thư mục thì build vẫn chạy.
+
+```
+public/game-assets/            # không commit
+  manifest.json                # do người triển khai tạo, liệt kê tệp có thật
+  icons/{home,about,chat,discord,account,settings,admin,notice,signout,memory,export}.png
+  tacet_mark.svg  tacet_mark.glb  tacet_mark.webp
+  kumokiri.glb    kumokiri.webp
+  chisa_web.glb   chisa_web.webp
+  draco/                       # bộ giải Draco, chép cùng asset (xem 2.11)
+  CREDITS.txt                  # ghi công tác giả model nếu có
+```
+
+```json
+{ "version": 1, "icons": ["home", "about", "chat"], "tacetMark": { "svg": "tacet_mark.svg", "glb": null },
+  "kumokiri": { "glb": "kumokiri.glb", "poster": "kumokiri.webp" }, "chisa": null }
+```
+
+- `src/assets/gameAssets.ts`: `loadManifest()` gọi `fetch('/game-assets/manifest.json')` **một lần** khi app khởi động
+  (không chặn hiển thị), lỗi hoặc 404 thì trả manifest rỗng. Không thăm dò từng tệp (tránh hàng loạt 404 trong log
+  Caddy). Kết quả để trong một store nhỏ (`useSyncExternalStore`), không vào React context lớn.
+- `<GameIcon name="chat" fallback={MessageSquare} />`: có trong `manifest.icons` thì render `<span class="gicon">` với
+  `mask-image` (tô `currentColor`, `aria-hidden`), không thì render icon lucide. Tên luôn ở nhãn của link hoặc nút.
+- Cảnh 3D hỏi manifest trước khi nạp GLB: có `glb` thì nạp, không thì cảnh procedural (Kumokiri → kéo, Chisa → poster
+  WebP hoặc `ChisaMark`). Tacet Mark: có SVG thì `<img>` có `alt=""` cạnh tên "Chisa", không thì dấu O8.
+- Chân trang luôn có câu ghi công Kuro Games (spec 10.6), kể cả khi thiếu asset.
+- Kiểm thử (`node --test`): manifest rỗng, manifest lỗi JSON, manifest thiếu khoá, icon lạ không có trong danh sách
+  (bỏ qua). CI chạy không có `game-assets/`, nên mọi test UI tự động đi đường thay thế.
+- CSP: cùng origin, không cần đổi `img-src`/`connect-src`. Bộ giải Draco là WebAssembly nên cần thêm
+  `'wasm-unsafe-eval'` vào `script-src` (chỉ cho phép biên dịch WASM, không cho `eval` JS).
+
+### 2.11 Tương tác con trỏ và nạp GLB với OGL
+
+Không thêm thư viện nặng; tất cả dùng phần có sẵn của OGL 1.0.11.
+
+- **Lớp bắt kéo** (`scenes/interaction.ts`): một `div` trong suốt phủ đúng vùng model, có `tabindex`, `role="img"`,
+  nhãn động (spec 10.5). Canvas dùng chung vẫn `aria-hidden` và `pointer-events: none`. Lớp bắt kéo có
+  `touch-action: pan-y`; sân khấu và trang giữ `auto`, nên vuốt bắt đầu ngoài model luôn cuộn trang.
+- **Sự kiện**: `pointerdown` → `setPointerCapture`; `pointermove` chỉ ghi `dx/dy` vào ref; một vòng
+  `requestAnimationFrame` đọc ref, cập nhật `yaw/pitch/velocity`, vẽ, rồi tự dừng khi đứng yên và đã về tư thế. Không
+  `setState` trong lúc rê hay kéo. Hằng số: `RAD_PER_PX = 0.008`, `DAMPING = 0.92`, `IDLE_MS = 2500`, `RETURN = 0.06`,
+  `MAX_PITCH = 0.35`, `KEY_STEP = 15°`.
+- **Raycast**: `Raycast` của OGL (`castMouse(camera, mouseNDC)` rồi `intersectBounds(meshes)`) trên hộp bao của
+  `blade_main`/`blade_secondary` để biết kéo là mở lưỡi hay xoay (Kumokiri), và trên 8 mesh dải vô hình (chỉ để bắt
+  tia) của cuộn cộng hưởng để hiện tên chiều + giá trị. Chỉ raycast khi `pointermove` đã gộp theo khung, không raycast
+  khi không rê trên canvas.
+- **Khung chỉ hero**: một `pointermove` trên khối hero đặt `aim`; nút thắt nội suy tới `aim` (tối đa 28 px), sợi chỉ
+  tính lại trong cùng lần vẽ; `pointerleave` đặt `aim = 0`. Bỏ qua khi `pointerType === 'touch'` hoặc giảm chuyển động.
+- **Giảm chuyển động**: đọc `matchMedia('(prefers-reduced-motion: reduce)')` và nghe `change`; khi bật: không quán tính,
+  không nội suy (gán thẳng), không parallax; xoay tay và bàn phím vẫn hoạt động.
+- **GLB**: `GLTFLoader` của OGL (đã đo ở 2.6: +7,3 kB gzip so với core) đọc `kumokiri.glb`, `tacet_mark.glb`,
+  `chisa_web.glb`; `GLTFSkin` + `GLTFAnimation` của OGL cho khung xương và tư thế của Chisa. Mesh được vẽ bằng
+  `gl.POINTS` qua `pointProgram` (thêm thuộc tính skin cho Chisa) để giữ ngôn ngữ điểm và đường. Chisa nén Draco nên cần
+  bộ giải: `draco_decoder.wasm` của Google (Apache-2.0, khoảng 280 kB theo tài liệu Draco, **chưa đo**), nạp lười chỉ
+  khi có `chisa_web.glb` và vùng 3D-8 sắp hiện, phục vụ từ `game-assets/draco/` để không vào bundle. Nếu Sếp muốn tránh
+  WASM: nhờ agent dựng 3D xuất bản không Draco, chỉ lượng tử hoá (`KHR_mesh_quantization`) và để Caddy nén br (câu Q25).
+- **Không** dùng `OrbitControls` hay `three` ở runtime; vòng điều khiển trên dài khoảng 80 dòng.
+
+Thực hành học từ plugin "Three.js Games and 3D Sites" (Sếp bật 2026-12-26): skill `threejs-website`/`threejs-game` chưa
+hiện trong danh sách skill của phiên viết tài liệu này, nên chưa đọc được. Các điểm đã áp dụng ở trên là thực hành chung
+về điều khiển, chạm, camera và kích thước (một canvas, DPR có trần, `touch-action` chỉ trên vùng tương tác,
+`setPointerCapture`, vẽ theo nhu cầu). Ở WP-UI-7 agent dựng phải đọc hai skill đó và ghi vào PR điểm nào được áp dụng;
+runtime vẫn là OGL, three.js vẫn chỉ lúc build.
 
 ## 3. Ngân sách hiệu năng
 
@@ -438,6 +505,7 @@ trong khung site mới cho tới WP-UI-5.
 | **WP-UI-9** | **Trang Discord giữ chỗ** + kiểm hợp đồng cắm module (test: đổi `load` không sửa file khác) | 4 | S |
 | **WP-UI-10** | Admin: bỏ Bootstrap hoàn toàn, component chung, `StepUpDialog`, QR TOTP, bảng audit; gỡ gói `bootstrap`; gỡ mọi tham chiếu tới 4 ảnh của UI cũ, **không xoá tệp** (Q16) | 1, 2 | M |
 | **WP-UI-11** | Chuyển động: cắt chỉ, chuyển màn bằng khối, chuyển trang; thu hẹp CSP Caddy (bỏ Google Fonts) | 5, 6 | S |
+| **WP-UI-13** | **Asset game**: `gameAssets.ts` + `GameIcon` + tích hợp manifest vào 3D-7/3D-8/3D-9, câu ghi công chân trang; script triển khai `scripts/deploy-game-assets.sh` chép `frontend/public/game-assets/` lên VPS bằng `rsync` vào thư mục web tĩnh (cạnh `dist/`), tạo `manifest.json` từ tệp có thật; tài liệu bước triển khai trong `docs/` vận hành. Không commit asset | 2, 7, 8 | S |
 | **WP-UI-12** | Rà toàn bộ: axe mọi route, bàn phím, NVDA, 320 px, zoom 200 %, ngân sách theo route, checklist slop, một khối màu mỗi khung nhìn; ảnh trước/sau tổng hợp; handover | tất cả | S |
 
 S ≈ ½ ngày, M ≈ 1–2 ngày, L ≈ 2–3 ngày công agent. Đường găng: 0 → 1 → 2 → 4 → 7 → 8. WP-UI-3 chạy song song với 1–2;
@@ -457,6 +525,9 @@ model 3D (spec 10.3) chạy song song ngay sau khi Sếp duyệt, kết quả c�
 | Cảnh 3D làm máy yếu nóng/giật, nhất là Giới thiệu có nhiều cảnh | Trung bình | Trung bình | Một canvas dùng chung, chỉ cảnh trong khung nhìn được vẽ, 0 khung khi đứng yên, hạ bậc, công tắc tắt, fallback SVG |
 | OGL ngừng phát triển | Thấp | Thấp | Thư viện nhỏ, không phụ thuộc con, vendor được; mọi chỗ gọi OGL nằm trong `scenes/host.ts` và `pointProgram.ts` |
 | Không tìm được model sách/kéo có giấy phép | Trung bình | Thấp | Placeholder procedural (spec 10.3) |
+| Asset game lọt vào commit (repo công khai) | Thấp | Cao | `.gitignore` cho `frontend/public/game-assets/`; script ngân sách báo lỗi nếu `git ls-files` có đường `game-assets/` |
+| Thiếu asset trên VPS sau triển khai | Trung bình | Thấp | Manifest rỗng thì mọi chỗ đi đường thay thế; script triển khai in danh sách tệp đã chép |
+| Model Chisa 3 MB + bộ giải Draco nặng trên mạng yếu | Trung bình | Trung bình | Nạp lười theo vùng, không nạp khi `saveData` hoặc `deviceMemory ≤ 2`, poster WebP trước |
 | Đen + đỏ bị đọc là "AI slop" | Trung bình | Trung bình | Spec 15.3: hai vai trò của đỏ, một khối mỗi khung nhìn, bố cục cắt chéo, đen tuyền thay xám |
 | Trang kể chuyện làm chậm đường vào chat | Thấp | Trung bình | CTA "Trò chuyện với Chisa" ở hero, rail luôn có Trò chuyện; chunk chat không phụ thuộc chunk Trang chủ |
 | `clip-path` cắt mất focus ring | Trung bình | Trung bình | Focus ring vẽ trên phần tử bọc ngoài; kiểm trong WP-UI-1 |

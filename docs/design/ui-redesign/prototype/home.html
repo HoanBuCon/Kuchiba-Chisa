@@ -58,7 +58,7 @@
   .cap h3 { font-size: var(--text-xl); line-height: var(--lh-xl); }
   .cap p { color: var(--ink-muted); max-inline-size: 46ch; }
   .cap + .cap { border-block-start: 1px solid var(--rule); }
-  .cap--lead { grid-row: span 2; position: relative; justify-content: flex-end; min-block-size: 600px; padding-inline-start: var(--space-8); background: var(--accent-tint);
+  .cap--lead { grid-row: span 2; position: relative; justify-content: flex-end; min-block-size: 600px; padding-inline-start: var(--space-8); background: var(--lead-fill); border-inline-end: 1px solid var(--rule);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); }
   .cap--lead h3 { font-size: var(--text-2xl); line-height: var(--lh-2xl); max-inline-size: 16ch; }
   .cap--lead svg.illus { position: absolute; inset-block-start: var(--space-7); inset-inline-start: calc(-1 * var(--space-6)); block-size: 300px; inline-size: 82%; }
@@ -136,11 +136,11 @@
       <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 22h12" stroke="var(--accent)" stroke-width="2"/><path d="M18 22c9 0 9-14 0-14s-9 14 0 14h12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 18h4l2 2v4h-4l-2-2Z" fill="var(--accent)"/></svg>
     </a>
     <nav><ul>
-      <li><a class="rail-link" href="home.html" aria-current="page"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3Z"/><path d="M9 21v-6h6v6"/></svg><span class="tip">Trang chủ</span><span class="u-hidden">Trang chủ</span></a></li>
-      <li><a class="rail-link" href="about.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg><span class="tip">Giới thiệu</span><span class="u-hidden">Giới thiệu</span></a></li>
-      <li><a class="rail-link" href="chat.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span class="tip">Trò chuyện</span><span class="u-hidden">Trò chuyện</span></a></li>
-      <li><a class="rail-link" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></svg><span class="tip">Bot Discord</span><span class="u-hidden">Bot Discord</span></a></li>
-      <li><a class="rail-link" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="tip">Tài khoản</span><span class="u-hidden">Tài khoản</span></a></li>
+      <li><a class="rail-link" href="home.html" aria-current="page"><svg data-icon="home" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3Z"/><path d="M9 21v-6h6v6"/></svg><span class="tip">Trang chủ</span><span class="u-hidden">Trang chủ</span></a></li>
+      <li><a class="rail-link" href="about.html"><svg data-icon="about" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg><span class="tip">Giới thiệu</span><span class="u-hidden">Giới thiệu</span></a></li>
+      <li><a class="rail-link" href="chat.html"><svg data-icon="chat" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span class="tip">Trò chuyện</span><span class="u-hidden">Trò chuyện</span></a></li>
+      <li><a class="rail-link" href="#"><svg data-icon="discord" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></svg><span class="tip">Bot Discord</span><span class="u-hidden">Bot Discord</span></a></li>
+      <li><a class="rail-link" href="#"><svg data-icon="account" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="tip">Tài khoản</span><span class="u-hidden">Tài khoản</span></a></li>
     </ul></nav>
     <div class="gauge" aria-label="Vị trí trong trang">
       <ol>
@@ -248,7 +248,7 @@
         </ul>
       </div>
     </section>
-    <footer><span>Chisa</span><a href="#">Quyền riêng tư</a><span>Dự án cá nhân, không liên kết với Kuro Games.</span></footer>
+    <footer><span>Chisa</span><a href="#">Quyền riêng tư</a><span>Dự án cá nhân của người hâm mộ, không liên kết với Kuro Games. Nhân vật Chisa, icon và thiết kế trong game thuộc về Kuro Games.</span></footer>
   </main>
 </div>
 <script>
@@ -265,13 +265,15 @@ function drawLoom() {
   // The knot sits on the hero thread so the line visibly runs into the scene.
   const line = document.querySelector('.hero-thread').getBoundingClientRect(), box = c.getBoundingClientRect();
   const beside = line.top < box.bottom;
-  const ky = beside ? Math.min(Math.max(line.top - box.top, h * .2), h * .8) : h * .36, kx = w * .52;
+  const ky0 = beside ? Math.min(Math.max(line.top - box.top, h * .2), h * .8) : h * .36, kx0 = w * .52;
+  // The knot leans toward the pointer; outer anchors stay fixed so the threads visibly re-tension.
+  const kx = kx0 + pull.x, ky = ky0 + pull.y;
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 64; i++) {
     const side = i % 4, t = rnd();
     const sx = side === 0 ? 0 : side === 1 ? w : t * w, sy = side === 2 ? 0 : side === 3 ? h : t * h;
     g.beginPath(); g.moveTo(sx, sy);
-    g.quadraticCurveTo((sx + kx) / 2 + (rnd() - .5) * 120, (sy + ky) / 2 + (rnd() - .5) * 120, kx, ky);
+    g.quadraticCurveTo((sx + kx) / 2 + (rnd() - .5) * 120 - pull.x * .5, (sy + ky) / 2 + (rnd() - .5) * 120 - pull.y * .5, kx, ky);
     const strong = i % 9 === 0;
     g.strokeStyle = strong ? th : fg; g.globalAlpha = strong ? 1 : .18 + rnd() * .3; g.lineWidth = strong ? 2 : 1; g.stroke();
   }
@@ -279,6 +281,22 @@ function drawLoom() {
   g.beginPath(); const s = 10; g.moveTo(kx - s + 4, ky - s); g.lineTo(kx + s, ky - s); g.lineTo(kx + s, ky + s - 4); g.lineTo(kx + s - 4, ky + s); g.lineTo(kx - s, ky + s); g.lineTo(kx - s, ky - s + 4); g.closePath(); g.fill();
 }
 addEventListener('load', drawLoom); setTimeout(drawLoom, 900); addEventListener('resize', drawLoom);
+// Pointer parallax on the hero block only: events are coalesced into one redraw per frame, nothing runs outside the block.
+const pull = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, MAX_PULL = 28, EASE = .14;
+let heroFrame = 0;
+const heroBlock = document.querySelector('.hero-block');
+const reducedHero = matchMedia('(prefers-reduced-motion: reduce)'), REDUCED_FLAG = new URLSearchParams(location.search).has('reduced');
+function heroStep() {
+  heroFrame = 0; pull.x += (aim.x - pull.x) * EASE; pull.y += (aim.y - pull.y) * EASE; drawLoom();
+  if (Math.abs(aim.x - pull.x) > .3 || Math.abs(aim.y - pull.y) > .3) heroFrame = requestAnimationFrame(heroStep);
+}
+heroBlock.addEventListener('pointermove', (e) => {
+  if (reducedHero.matches || REDUCED_FLAG || e.pointerType === 'touch') return;
+  const r = heroBlock.getBoundingClientRect();
+  aim.x = ((e.clientX - r.left) / r.width - .52) * 2 * MAX_PULL; aim.y = ((e.clientY - r.top) / r.height - .5) * 2 * MAX_PULL;
+  if (!heroFrame) heroFrame = requestAnimationFrame(heroStep);
+});
+heroBlock.addEventListener('pointerleave', () => { aim.x = 0; aim.y = 0; if (!heroFrame) heroFrame = requestAnimationFrame(heroStep); });
 // Section gauge reflects the section in view.
 const items = [...document.querySelectorAll('.gauge li')];
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return;
@@ -286,5 +304,6 @@ const io = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isInterse
   if (i >= 0) { items[i].setAttribute('aria-current', 'true'); document.getElementById('pos').textContent = `${i + 1}/3`; } }), { rootMargin: '-50% 0px -50% 0px' });
 ['hero', 'features', 'band'].forEach((id) => io.observe(document.getElementById(id)));
 </script>
+<script src="proto-assets.js"></script>
 </body>
 </html>

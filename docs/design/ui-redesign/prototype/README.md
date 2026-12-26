@@ -1,4 +1,4 @@
-# Prototype vòng 3
+# Prototype vòng 4
 
 HTML/CSS tĩnh để Sếp duyệt hướng thị giác. Không phải mã sản phẩm: không gọi API, dữ liệu là mẫu, chữ "(Nội dung mẫu.)"
 đánh dấu nội dung giả.
@@ -9,11 +9,22 @@ HTML/CSS tĩnh để Sếp duyệt hướng thị giác. Không phải mã sản
 | `home.html` | Trang chủ: hero dàn dựng + khung chỉ (canvas 2D đại diện cho 3D-1), "Chisa làm được gì", Discord và dữ liệu |
 | `about.html` | Giới thiệu: mở đầu + mục lục, showcase "Trí nhớ" với cuộn chỉ WebGL2 procedural (3D-2) đổi theo 3 bước cuộn, fallback SVG |
 | `chat.html` | Trò chuyện trong khung site: danh sách, sợi chỉ, câu trả lời có nguồn, lượt đang chạy, panel cảm xúc khối màu |
+| `proto-assets.js` | Thay icon SVG của rail bằng icon game (mask tô `currentColor`) khi có `frontend/public/game-assets/icons/` (không commit); không có thì giữ SVG |
 | `fonts/` | Be Vietnam Pro 400/600, Chakra Petch 600/700 (subset `latin`, `vietnamese`) từ `@fontsource` 6.0.0, kèm giấy phép OFL |
-| `screens/` | 13 ảnh prototype (chụp lại ở vòng 3): 1440×900 hai chế độ màu cho mỗi trang, 375×812 một chế độ cho mỗi trang |
+| `screens/` | 14 ảnh: 13 ảnh vòng 3 (hero và "Chisa làm được gì" sáng chụp lại ở vòng 4) + `about-light-drag-1440` (giữa lúc kéo cuộn chỉ) |
+
+Tương tác (vòng 4), đã kiểm trong trình duyệt tích hợp:
+
+| Kiểm | Kết quả |
+|---|---|
+| Kéo cuộn chỉ, thả có quán tính, tự về | Đạt: kéo 180 px → `yaw` 1,44 rad, con trỏ `grabbing`; 400 ms sau khi thả còn trôi tới 2,39 rad (quán tính); 4,4 s sau về 0,13 rad và tiếp tục về 0 |
+| Rê | Đạt: nút thắt hero lệch (20,7; 19,2) px khi con trỏ ở góc dưới phải, về (1,2; 1,1) sau khi rời; cuộn cộng hưởng ở chat hiện "Bình yên 0,74" khi rê lên dải |
+| Bàn phím | Đạt: Tab tới lớp bắt kéo (có viền focus), → hai lần = 0,52 rad, trang không cuộn |
+| 375 px, cuộn trang | Đạt: lớp bắt kéo chỉ phủ vùng model, `touch-action: pan-y`; lăn chuột ở mép sân khấu và trên model đều cuộn trang 300 px. Cử chỉ chạm thật không giả lập được, chỉ kiểm qua style tính toán |
+| Giảm chuyển động (`?reduced`) | Đạt: kéo vẫn xoay; thả không trôi (`yaw` đứng ở 1,2); về 0 tức thì sau 2,5 s; nút thắt hero không lệch |
 
 Cách xem: chạy một máy chủ tĩnh trong thư mục này (ví dụ `python -m http.server 8765 --bind 127.0.0.1`) rồi mở
-`http://127.0.0.1:8765/home.html`. Thêm `?theme=dark` hoặc `?theme=light` để ép chế độ màu. Không mở bằng `file://`
+`http://127.0.0.1:8765/home.html`; muốn thấy icon game thì chạy máy chủ ở gốc repo và mở `/docs/design/ui-redesign/prototype/home.html`. Thêm `?theme=dark` hoặc `?theme=light` để ép chế độ màu. Không mở bằng `file://`
 (font không nạp).
 
 ## Tự phê bình và đã sửa
