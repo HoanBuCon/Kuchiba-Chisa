@@ -1,7 +1,7 @@
 // Rotation and zoom rules for the live models: node --test docs/design/ui-redesign/prototype/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepOmega, zoomFromWheel, zoomFromPinch, keyCommand } from './view-controls.js';
+import { stepOmega, zoomFromWheel, zoomFromPinch, keyCommand, wheelAction, shouldShowHint, HINT_COOLDOWN_MS } from './view-controls.js';
 
 const settle = (omega, idle, seconds, dt = 1 / 60) => {
   let w = omega, t = 0, stoppedAt = null;
@@ -40,4 +40,17 @@ test('keys map to zoom, rotate and reset; other keys stay with the page', () => 
   assert.equal(keyCommand('0').reset, true);
   assert.equal(keyCommand('ArrowDown'), null);
   assert.equal(keyCommand('a'), null);
+});
+
+test('a plain wheel scrolls the page; only Ctrl or Cmd + wheel (and trackpad pinch) zooms', () => {
+  assert.equal(wheelAction({ ctrlKey: false, metaKey: false, deltaY: 100 }), 'scroll');
+  assert.equal(wheelAction({ ctrlKey: true, metaKey: false, deltaY: 100 }), 'zoom');
+  assert.equal(wheelAction({ ctrlKey: false, metaKey: true, deltaY: -40 }), 'zoom');
+  assert.equal(wheelAction({ shiftKey: true, deltaY: 100 }), 'scroll');
+});
+
+test('the zoom hint shows once, then waits out its cooldown', () => {
+  assert.equal(shouldShowHint(1000, null), true);
+  assert.equal(shouldShowHint(1000 + HINT_COOLDOWN_MS - 1, 1000), false);
+  assert.equal(shouldShowHint(1000 + HINT_COOLDOWN_MS, 1000), true);
 });

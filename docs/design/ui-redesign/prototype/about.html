@@ -107,7 +107,16 @@
   .emotion .emo-foot { grid-row: 3; grid-column: 1 / span 6; display: flex; align-items: center; gap: var(--space-4); padding-block-end: var(--space-6); pointer-events: none; }
   .emo-foot > * { pointer-events: auto; }
   /* the reset button sits over the model, so it carries the stage colour behind its label for contrast */
-  .emo-foot .btn { border-color: color-mix(in srgb, var(--stage-ink) 40%, transparent); background: var(--stage-0); color: var(--stage-ink); }
+  .zoom-btns { display: inline-flex; gap: var(--space-2); }
+  .zoom-btns[hidden] { display: none; }
+  .zoom-btns .btn { min-inline-size: 44px; padding-inline: 0; justify-content: center; font-size: var(--text-lg); }
+  /* Cooperative-gesture hint: shown briefly when a plain wheel passes over the model, never blocks input. */
+  .zoom-toast { position: absolute; z-index: 3; inset-block-start: 50%; inset-inline-start: calc(var(--emo-anchor) * 100%); translate: -50% -50%; margin: 0;
+    padding: var(--space-3) var(--space-5); border-radius: 22px; background: color-mix(in srgb, var(--stage-0) 86%, transparent); color: var(--stage-ink);
+    font-weight: 600; pointer-events: none; opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
+  .zoom-toast.is-on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .zoom-toast { transition: none; } }
+  .emo-foot .btn { white-space: nowrap; border-color: color-mix(in srgb, var(--stage-ink) 40%, transparent); background: var(--stage-0); color: var(--stage-ink); }
   .emo-hint { font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--stage-ink-muted); }
   /* Live canvases fade out at every edge like the story video, so no hard crop line shows (spec 10.10). */
   .live-canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; display: block; cursor: grab; touch-action: pan-y; outline-offset: -3px;
@@ -391,11 +400,15 @@
         <ol class="emo-dashes" id="emo-dashes" aria-hidden="true"></ol>
         <p class="emo-step" id="emo-demo-step"></p>
         <p class="emo-desc">Mỗi lượt trò chuyện đổi cảm xúc của Chisa một chút, và nét mặt đổi theo. Khi buồn hay bực, áo khoác của cô sờn rách; khi rất gắn bó, cô đổi sang đồ bơi.</p>
-        <p class="emo-hint" aria-hidden="true">Kéo để xoay, cuộn để phóng to</p>
+        <p class="emo-hint" aria-hidden="true">Kéo để xoay, <span class="zoom-key">Ctrl</span> + cuộn để phóng to</p>
       </aside>
       <div class="emo-foot">
+        <div class="zoom-btns" id="chisa-zoom" role="group" aria-label="Phóng to thu nhỏ" hidden>
+          <button class="btn" type="button" data-zoom="-0.15" aria-label="Thu nhỏ">−</button><button class="btn" type="button" data-zoom="0.15" aria-label="Phóng to">+</button>
+        </div>
         <button class="btn" type="button" id="chisa-reset" hidden>Đặt lại góc nhìn</button>
       </div>
+      <p class="zoom-toast" id="zoom-toast" role="status" aria-live="polite">Giữ <span class="zoom-key">Ctrl</span> và cuộn để phóng to</p>
       <details class="emo-drawer">
         <summary>Bảng thử (chỉ có trong bản dựng thử)</summary>
         <div class="panel">
@@ -529,11 +542,23 @@ const onChange = ({ outfit, clip, label, pending, held, transition }) => {
   document.getElementById('emo-pending').textContent = pending ? `Đang chờ: ${pending} (${held} lượt)` : '';
 };
 let chisa = null;
+// Mac users zoom with Cmd; the copy names the key they actually hold.
+const ZOOM_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+document.querySelectorAll('.zoom-key').forEach((k) => { k.textContent = ZOOM_KEY; });
+const ZOOM_HINT_MS = 1200;
+let zoomHintTimer = 0;
+function showZoomHint() {
+  const toast = document.getElementById('zoom-toast');
+  toast.classList.add('is-on'); clearTimeout(zoomHintTimer);
+  zoomHintTimer = setTimeout(() => toast.classList.remove('is-on'), ZOOM_HINT_MS);
+}
 if (hasThree) {
   emo.hidden = false; await near(bust);
   const { mountChisaLive } = await import('./chisa-live.js');
-  bust.classList.add('is-live'); chisa = await mountChisaLive(bust, { onChange, followEmotion, home: STAGE_FRAMING, anchorX: stageAnchor });
+  bust.classList.add('is-live'); chisa = await mountChisaLive(bust, { onChange, followEmotion, home: STAGE_FRAMING, anchorX: stageAnchor, onScrollHint: showZoomHint });
   const reset = document.getElementById('chisa-reset'); reset.hidden = false; reset.addEventListener('click', () => chisa.resetView());
+  const zoomBtns = document.getElementById('chisa-zoom'); zoomBtns.hidden = false;
+  zoomBtns.addEventListener('click', (e) => { const b = e.target.closest('[data-zoom]'); if (b) chisa.zoomBy(Number(b.dataset.zoom)); });
   const physics = document.getElementById('emo-physics'), physicsBox = physics.querySelector('input');
   physics.hidden = false; physicsBox.checked = chisa.physics();
   physicsBox.addEventListener('change', () => chisa.setPhysics(physicsBox.checked));

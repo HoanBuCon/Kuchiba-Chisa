@@ -855,7 +855,7 @@ cảnh đổi theo bước. Năm section.
 │    │                            ·╲  hông)    ╱·        ( ‹  1/5  › )         │
 │    │                              ╰──·─·─·─╯           ▬ ─ ─ ─ ─             │
 │    │ ▒ đỏ nhẹ từ góc                                  Mô tả …               │
-│    │ [Đặt lại góc nhìn]                          Bảng thử (ngăn kéo, đóng) │
+│    │ [−] [+] [Đặt lại góc nhìn]                  Bảng thử (ngăn kéo, đóng) │
 └────┴──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -865,7 +865,7 @@ cảnh đổi theo bước. Năm section.
   model rộng khoảng 49 % bề rộng sân khấu, vùng của model (cột 1–8) chiếm 62 %. Zoom 0 vẫn là toàn thân, 1,5 cận mặt.
 - Cột thông tin: "Tâm trạng" (Sếp chọn 26/12), tên cảm xúc trội (Vui, Buồn, Tin tưởng, Gắn bó, Bực bội, Ngại ngùng, Tò mò, Dễ chịu; không có
   cảm xúc trội là "Bình thản"), "Trang phục" + tên (Thường ngày, Áo khoác sờn rách, Đồ bơi), `StagePager` đi tới lui
-  trong chuỗi mẫu 5 bước, tên bước, đoạn mô tả giữ nguyên chữ, dòng gợi ý "Kéo để xoay, cuộn để phóng to".
+  trong chuỗi mẫu 5 bước, tên bước, đoạn mô tả giữ nguyên chữ, dòng gợi ý "Kéo để xoay, Ctrl + cuộn để phóng to" (⌘ trên Mac).
 - Bảng thanh trượt chỉ có trong bản dựng thử: ngăn kéo `<details>` đóng sẵn ở góc dưới phải, mở ra đè lên sân khấu.
 - Section luôn hiện và giữ đúng 100svh từ đầu: nạp model không làm xê dịch bố cục (đo CLS = 0).
 - Mobile: sân khấu xếp chồng, model chiếm 62svh đầu (vẫn cận đầu tới hông, tâm 50 %), tiêu đề đè lên phần trên của
@@ -1589,11 +1589,15 @@ Sếp chọn cho người dùng tự nhìn gần để thấy khác biệt giữ
 
 - Kéo ngang để xoay, cùng luật với sân khấu hạt (quán tính, không bật về). **Chisa không tự xoay**: cô nhìn người đang
   nói chuyện, và mặt quay đi thì mất biểu cảm đang thể hiện.
-- Con lăn hoặc hai ngón chụm để phóng to, kẹp từ toàn thân (0) qua cận ngực (1, mặc định) tới cận mặt (1,5). Con lăn chỉ phóng khi trỏ
-  nằm trên model, lúc đó trang không cuộn; ngoài model trang cuộn bình thường.
+- Phóng to kẹp từ toàn thân (0) qua cận ngực (1, mặc định) tới cận mặt (1,5). **Cử chỉ hợp tác** (như bản đồ nhúng, Sếp báo
+  26/12: cuộn từ Dấu ấn xuống Cảm xúc bị con lăn phóng model thay vì cuộn trang): con lăn thường **luôn cuộn trang**, kể cả
+  khi trỏ nằm trên canvas, không bao giờ `preventDefault`; chỉ Ctrl hoặc ⌘ + con lăn mới phóng (trình duyệt gửi chụm
+  trackpad dưới dạng ctrl+wheel nên chụm cũng phóng). Con lăn thường đi qua model thì hiện nhắc "Giữ Ctrl và cuộn để phóng to"
+  (⌘ trên Mac) giữa sân khấu, không chặn trỏ, tắt sau 1,2 s, tối đa một lần mỗi 4 s; giảm chuyển động thì bỏ hiệu ứng mờ dần.
+  Nút −/+ (nhãn "Thu nhỏ", "Phóng to", bước 0,15) cạnh "Đặt lại góc nhìn". Kumokiri không nhận con lăn.
 - Cảm ứng: `touch-action: pan-y`, một ngón vuốt dọc vẫn cuộn trang, một ngón kéo ngang xoay, hai ngón phóng.
 - Bàn phím (canvas có focus): `+`/`-` phóng, mũi tên trái/phải xoay, `0` hoặc Home đặt lại. Nút "Đặt lại góc nhìn".
-- Pure helpers trong `view-controls.js` (4 test).
+- Pure helpers trong `view-controls.js` (6 test, gồm `wheelAction` và `shouldShowHint`).
 - Vòng 8: trang có thể truyền khung riêng cho zoom 1 (`home`) và tâm ngang (`anchorX`); sân khấu Cảm xúc dùng cận đầu tới
   hông, khung chat giữ cận ngực.
 

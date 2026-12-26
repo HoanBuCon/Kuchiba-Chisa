@@ -226,7 +226,7 @@ function copyClipTimes(from, to) {
 }
 
 // home is the zoom-1 framing; anchorX() is where the model's centre sits across the canvas (a stage puts it left of its info column).
-export async function mountChisaLive(root, { onChange, followEmotion = () => true, home = FRAMING.bust, anchorX = () => 0.5 } = {}) {
+export async function mountChisaLive(root, { onChange, followEmotion = () => true, home = FRAMING.bust, anchorX = () => 0.5, onScrollHint = null } = {}) {
   const manifest = await fetch(ASSETS + 'manifest.json').then((r) => r.json());
   const spec = manifest.models.chisa;
   const canvas = document.createElement('canvas');
@@ -268,7 +268,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   pivot.add(current.root);
   const view = { yaw: 0, omega: 0, zoom: 1 };
   // Chisa has no idle turn: she faces the person talking to her, and a turning face hides the expression being shown.
-  const controls = bindView(canvas, view, { idleSpeed: 0, reduced: REDUCED, limits: ZOOM_LIMITS, home: { yaw: 0, zoom: 1 } });
+  const controls = bindView(canvas, view, { idleSpeed: 0, reduced: REDUCED, limits: ZOOM_LIMITS, home: { yaw: 0, zoom: 1 }, onScrollHint });
 
   let emotions = null, memo = { shown: spec.default, pending: null, held: 0 }, label = null, pendingFinal = null;
   const tween = createTween(), blendS = REDUCED ? REDUCED_BLEND_S : BLEND_S;
@@ -383,6 +383,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
       retargetEmotion();
     },
     resetView: () => controls.reset(),
+    zoomBy: (step) => controls.zoomBy(step),
     setView(next) { Object.assign(view, next); },
     setTimeScale(k) { timeScale = k; },
     // Prototype inspection: every head mesh's non-zero morphs by name, and which meshes the clips drive.

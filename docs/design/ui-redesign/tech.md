@@ -424,7 +424,9 @@ mặt sáng đúng bằng màu texture, sRGB, **không tone map** (Neutral nén 
   (bỏ tóc mái, gravity 0 vì dáng rủ đã có trong clip, góc 4°/khớp cho tóc, 3° cho váy và vạt áo khoác). Cùng khoá đó đặt trong extras glTF (extras cấp gốc của tệp glTF, hoặc extras của scene) dưới tên `chisa_springs`.
 
 Kumokiri: PBR + clearcoat từ GLB, HDR qua PMREM, lưỡi mở 37° quanh Z cục bộ của `blade_secondary`, tua là lò xo tắt
-dần theo tốc độ xoay. Điều khiển chung: `view-controls.js` (4 test).
+dần theo tốc độ xoay. Điều khiển chung: `view-controls.js` (6 test). Con lăn theo cử chỉ hợp tác: `wheelAction(e)` trả
+`zoom` chỉ khi `ctrlKey || metaKey`, còn lại `scroll` và listener không gọi `preventDefault`; `onScrollHint` báo trang hiện
+nhắc, giới hạn bởi `shouldShowHint` (`HINT_COOLDOWN_MS` 4000). `bindView` trả thêm `zoomBy(step)` cho nút −/+.
 
 **Hiệu năng (Sếp nhắc 26/12).**
 - Nạp lười hai tầng: module three.js chỉ import khi stage cách viewport 300 px; GLB chỉ tải trang phục đang hiện, trang
