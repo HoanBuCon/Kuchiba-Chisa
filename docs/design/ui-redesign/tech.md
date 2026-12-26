@@ -364,7 +364,9 @@ chạy `LoopOnce` rồi về trọng số đích sau `duration − 0,6 s`.
 tại, `update(0)`, rồi vẽ cả hai lưới chỉ trong lúc chuyển. Dissolve trong `onBeforeCompile` của vật liệu toon: trường nhiễu
 theo vị trí sau skinning; default → torn dùng khoảng cách tới ba hạt giống cộng nhiễu (rách lan ra), cặp khác dùng nhiễu
 thuần; lưới cũ giữ `n ≥ p`, lưới mới giữ `n < p`, mép `|n − p| < 0,04` tô đỏ. Outline ẩn trong lúc chuyển. Morph riêng
-của đồ bơi (`swimsuit__star_eyes`, `heart_eyes`, `blush`, `tears`, `question`, `sweat`) đặt sau `mixer.update()`.
+của đồ bơi (`swimsuit__star_eyes`, `blush`, `tears`, `question`, `sweat`) đặt sau `mixer.update()` qua
+`applyOutfitMorphs` (`morph-pose.js`, có test); `swimsuit__heart_eyes` nằm trong `SILENCED_MORPHS`, luôn ghi 0 kể cả khi
+clip hay trọng số mặc định của GLB có giá trị (Sếp bỏ 26/12; đã kiểm 32 clip của GLB đồ bơi: không clip nào key nó).
 
 **Renderer.** `chisa-live.js` và `kumokiri-live.js` qua import map `three` → `vendor/three/build/three.module.js`. Bộ giải
 Draco cùng origin (`vendor/three/examples/jsm/libs/draco/gltf/`, Q25; một loader chung ở `three-loaders.js`). Chisa:

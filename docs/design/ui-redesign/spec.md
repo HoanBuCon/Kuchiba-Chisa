@@ -1539,9 +1539,10 @@ Sếp 26/12: đổi cảm xúc phải có chuyển động, không cắt từ t�
 7. **Bản dựng thử.** Giới thiệu → Cảm xúc có nút "Chuỗi mẫu: bước tiếp": vui → tò mò → buồn (rách) → dịu lại → rất gắn bó
    (đồ bơi). Ảnh chụp trang phục đồ bơi không commit.
 
-**Morph riêng của đồ bơi (Sếp duyệt 26/12).** Chiều trội → morph: joy → `swimsuit__star_eyes`, attachment →
-`swimsuit__heart_eyes`, shyness → `swimsuit__blush`, sadness → `swimsuit__tears`, curiosity → `swimsuit__question`,
-irritation → `swimsuit__sweat`; trọng số `clamp((v − 0,5) / 0,4)`, chỉ morph của chiều trội bật.
+**Morph riêng của đồ bơi (Sếp duyệt 26/12).** Chiều trội → morph: joy → `swimsuit__star_eyes`, shyness →
+`swimsuit__blush`, sadness → `swimsuit__tears`, curiosity → `swimsuit__question`, irritation → `swimsuit__sweat`; trọng số
+`clamp((v − 0,5) / 0,4)`, chỉ morph của chiều trội bật. **Mắt trái tim đã bỏ (Sếp, 26/12):** attachment dùng mặt gắn bó
+chung, không morph mắt riêng; `swimsuit__heart_eyes` luôn ghi 0 mỗi khung hình (không clip nào trong GLB hiện tại key nó).
 
 ### 10.10c Xem gần: xoay và phóng to Chisa (vòng 7)
 
@@ -1881,8 +1882,8 @@ Endfield (video từ 0:40), và hiệu ứng mở sidebar khi rê (1:53). Đã l
 - **Q33 (đã quyết 26/12):** có công tắc "Đổi trang phục theo cảm xúc" ở Tài khoản → Giao diện, mặc định bật. Tắt thì
   không bao giờ đồ bơi; áo rách vẫn theo cảm xúc tiêu cực.
 - **Q34 (đã đóng 26/12):** giữ torn > swimsuit > default.
-- **Bảng morph đồ bơi (đã duyệt 26/12):** joy → star_eyes, attachment → heart_eyes, shyness → blush, sadness → tears,
-  curiosity → question, irritation → sweat (spec 10.10b).
+- **Bảng morph đồ bơi (đã duyệt 26/12):** joy → star_eyes, shyness → blush, sadness → tears, curiosity → question,
+  irritation → sweat (spec 10.10b). Sếp bỏ mắt trái tim (attachment → heart_eyes) cùng ngày; morph đó luôn bằng 0.
 - **Q35 và Q36 (đã duyệt 26/12):** three.js nạp lười chỉ cho Chisa và Kumokiri đặc; sân khấu hạt giữ WebGL tự viết.
   Bản dựng thử lấy bằng `prototype/vendor/fetch-three.mjs` (gitignore); frontend thêm gói ở Phase 2. Nội dung câu hỏi gốc:
 - Q35 (gốc): renderer cho Chisa và Kumokiri đặc. OGL không có sẵn PBR + clearcoat + PMREM + skin/morph theo glTF;
