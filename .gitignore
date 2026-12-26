@@ -90,3 +90,5 @@ data/lore/
 
 # Game-derived assets (Kuro Games): used at runtime, never committed (repo is public)
 frontend/public/game-assets/
+# three.js copy for the UI prototype, reproduced by prototype/vendor/fetch-three.mjs
+docs/design/ui-redesign/prototype/vendor/three/

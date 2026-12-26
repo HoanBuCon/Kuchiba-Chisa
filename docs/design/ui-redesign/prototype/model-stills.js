@@ -60,7 +60,7 @@ export async function mountKumokiri(root) {
 }
 
 // Chisa bust: outfit from selectOutfit (hysteresis, per turn), clip from resolveClip with the README's low/high bands.
-export async function mountChisa(root, { onChange } = {}) {
+export async function mountChisa(root, { onChange, followEmotion = () => true } = {}) {
   const m = await loadManifest(), st = m && m.stills && m.stills.chisa;
   const img = root.querySelector('img');
   if (!st) return null;
@@ -77,7 +77,7 @@ export async function mountChisa(root, { onChange } = {}) {
   return {
     setEmotions(next) { emotions = { ...emotions, ...next }; render(); },
     // One chat turn: the outfit policy only advances on turns, never on slider drags, as in production.
-    turn() { memo = selectOutfit(emotions, memo); render(); },
+    turn() { memo = selectOutfit(emotions, memo, undefined, { followEmotion: followEmotion() }); render(); },
     state: () => ({ ...memo, emotions }),
   };
 }
