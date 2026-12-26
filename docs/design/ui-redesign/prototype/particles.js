@@ -101,12 +101,16 @@
   uniform vec3 uInk; uniform vec3 uRed; uniform float uLines; uniform float uGain; out vec4 o;
   void main() {
     float fall = 1.0;
-    if (uLines < 0.5) { vec2 d = gl_PointCoord - 0.5; fall = smoothstep(0.5, 0.12, length(d)); }
+    // Brighter core with the same soft round edge: points read as distinct dots at Endfield's 2-3 px (Q28, 2026-12-26).
+    if (uLines < 0.5) { vec2 d = gl_PointCoord - 0.5; float r = length(d); fall = smoothstep(0.5, 0.18, r) + 0.25 * smoothstep(0.22, 0.0, r); }
     // Depth fade carries the volume; red marks the thread parts and every particle in flight.
     vec3 col = mix(uInk, uRed, max(vRed * 0.9, vTint * 0.55));
-    float a = vAlpha * fall * mix(0.22, 0.95, vDepth) * (uLines > 0.5 ? 0.22 * vTint : 0.8) * uGain;
+    float a = vAlpha * fall * mix(0.22, 0.95, vDepth) * (uLines > 0.5 ? 0.22 * vTint : 0.72) * uGain;
     o = vec4(col * a, a);
   }`;
+
+  // Mean point diameter in CSS px; depth spreads it 0.75-1.25x, so 2.3 gives ~1.7-2.9 px at mid depth and up to ~3.5 px in front (Endfield measured 2-3 px).
+  const POINT_SIZE_CSS = 2.3;
 
   // Per-model staging: scale, roll (CPU, once), rest yaw, and gain so thin objects do not burn out under additive blending.
   const STAGING = { spool: { scale: 1, roll: 0, rest: 0.5, gain: 1 }, kumokiri: { scale: 1.35, roll: 0.42, rest: -0.12, gain: 0.7, shift: [-0.3, -0.05] }, tacet_mark: { scale: 1.45, roll: 0, rest: -0.3, gain: 0.6 } };
@@ -193,6 +197,8 @@
     const smallOrTouch = matchMedia('(max-width: 767px), (pointer: coarse)').matches; // phones get the mid tier even with many cores (thermal budget)
     const tierName = params.get('tier') || ((navigator.hardwareConcurrency || 8) <= 4 || smallOrTouch ? 'mid' : 'high');
     const tier = TIERS[tierName] || TIERS.high, N = tier.n;
+    // Fewer points read fainter; growing each point by the fourth root of the count ratio keeps the shape legible (low: 1.41x).
+    const sparseBoost = Math.pow(TIERS.high.n / N, 0.25);
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
     const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
@@ -246,7 +252,7 @@
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); // additive: overlapping points add light, no bloom pass
       const cs = getComputedStyle(canvas), m = Math.min(w, h) * (opts.scale || 1.9);
       gl.uniform3fv(U.uInk, hexRgb(cs.getPropertyValue('--stage-ink'))); gl.uniform3fv(U.uRed, hexRgb(cs.getPropertyValue('--stage-thread')));
-      gl.uniform2f(U.uAspect, m / w, m / h); gl.uniform1f(U.uSize, 1.6 * dpr);
+      gl.uniform2f(U.uAspect, m / w, m / h); gl.uniform1f(U.uSize, POINT_SIZE_CSS * sparseBoost * dpr);
       gl.uniform1f(U.uYaw, yaw); gl.uniform1f(U.uPitch, pitch); gl.uniform1f(U.uProgress, progress);
       gl.uniform1f(U.uOpen, open); gl.uniform1f(U.uWound, wound); gl.uniform1i(U.uModel, MODEL_ID[current] ?? 0);
       gl.uniform3fv(U.uPivot, models[current].pivot); gl.uniform1f(U.uGain, previous && progress < 1 ? STAGING[previous].gain + (STAGING[current].gain - STAGING[previous].gain) * progress : STAGING[current].gain);
