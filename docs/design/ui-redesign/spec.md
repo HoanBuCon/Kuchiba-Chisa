@@ -316,12 +316,44 @@ Sếp muốn nền sân khấu có gradient đỏ nhẹ ở góc, theo cách End
   `--stage-thread` #FF3B53), tắt ở 64 %. Chọn góc dưới trái vì nó đối diện cả tiêu đề (trên trái, ở xa theo chiều dọc)
   lẫn cột thông tin (phải): ánh đỏ rọi lên thân Chisa như đèn sàn mà không nằm sau chữ đọc, nên tương phản chữ không đổi.
 - Lạnh rất nhẹ từ góc trên phải: `oklch(55% .17 277 / .07)` (tông tím của lõi cắt không gian), tắt ở 60 %, để góc đối
-  diện không phẳng.
+  diện không phẳng. **Bỏ từ 27/12** (Sếp: "spam gradient"): mặc định `--stage-cool` trong suốt, chỉ còn một góc đỏ;
+  `?bg=b` giữ lớp lạnh để so sánh (mục 3.5.3).
 - Nhiễu `feTurbulence` 160 px, alpha 6 %, phủ trên cùng để dải 8-bit không thành vân.
 - Cắt không gian ở Giới thiệu vẽ trên canvas trong suốt (`transparent: true`), nét cộng sáng cộng lên nền này; ở `/clear`
   và thẻ khả năng vẫn nền đặc.
 - Tương phản: chữ phụ `--stage-ink-muted` trên điểm đỏ nhất (≈ rgb 60 25 29) là 6,7:1; chữ chính trên mọi điểm của nền
   trên 14:1. Chữ không bao giờ nằm trên model; nút đặt lại góc nhìn nằm trên model nên có nền `--stage-0`.
+
+#### 3.5.3 Nền trang và tách vùng (Sếp 27/12)
+
+Sếp báo hai việc: trang Giới thiệu chế độ sáng không nhận ra là sáng (đo được: ba sân khấu đen tràn mép chiếm khoảng 92 %
+chiều cao trang, phần giấy trắng chỉ còn đoạn mở đầu), và giao diện thừa rất nhiều đường kẻ giữa các vùng. Hệ nền mới:
+
+- **Phương án A (mặc định): giấy và khối media.** Trang là giấy (`--surface-0` #FFF ở sáng, #000 ở tối). Mỗi sân khấu 3D là
+  một khối media đặt trong lưới, cách lề trang, như khối ảnh/video lớn của Endfield; chữ của section nằm trên giấy cạnh khối,
+  không đè lên sân khấu. Trí nhớ: khối cột 1-8 dính khi cuộn (cách mép trên/dưới `--space-5`), bước ở cột 9-12. Dấu ấn: khối
+  cột 1-8, tiêu đề, bộ chuyển, đoạn chữ, công tắc ở cột 9-12. Cảm xúc: thông tin cột 1-4, khối cột 5-12. Điện thoại: khối
+  tràn mép như cũ, chữ ở dưới trên giấy.
+- Khối nổi bằng `--elev-2` ở sáng; ở tối bóng đen không thấy trên nền đen nên khối nổi bằng bậc tông (`--stage-0` #0F0A0B
+  trên #000). Khối là hình chữ nhật thẳng, không `clip-path` (cắt sẽ mất bóng).
+- Gradient duy nhất là góc đỏ của sân khấu (NM12); bỏ lớp lạnh ở góc đối diện; trang và vùng chữ không có gradient.
+- Các section cách nhau bằng khoảng trắng (`--space-8`), không đường kẻ.
+- **Phương án B (`?bg=b`):** giữ sân khấu tràn mép của vòng 9 (chữ đè trên sân khấu, có lớp mờ), chỉ bỏ đường kẻ. Đã cân
+  nhắc thêm phương án "sân khấu sáng" (nền sân khấu màu giấy) nhưng loại: hạt và cắt không gian vẽ bằng blend cộng sáng,
+  chỉ đọc được trên nền đen; đổi sang blend thường phải viết lại hai shader và mất chất "ánh sáng" của vật liệu.
+
+Tách vùng ở mọi trang (Trang chủ, Giới thiệu, Trò chuyện, Tài khoản), học từ Endfield (gần như không có đường kẻ; tách
+bằng khoảng trắng, bậc tông và khối media lớn):
+
+- Bỏ mọi đường kẻ chỉ để ngăn vùng: viền rail, viền thanh trên điện thoại, viền giữa các section, viền giữa ba cột chat,
+  viền đầu cột chat và trên ô nhập, đường kẻ dưới nhãn lượt chat và trên "Tư liệu gốc", viền giữa các thẻ khả năng, viền cột
+  menu Tài khoản và dòng cài đặt, đường kẻ trong khối Quyền riêng tư. Token `--rule` bị xoá.
+- Thay bằng: khoảng trắng; bậc tông `--surface-1` (sáng #F5F5F5, tối #0F0A0B) cho cột phụ (danh sách chat, panel ngữ cảnh,
+  menu Tài khoản, dải Discord, chân trang, thẻ dẫn đầu); `--surface-raised` + `--elev-1` cho rail và thanh trên điện thoại;
+  `--elev-2` cho khối media.
+- Đường kẻ còn giữ vì mang nghĩa: vòng focus, viền ô nhập và nút (≥ 3:1, ô nhập vẫn đọc là ô nhập), sợi chỉ đỏ của dòng thời
+  gian chat và thanh tiến độ bước, vạch mực câu người dùng, thanh số liệu, viền viên thuốc của bộ chuyển (control), đường
+  chỉ của mục lục ở phần mở đầu (đó là màn mở đầu "căng chỉ", mục 10.12), thước và dòng số liệu bên trong sân khấu Trí nhớ.
 
 ### 3.6 Bán kính, viền, cao độ
 
@@ -336,9 +368,10 @@ Sếp muốn nền sân khấu có gradient đỏ nhẹ ở góc, theo cách End
 | `--radius-round` | 50 % | Không dùng ở vòng 3 (avatar là dấu O8 trong ô vuông) |
 | `--border-1` | 1 px | Đường kẻ |
 | `--border-control` | 1 px `--line` | Viền control (≥ 3:1) |
-| `--elev-0` | không bóng, viền `--line-subtle` | Panel phẳng |
-| `--elev-1` | sáng `0 1px 0 rgb(11 11 12 / .1)`; tối `0 1px 0 rgb(255 59 83 / .12)` | Thẻ nổi nhẹ |
-| `--elev-2` | sáng `0 16px 40px rgb(11 11 12 / .24)`; tối viền `--line` 1 px, không bóng | Hộp thoại, sheet, ngăn trượt |
+| `--elev-0` | không bóng, không viền | Panel phẳng, tách bằng bậc tông |
+| `--surface-raised` | sáng #FFFFFF; tối #0F0A0B | Bề mặt nổi trên trang (rail, thanh trên điện thoại) |
+| `--elev-1` | sáng `0 1px 3px rgb(25 25 25 / .06), 0 4px 18px rgb(25 25 25 / .06)`; tối `none` (bậc tông) | Rail, thanh trên, panel nổi (27/12) |
+| `--elev-2` | sáng `0 2px 6px rgb(25 25 25 / .06), 0 28px 60px -24px rgb(25 25 25 / .32)`; tối `none` (bậc tông) | Khối media sân khấu 3D, hộp thoại, sheet (27/12) |
 
 Góc vát làm bằng `clip-path: polygon(…)` qua một lớp tiện ích `.u-chamfer-sm` / `.u-chamfer-lg`; viền của vật thể vát
 vẽ bằng `::before` để không bị cắt.
@@ -495,6 +528,14 @@ thái mặc định, hover (chỉ khi `any-hover`), focus, đang chạy, vô hi�
 | `ResonanceRing` | Vòng cộng hưởng quanh model (thay thước O4 uốn tròn mà Sếp không duyệt): sợi chỉ đỏ `--stage-thread` 1,25 px thành một sóng tần số khép kín, trên một vòng tròn mờ `--stage-ink` 12 %. Mỗi chiều cảm xúc trội có một tần số riêng (buồn 4 sóng, dễ chịu 5, tin tưởng 6, gắn bó 7, ngại 8, vui 9, tò mò 11, bực 15; bình thản 3), biên độ theo cường độ chiều đó (tối đa 5 % bán kính). Đứng yên khi tâm trạng không đổi (NM14); khi đổi, sóng cũ chuyển sang sóng mới trong 1,6 s và một gợn chạy một lần quanh vòng từ đỉnh. Giảm chuyển động: đổi tức thì. Không chạm cột thông tin, không đóng khung chữ | `aria-hidden`; `wave-ring.js` (5 test) |
 | `ComingSoonSlot` | Vùng giữ chỗ cho module chưa mở trên nền `--surface-1` (không viền đứt): "Chưa mở" có mũi khâu rỗng, danh sách điều sẽ có treo trên một sợi chỉ đứt nét dọc | không có nút giả |
 
+### 5.7 Bộ bước (Sếp 27/12)
+
+Một component cho mọi chuỗi "‹ n/N ›": chuỗi mẫu ở Cảm xúc và bộ chuyển model ở Dấu ấn (trước đó Dấu ấn dùng hai nút vuông
+và tên to, khác hẳn). Cấu trúc: viên thuốc viền mảnh (control khung duy nhất) chứa nút trước, vị trí `n/N` (n đậm, /N mờ),
+nút sau; dưới là một gạch 2 px cho mỗi bước (đang xem màu nhấn, đã qua màu mờ, chưa tới 30 %); dưới cùng là nhãn nhỏ
+(`--text-xs`, đậm, màu mờ) cho tên bước hoặc tên model. Màu lấy từ `--stepper-*`: mực trang mặc định, mực sân khấu khi nằm
+trên sân khấu. CSS `.stepper` ở `proto.css`, logic `stepper.js` (`stepperView` thuần, 3 test).
+
 ## 6. Kiến trúc thông tin, trang và trạng thái
 
 Đọc theo thứ tự: sitemap và registry (6.6), khung site (6.7), rồi từng trang: Trang chủ (6.8), Giới thiệu (6.9),
@@ -535,6 +576,10 @@ chỉ, mũi khâu và khối màu duy nhất là panel cảm xúc.
 - Vòng 3: câu trả lời không còn khung vát nền `--surface-1` như sơ đồ trên. Mỗi lượt của Chisa bắt đầu bằng nhãn dữ liệu
   ("Lời chào", "3,2 s  4 nguồn", "Chisa đang trả lời") trên một đường kẻ chạy hết cột, chữ nằm thẳng trên nền; câu của
   người dùng căn phải, đậm, treo trên vạch mực 2 px. Mục đang mở ở danh sách chỉ có sợi chỉ và chữ đậm, không nền.
+- 27/12 (Sếp): cột tin nhắn (tối đa 760 px, gồm sợi chỉ) **căn giữa** cột giữa, giữa danh sách và panel Chisa; ô nhập, gợi
+  ý phím và tiêu đề cuộc trò chuyện dùng đúng mép cột đó (`--chat-col`). Độ dài dòng giữ 68ch cho câu trả lời, 60ch cho câu
+  người dùng. Điện thoại không đổi (cột chiếm hết bề rộng). Nhãn lượt không còn đường kẻ bên dưới, ba cột không còn viền
+  ngăn (mục 3.5.3).
 
 ### 6.2 Trò chuyện (mobile < 768)
 
@@ -944,6 +989,22 @@ trả về bố cục vòng 8.
 - Cột chữ: Tacet Mark có một dòng sự kiện canon "Vị trí: Bắp tay phải" (Chisa/Backstory). Kumokiri chưa có dòng nào vì
   corpus chưa nói rõ chi tiết nào thuộc Kumokiri; không bịa.
 - Hiệu năng: sân khấu hạt và three.js nạp lười khi gần màn, dừng khi ra khỏi màn; bậc thấp dùng ảnh tĩnh cho kim loại.
+
+#### 6.9.6 Thanh tiến độ bước ở Trí nhớ (Sếp 27/12)
+
+Lỗi Sếp báo: vạch đỏ bên trái cột bước dừng giữa chừng rồi một vạch xám chạy tiếp, và ở ranh giới với Dấu ấn vạch đỏ cụt
+ngang. **Nguyên nhân gốc:** không có thanh tiến độ nào cả; "vạch" là `border-inline-start` riêng của từng bước, bước đang
+xem đổi viền sang đỏ 2 px. Vì thế vạch đỏ luôn dài đúng một bước, nhảy cả khối khi đổi bước, dừng ở mép bước (bước sau vẫn
+viền xám) và cụt ở đáy section; chỗ đổi bước còn lấy từ tiến độ cuộn của cả section (`floor(p * 3)`) nên lệch với vị trí
+chữ trên màn. Không phải lỗi `sticky`, `overflow` hay transform của màn mở đầu.
+
+Sửa: một thanh duy nhất cho cả cột bước. `.steps::before` là rãnh 1 px `--line-subtle` chạy hết cột, `.steps::after` là
+phần đỏ 2 px `scaleY(--rail-fill)`; đầu phần đỏ luôn nằm ở **đường đọc** (giữa màn hình), nên mỗi pixel cuộn kéo nó đi
+một pixel, không nhảy. Mốc của bước (mũi khâu) đỏ khi phần đỏ đã đi qua nó; bước hiện tại là mốc cuối cùng đã qua. Công
+thức thuần `ScrollState.railProgress` (`scroll-state.js`). Thanh hết đúng ở đáy cột bước, tức đáy section.
+Trên điện thoại sân khấu ghim che nửa trên màn hình, nên đường đọc là giữa phần còn thấy dưới sân khấu
+(`ScrollState.readingLine(viewH, coverTop)`), không thì đầu phần đỏ nằm dưới sân khấu và trông vẫn như bị cắt. 3 test mới
+trong `scroll-state.test.mjs`.
 
 ### 6.10 Discord `/discord` (module giữ chỗ)
 
@@ -1408,7 +1469,7 @@ thái), không có hiệu ứng chỉ để vui mắt.
 |---|---|---|---|---|
 | 3D-1 khung chỉ (hero) | Rê trong khối hero: nút thắt nghiêng về con trỏ tối đa 28 px, các sợi căng lại theo (đầu sợi ở mép khung đứng yên); rời khối thì về giữa. Nội suy 0,14 mỗi khung, dừng vòng vẽ khi tới đích | Không có (không có "rê" khi chạm) | Không có (thuần trang trí có nghĩa, không chứa thông tin riêng) | Tắt hẳn |
 | 3D-2 cuộn chỉ, 3D-4 sách, 3D-5 âm thoa, 3D-6 mạng chỉ (Giới thiệu) | Kéo trên model: ngang xoay quanh trục đứng (0,008 rad/px), dọc nghiêng ±0,35 rad. Thả: quán tính, vận tốc × 0,92 mỗi khung. Đứng yên 2,5 s: về tư thế của bước hiện tại, nội suy 0,06 mỗi khung. Con trỏ `grab`, lúc giữ `grabbing` | Kéo ngang trên model xoay; vuốt dọc cuộn trang (`touch-action: pan-y` trên lớp bắt kéo, chỉ phủ vùng model, không phủ cả sân khấu). Không nghiêng dọc khi chạm | Lớp bắt kéo `tabindex="0"`, `role="img"`, `aria-roledescription="mô hình 3D"`, nhãn nêu tên vật và trạng thái ("Cuộn chỉ trí nhớ, quấn 2 phần 3. Kéo hoặc dùng phím mũi tên trái phải để xoay."). ←/→ xoay 15° mỗi lần, không cuộn trang | Vẫn kéo xoay được; không quán tính; về tư thế ngay (không nội suy) sau 2,5 s; bước cuộn đổi trạng thái tức thì |
-| 3D-7 Kumokiri | Như hàng trên, thêm: kéo trên một lưỡi (raycast trúng `blade_main` hoặc `blade_secondary`) thì **mở/khép hai lưỡi quanh `pivot`** (0°–38°), kéo chỗ khác thì xoay. Ở bước 3 của "Trí nhớ", khép hết lưỡi = sợi chỉ đứt (cùng hành động với `/clear`, chỉ minh hoạ, không gọi API) | Một ngón: xoay; mở/khép bằng nút "Mở lưỡi" bên dưới (vùng chạm 44 px) vì kéo trên lưỡi nhỏ quá với ngón tay | ←/→ xoay, ↑/↓ mở/khép lưỡi; nhãn nêu góc mở ("Kumokiri, lưỡi mở 20 độ") | Như hàng trên; cắt chỉ hiện ngay, không hoạt cảnh |
+| 3D-7 Kumokiri | Như hàng trên, thêm: kéo trên một lưỡi (raycast trúng `blade_main` hoặc `blade_secondary`) thì **mở/khép hai lưỡi quanh `pivot`** (0°–38°), kéo chỗ khác thì xoay. Ở bước 3 của "Trí nhớ", khép hết lưỡi = sợi chỉ đứt (cùng hành động với `/clear`, chỉ minh hoạ, không gọi API) | Một ngón: xoay; mở/khép bằng nút "Mở lưỡi" bên dưới (vùng chạm 44 px) vì kéo trên lưỡi nhỏ quá với ngón tay | ←/→ xoay, ↑/↓ mở/khép lưỡi; nhãn nêu góc mở ("Kumokiri, lưỡi mở 20 độ") | Như hàng trên; cắt chỉ hiện ngay, không hoạt cảnh. 27/12: bản kim loại ở Dấu ấn dùng bấm/giữ để cắt, xem 10.11b |
 | 3D-8 Chisa | Kéo xoay quanh trục đứng (không nghiêng, tránh góc nhìn xấu). Quán tính, về tư thế sau 2,5 s. Tư thế = chiều RESONA trội nhất (`trust`, `attachment`, `shyness`, `curiosity`, `calm`, `joy`, `sadness`, `annoyance`, hoặc `idle` khi chưa có dữ liệu); chuyển tư thế 600 ms khi chiều trội đổi. Ánh sáng: độ sáng điểm theo cường độ chiều trội, một đèn viền `--accent` khi chiều trội là `annoyance` hoặc `sadness` | Như cuộn chỉ | ←/→ xoay; nhãn nêu tư thế bằng chữ ("Chisa, đang bình yên") và đọc cùng `EmotionMeter` | Không đổi tư thế bằng hoạt cảnh: đổi thẳng sang tư thế cuối; vẫn xoay tay được |
 | 3D-3 cuộn cộng hưởng (chat) | Rê lên một dải: dải đó tô `--accent`, chú thích nổi cạnh con trỏ "Gắn bó 0,62" (tên chiều + giá trị thật, cùng số với `EmotionMeter`). Không xoay (panel hẹp, không cần) | Chạm một dải: hiện chú thích 3 s | Mỗi chiều đã có trong `EmotionMeter` (danh sách đọc được), canvas không cần focus | Chú thích hiện không mờ dần |
 
@@ -1629,7 +1690,8 @@ Sếp chọn cho người dùng tự nhìn gần để thấy khác biệt giữ
   khi trỏ nằm trên canvas, không bao giờ `preventDefault`; chỉ Ctrl hoặc ⌘ + con lăn mới phóng (trình duyệt gửi chụm
   trackpad dưới dạng ctrl+wheel nên chụm cũng phóng). Con lăn thường đi qua model thì hiện nhắc "Giữ Ctrl và cuộn để phóng to"
   (⌘ trên Mac) giữa sân khấu, không chặn trỏ, tắt sau 1,2 s, tối đa một lần mỗi 4 s; giảm chuyển động thì bỏ hiệu ứng mờ dần.
-  Nút −/+ (nhãn "Thu nhỏ", "Phóng to", bước 0,15) cạnh "Đặt lại góc nhìn". Kumokiri không nhận con lăn.
+  Nút −/+ (nhãn "Thu nhỏ", "Phóng to", bước 0,15) cạnh "Đặt lại góc nhìn". Từ 27/12 sân khấu Dấu ấn cũng phóng được
+  theo đúng luật này (mục 10.11a).
 - Cảm ứng: `touch-action: pan-y`, một ngón vuốt dọc vẫn cuộn trang, một ngón kéo ngang xoay, hai ngón phóng.
 - Bàn phím (canvas có focus): `+`/`-` phóng, mũi tên trái/phải xoay, `0` hoặc Home đặt lại. Nút "Đặt lại góc nhìn".
 - Pure helpers trong `view-controls.js` (6 test, gồm `wheelAction` và `shouldShowHint`).
@@ -1736,6 +1798,35 @@ Từ 27/12 là mesh game Norinde (`kumokiri_norinde.glb`, xem 6.9): texture màu
 cho từng bộ (sơn đỏ, thép đen). Kim loại PBR có clearcoat, cần môi trường lọc trước (`kumokiri_env.hdr`, dự phòng `kumokiri_env.webp`). Lưỡi mở quanh
 `pivot`, tua `tassel` đung đưa, kéo để xoay và tự xoay theo luật 10.8. Bản dựng thử: 24 khung quay × 2 trạng thái
 (khép, mở) render từ Blender; tua chưa đung đưa được trong ảnh tĩnh.
+
+### 10.11a Phóng to dùng chung cho mọi sân khấu (Sếp 27/12)
+
+Sân khấu Dấu ấn (đám hạt và Kumokiri kim loại) phóng to giống hệt Cảm xúc (10.10c): con lăn thường cuộn trang, Ctrl/⌘ +
+con lăn hoặc chụm trackpad phóng, hai ngón chạm phóng, `+`/`-` khi sân khấu có focus, nút −/+ và "Đặt lại góc nhìn" ở mép
+dưới khối, nhắc "Giữ Ctrl và cuộn để phóng to" giữa model, dòng gợi ý dưới bộ bước "Kéo để xoay, Ctrl + cuộn để phóng to".
+Khoảng phóng 0,7 tới 1,6; đổi Hạt ↔ Kim loại giữ nguyên mức phóng; nút −/+/đặt lại tác động lên khung nhìn đang hiện.
+
+Một module, không chép: `view-controls.js bindZoomGestures` (con lăn hợp tác, chụm, phím) do cả `bindView` (Chisa, Kumokiri
+kim loại) lẫn đám hạt dùng; `zoom-ui.js` (tên phím theo hệ điều hành, nhắc 1,2 s) dùng cho cả hai trang. Hai sân khấu trên
+một trang không tranh nhau: trình nghe gắn trên chính bề mặt model, nên chỉ sân khấu dưới con trỏ phản ứng; Ctrl + con lăn
+trên model luôn `preventDefault` (trình duyệt không phóng trang), con lăn thường không bao giờ bị chặn (trang không bị khoá
+cuộn); ngón thứ hai biến thao tác kéo thành chụm, kéo xoay một ngón không đổi.
+
+### 10.11b Kumokiri kim loại tương tác: cắt (Sếp 27/12)
+
+Chỉ bản kim loại (đám hạt không đổi). Bấm vào cây kéo: lưỡi khép rồi mở lại (một nhát cắt). Nhấn giữ: lưỡi khép và giữ khép
+suốt lúc giữ; thả ra: lưỡi mở về độ mở nghỉ (độ mở đặt bằng mũi tên lên/xuống, mặc định đúng như đám hạt). Bấm và kéo vẫn chỉ
+xoay.
+
+- Phân biệt: di quá `SNIP_MOVE_PX` = 6 px là kéo xoay, không cắt; giữ yên `SNIP_HOLD_MS` = 220 ms là giữ; thả trước đó là
+  một nhát. Chỉ lần nhấn trúng model (raycast qua camera hiện tại) mới tính; nhấn vào nền sân khấu chỉ xoay.
+- Chuyển động: khép nhanh 110 ms ease-out nhẹ; mở chậm hơn 320 ms ease-out-back, vượt khoảng 5 % quãng mở một lần rồi
+  dừng đúng ở độ mở nghỉ. Không vòng lặp. Thả khi lưỡi đang khép thì nhát cắt vẫn khép hết rồi mới mở.
+- Bàn phím: Space hoặc Enter khi sân khấu có focus (nhấn = nhát, giữ = giữ khép); cảm ứng như chuột, vuốt dọc cuộn trang
+  thì huỷ (lưỡi mở lại). Giảm chuyển động: trạng thái nhảy ngay, nhát cắt hiện trạng thái khép 160 ms.
+- Bản lề là nút `pivot` của GLB (bản Norinde lấy từ `Bone_Prop002`), hai lưỡi chia đôi góc mở như 10.11, tối đa 37°. Bản
+  procedural (`?kumo=procedural`) có cùng tên nút nên cũng cắt được.
+- Logic thuần trong `snip.js`: `snipGesture` (bộ rút gọn cử chỉ) và `createBlades` (chuyển động lưỡi), 10 test.
 
 ## 11. Hướng dẫn câu chữ tiếng Việt
 
@@ -2240,6 +2331,12 @@ hạt 3 model (cuộn chỉ, Kumokiri, Tacet Mark; Kumokiri và Tacet Mark đọ
 có, không thì dùng hình procedural); rail mở rộng trong `proto.css` cho cả ba trang. Ảnh mới: `about-swap-1-dissolve-1440`,
 `about-swap-2-rain-1440`, `about-swap-3-form-1440`, `about-kumokiri-1440`, `home-light-rail-open-1440`; chụp lại:
 `about-light-showcase-1440`, `about-dark-showcase-1440` (Tacet Mark), `about-light-drag-1440`, `about-light-375`.
+
+Vòng 10 (27/12, góp ý Sếp): nền trang A/B (`?bg=b`), bỏ viền giữa các vùng (bậc nền + `--elev-1/2`), thanh tiến độ
+liền ở Trí nhớ, Ctrl + cuộn ở Dấu ấn, cột chat căn giữa, bộ bước dùng chung, Kumokiri kim loại bấm/giữ để cắt. File mới:
+`stepper.js`, `zoom-ui.js`, `snip.js` (kèm test). Ảnh `screens/r10-*`: About từng section sáng/tối 1440/375,
+`r10-about-bgb-*` (phương án B), `r10-marks-metal-{rest,held}-1440`, chat/home/account sau, và `r10-before-*` (trước,
+dựng từ HEAD c895a04).
 
 Mở bằng một máy chủ tĩnh bất kỳ trong thư mục prototype (font cần http, không mở bằng `file://`); `?theme=dark` hoặc
 `?theme=light` ép chế độ màu. Kết quả phê bình chi tiết ở [prototype/README.md](prototype/README.md).

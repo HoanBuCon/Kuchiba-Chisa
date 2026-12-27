@@ -499,6 +499,28 @@ phiên bản trong script khi cần) ở thư mục tạm ngoài repo và chỉ 
 `libs/draco` vào `prototype/vendor/three/` (gitignore). Không có thư mục đó thì trang dùng ảnh tĩnh. `frontend/package.json`
 chưa đổi; Phase 2 thêm `three` và import `three/addons/...` qua Vite, chunk riêng.
 
+### 2.18 Module dùng chung sau góp ý 27/12
+
+Prototype gom các phần trước đó chép ở từng trang thành module nhỏ, giai đoạn 2 chuyển nguyên sang `src/`:
+
+| Module | Vai trò | Test |
+|---|---|---|
+| `view-controls.js` `bindZoomGestures` | Phóng to hợp tác cho một bề mặt (Ctrl/⌘ + con lăn có `preventDefault`, con lăn thường không chặn, chụm hai ngón, `+`/`-`); `bindView` gọi nó, đám hạt (script cổ điển) được trang gắn qua `import()` | 2 test với event target giả |
+| `zoom-ui.js` | Tên phím theo nền tảng, nhắc "Giữ Ctrl…" 1,2 s | 1 |
+| `stepper.js` + `.stepper` (proto.css) | Bộ bước ‹ n/N ›, gạch tiến độ, nhãn nhỏ (spec 5.7) | 3 |
+| `scroll-state.js` `railProgress` | Thanh tiến độ bước liên tục theo đường đọc (spec 6.9.6) | 2 |
+| `snip.js` | Cử chỉ cắt của Kumokiri kim loại (`snipGesture`) và chuyển động lưỡi (`createBlades`), spec 10.11b | 10 |
+
+Ghi chú hiện thực:
+
+- Đám hạt nhận mức phóng nhân vào hệ số chiếu (`m = min(w, h) · scale · zoom`), Kumokiri kim loại nhân vào `pivot.scale`;
+  `state()`/`setPose()` của cả hai mang `zoom` để đổi Hạt ↔ Kim loại không nhảy.
+- Cắt: `kumokiri-live.js` raycast `THREE.Raycaster` vào cả cây model khi nhấn; đồng hồ giữ là `requestAnimationFrame` chỉ
+  chạy khi cử chỉ đang chờ; xoay vẫn do `bindView` nên ngưỡng di chuyển chỉ quyết định có cắt hay không.
+- Hệ nền A/B là thuộc tính `html[data-bg]` đặt trong `<head>` (trước khi vẽ), token `--stage-cool` trong suốt mặc định;
+  khối media dùng `box-shadow: var(--elev-2)`, không `clip-path` (cắt sẽ mất bóng) và không `filter: drop-shadow` (đắt trên
+  canvas WebGL vẽ mỗi khung).
+
 ## 3. Ngân sách hiệu năng
 
 Môi trường mục tiêu: VPS 4 vCPU / 8 GB (Caddy nén gzip/zstd, sau Cloudflare), máy khách yếu: laptop 4 nhân đời cũ,
