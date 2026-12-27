@@ -13,8 +13,13 @@
   const layout = new URLSearchParams(location.search).get('layout');
   document.documentElement.dataset.layout = ['A', 'B', 'C', 'R8'].includes(layout) ? layout : 'mix';
   // Dấu ấn study (reference-analysis 20): ?marks=1|2|3; 0 keeps the current composition
+  // Owner chose 2 (Tủ kính) on 27/12; ?marks=0 is the round-9 layout, 1 and 3 stay for comparison
   const marks = new URLSearchParams(location.search).get('marks');
-  document.documentElement.dataset.marks = ['1', '2', '3'].includes(marks) ? marks : '0';
+  document.documentElement.dataset.marks = ['0', '1', '2', '3'].includes(marks) ? marks : '2';
+  // first-view intros (spec 10.12): off for reduced motion, ?reduced and ?intro=off (review captures)
+  const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('reduced') || new URLSearchParams(location.search).get('intro') === 'off';
+  document.documentElement.dataset.intros = quiet ? 'off' : 'on';
+  document.addEventListener('visibilitychange', () => { document.documentElement.toggleAttribute('data-doc-hidden', document.hidden); });
 </script>
 <link rel="stylesheet" href="proto.css">
 <style>
@@ -272,6 +277,30 @@
     [data-layout="C"] .marks .marks-copy { grid-row: 1; } [data-layout="C"] .marks > .stage { grid-row: 2; }
     [data-layout="C"] .marks .marks-copy p { font-family: var(--font-display); font-size: var(--text-xl); line-height: var(--lh-xl); color: var(--ink); }
   }
+
+  /* First-view intros (spec 10.12). Only decoration waits for its intro; text and controls are there from the first paint.
+     html[data-intros="on"] is set in the head so nothing flashes before the module scripts run. */
+  [data-intro-paused], [data-intro-paused] *, html[data-doc-hidden] [data-intro="playing"], html[data-doc-hidden] [data-intro="playing"] * { animation-play-state: paused !important; }
+  /* Hero: the contents rules are strung like threads, the top one in Chisa red that settles to the rule colour. */
+  .intro .toc { position: relative; }
+  .intro .toc a { position: relative; }
+  html[data-intros="on"] .intro:not([data-intro="done"]) .toc { border-block-start-color: transparent; }
+  html[data-intros="on"] .intro:not([data-intro="done"]) .toc a { border-block-end-color: transparent; }
+  .intro[data-intro="playing"] .toc::before, .intro[data-intro="playing"] .toc a::after { content: ""; position: absolute; inset-inline: 0; block-size: 1px; transform-origin: 0 50%; pointer-events: none; }
+  .intro[data-intro="playing"] .toc::before { inset-block-start: -1px; background: var(--line); animation: thread-pull 520ms var(--ease-out) both, thread-settle 420ms ease 520ms both; }
+  .intro[data-intro="playing"] .toc a::after { inset-block-end: -1px; background: var(--line-subtle); animation: thread-pull 600ms var(--ease-out) calc(380ms + var(--i, 0) * 70ms) both; }
+  .intro .toc a:nth-child(2) { --i: 1; } .intro .toc a:nth-child(3) { --i: 2; } .intro .toc a:nth-child(4) { --i: 3; }
+  @keyframes thread-pull { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes thread-settle { from { background: var(--accent); } to { background: var(--line); } }
+  /* Emotion: the resonance wave is drawn once around her while she materialises (chisa-live); stills fade in instead. */
+  /* A conic sweep rather than a stroke dash: dashes on a non-scaling stroke are measured in screen pixels and break up. */
+  @property --ring-sweep { syntax: "<angle>"; inherits: false; initial-value: 360deg; }
+  html[data-intros="on"] .emotion:not([data-intro="done"]) .emo-ring { --ring-sweep: 0deg; mask-image: conic-gradient(from 90deg, #000 calc(var(--ring-sweep) - 8deg), transparent var(--ring-sweep)); }
+  .emotion[data-intro="playing"] .emo-ring { animation: ring-draw 1200ms var(--ease-out) 200ms both; }
+  @keyframes ring-draw { from { --ring-sweep: 0deg; } to { --ring-sweep: 368deg; } }
+  html[data-intros="on"] .emotion:not([data-intro="done"]) .bust:not(.is-live) img { opacity: 0; }
+  .emotion[data-intro="playing"] .bust:not(.is-live) img { animation: still-in 300ms ease-out both; }
+  @keyframes still-in { from { opacity: 0; } to { opacity: 1; } }
   /* Dấu ấn study (reference-analysis 20): ?marks=1|2|3. One continuous stage, no seam; the stage itself is the 12-column
      grid, so title, pager, copy and model share column edges. The copy joins the stage grid (display: contents). */
   /* How much of its canvas the object fills (particles.js `scale`, default 1.9). At 1.9 the Kumokiri's lower blade swept
@@ -510,8 +539,11 @@ function cutCenter() {
 ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelector('.gauge'));
 (function () {
   // Scroll position across the memory section is the only clock: threads tighten, spiral locks, zoom, slash, shatter.
-  const section = document.getElementById('memory'), cut = window.SpaceCut(document.getElementById('cut'), { centerX: cutCenter(), centerY: 0.5, transparent: true });
+  const section = document.getElementById('memory'), stage = section.querySelector('.stage'), intros = document.documentElement.dataset.intros === 'on';
+  const cut = window.SpaceCut(document.getElementById('cut'), { centerX: cutCenter(), centerY: 0.5, transparent: true, intro: intros, paused: () => stage.hasAttribute('data-intro-paused') });
   if (!cut) { section.classList.add('no-webgl'); return; }
+  // First view: the threads are strung across the pinned stage, then scroll takes over (spec 10.12).
+  import('./intro.js').then(({ firstView }) => { const fv = firstView(stage, { reduced: !intros }); fv.onResume(() => cut.playIntro()); fv.onPlay((o) => cut.playIntro(o).then(fv.complete)); });
   window.__cut = cut;
   const steps = [...section.querySelectorAll('.step')], fill = section.querySelector('.meter .fill'), beat = document.getElementById('beat');
   const BEATS = [[0.14, 'Căng chỉ'], [0.32, 'Khoá xoắn vàng'], [0.7, 'Đi qua các lớp'], [0.79, 'Cắt'], [0.92, 'Vỡ lớp'], [1, 'Lộ ra']];
@@ -533,11 +565,15 @@ ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelec
   // Points sampled live from the GLB surface when three.js is vendored (point-sampler.js); else the 16k bake.
   const sample = await import('./point-sampler.js').then((m) => m.samplePoints).catch(() => null);
   // The study compositions move the copy into the stage grid; each sets how much of its canvas the object fills.
+  // First view: the dust gathers into the model (spec 10.12); registered before the slow GLB sampling so an early visit counts.
+  const { firstView } = await import('./intro.js');
+  const marksFv = firstView(canvas.closest('.stage'), { reduced: document.documentElement.dataset.intros !== 'on' });
   const study = document.documentElement.dataset.marks !== '0';
   if (study) canvas.closest('.stage').append(document.querySelector('#marks .marks-copy'));
   const scale = parseFloat(getComputedStyle(canvas).getPropertyValue('--marks-scale')) || undefined;
-  const show = await window.ParticleShowcase(canvas, { models: ALL.map((m) => m[0]), grab, sample, scale });
-  if (!show) { document.getElementById('marks').classList.add('no-webgl'); return; }
+  const show = await window.ParticleShowcase(canvas, { models: ALL.map((m) => m[0]), grab, sample, scale, intro: marksFv.state !== 'done' });
+  if (!show) { document.getElementById('marks').classList.add('no-webgl'); marksFv.complete(); return; }
+  marksFv.onPlay((o) => show.playIntro(o).then(marksFv.complete));
   const MODELS = ALL;
   window.__show = show; show.setOpen(0.3);
   const name = document.getElementById('model-name'), count = document.getElementById('model-count');
@@ -595,6 +631,7 @@ function materialView(show) {
 <script type="module">
 import { mountChisa } from './model-stills.js';
 import { createWaveRing } from './wave-ring.js';
+import { firstView } from './intro.js';
 // Live three.js models when vendor/three exists (fetch-three.mjs); otherwise the uncommitted Blender stills.
 const hasThree = await fetch('./vendor/three/build/three.module.js', { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
 const followEmotion = () => localStorage.getItem('chisa.outfitFollowsEmotion') !== 'off'; // Tài khoản -> Giao diện (Q33)
@@ -602,6 +639,15 @@ const near = (el) => new Promise((resolve) => { const io = new IntersectionObser
 
 
 const emo = document.getElementById('emotion'), bust = document.getElementById('chisa-bust');
+const intros = document.documentElement.dataset.intros === 'on';
+// First views (spec 10.12): the hero strings its contents rules; Cảm xúc materialises Chisa and draws the wave once.
+const heroFv = firstView(document.getElementById('top'), { reduced: !intros });
+const lastRule = document.querySelector('#top .toc a:last-child');
+heroFv.onPlay(({ reduced }) => { if (reduced) return heroFv.complete(); lastRule.addEventListener('animationend', () => heroFv.complete(), { once: true }); });
+const emoFv = firstView(emo, { reduced: !intros });
+// The ring may have finished before a slow model arrived, so its end event is raced against its 1.4 s length.
+const RING_DRAW_MS = 1400;
+const ringDrawn = () => new Promise((done) => { document.querySelector('.emo-ring').addEventListener('animationend', done, { once: true }); setTimeout(done, RING_DRAW_MS + 100); });
 const dims = ['joy', 'sadness', 'trust', 'attachment', 'irritation', 'shyness', 'curiosity', 'comfort'];
 // The page mirrors the RESONA state it sends, so the ring knows how strong the dominant dimension is.
 const mood = { joy: 0.2, sadness: 0.2, trust: 0.2, attachment: 0.2, irritation: 0.2, shyness: 0.2, curiosity: 0.2, comfort: 0.2 };
@@ -633,7 +679,8 @@ function showZoomHint() {
 if (hasThree) {
   emo.hidden = false; await near(bust);
   const { mountChisaLive } = await import('./chisa-live.js');
-  bust.classList.add('is-live'); chisa = await mountChisaLive(bust, { onChange, followEmotion, home: STAGE_FRAMING, anchorX: stageAnchor, onScrollHint: showZoomHint });
+  bust.classList.add('is-live'); chisa = await mountChisaLive(bust, { onChange, followEmotion, home: STAGE_FRAMING, anchorX: stageAnchor, onScrollHint: showZoomHint, intro: emoFv.state !== 'done' });
+  emoFv.onPlay((o) => Promise.all([chisa.playIntro(o), o.reduced ? null : ringDrawn()]).then(emoFv.complete));
   const reset = document.getElementById('chisa-reset'); reset.hidden = false; reset.addEventListener('click', () => chisa.resetView());
   const zoomBtns = document.getElementById('chisa-zoom'); zoomBtns.hidden = false;
   zoomBtns.addEventListener('click', (e) => { const b = e.target.closest('[data-zoom]'); if (b) chisa.zoomBy(Number(b.dataset.zoom)); });
@@ -642,6 +689,7 @@ if (hasThree) {
   physicsBox.addEventListener('change', () => chisa.setPhysics(physicsBox.checked));
 } else {
   chisa = await mountChisa(bust, { onChange, followEmotion });
+  emoFv.onPlay((o) => (o.reduced ? emoFv.complete() : Promise.all([ringDrawn()]).then(emoFv.complete)));
 }
 if (chisa) {
   emo.hidden = false; window.__chisa = chisa;

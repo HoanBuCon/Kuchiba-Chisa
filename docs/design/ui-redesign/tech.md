@@ -432,6 +432,12 @@ dần theo tốc độ xoay. Điều khiển chung: `view-controls.js` (6 test).
 `zoom` chỉ khi `ctrlKey || metaKey`, còn lại `scroll` và listener không gọi `preventDefault`; `onScrollHint` báo trang hiện
 nhắc, giới hạn bởi `shouldShowHint` (`HINT_COOLDOWN_MS` 4000). `bindView` trả thêm `zoomBy(step)` cho nút −/+.
 
+Màn mở đầu (spec 10.12): `intro.js` (5 test) có `firstView(el, { threshold, reduced, IO })` trả `onPlay`, `onResume`,
+`complete` và gắn `data-intro` lên section. Mỗi cảnh có `playIntro({ reduced })` trả Promise khi xong: `ParticleShowcase`
+(uniform `uIntro` trong vertex shader, 2,2 s, bậc thấp 1,2 s), `SpaceCut` (độ dài sợi chỉ, 1,1 s, gọi lại khi quay về chỉ
+khởi động lại vòng lặp), `mountChisaLive` (dùng lại `uDissolve`/`uSide` của shader đổi trang phục, 1,1 s, theo `dt` nên
+`setTimeScale` làm chậm được). `freezeIntro(v)` ở cả ba là móc chụp ảnh duyệt, không thuộc sản phẩm.
+
 **Hiệu năng (Sếp nhắc 26/12).**
 - Nạp lười hai tầng: module three.js chỉ import khi stage cách viewport 300 px; GLB chỉ tải trang phục đang hiện, trang
   phục kế tải khi cần đổi (`preload` khi cảm xúc gần ngưỡng). Tối đa hai lưới cùng vẽ, chỉ trong 0,8 s chuyển.

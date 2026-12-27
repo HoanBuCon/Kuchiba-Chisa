@@ -23,7 +23,7 @@
   const VS = `#version 300 es
   precision highp float;
   in vec3 aStart; in vec3 aTarget; in float aSeed; in float aPart; in float aTail; in vec3 aNormal; in vec3 aColor;
-  uniform float uProgress, uYaw, uPitch, uSize, uOpen, uWound, uLag;
+  uniform float uProgress, uYaw, uPitch, uSize, uOpen, uWound, uLag, uIntro;
   uniform int uModel; uniform vec3 uPivot; uniform vec2 uAspect;
   out float vAlpha; out float vTint; out float vDepth; out float vRed; out vec3 vCol; out float vLight;
 
@@ -84,6 +84,18 @@
     float spread = 1.0 + sin(3.1415927 * clamp(progress / 0.8, 0.0, 1.0)) * (0.1 + 0.35 * fract(aSeed * 13.0)) * settle;
     float ca = cos(ang), sa = sin(ang);
     p = vec3((p.x * ca + p.z * sa) * spread, p.y, (-p.x * sa + p.z * ca) * spread);
+    // First-view assembly (spec 10.12): every point starts in a seeded dust volume around the stage and gathers onto its
+    // sampled target, the core first and the tips last; in-flight points carry the red tint. uIntro 1 is the normal state.
+    if (uIntro < 1.0) {
+      float reach = clamp(length(aTarget) / 1.6, 0.0, 1.0);
+      float iT = clamp((uIntro - 0.3 * fract(aSeed * 7.31) - 0.2 * reach) / 0.5, 0.0, 1.0);
+      float ie = easeOutCubic(iT);
+      vec3 dir = normalize(vec3(fract(aSeed * 12.9898), fract(aSeed * 78.233), fract(aSeed * 37.719)) * 2.0 - 1.0 + 1e-3);
+      vec3 dust = dir * vec3(1.0, 0.75, 0.6) * (0.8 + 0.7 * fract(aSeed * 91.7)) + curl(aTarget * 0.9 + uIntro, aSeed * 6.283) * 0.3;
+      p = mix(dust, p, ie);
+      alpha *= mix(0.7, 1.0, smoothstep(0.0, 0.5, iT)) * smoothstep(0.0, 0.12, uIntro);
+      tint = max(tint, 1.0 - ie);
+    }
     vec3 n = vec3(aNormal.x * ca + aNormal.z * sa, aNormal.y, -aNormal.x * sa + aNormal.z * ca);
     if (uModel == 0 && aPart > 2.5 && aTarget.y > mix(-0.9, 0.9, uWound) && progress >= 1.0) alpha = 0.0;
     float cy = cos(uYaw), sy = sin(uYaw), cp = cos(0.32 + uPitch), sp = sin(0.32 + uPitch);
@@ -224,7 +236,7 @@
     const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
     gl.useProgram(pr);
-    const U = {}; ['uProgress', 'uYaw', 'uPitch', 'uSize', 'uOpen', 'uWound', 'uLag', 'uModel', 'uPivot', 'uAspect', 'uInk', 'uRed', 'uLines', 'uGain'].forEach((k) => { U[k] = gl.getUniformLocation(pr, k); });
+    const U = {}; ['uIntro', 'uProgress', 'uYaw', 'uPitch', 'uSize', 'uOpen', 'uWound', 'uLag', 'uModel', 'uPivot', 'uAspect', 'uInk', 'uRed', 'uLines', 'uGain'].forEach((k) => { U[k] = gl.getUniformLocation(pr, k); });
     const A = {}; ['aStart', 'aTarget', 'aSeed', 'aPart', 'aTail', 'aNormal', 'aColor'].forEach((k) => { A[k] = gl.getAttribLocation(pr, k); });
 
     const rng = makeRng(42);
@@ -269,6 +281,9 @@
     // it was left and keeps turning from there with no jump, no zero-velocity frame and no return to a rest pose.
     let inputYaw = STAGING[opts.models[0]].rest, yaw = inputYaw, pitch = 0, omega = REDUCED ? 0 : IDLE_YAW_DIRECTION * AUTO_YAW_SPEED, dragging = false, lastX = 0, lastY = 0, lastMove = 0, lastInput = -1e9, frame = 0, lastT = 0;
     let slow = 0, frozen = false, onScreen = true, enabled = true;
+    // First-view assembly: held at 0 (an empty stage) until the page calls playIntro; 1 is the normal state.
+    const INTRO_S = tierName === 'low' ? 1.2 : 2.2;
+    let intro = opts.intro ? 0 : 1, introRun = false, introDone = null;
     const hexRgb = (h) => { h = h.trim().replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); };
 
     function draw() {
@@ -279,7 +294,7 @@
       const cs = getComputedStyle(canvas), m = Math.min(w, h) * (opts.scale || 1.9);
       gl.uniform3fv(U.uInk, hexRgb(cs.getPropertyValue('--stage-ink'))); gl.uniform3fv(U.uRed, hexRgb(cs.getPropertyValue('--stage-thread')));
       gl.uniform2f(U.uAspect, m / w, m / h); gl.uniform1f(U.uSize, POINT_SIZE_CSS * sparseBoost * dpr);
-      gl.uniform1f(U.uYaw, yaw); gl.uniform1f(U.uPitch, pitch); gl.uniform1f(U.uProgress, progress);
+      gl.uniform1f(U.uIntro, intro); gl.uniform1f(U.uYaw, yaw); gl.uniform1f(U.uPitch, pitch); gl.uniform1f(U.uProgress, progress);
       gl.uniform1f(U.uOpen, open); gl.uniform1f(U.uWound, wound); gl.uniform1i(U.uModel, MODEL_ID[current] ?? 0);
       gl.uniform3fv(U.uPivot, models[current].pivot); gl.uniform1f(U.uGain, densityGain * (previous && progress < 1 ? STAGING[previous].gain + (STAGING[current].gain - STAGING[previous].gain) * progress : STAGING[current].gain));
       gl.uniform1f(U.uLines, 0); gl.uniform1f(U.uLag, 0);
@@ -295,6 +310,7 @@
       if (dt > 0.033) { if (++slow > 30 && tierName !== 'low') console.info('tier would drop'); } else slow = 0;
       if (progress < 1 && !frozen) progress = REDUCED ? 1 : Math.min(1, (now - swapStart) / SWAP_MS);
       if (progress >= 1 && swapStart) { swapStart = 0; setModels(current, current); }
+      if (introRun && !frozen) { intro = Math.min(1, intro + dt / INTRO_S); if (intro >= 1) { introRun = false; introDone?.(); } }
       open += REDUCED ? openTarget - open : (openTarget - open) * (1 - Math.exp(-dt * 8));
       if (!dragging) {
         const idle = REDUCED ? 0 : IDLE_YAW_DIRECTION * AUTO_YAW_SPEED;   // a clockwise flick decelerates through zero into this
@@ -308,7 +324,7 @@
       draw();
       const autoTurning = !REDUCED && !dragging;
       if (!onScreen || !enabled || document.hidden) return;   // paused off-screen, behind the material view or in a hidden tab
-      const moving = autoTurning || progress < 1 || dragging || Math.abs(inputYaw - yaw) > 1e-3 || Math.abs(pitch) > 1e-3 || Math.abs(openTarget - open) > 1e-3 || now - lastInput < IDLE_MS + 50;
+      const moving = autoTurning || introRun || progress < 1 || dragging || Math.abs(inputYaw - yaw) > 1e-3 || Math.abs(pitch) > 1e-3 || Math.abs(openTarget - open) > 1e-3 || now - lastInput < IDLE_MS + 50;
       if (moving) schedule();
     }
     function schedule() { if (!frame) frame = requestAnimationFrame(step); }
@@ -345,6 +361,12 @@
       has: (name) => name in models,
       swapTo, tier: tierName, count: N,
       setWound(v) { wound = v; schedule(); },
+      // Runs the first-view assembly once; reduced motion lands at once. Resolves when the model has formed.
+      playIntro({ reduced = REDUCED } = {}) {
+        if (intro >= 1 || reduced) { intro = 1; draw(); return Promise.resolve(); }
+        return new Promise((done) => { introDone = done; introRun = true; lastT = 0; schedule(); });
+      },
+      freezeIntro(v) { intro = v; frozen = v < 1; draw(); },   // review hook for screenshots
       // Review hook for screenshots: hold a swap at a fixed progress (not part of the product API).
       freezeAt(p) { frozen = p < 1; progress = p; draw(); },
       setOpen(v) { openTarget = v; schedule(); },
@@ -357,7 +379,7 @@
         shift: (STAGING[name].shift || [0, 0]).map((v) => v / STAGING[name].scale) }),
       get current() { return current; },
       baked: Object.fromEntries(opts.models.map((m) => [m, !!models[m].baked])),
-      state: () => ({ omega: +omega.toFixed(4), onScreen, model: current, progress: +progress.toFixed(3), yaw: +yaw.toFixed(3), inputYaw: +inputYaw.toFixed(6), open: +open.toFixed(3), dragging }),
+      state: () => ({ omega: +omega.toFixed(4), onScreen, intro: +intro.toFixed(3), model: current, progress: +progress.toFixed(3), yaw: +yaw.toFixed(3), inputYaw: +inputYaw.toFixed(6), open: +open.toFixed(3), dragging }),
     };
   };
 })();

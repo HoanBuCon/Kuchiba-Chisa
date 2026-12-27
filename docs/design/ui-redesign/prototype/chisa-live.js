@@ -227,12 +227,12 @@ function copyClipTimes(from, to) {
 }
 
 // home is the zoom-1 framing; anchorX() is where the model's centre sits across the canvas (a stage puts it left of its info column).
-export async function mountChisaLive(root, { onChange, followEmotion = () => true, home = FRAMING.bust, anchorX = () => 0.5, onScrollHint = null } = {}) {
+export async function mountChisaLive(root, { onChange, followEmotion = () => true, home = FRAMING.bust, anchorX = () => 0.5, onScrollHint = null, intro = false } = {}) {
   const manifest = await fetch(ASSETS + 'manifest.json').then((r) => r.json());
   const spec = manifest.models.chisa;
   const canvas = document.createElement('canvas');
   canvas.className = 'live-canvas'; canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label', 'Chisa: kéo để xoay, cuộn hoặc + - để phóng to');
+  canvas.setAttribute('aria-label', 'Chisa: kéo để xoay, Ctrl và cuộn hoặc phím + - để phóng to');
   root.prepend(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW_TIER, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, MAX_DPR));
@@ -265,6 +265,15 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   const detachSprings = (o) => { o.springs.restore(); o.springs.setDebug(false); o.springs = NO_SPRINGS; };
 
   let current = await load(spec.default), incoming = null, dissolveT = 0;
+  // First view (spec 10.12): Chisa materialises through the outfit-dissolve edge, hidden until the page calls playIntro.
+  const INTRO_S = 1.1;
+  let introT = intro && !REDUCED ? 0 : -1, introRun = false, introDone = null;   // introT -1: no intro pending
+  const setIntroDissolve = (v) => {
+    const u = current.uniforms;
+    u.uDissolveOn.value = v < 1 ? 1 : 0; u.uSide.value = -1; u.uSeedMode.value = 0; u.uDissolve.value = -0.05 + 1.15 * v;
+  };
+  const endIntro = () => { if (introT < 0) return; setIntroDissolve(1); introT = -1; introRun = false; introDone?.(); };
+  if (introT === 0) setIntroDissolve(0);
   if (physicsOn) await attachSprings(current);
   pivot.add(current.root);
   const view = { yaw: 0, omega: 0, zoom: 1 };
@@ -296,6 +305,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     if (physicsOn) await attachSprings(next);
     if (incoming || next === current || name !== wantedOutfit) return;
     copyClipTimes(current, next); applyWeights(next, tween.value()); next.mixer.update(0); next.springs.adopt(current.springs);
+    endIntro();   // an outfit change takes over the dissolve uniforms
     incoming = next; dissolveT = 0; pivot.add(next.root);
     const seeded = current.name === 'default' && name === 'torn';
     for (const [o, side] of [[current, 1], [next, -1]]) {
@@ -330,7 +340,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     const px = OUTLINE_PX * (1 - band(z, OUTLINE_FADE));
     outlineUniforms.uWidth.value = px * renderer.getPixelRatio();
     renderer.getDrawingBufferSize(outlineUniforms.uViewport.value);
-    const drawn = px >= OUTLINE_MIN_PX && !incoming;
+    const drawn = px >= OUTLINE_MIN_PX && !incoming && introT < 0;
     for (const o of [current, incoming]) o?.hulls.forEach((h) => { h.visible = drawn; });
   };
 
@@ -357,6 +367,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     const dt = Math.min(0.05, raw) * timeScale;
     if (!visible || document.hidden) return;
     controls.tick(dt); pivot.rotation.y = view.yaw;
+    if (introRun) { introT = Math.min(1, introT + dt / INTRO_S); setIntroDissolve(introT); if (introT >= 1) endIntro(); }
     if (pendingFinal && (pendingFinal.t += dt) >= pendingFinal.at) { tween.retarget(pendingFinal.weights, blendS); pendingFinal = null; }
     const weights = tween.step(dt);
     blink = BLINK_ENABLED ? blinker.step(dt, !incoming) : 0;   // offscreen frames return above, so the blink clock pauses there too
@@ -380,6 +391,13 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
 
   const api = {
     blinkWeight: () => blink,
+    freezeIntro(v) { if (introT < 0) return; introRun = false; introT = v; setIntroDissolve(v); },   // review hook for screenshots
+    // Runs the first-view materialise once; reduced motion shows her at once. Resolves when she is whole.
+    playIntro({ reduced = REDUCED } = {}) {
+      if (introT < 0) return Promise.resolve();
+      if (reduced) { endIntro(); return Promise.resolve(); }
+      return new Promise((done) => { introDone = done; introRun = true; });
+    },
     // Emotion updates arrive once per completed turn (tech 2.17); sliders call this too, but only turn() moves the outfit.
     setEmotions(next) { emotions = next ? { ...(emotions || {}), ...next } : null; retargetEmotion(); },
     turn() {

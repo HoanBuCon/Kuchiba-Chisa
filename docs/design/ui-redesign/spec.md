@@ -896,10 +896,12 @@ trả về bố cục vòng 8.
   ở vùng không có chữ là 0,016, chữ phụ `#B4A7A9` đạt 6,8:1, chữ chính 14:1, qua AA.
 - Mobile 375: một cột theo thứ tự đọc (tiêu đề, sân khấu, chữ), như vòng 8.
 
-**Dấu ấn: nghiên cứu bố cục mới (27/12, chờ Sếp chọn)**
+**Dấu ấn: bố cục Tủ kính (Sếp chọn phương án 2, 27/12)**
 
-- Ba phương án xem bằng `about.html?marks=1|2|3`: 1 Phòng trưng bày (khuyến nghị), 2 Tủ kính, 3 Áp phích tên. Lý do và ảnh
-  chụp ở reference-analysis mục 20. Không tham số thì giữ bản hiện tại.
+- Mặc định là phương án 2 Tủ kính: hạt chiếm 8 cột trái, cột 9–12 xếp tên, mũi tên đổi vật, câu giới thiệu và nút Hạt /
+  Kim loại thành một khối liền. Để so sánh vẫn mở được `about.html?marks=1` (Phòng trưng bày), `?marks=3` (Áp phích tên)
+  và `?marks=0` (bản vòng 9). Lý do và ảnh chụp ở reference-analysis mục 20; ảnh bản mặc định là
+  `screens/about-marks-default-{1440,2000,375}.jpg`.
 - Cả ba dùng một nền sân khấu liền cho cả section, bỏ mép chéo. Sân khấu là lưới 12 cột, câu giới thiệu đi vào lưới đó
   (`display: contents`), nên mọi chữ chung mép cột.
 - Chấm đỏ lạc là mũi lưỡi Kumokiri bị mép sân khấu cắt khi tự xoay. Cỡ hạt giờ là token `--marks-scale` trên `#particles`:
@@ -1657,6 +1659,50 @@ trong GLB; các luật dưới đây giữ đúng dù GLB cũ hay mới.
    `essential`; giảm chuyển động: tắt. `?colliders` vẽ collider để chỉnh. Xương đầu chuỗi chỉ theo clip; góc lệch kẹp
    theo từng khớp; tóc mái không mô phỏng; váy và vạt áo khoác cùng có vật lý hoặc cùng không.
    **Mặc định tắt** (công tắc `physics`, Sếp chưa duyệt sau lượt thử đầu bị xù tóc); cổng và cách bỏ: tech 2.17.
+
+### 10.12 Màn mở đầu khi cuộn tới lần đầu (Sếp 27/12)
+
+Mỗi section có một màn mở đầu riêng, chạy **một lần mỗi lần tải trang**, lúc section lần đầu lọt vào màn hình. Màn mở
+đầu kể đúng chủ đề của section bằng chính vật liệu của nó (chỉ đỏ, hạt, viền tan), không có hiệu ứng trồi lên chung cho
+mọi khối. Trạng thái cuối trùng từng điểm ảnh với bố cục tĩnh hiện có.
+
+**Luật chung** (`prototype/intro.js`, 5 test node)
+
+- Kích hoạt: `firstView(el)` dùng IntersectionObserver, chạy khi ít nhất 35% section hiện ra (`INTRO_THRESHOLD`). Gắn
+  `data-intro = pending | playing | done` lên section để CSS biết pha.
+- Một lần: sau `done` observer ngắt, cuộn ngược lên rồi xuống không chạy lại. Không dùng sessionStorage: tải lại trang là
+  một lần xem mới (người duyệt và người xem demo cần thấy lại), và không lưu gì về người dùng.
+- Rời màn hình giữa chừng: dừng đúng chỗ (`data-intro-paused` dừng CSS, các vòng render tự dừng khi khuất), quay lại thì
+  chạy tiếp chứ không chạy lại. Tab ẩn cũng dừng (`html[data-doc-hidden]`, vòng render đã nghe `visibilitychange`).
+- Không vòng lặp vô hạn (NM14): mọi màn có độ dài cố định rồi về trạng thái thường.
+- Giảm chuyển động (`prefers-reduced-motion`, hoặc `?reduced`): bỏ hẳn màn mở đầu, hiện ngay trạng thái cuối. Ảnh duyệt có
+  thể tắt bằng `?intro=off`.
+- Không chặn cuộn, không nghe wheel. Chữ và nút có mặt từ khung hình đầu và luôn trong cây truy cập; chỉ phần trang trí
+  (đường kẻ, hạt, model, vòng sóng) chờ màn mở đầu. Chỉ đổi màu viền, `transform`, `opacity` và uniform shader nên CLS = 0.
+- `html[data-intros]` đặt ngay trong `<head>` nên không có khung hình nào hiện trạng thái cuối rồi mới ẩn đi.
+
+**Từng section của trang Giới thiệu**
+
+| Section | Chuyển động | Thời lượng, easing | Vì sao hợp chủ đề |
+|---|---|---|---|
+| Mở đầu (`#top`) | Đường kẻ trên của mục lục chạy từ trái sang như một sợi chỉ đỏ rồi dịu về màu kẻ; bốn đường kẻ dưới chạy tiếp, mỗi đường trễ 70 ms | 520 ms + 420 ms đổi màu; đường dưới 600 ms bắt đầu từ 380 ms; `--ease-out` | Chỉ đỏ là motif của Chisa; mục lục là nơi "kéo căng" các phần sắp tới |
+| Trí nhớ (`#memory`) | Chín sợi chỉ của cảnh cắt không gian lần lượt căng ngang màn hình, xen kẽ hai phía, rồi cuộn trang tiếp quản như cũ | 1,1 s, mỗi sợi trễ 4% | Đúng cảnh mở đầu của chính section: chỉ được căng trước khi bị cắt |
+| Dấu ấn (`#marks`) | Hạt bắt đầu là bụi rải trong một khối nhiễu quanh sân khấu, rồi gom về điểm lấy mẫu từ GLB; lõi về trước, mũi lưỡi về sau; hạt đang bay ánh đỏ rồi về màu vật liệu | 2,2 s (bậc thấp 1,2 s), easeOutCubic theo từng hạt | Ví dụ của Sếp; Kumokiri "hiện hình" từ đám bụi |
+| Cảm xúc (`#emotion`) | Chisa hiện ra qua mép tan của shader đổi trang phục (từ dưới lên); vòng sóng cộng hưởng quét một vòng từ vị trí 3 giờ | Chisa 1,1 s; vòng 1,2 s trễ 200 ms; `--ease-out` | Dùng lại đúng hiệu ứng tan khi đổi trang phục, nên lần đầu gặp đã báo trước cách cô đổi trạng thái |
+
+Dấu ấn chạy hoàn toàn trên GPU: một uniform `uIntro` 0→1 trong cùng vertex shader, vị trí bụi và độ trễ tính từ `aSeed`
+và khoảng cách tới tâm, không có vòng lặp CPU theo từng hạt, giữ nguyên số điểm 48k / 24k / 8k. Bản stills (không có
+three.js) chỉ mờ dần 300 ms. Khi Chisa đang đổi trang phục, việc đổi trang phục chiếm shader tan và màn mở đầu kết thúc
+ngay.
+
+**Mẫu cho các trang Phase 2**
+
+| Trang | Màn mở đầu | Ghi chú |
+|---|---|---|
+| Chat | Khung Chisa hiện ra qua mép tan như Cảm xúc, một lần mỗi lần tải | Danh sách tin nhắn và ô nhập không có màn mở đầu: người dùng tới để gõ |
+| Đăng nhập, đăng ký | Một sợi chỉ đỏ chạy dưới tiêu đề như đường kẻ mục lục | Ô nhập có mặt và nhận focus ngay |
+| Trang chủ, giới thiệu khác | Theo đúng bảng trên: mỗi section chọn chuyển động từ chất liệu của chính nó | Không section nào dùng hiệu ứng trồi lên chung |
+| Cài đặt, tài khoản, quyền riêng tư, admin | Không có | Trang tác vụ; màn mở đầu chỉ làm chậm |
 
 ### 10.11 Kumokiri đặc (vòng 6)
 

@@ -151,7 +151,15 @@
         const ox = cam.cx + (-dirY) * t.off * H * 0.45 + par * Math.cos(t.phase), oy = cam.cy + dirX * t.off * H * 0.45 + par * Math.sin(t.phase);
         const sag = (1 - tight) * t.sag * H, a = (0.35 + 0.55 * t.depth) * (1 - snap), w = 0.8 + 1.4 * t.depth;
         const half = (s) => { const pts = []; for (let k = 0; k <= 24; k += 1) { const u = k / 24, along = (u - 0.5) * diag; const bow = sag * 4 * u * (1 - u); pts.push([ox + dirX * along - dirY * bow, oy + dirY * along + dirX * bow]); } return s ? pts.slice(0, 13) : pts.slice(12); };
-        if (snap <= 0) { line(half(true).concat(half(false).slice(1)), w, col.red, flat(a)); return; }
+        if (snap <= 0) {
+          // First view (spec 10.12): the threads string across one after another, alternating sides, before they tighten.
+          const reveal = clamp01((intro - i * 0.04) / 0.6);
+          if (reveal <= 0) return;
+          const all = half(true).concat(half(false).slice(1));
+          if (i % 2) all.reverse();
+          line(reveal < 1 ? all.slice(0, Math.max(2, Math.ceil(reveal * (all.length - 1)) + 1)) : all, w, col.red, flat(a * (0.4 + 0.6 * reveal)));
+          return;
+        }
         // Cut at the middle: each half recoils toward its anchor and curls slightly as tension is released.
         [true, false].forEach((left) => {
           const pts = half(left), sign = left ? -1 : 1, rec = easeOut(snap) * diag * 0.22;
@@ -261,6 +269,9 @@
     }
 
     let target = 0, shown = 0, last = 0, raf = 0, frozen = null, clearStart = -1;
+    // First-view intro: threads start unstrung (intro 0) until the page calls playIntro; 1 is the normal state.
+    const INTRO_S = 1.1;
+    let intro = opts.intro && !reduced ? 0 : 1, introRun = false, introDone = null, introPromise = null;
     const quantise = (p) => { for (const [end, at] of REDUCED_FRAMES) if (p <= end) return at; return 1; };
     function tick(now) {
       raf = 0; const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
@@ -268,11 +279,12 @@
         const t = clearStart < 0 ? 0 : reduced ? 1 : clamp01((now - clearStart) / 1000);
         frame(0, t); if (t < 1 && clearStart >= 0) raf = requestAnimationFrame(tick); return;
       }
+      if (introRun && !opts.paused?.()) { intro = Math.min(1, intro + dt / INTRO_S); if (intro >= 1) { introRun = false; introDone?.(); } }
       const goal = frozen ?? (reduced ? quantise(target) : target);
       shown = reduced || frozen != null ? goal : shown + (goal - shown) * (1 - Math.exp(-EASE_RATE * dt));
       if (Math.abs(goal - shown) < 1e-4) shown = goal;
       frame(shown, 0);
-      if (shown !== goal) raf = requestAnimationFrame(tick);
+      if (shown !== goal || (introRun && !opts.paused?.())) raf = requestAnimationFrame(tick);   // paused: the next scroll kicks it again
     }
     const kick = () => { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } };
     readColours(); resize(); kick();
@@ -282,6 +294,13 @@
       tier: tierName, layers, shards: shards.length, reduced,
       setProgress(p) { target = clamp01(p); kick(); },
       play() { clearStart = performance.now(); kick(); },
+      // Strings the threads once; reduced motion shows them at once. Resolves when the last thread is across.
+      playIntro({ reduced: snap = reduced } = {}) {
+        if (intro >= 1 || snap) { intro = 1; kick(); return Promise.resolve(); }
+        if (!introPromise) introPromise = new Promise((done) => { introDone = done; introRun = true; });
+        kick(); return introPromise;   // a resume after a pause only restarts the loop
+      },
+      freezeIntro(v) { intro = clamp01(v); introRun = false; kick(); },   // review hook for screenshots
       freezeAt(p) { frozen = p == null ? null : clamp01(p); kick(); },   // review hook for screenshots, not in the product
       freezeClear(t) { clearStart = performance.now() - t * 1000; frame(0, t); },
       state: () => ({ target, shown }),
