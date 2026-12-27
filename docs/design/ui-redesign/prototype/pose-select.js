@@ -1,46 +1,70 @@
-// Emotion -> clip weights and their tween (spec 10.10b, tech 2.17). Pure, so the renderer only applies numbers.
+// Emotion -> one whole body clip, and the timed crossfade between clips (spec 10.10b, tech 2.17). Pure, for node --test.
+// Rotation-blending two clips breaks their contacts (clasped hands part, hands stop in mid-air; pose survey 27/12),
+// so a state always plays exactly one clip and two clips only overlap during a short crossfade.
 import { resolveClip } from './outfit-policy.js';
 
 export const DIMS = Object.freeze(['joy', 'sadness', 'trust', 'attachment', 'irritation', 'shyness', 'curiosity', 'comfort']);
-export const SHOW_FROM = 0.15, SHOW_FULL = 0.35;   // dominant value where its loop starts to show and fully replaces idle
-export const HIGH_FROM = 0.5, HIGH_SPAN = 0.4;     // README blend h = clamp((v - 0.5) / 0.4) between _low and full
-export const BLEND_S = 0.6, REDUCED_BLEND_S = 0.15;
+
+// Tier 0 idle, 1 `<label>_low`, 2 `<label>`. A tier is entered at its edge and left only below edge - HYSTERESIS.
+// 0.25 is the middle of the old 0.15-0.35 fade-in; 0.5 is resolveClip's LOW_BAND_LIMIT, so stills and live agree.
+export const TIER_EDGES = Object.freeze([0.25, 0.5]);
+export const HYSTERESIS = 0.05;
+// The shown label stays until another dimension leads it by more than this, so two near-equal values do not alternate.
+export const LABEL_MARGIN = 0.05;
+export const CROSSFADE_S = 0.5, REDUCED_CROSSFADE_S = 0.15;
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (t) => t * t * (3 - 2 * t);
+const value = (emotions, dim) => Number(emotions?.[dim] ?? 0);
 
 export function dominant(emotions) {
-  return DIMS.reduce((a, d) => (Number(emotions[d] ?? 0) > Number(emotions[a] ?? 0) ? d : a), DIMS[0]);
+  return DIMS.reduce((a, d) => (value(emotions, d) > value(emotions, a) ? d : a), DIMS[0]);
 }
 
-// Target weight per clip name, summing to 1. Missing clips fall back through resolveClip.
-export function targetWeights(emotions, outfit, clips) {
-  const label = dominant(emotions), v = Number(emotions[label] ?? 0);
-  const shown = smooth(clamp01((v - SHOW_FROM) / (SHOW_FULL - SHOW_FROM)));
-  const high = clamp01((v - HIGH_FROM) / HIGH_SPAN);
-  const weights = {};
-  const add = (name, w) => { if (name && w > 0) weights[name] = (weights[name] ?? 0) + w; };
-  add(resolveClip(outfit, null, 0, clips), 1 - shown);
-  add(resolveClip(outfit, label, 0, clips), shown * (1 - high));
-  add(resolveClip(outfit, label, 1, clips), shown * high);
-  return { label, weights };
+function stickyLabel(emotions, previous) {
+  const lead = dominant(emotions);
+  if (!previous || previous === lead) return lead;
+  return value(emotions, lead) - value(emotions, previous) > LABEL_MARGIN ? lead : previous;
 }
 
-// A tween from the weights shown now to a new target; retargeting mid-way starts from wherever it is.
-export function createTween() {
-  let from = {}, to = {}, t = 1, duration = BLEND_S;
-  const value = () => {
+const rawTier = (v) => TIER_EDGES.filter((edge) => v >= edge).length;
+
+// Moves from the previous tier one edge at a time: up at the edge, down only past the hysteresis band.
+export function tierFor(v, previousTier = null) {
+  let tier = previousTier ?? rawTier(v);
+  while (tier < TIER_EDGES.length && v >= TIER_EDGES[tier]) tier += 1;
+  while (tier > 0 && v < TIER_EDGES[tier - 1] - HYSTERESIS) tier -= 1;
+  return tier;
+}
+
+// previous: the last selection ({ label, tier }) or null. Missing clips fall back through resolveClip.
+export function selectPose(emotions, outfit, clips, previous = null) {
+  if (!emotions) return { label: null, tier: 0, clip: resolveClip(outfit, null, 0, clips) };
+  const label = stickyLabel(emotions, previous?.label);
+  const tier = tierFor(value(emotions, label), previous?.label === label ? previous.tier : null);
+  const clip = resolveClip(outfit, tier ? label : null, tier - 1, clips);
+  return { label, tier, clip };
+}
+
+// Clip weights over time: the shown mix eases to one clip; retargeting mid-way starts from wherever it is.
+export function createCrossfade(initial = 'idle') {
+  let from = {}, to = initial, t = 1, duration = CROSSFADE_S;
+  const weights = () => {
     const k = smooth(clamp01(t)), out = {};
-    for (const name of new Set([...Object.keys(from), ...Object.keys(to)])) {
-      const w = (from[name] ?? 0) + ((to[name] ?? 0) - (from[name] ?? 0)) * k;
-      if (w > 1e-4) out[name] = w;
-    }
+    for (const [name, w] of Object.entries(from)) if (w * (1 - k) > 1e-4) out[name] = w * (1 - k);
+    out[to] = (out[to] ?? 0) + k;
     return out;
   };
   return {
-    retarget(next, seconds = BLEND_S) { from = value(); to = next; t = 0; duration = Math.max(1e-3, seconds); },
-    step(dt) { t = Math.min(1, t + dt / duration); return value(); },
-    value,
+    play(clip, seconds = CROSSFADE_S) {
+      if (clip === to) return false;
+      from = weights(); to = clip; t = 0; duration = Math.max(1e-3, seconds);
+      return true;
+    },
+    step(dt) { t = Math.min(1, t + dt / duration); return weights(); },
+    weights,
+    target: () => to,
+    progress: () => clamp01(t),
     done: () => t >= 1,
   };
 }

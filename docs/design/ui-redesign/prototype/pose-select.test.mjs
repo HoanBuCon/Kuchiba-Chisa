@@ -1,37 +1,68 @@
-// Emotion clip weights and the crossfade tween: node --test docs/design/ui-redesign/prototype/
+// Whole-clip pose selection and the clip crossfade: node --test docs/design/ui-redesign/prototype/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { targetWeights, createTween } from './emotion-blend.js';
+import { selectPose, tierFor, createCrossfade, TIER_EDGES, HYSTERESIS, CROSSFADE_S } from './pose-select.js';
 
-const clips = new Set(['idle', 'joy', 'joy_low', 'sadness', 'sadness_low', 'swimsuit__joy']);
-const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
+const clips = new Set(['idle', 'joy', 'joy_low', 'sadness', 'sadness_low', 'trust_low', 'trust', 'swimsuit__joy']);
 const calm = { joy: 0.1, sadness: 0, trust: 0, attachment: 0, irritation: 0, shyness: 0, curiosity: 0, comfort: 0 };
+const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
+const [LOW, FULL] = TIER_EDGES;
 
-test('weights sum to 1 and follow the value continuously', () => {
-  for (const v of [0, 0.2, 0.3, 0.5, 0.7, 0.9, 1]) {
-    const { weights } = targetWeights({ ...calm, joy: v }, 'default', clips);
-    assert.ok(Math.abs(sum(weights) - 1) < 1e-9, `v=${v}`);
+test('each intensity band picks exactly one whole clip', () => {
+  assert.equal(selectPose({ ...calm, joy: LOW - 0.01 }, 'default', clips).clip, 'idle');
+  assert.equal(selectPose({ ...calm, joy: LOW }, 'default', clips).clip, 'joy_low');
+  assert.equal(selectPose({ ...calm, joy: FULL - 0.01 }, 'default', clips).clip, 'joy_low');
+  assert.equal(selectPose({ ...calm, joy: FULL }, 'default', clips).clip, 'joy');
+  assert.equal(selectPose({ ...calm, joy: 0.85 }, 'default', clips).clip, 'joy');
+});
+
+test('no emotion state is idle, outfit clips win, missing clips fall back', () => {
+  assert.deepEqual(selectPose(null, 'default', clips), { label: null, tier: 0, clip: 'idle' });
+  assert.equal(selectPose({ ...calm, joy: 0.9 }, 'swimsuit', clips).clip, 'swimsuit__joy');
+  assert.equal(selectPose({ ...calm, curiosity: 0.9 }, 'default', clips).clip, 'idle');
+});
+
+test('a value near an edge does not flip-flop between tiers', () => {
+  assert.equal(tierFor(FULL - HYSTERESIS / 2, 2), 2, 'stays full inside the band');
+  assert.equal(tierFor(FULL - HYSTERESIS - 0.01, 2), 1, 'drops past the band');
+  assert.equal(tierFor(FULL - 0.01, 1), 1, 'rises only at the edge');
+  assert.equal(tierFor(LOW - HYSTERESIS - 0.01, 2), 0, 'a big fall skips tiers');
+  let pick = selectPose({ ...calm, joy: FULL }, 'default', clips);
+  for (const v of [FULL - 0.02, FULL + 0.01, FULL - 0.03]) {
+    pick = selectPose({ ...calm, joy: v }, 'default', clips, pick);
+    assert.equal(pick.clip, 'joy', `v=${v}`);
   }
-  assert.deepEqual(Object.keys(targetWeights({ ...calm, joy: 0.1 }, 'default', clips).weights), ['idle']);
-  const mid = targetWeights({ ...calm, joy: 0.7 }, 'default', clips).weights;
-  assert.ok(mid.joy_low > 0 && mid.joy > 0 && !mid.idle);
-  assert.equal(targetWeights({ ...calm, joy: 0.95 }, 'default', clips).weights.joy, 1);
 });
 
-test('outfit-specific clips win when the GLB has them', () => {
-  assert.equal(targetWeights({ ...calm, joy: 0.95 }, 'swimsuit', clips).weights.swimsuit__joy, 1);
+test('the shown label holds until another dimension clearly leads', () => {
+  let pick = selectPose({ ...calm, joy: 0.6, trust: 0.5 }, 'default', clips);
+  assert.equal(pick.label, 'joy');
+  pick = selectPose({ ...calm, joy: 0.6, trust: 0.63 }, 'default', clips, pick);
+  assert.equal(pick.label, 'joy');
+  pick = selectPose({ ...calm, joy: 0.6, trust: 0.7 }, 'default', clips, pick);
+  assert.deepEqual([pick.label, pick.clip], ['trust', 'trust']);
 });
 
-test('the tween eases over its window and retargets from the current mix', () => {
-  const tw = createTween();
-  tw.retarget({ joy: 1 }, 0.6); tw.step(0.6);
-  tw.retarget({ sadness: 1 }, 0.6);
-  const half = tw.step(0.3);
-  assert.ok(Math.abs(half.joy - 0.5) < 1e-9 && Math.abs(half.sadness - 0.5) < 1e-9);
-  tw.retarget({ idle: 1 }, 0.6);
-  const start = tw.value();
-  assert.ok(Math.abs(start.joy - 0.5) < 1e-9, 'no jump on retarget');
-  const end = tw.step(1);
-  assert.deepEqual(end, { idle: 1 });
-  assert.ok(tw.done());
+test('the crossfade eases from the shown clip to one clip and ends whole', () => {
+  const fade = createCrossfade('idle');
+  assert.deepEqual(fade.weights(), { idle: 1 });
+  assert.ok(fade.play('joy'));
+  assert.equal(fade.play('joy'), false, 'same target is not restarted');
+  const half = fade.step(CROSSFADE_S / 2);
+  assert.ok(Math.abs(half.idle - 0.5) < 1e-9 && Math.abs(half.joy - 0.5) < 1e-9);
+  assert.equal(fade.progress(), 0.5);
+  const early = createCrossfade('idle'); early.play('joy');
+  assert.ok(early.step(CROSSFADE_S / 10).joy < 0.1, 'eased, not linear');
+  assert.deepEqual(fade.step(CROSSFADE_S), { joy: 1 });
+  assert.ok(fade.done());
+});
+
+test('retargeting mid-fade starts from the shown mix and never pops', () => {
+  const fade = createCrossfade('idle');
+  fade.play('joy'); fade.step(CROSSFADE_S / 2);
+  const before = fade.weights();
+  fade.play('idle');
+  assert.deepEqual(fade.weights(), before, 'no jump on retarget, even back to a clip on its way out');
+  for (let i = 0; i < 5; i += 1) assert.ok(Math.abs(sum(fade.step(CROSSFADE_S / 5)) - 1) < 1e-3);
+  assert.deepEqual(fade.weights(), { idle: 1 });
 });

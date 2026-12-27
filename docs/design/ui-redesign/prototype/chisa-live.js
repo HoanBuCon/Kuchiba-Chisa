@@ -2,8 +2,8 @@
 // Lazy-loaded only when vendor/three exists and the stage nears the viewport; the stills module is the fallback.
 import * as THREE from 'three';
 import { gltfLoader } from './three-loaders.js';
-import { selectOutfit, resolveTransition } from './outfit-policy.js';
-import { targetWeights, createTween, BLEND_S, REDUCED_BLEND_S } from './emotion-blend.js';
+import { selectOutfit } from './outfit-policy.js';
+import { selectPose, createCrossfade, CROSSFADE_S, REDUCED_CROSSFADE_S } from './pose-select.js';
 import { bindView, clamp } from './view-controls.js';
 import { readPose, writePose, shapeFace, shapeMouth, applyJoyRelax, splitMorphValues, band, applyOutfitMorphs } from './morph-pose.js';
 import { createBlinker, composeBlink, BLINK_ENABLED } from './blink.js';
@@ -211,6 +211,7 @@ function prepareOutfit(gltf, name) {
   const mixer = new THREE.AnimationMixer(root), actions = new Map();
   for (const clip of clips) {
     const a = mixer.clipAction(clip);
+    // trans__* clips stay in the GLB but are never weighted until the owner decides on them (27/12).
     if (clip.name.startsWith('trans__') || clip.name.includes('__trans__')) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     a.setEffectiveWeight(0); a.play(); actions.set(clip.name, a);
   }
@@ -283,21 +284,14 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   // Chisa has no idle turn: she faces the person talking to her, and a turning face hides the expression being shown.
   const controls = bindView(canvas, view, { idleSpeed: 0, reduced: REDUCED, limits: ZOOM_LIMITS, home: { yaw: 0, zoom: 1 }, onScrollHint });
 
-  let emotions = null, memo = { shown: spec.default, pending: null, held: 0 }, label = null, pendingFinal = null;
-  const tween = createTween(), blendS = REDUCED ? REDUCED_BLEND_S : BLEND_S;
-  const neutral = () => ({ weights: { idle: 1 }, label: null });
-  const target = () => (emotions ? targetWeights(emotions, memo.shown, current.clips) : neutral());
+  // One whole clip per state; two overlap only during the crossfade (spec 10.10b, pose survey 27/12).
+  let emotions = null, memo = { shown: spec.default, pending: null, held: 0 }, shownPose = selectPose(null, spec.default, current.clips);
+  const fade = createCrossfade(shownPose.clip), fadeS = REDUCED ? REDUCED_CROSSFADE_S : CROSSFADE_S;
 
   const retargetEmotion = () => {
-    const next = target();
-    const trans = !REDUCED && label !== next.label ? resolveTransition(memo.shown, label, next.label, current.clips) : null;
-    label = next.label;
-    if (trans) {
-      const a = current.actions.get(trans); a.reset(); a.play();
-      tween.retarget({ [trans]: 1 }, blendS);
-      pendingFinal = { at: Math.max(blendS, a.getClip().duration - blendS), weights: next.weights, t: 0 };
-    } else { pendingFinal = null; tween.retarget(next.weights, blendS); }
-    onChange?.({ outfit: memo.shown, clip: Object.keys(next.weights).sort((x, y) => next.weights[y] - next.weights[x])[0], label, pending: memo.pending, transition: trans });
+    shownPose = selectPose(emotions, memo.shown, current.clips, shownPose);
+    fade.play(shownPose.clip, fadeS);
+    onChange?.({ outfit: memo.shown, clip: shownPose.clip, label: shownPose.label, pending: memo.pending, transition: null });
   };
 
   // The latest outfit the policy asked for: a request made mid-swap or mid-load is replayed when the current swap ends.
@@ -307,7 +301,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     const next = await load(name);
     if (physicsOn) await attachSprings(next);
     if (incoming || next === current || name !== wantedOutfit) return;
-    copyClipTimes(current, next); applyWeights(next, tween.value()); next.mixer.update(0); next.springs.adopt(current.springs);
+    copyClipTimes(current, next); applyWeights(next, fade.weights()); next.mixer.update(0); next.springs.adopt(current.springs);
     endIntro();   // an outfit change takes over the dissolve uniforms
     incoming = next; dissolveT = 0; pivot.add(next.root);
     const seeded = current.name === 'default' && name === 'torn';
@@ -347,14 +341,13 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     for (const o of [current, incoming]) o?.hulls.forEach((h) => { h.visible = drawn; });
   };
 
-  const leadOf = (o) => emotions && targetWeights(emotions, o.name, o.clips).label;
   // One name-keyed pose per frame, from the clip-driven meshes to every head mesh (face, eyes, lashes, brows, mouth).
   const blinker = createBlinker({ reduced: REDUCED });
   const OPEN_EYES = { weight: 0, opening: false };
   let blink = OPEN_EYES, heldBlink = null;   // heldBlink: review hook that pins one blink state for frame captures
   const poseFace = (o) => {
     const pose = readPose(o.drivers);
-    const lead = leadOf(o);
+    const lead = emotions && shownPose.label;
     applyOutfitMorphs(pose, o.name, emotions, lead);
     applyJoyRelax(pose, emotions, lead);
     shapeFace(pose);
@@ -372,8 +365,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     if (!visible || document.hidden) return;
     controls.tick(dt); pivot.rotation.y = view.yaw;
     if (introRun) { introT = Math.min(1, introT + dt / INTRO_S); setIntroDissolve(introT); if (introT >= 1) endIntro(); }
-    if (pendingFinal && (pendingFinal.t += dt) >= pendingFinal.at) { tween.retarget(pendingFinal.weights, blendS); pendingFinal = null; }
-    const weights = tween.step(dt);
+    const weights = fade.step(dt);
     blink = heldBlink ?? (BLINK_ENABLED ? blinker.step(dt, !incoming) : OPEN_EYES);   // offscreen frames return above, so the clock pauses there too
     const shown = incoming ? [current, incoming] : [current];
     for (const o of shown) { o.springs.restore(); applyWeights(o, weights); o.mixer.update(dt); poseFace(o); }
@@ -432,7 +424,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     inspectColliders: () => current.springs.colliders().map(({ name, shape, center, a, b, radius }) => ({ name, shape, center: [...center], a: [...a], b: [...b], radius })),
     setSpringDebug(on) { for (const p of cache.values()) p.then((o) => o.springs.setDebug(on)); },
     preload: (name) => load(name),
-    state: () => ({ ...memo, label, view: { ...view }, swapping: !!incoming, weights: tween.value(),
+    state: () => ({ ...memo, label: shownPose.label, clip: shownPose.clip, tier: shownPose.tier, view: { ...view }, swapping: !!incoming, weights: fade.weights(),
       springs: { joints: current.springs.joints, ms: current.springs.cost(), stepMs: current.springs.stepCost() } }),
   };
   retargetEmotion();

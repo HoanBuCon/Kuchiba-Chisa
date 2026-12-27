@@ -1,7 +1,7 @@
 // Adapter from the `completed` turn event (app/application/turns/delivery.py) to the model's view of emotion (tech 2.17).
 // The event carries `emotions` (the 8 EMOTION_DIMENSIONS, 0..1) or null for guests and memory-off turns, and
 // `mood_valence` (-1..1, null without state; SRS v2.8.6 8.2). Null or missing valence falls back to the dimension rule.
-import { DIMS, dominant } from './emotion-blend.js';
+import { DIMS, dominant } from './pose-select.js';
 import { OUTFIT_POLICY } from './outfit-policy.js';
 
 export const NEUTRAL = Object.freeze({ emotions: null, label: null, intensity: 0, attachment: 0, negative: false });
