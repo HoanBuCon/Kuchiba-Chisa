@@ -16,6 +16,8 @@
   // Owner chose 2 (Tủ kính) on 27/12; ?marks=0 is the round-9 layout, 1 and 3 stay for comparison
   const marks = new URLSearchParams(location.search).get('marks');
   document.documentElement.dataset.marks = ['0', '1', '2', '3'].includes(marks) ? marks : '2';
+  // background system (spec 3.5.3, owner 27/12): A = paper page with inset stage blocks; ?bg=b keeps the full-bleed stages
+  document.documentElement.dataset.bg = new URLSearchParams(location.search).get('bg') === 'b' ? 'b' : 'a';
   // first-view intros (spec 10.12): off for reduced motion, ?reduced and ?intro=off (review captures)
   const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('reduced') || new URLSearchParams(location.search).get('intro') === 'off';
   document.documentElement.dataset.intros = quiet ? 'off' : 'on';
@@ -37,7 +39,6 @@
 
   /* showcase: sticky scene in a colour block, steps scroll beside it */
   /* the scene bleeds to the rail and both viewport edges; its slanted right edge is the seam to the steps */
-  .showcase { border-block-start: 1px solid var(--rule); }
   /* stages bleed from the rail across columns 1-8; the copy owns columns 9-12 like every stage's info column */
   .showcase .stage-wrap, .marks > .stage { grid-column: 1 / span 8; margin-inline-start: calc(-1 * var(--page-margin)); }
   .showcase .steps, .marks .marks-copy { grid-column: 9 / -1; }
@@ -52,19 +53,13 @@
   .stage .grab.dragging { cursor: grabbing; }
   .no-webgl .stage .grab { display: none; }
   /* model switcher: the only control on the stage, framed per Q22 */
-  .stage .models { position: absolute; inset-block-start: calc(var(--space-8) + 6.5rem); inset-inline-start: var(--page-margin); display: flex; align-items: center; gap: var(--space-3); }
-  .stage .models .name { font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--lh-lg); font-weight: 700; min-inline-size: 9ch; }
-  .stage .models .count { font-size: var(--text-xs); font-weight: 600; color: var(--stage-ink-muted); min-inline-size: 3ch; }
-  .stage .models button { inline-size: 44px; block-size: 44px; display: grid; place-items: center; background: transparent; color: var(--stage-ink); border: 1px solid var(--stage-ink-muted); border-radius: 2px; cursor: pointer; }
-  .stage .models button:hover { border-color: var(--stage-ink); }
-  .stage .models button:focus-visible { outline: 2px solid var(--stage-ink); outline-offset: 2px; }
+  .stage .models { position: absolute; inset-block-start: calc(var(--space-8) + 6.5rem); inset-inline-start: var(--page-margin); }
   .stage .hint { position: absolute; inset-block-start: calc(var(--space-8) + 10rem); inset-inline-start: var(--page-margin); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--on-block-muted); }
   .no-webgl .stage .hint { display: none; }
   /* memory section is tall so scroll can scrub the space-cut; the stage stays pinned while the steps pass */
   #memory .steps { padding-block: 20dvh; }
   #memory .step { min-block-size: 125dvh; }   /* about 3.5 screens of scroll for six beats */
   .stage .beat { position: absolute; inset-block-start: calc(var(--space-8) + 6.5rem); inset-inline-start: var(--page-margin); font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 600; color: var(--stage-thread); }
-  .marks { border-block-start: 1px solid var(--rule); }
   .marks .stage { block-size: var(--stage-min); }
   .marks-copy { flex-direction: column; justify-content: center; gap: var(--space-6); }
   /* material view (round 9): the solid Kumokiri takes the particle cloud's place in the same stage, same pose and size */
@@ -80,10 +75,10 @@
   .marks-copy .views button { min-block-size: 44px; padding-inline: var(--space-5); border: 0; border-radius: 22px; background: none; color: var(--ink-muted); font-weight: 600; cursor: pointer; }
   .marks-copy .views button[aria-pressed="true"] { background: var(--ink); color: var(--surface-0); }
   .marks-copy .views button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-  .marks-facts { align-self: stretch; max-inline-size: 36ch; flex-direction: column; gap: var(--space-3); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line-subtle); }
+  .marks-facts { align-self: stretch; max-inline-size: 36ch; flex-direction: column; gap: var(--space-3); padding-block-start: var(--space-4); }
   .marks-facts[hidden] { display: none; }
   /* Emotion stage (spec 6.9.4, round 8): full-bleed canvas behind a 12-column frame; title top-left, info column right */
-  .emotion { --emo-anchor: .37; grid-template-rows: auto 1fr auto; border-block-start: 1px solid var(--rule); }
+  .emotion { --emo-anchor: .37; grid-template-rows: auto 1fr auto; }
   .emotion .bust { position: absolute; inset: 0; margin: 0; }
   .bust img { position: absolute; inset-block: 0; inset-inline-start: calc(var(--emo-anchor) * 100% - 40svh); block-size: 100%; inline-size: auto; aspect-ratio: 400 / 480; object-fit: contain; object-position: bottom; }
   .bust.is-live img, .solid.is-live img { display: none; }
@@ -100,34 +95,13 @@
   .emo-name { font-family: var(--font-display); font-size: var(--text-3xl); line-height: var(--lh-3xl); font-weight: 700; letter-spacing: -.01em; }
   .emo-outfit { display: flex; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--lh-sm); color: var(--stage-ink-muted); }
   .emo-outfit b { color: var(--stage-ink); font-weight: 600; }
-  /* pager pill: the one framed control on the stage (Q22), prev and next around the position */
-  .emo-pager { display: inline-flex; align-self: flex-start; align-items: center; border: 1px solid color-mix(in srgb, var(--stage-ink) 40%, transparent); border-radius: 22px; }
-  .emo-pager button { inline-size: 44px; block-size: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--stage-ink); border-radius: 22px; cursor: pointer; }
-  .emo-pager button:focus-visible { outline: 2px solid var(--stage-ink); outline-offset: -2px; }
-  .emo-pager .pos { min-inline-size: 7ch; text-align: center; font-size: var(--text-sm); font-weight: 600; }
-  .emo-pager .pos b { color: var(--stage-ink); } .emo-pager .pos span { color: var(--stage-ink-muted); }
-  .emo-dashes { display: flex; gap: var(--space-2); }
-  .emo-dashes li { inline-size: var(--space-6); block-size: var(--orn-thread); background: color-mix(in srgb, var(--stage-ink) 30%, transparent); }
-  .emo-dashes li[aria-current="true"] { background: var(--stage-thread); }
-  .emo-dashes li.done { background: var(--stage-ink-muted); }
-  .emo-desc { max-inline-size: 38ch; color: var(--stage-ink-muted); padding-block-start: var(--space-4); border-block-start: 1px solid color-mix(in srgb, var(--stage-ink) 24%, transparent); }
-  .emo-step { font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--stage-ink-muted); min-block-size: var(--lh-xs); }
+  .emo-desc { max-inline-size: 38ch; color: var(--stage-ink-muted); padding-block-start: var(--space-4); }
   .emotion .emo-foot { grid-row: 3; grid-column: 1 / span 6; display: flex; align-items: center; gap: var(--space-4); padding-block-end: var(--space-6); pointer-events: none; }
   .emo-foot > * { pointer-events: auto; }
-  /* the reset button sits over the model, so it carries the stage colour behind its label for contrast */
-  .zoom-btns { display: inline-flex; gap: var(--space-2); }
-  .zoom-btns[hidden] { display: none; }
-  .zoom-btns .btn { min-inline-size: 44px; padding-inline: 0; justify-content: center; font-size: var(--text-lg); }
-  /* Cooperative-gesture hint: shown briefly when a plain wheel passes over the model, never blocks input. */
-  .zoom-toast { position: absolute; z-index: 3; inset-block-start: 50%; inset-inline-start: calc(var(--emo-anchor) * 100%); translate: -50% -50%; margin: 0;
-    padding: var(--space-3) var(--space-5); border-radius: 22px; background: color-mix(in srgb, var(--stage-0) 86%, transparent); color: var(--stage-ink);
-    font-weight: 600; pointer-events: none; opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
-  .zoom-toast.is-on { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { .zoom-toast { transition: none; } }
-  .emo-foot .btn { white-space: nowrap; border-color: color-mix(in srgb, var(--stage-ink) 40%, transparent); background: var(--stage-0); color: var(--stage-ink); }
+  .emotion .zoom-toast { inset-block-start: 50%; inset-inline-start: calc(var(--emo-anchor) * 100%); translate: -50% -50%; }
   .emo-hint { font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--stage-ink-muted); }
   /* Live canvases fade out at every edge like the story video, so no hard crop line shows (spec 10.10). */
-  .live-canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; display: block; cursor: grab; touch-action: pan-y; outline-offset: -3px;
+  .live-canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; display: block; cursor: grab; touch-action: pan-y; outline-offset: -3px; user-select: none; -webkit-touch-callout: none;
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 5%, #000 95%, transparent);
     -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 5%, #000 95%, transparent); mask-composite: intersect; }
   .live-canvas:active { cursor: grabbing; }
@@ -150,11 +124,14 @@
   .stage .meter { position: absolute; inset-block: var(--space-9); inset-inline-end: calc(var(--cut) + var(--space-5)); display: flex; gap: var(--space-2); }
   .stage .meter .o-ruler--v { color: var(--on-block); opacity: .5; }
   .stage .meter .fill { inline-size: var(--orn-thread); background: var(--block-thread); align-self: flex-start; block-size: 50%; transition: block-size var(--dur-3) var(--ease-out); }
-  .steps { display: flex; flex-direction: column; }
-  .step { min-block-size: 90dvh; display: flex; flex-direction: column; justify-content: center; gap: var(--space-4); padding-inline-start: var(--space-7); border-inline-start: 1px solid var(--line-subtle); position: relative; }
-  .step::before { content: ""; position: absolute; inset-inline-start: -7px; inset-block-start: calc(50% - 60px); inline-size: 12px; block-size: 12px; background: var(--surface-0); box-shadow: inset 0 0 0 1px var(--line); }
-  .step[aria-current="true"]::before { background: var(--accent); box-shadow: none; clip-path: polygon(30% 0, 100% 0, 100% 70%, 70% 100%, 0 100%, 0 30%); }
-  .step[aria-current="true"] { border-inline-start-color: var(--accent); border-inline-start-width: 2px; }
+  /* One continuous rail for the whole step column (spec 6.9.6): a quiet track and a red fill whose end follows the
+     reading line (scroll-state.js railProgress), instead of a border per step that jumped and broke at step edges. */
+  .steps { display: flex; flex-direction: column; position: relative; --rail-fill: 0; }
+  .steps::before, .steps::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 1px; background: var(--line-subtle); pointer-events: none; }
+  .steps::after { inset-inline-start: -.5px; inline-size: var(--orn-thread); background: var(--accent); transform-origin: 50% 0; transform: scaleY(var(--rail-fill)); }
+  .step { min-block-size: 90dvh; display: flex; flex-direction: column; justify-content: center; gap: var(--space-4); padding-inline-start: var(--space-7); position: relative; }
+  .step::before { content: ""; position: absolute; z-index: 1; inset-inline-start: -5.5px; inset-block-start: calc(50% - 60px); inline-size: 12px; block-size: 12px; background: var(--surface-0); box-shadow: inset 0 0 0 1px var(--line); }
+  .step[data-reached="true"]::before { background: var(--accent); box-shadow: none; clip-path: polygon(30% 0, 100% 0, 100% 70%, 70% 100%, 0 100%, 0 30%); }
   .step .pos { font-size: var(--text-sm); font-weight: 600; color: var(--ink-muted); }
   .step h2 { font-size: var(--text-2xl); line-height: var(--lh-2xl); }
   .step p { color: var(--ink-muted); max-inline-size: 40ch; }
@@ -183,8 +160,7 @@
     .stage .meter { inset-block: var(--space-7); inset-inline-end: var(--space-3); }
     .stage .readout div:last-child { display: none; }
     /* switcher sits under the title on phones, the hint is dropped (the buttons carry the affordance) */
-    .stage .models { inset-block-start: calc(var(--space-4) + 2.75rem); inset-inline-start: var(--space-4); gap: var(--space-2); }
-    .stage .models .name { font-size: var(--text-md); line-height: var(--lh-md); min-inline-size: 8ch; }
+    .stage .models { inset-block-start: calc(var(--space-4) + 2.75rem); inset-inline-start: var(--space-4); }
     .stage .hint { display: none; }
     .stage .grab { inset: 34% 14% 26% 4%; }
     .stage .readout dd { font-size: var(--text-md); line-height: var(--lh-md); }
@@ -263,12 +239,12 @@
   @media (min-width: 1440px) { [data-layout="mix"] .showcase { --cut-x: .40; } }
   /* B and the mix put the Memory steps over the busy space-cut: a feathered scrim from the right edge keeps them AA. */
   @media (min-width: 768px) {
-    :is([data-layout="B"], [data-layout="mix"]) .showcase .stage::after { content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: 42%; pointer-events: none;
+    :is([data-layout="B"], [data-layout="mix"]:not([data-bg="a"])) .showcase .stage::after { content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: 42%; pointer-events: none;
       background: linear-gradient(90deg, color-mix(in srgb, var(--stage-0) 0%, transparent), color-mix(in srgb, var(--stage-0) 88%, transparent) 34%, color-mix(in srgb, var(--stage-0) 94%, transparent)); }
   }
   /* B and C overlay their copy on a stage, so that copy takes the stage's ink */
   @media (min-width: 768px) {
-    [data-layout="B"] :is(.showcase .steps, .marks .marks-copy), :is([data-layout="C"], [data-layout="mix"]) .showcase .steps {
+    [data-layout="B"] :is(.showcase .steps, .marks .marks-copy), :is([data-layout="C"], [data-layout="mix"]:not([data-bg="a"])) .showcase .steps {
       color: var(--stage-ink); --ink: var(--stage-ink); --ink-muted: var(--stage-ink-muted); --line-subtle: var(--stage-line); --line: var(--stage-ink-muted); --surface-0: var(--stage-0); }
   }
   @media (max-width: 767px) {
@@ -276,6 +252,17 @@
     :is([data-layout="C"], [data-layout="mix"]) .intro .toc { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--grid-gap); }
     [data-layout="C"] .marks .marks-copy { grid-row: 1; } [data-layout="C"] .marks > .stage { grid-row: 2; }
     [data-layout="C"] .marks .marks-copy p { font-family: var(--font-display); font-size: var(--text-xl); line-height: var(--lh-xl); color: var(--ink); }
+  }
+
+  /* Dấu ấn view controls (spec 10.11a): zoom and reset sit on the block's lower edge, the toast over the model. */
+  .marks .marks-foot { position: absolute; z-index: 2; inset-block-end: var(--space-6); inset-inline-start: var(--page-margin); }
+  .marks .zoom-toast { inset-block-start: 50%; inset-inline-start: 50%; translate: -50% -50%; }
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage :is(.marks-foot, .zoom-toast) { position: relative; inset: auto; translate: none; }
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage .marks-foot { grid-column: 1 / span 8; grid-row: -2 / -1; align-self: end; justify-self: end; padding: var(--space-5); }
+  :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage .zoom-toast { grid-column: 1 / span 8; grid-row: 1 / -1; align-self: center; justify-self: center; }
+  @media (max-width: 767px) {
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage :is(.marks-foot, .zoom-toast) { grid-column: 1; grid-row: 4; }
+    :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks .stage .marks-foot { padding: var(--space-3) 0; }
   }
 
   /* First-view intros (spec 10.12). Only decoration waits for its intro; text and controls are there from the first paint.
@@ -344,7 +331,7 @@
     [data-marks="2"] .marks .stage .label { grid-column: 9 / -1; grid-row: 2; margin-block-end: var(--space-3); }
     [data-marks="2"] .marks .stage .models { grid-column: 9 / -1; grid-row: 3; }
     [data-marks="2"] .marks .stage .hint { grid-column: 9 / -1; grid-row: 4; }
-    [data-marks="2"] .marks .marks-copy p { grid-column: 9 / -1; grid-row: 5; margin-block-start: var(--space-4); padding-block-start: var(--space-5); border-block-start: 1px solid var(--stage-line); }
+    [data-marks="2"] .marks .marks-copy p { grid-column: 9 / -1; grid-row: 5; margin-block-start: var(--space-5); }
     [data-marks="2"] .marks .marks-copy :is(.views, .marks-facts) { grid-column: 9 / -1; grid-row: 6; justify-self: start; }
     [data-marks="2"] .marks .marks-facts { border-block-start: 0; padding-block-start: 0; }
 
@@ -373,6 +360,38 @@
     [data-marks="3"] .marks-word { inset-block-start: calc(var(--space-6) + 7rem + 25svh); font-size: 26vw; }
   }
 
+  /* Background system A (spec 3.5.3, owner 2026-12-27): the page is paper in light mode and black in dark mode; each 3D stage
+     is one inset media block on it, lifted by --elev-2 in light and by a tone step in dark. Copy sits on the page beside the
+     block, sections part by spacing, and the only gradient is the stage's red corner (NM12). ?bg=b keeps the full-bleed stages. */
+  [data-bg="a"] :is(.marks, .emotion) { margin-block-start: var(--space-8); }
+  [data-bg="a"] :is(.showcase .stage, .marks .stage-light, .emotion .stage-light) { box-shadow: var(--elev-2); }
+  [data-bg="a"] .emotion { background: none; color: var(--ink); }
+  [data-bg="a"] .emotion .stage-info { --stage-ink: var(--ink); --stage-ink-muted: var(--ink-muted); --stage-thread: var(--accent); }
+  [data-bg="a"][data-marks="2"] .marks > .stage { overflow: visible; background: none; color: var(--ink); --ink: inherit; --ink-muted: inherit; --line: inherit; --line-subtle: inherit; --surface-0: inherit; }
+  [data-bg="a"][data-marks="2"] .marks .stage .hint, [data-bg="a"][data-marks="2"] .marks .marks-copy p { color: var(--ink-muted); }
+  [data-bg="a"][data-marks="2"] .marks .stepper { --stepper-ink: var(--ink); --stepper-muted: var(--ink-muted); --stepper-accent: var(--accent); }
+  [data-bg="a"][data-marks="2"] .marks .stage-light { position: relative; inset: auto; z-index: 0; align-self: stretch; }
+  [data-bg="a"][data-marks="2"] .marks .stage :is(#particles, .solid, .grab) { z-index: 1; }
+  @media (min-width: 768px) {
+    [data-bg="a"][data-layout="mix"] .showcase { --cut-x: .5; }
+    [data-bg="a"][data-layout="mix"] .showcase .stage-wrap { grid-column: 1 / span 8; margin-inline: 0; inset-block-start: var(--space-5); block-size: calc(100svh - 2 * var(--space-5)); }
+    [data-bg="a"][data-layout="mix"] .showcase .steps { grid-column: 9 / -1; }
+    [data-bg="a"][data-marks="2"] .marks .stage-light { grid-column: 1 / span 8; grid-row: 1 / -1; }
+    [data-bg="a"][data-marks="2"] .marks .stage :is(#particles, .solid, .grab) { margin-inline: 0; }
+    [data-bg="a"] .emotion { --emo-anchor: .5; padding-block: var(--space-5); overflow: visible; }
+    [data-bg="a"] .emotion .stage-head { grid-column: 1 / span 4; --stage-ink: var(--ink); --stage-ink-muted: var(--ink-muted); }
+    [data-bg="a"] .emotion :is(.stage-light, .bust, .emo-ring, .zoom-toast) { position: relative; inset: auto; translate: none; grid-column: 5 / -1; grid-row: 1 / -1; }
+    [data-bg="a"] .emotion .stage-light { z-index: 0; }
+    [data-bg="a"] .emotion :is(.emo-ring, .zoom-toast) { justify-self: center; align-self: center; }
+    [data-bg="a"] .emotion .emo-ring { inline-size: min(80svh, 42vw); }
+    [data-bg="a"] .emotion .bust img { inset-inline-start: calc(50% - 40svh); }
+    [data-bg="a"] .emotion .emo-drawer { inset-inline-end: var(--page-margin); }
+  }
+  @media (max-width: 767px) {
+    [data-bg="a"][data-marks="2"] .marks .stage-light { grid-row: 4; grid-column: 1; margin-inline: calc(-1 * var(--page-margin)); }
+    [data-bg="a"] .emotion .stage-light { inset: 0 0 auto; block-size: calc(62svh + 8rem); }
+    [data-bg="a"] .emotion .emo-drawer:not([open]) summary { color: var(--ink-muted); }
+  }
 }
 </style>
 </head>
@@ -461,16 +480,27 @@
       <div class="stage">
         <div class="stage-light" aria-hidden="true"></div>
         <canvas id="particles" aria-hidden="true"></canvas>
-        <figure class="solid" id="kumo-solid" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Kumokiri dạng kim loại. Kéo hoặc dùng phím mũi tên để xoay, lên xuống để mở hoặc khép lưỡi." hidden>
+        <figure class="solid" id="kumo-solid" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Kumokiri dạng kim loại. Bấm để cắt, giữ để khép lưỡi. Kéo hoặc dùng phím mũi tên để xoay, lên xuống để mở hoặc khép lưỡi." hidden>
           <img alt="" width="560" height="560" draggable="false">
         </figure>
         <div class="grab" id="particles-grab" tabindex="0" role="img" aria-roledescription="mô hình 3D" aria-label="Kumokiri, kéo của Chisa. Kéo hoặc dùng phím mũi tên trái phải để xoay, lên xuống để mở hoặc khép lưỡi."></div>
-        <div class="models" role="group" aria-label="Mô hình đang xem">
-          <button type="button" id="model-prev" aria-label="Mô hình trước"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-          <span class="name" id="model-name" aria-live="polite">Kumokiri</span><span class="count u-num" id="model-count">1/2</span>
-          <button type="button" id="model-next" aria-label="Mô hình sau"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        <div class="stepper models" id="model-stepper" role="group" aria-label="Mô hình đang xem">
+          <div class="stepper-pill">
+            <button type="button" id="model-prev" aria-label="Mô hình trước"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+            <span class="stepper-pos u-num"><b>1</b><span>/<span class="stepper-total">2</span></span></span>
+            <button type="button" id="model-next" aria-label="Mô hình sau"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
+          <ol class="stepper-dashes" aria-hidden="true"></ol>
+          <p class="stepper-label" id="model-name" aria-live="polite">Kumokiri</p>
         </div>
-        <p class="hint" aria-hidden="true">Kéo để xoay</p>
+        <p class="hint" aria-hidden="true">Kéo để xoay, <span class="zoom-key">Ctrl</span> + cuộn để phóng to</p>
+        <div class="marks-foot view-ctl">
+          <div class="zoom-btns" id="marks-zoom" role="group" aria-label="Phóng to thu nhỏ" hidden>
+            <button class="btn" type="button" data-zoom="-0.15" aria-label="Thu nhỏ">−</button><button class="btn" type="button" data-zoom="0.15" aria-label="Phóng to">+</button>
+          </div>
+          <button class="btn" type="button" id="marks-reset" hidden>Đặt lại góc nhìn</button>
+        </div>
+        <p class="zoom-toast" id="marks-toast" role="status" aria-live="polite">Giữ <span class="zoom-key">Ctrl</span> và cuộn để phóng to</p>
         <h2 class="label" id="marks-title">Dấu ấn</h2>
         <p class="marks-word" id="marks-word" aria-hidden="true">Kumokiri</p>
       </div>
@@ -497,17 +527,19 @@
         <p class="emo-label">Tâm trạng</p>
         <p class="emo-name" id="emo-name" aria-live="polite">Bình thản</p>
         <p class="emo-outfit">Trang phục <b id="emo-outfit-name">Thường ngày</b></p>
-        <div class="emo-pager" role="group" aria-label="Chuỗi mẫu">
-          <button type="button" id="emo-prev" aria-label="Bước trước"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-          <span class="pos u-num"><b id="emo-pos">0</b><span>/<span id="emo-total">5</span></span></span>
-          <button type="button" id="emo-next" aria-label="Bước sau"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        <div class="stepper" id="emo-stepper" role="group" aria-label="Chuỗi mẫu">
+          <div class="stepper-pill">
+            <button type="button" id="emo-prev" aria-label="Bước trước"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+            <span class="stepper-pos u-num"><b>0</b><span>/<span class="stepper-total">5</span></span></span>
+            <button type="button" id="emo-next" aria-label="Bước sau"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
+          <ol class="stepper-dashes" aria-hidden="true"></ol>
+          <p class="stepper-label" aria-live="polite"></p>
         </div>
-        <ol class="emo-dashes" id="emo-dashes" aria-hidden="true"></ol>
-        <p class="emo-step" id="emo-demo-step"></p>
         <p class="emo-desc">Mỗi lượt trò chuyện đổi cảm xúc của Chisa một chút, và nét mặt đổi theo. Khi buồn hay bực, áo khoác của cô sờn rách; khi rất gắn bó, cô đổi sang đồ bơi.</p>
         <p class="emo-hint" aria-hidden="true">Kéo để xoay, <span class="zoom-key">Ctrl</span> + cuộn để phóng to</p>
       </aside>
-      <div class="emo-foot">
+      <div class="emo-foot view-ctl">
         <div class="zoom-btns" id="chisa-zoom" role="group" aria-label="Phóng to thu nhỏ" hidden>
           <button class="btn" type="button" data-zoom="-0.15" aria-label="Thu nhỏ">−</button><button class="btn" type="button" data-zoom="0.15" aria-label="Phóng to">+</button>
         </div>
@@ -547,19 +579,25 @@ ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelec
   // First view: the threads are strung across the pinned stage, then scroll takes over (spec 10.12).
   import('./intro.js').then(({ firstView }) => { const fv = firstView(stage, { reduced: !intros }); fv.onResume(() => cut.playIntro()); fv.onPlay((o) => cut.playIntro(o).then(fv.complete)); });
   window.__cut = cut;
-  const steps = [...section.querySelectorAll('.step')], fill = section.querySelector('.meter .fill'), beat = document.getElementById('beat');
+  const stacked = matchMedia('(max-width: 767px)'), rail = section.querySelector('.steps'), steps = [...section.querySelectorAll('.step')], fill = section.querySelector('.meter .fill'), beat = document.getElementById('beat');
   const BEATS = [[0.14, 'Căng chỉ'], [0.32, 'Khoá xoắn vàng'], [0.7, 'Đi qua các lớp'], [0.79, 'Cắt'], [0.92, 'Vỡ lớp'], [1, 'Lộ ra']];
   function onScroll() {
     // Same scroll-range rule as Home (spec 10.9.8): the runway ends at the last reachable scroll position at the latest.
     const r = section.getBoundingClientRect(), maxRun = document.documentElement.scrollHeight - innerHeight - (r.top + scrollY);
     const p = Math.min(1, Math.max(0, -r.top / Math.max(1, Math.min(r.height - innerHeight, maxRun))));
     cut.setProgress(p);
-    const i = Math.min(2, Math.floor(p * 3));
-    steps.forEach((x, j) => x.setAttribute('aria-current', String(j === i)));
+    const track = rail.getBoundingClientRect();
+    const markers = steps.map((x) => { const b = x.getBoundingClientRect(); return b.top + parseFloat(getComputedStyle(x, '::before').top); });
+    // Phones pin the stage above the steps, so the reading line is the middle of what is left visible below it.
+    const coverTop = stacked.matches ? section.querySelector('.stage-wrap').getBoundingClientRect().bottom : 0;
+    const line = ScrollState.readingLine(innerHeight, coverTop);
+    const { fill: railFill, reached, current } = ScrollState.railProgress({ trackTop: track.top, trackHeight: track.height, line, markers });
+    rail.style.setProperty('--rail-fill', railFill.toFixed(4));
+    steps.forEach((x, j) => { x.setAttribute('aria-current', String(j === current)); x.dataset.reached = String(j < reached); });
     fill.style.blockSize = `${p * 100}%`;
     beat.textContent = BEATS.find(([end]) => p <= end)[1];
   }
-  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll); onScroll();
 })();
 (async function () {
   const canvas = document.getElementById('particles'), grab = document.getElementById('particles-grab');
@@ -576,26 +614,47 @@ ScrollState.bindGauge(['top', 'memory', 'marks', 'emotion'], document.querySelec
   const show = await window.ParticleShowcase(canvas, { models: ALL.map((m) => m[0]), grab, sample, scale, intro: marksFv.state !== 'done' });
   if (!show) { document.getElementById('marks').classList.add('no-webgl'); marksFv.complete(); return; }
   marksFv.onPlay((o) => show.playIntro(o).then(marksFv.complete));
+  const marksZoom = await bindMarksZoom(show, grab);
   const MODELS = ALL;
   window.__show = show; show.setOpen(0.3);
-  const name = document.getElementById('model-name'), count = document.getElementById('model-count');
+  const { renderStepper } = await import('./stepper.js');
+  const stepper = document.getElementById('model-stepper');
+  renderStepper(stepper, { index: 0, total: MODELS.length, label: MODELS[0][1] });
   function go(i) {
-    const [id, label, aria] = MODELS[(i + MODELS.length) % MODELS.length];
-    show.swapTo(id); if (id === 'kumokiri') show.setOpen(0.3); name.textContent = label; document.getElementById('marks-word').textContent = label; count.textContent = `${MODELS.findIndex((m) => m[0] === id) + 1}/${MODELS.length}`;
+    const at = (i + MODELS.length) % MODELS.length, [id, label, aria] = MODELS[at];
+    show.swapTo(id); if (id === 'kumokiri') show.setOpen(0.3); document.getElementById('marks-word').textContent = label;
+    renderStepper(stepper, { index: at, total: MODELS.length, label });
     grab.setAttribute('aria-label', `${aria}. Kéo hoặc dùng phím mũi tên trái phải để xoay${id === 'kumokiri' ? ', lên xuống để mở hoặc khép lưỡi' : ''}.`);
     material.forItem(id);
     facts.hidden = id !== 'tacet_mark';  // canon facts exist only for the mark so far (Chisa/Backstory); none invented
   }
   const facts = document.getElementById('marks-facts');
-  const material = materialView(show);
+  const material = materialView(show, marksZoom);
   const idx = () => MODELS.findIndex((m) => m[0] === show.current);
   document.getElementById('model-prev').addEventListener('click', () => go(idx() - 1));
   document.getElementById('model-next').addEventListener('click', () => go(idx() + 1));
 })();
 
+// Cooperative zoom on the Dấu ấn stage (spec 10.11a): the same gestures and toast as Cảm xúc, bound to this stage only.
+// The +/- and reset buttons act on whichever view (cloud or metal) is showing.
+const MARKS_ZOOM = { min: 0.7, max: 1.6 };
+async function bindMarksZoom(show, grab) {
+  const [{ bindZoomGestures }, { labelZoomKeys, createZoomHint }] = await Promise.all([import('./view-controls.js'), import('./zoom-ui.js')]);
+  labelZoomKeys(document.getElementById('marks'));
+  const hint = createZoomHint(document.getElementById('marks-toast'));
+  const cloud = bindZoomGestures(grab, { get: () => show.zoom, set: (z) => show.setZoom(z), limits: MARKS_ZOOM, onScrollHint: hint, keys: true });
+  let metal = null;
+  const active = () => metal ?? { zoomBy: cloud.zoomBy, resetView: () => show.resetView() };
+  const btns = document.getElementById('marks-zoom'), reset = document.getElementById('marks-reset');
+  btns.hidden = false; reset.hidden = false;
+  btns.addEventListener('click', (e) => { const b = e.target.closest('[data-zoom]'); if (b) active().zoomBy(Number(b.dataset.zoom)); });
+  reset.addEventListener('click', () => active().resetView());
+  return { hint, limits: MARKS_ZOOM, useMetal(kumo) { metal = kumo; } };
+}
+
 // Material view (round 9): the solid Kumokiri replaces the cloud inside the same stage, at the same pose, size and yaw,
 // instead of a small card beside it. Mounted lazily on first use; the hidden renderer stops drawing.
-function materialView(show) {
+function materialView(show, zoom) {
   const section = document.getElementById('marks'), views = document.getElementById('marks-views'), solid = document.getElementById('kumo-solid');
   const points = document.getElementById('view-points'), metal = document.getElementById('view-solid');
   const lowTier = new URLSearchParams(location.search).get('tier') === 'low' || (navigator.hardwareConcurrency || 8) <= 4;
@@ -608,7 +667,7 @@ function materialView(show) {
       const { mountKumokiriLive } = await import('./kumokiri-live.js');
       const rimSide = getComputedStyle(section.querySelector('.stage-light')).backgroundImage.includes('at 100% 100%') ? 1 : -1;
       solid.classList.add('is-live');
-      kumo = await mountKumokiriLive(solid, { staging: show.poseOf('kumokiri'), rimSide });
+      kumo = await mountKumokiriLive(solid, { staging: show.poseOf('kumokiri'), rimSide, zoomLimits: zoom.limits, onScrollHint: zoom.hint });
     } else {
       const { mountKumokiri } = await import('./model-stills.js');   // weak tier: the baked turntable stills
       kumo = await mountKumokiri(solid);
@@ -618,11 +677,11 @@ function materialView(show) {
   const set = async (on) => {
     points.setAttribute('aria-pressed', String(!on)); metal.setAttribute('aria-pressed', String(on));
     if (on) {
-      const { yaw, open } = show.state(), k = await mount(); k?.setPose?.({ yaw, open }); k?.setActive?.(true);
-      section.classList.add('is-solid'); show.setEnabled(false);
+      const { yaw, open, zoom: z } = show.state(), k = await mount(); k?.setPose?.({ yaw, open, zoom: z }); k?.setActive?.(true);
+      section.classList.add('is-solid'); show.setEnabled(false); zoom.useMetal(k?.zoomBy ? k : null);
     } else {
       if (kumo?.state) show.setPose(kumo.state());
-      section.classList.remove('is-solid'); show.setEnabled(true); kumo?.setActive?.(false);
+      section.classList.remove('is-solid'); show.setEnabled(true); kumo?.setActive?.(false); zoom.useMetal(null);
     }
   };
   points.addEventListener('click', () => set(false)); metal.addEventListener('click', () => set(true));
@@ -634,6 +693,8 @@ function materialView(show) {
 import { mountChisa } from './model-stills.js';
 import { createWaveRing } from './wave-ring.js';
 import { firstView } from './intro.js';
+import { renderStepper } from './stepper.js';
+import { labelZoomKeys, createZoomHint } from './zoom-ui.js';
 // Live three.js models when vendor/three exists (fetch-three.mjs); otherwise the uncommitted Blender stills.
 const hasThree = await fetch('./vendor/three/build/three.module.js', { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
 const followEmotion = () => localStorage.getItem('chisa.outfitFollowsEmotion') !== 'off'; // Tài khoản -> Giao diện (Q33)
@@ -668,16 +729,8 @@ const onChange = ({ outfit, clip, label, pending, held, transition }) => {
   document.getElementById('emo-pending').textContent = pending ? `Đang chờ: ${pending} (${held} lượt)` : '';
 };
 let chisa = null;
-// Mac users zoom with Cmd; the copy names the key they actually hold.
-const ZOOM_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
-document.querySelectorAll('.zoom-key').forEach((k) => { k.textContent = ZOOM_KEY; });
-const ZOOM_HINT_MS = 1200;
-let zoomHintTimer = 0;
-function showZoomHint() {
-  const toast = document.getElementById('zoom-toast');
-  toast.classList.add('is-on'); clearTimeout(zoomHintTimer);
-  zoomHintTimer = setTimeout(() => toast.classList.remove('is-on'), ZOOM_HINT_MS);
-}
+labelZoomKeys();
+const showZoomHint = createZoomHint(document.getElementById('zoom-toast'));
 if (hasThree) {
   emo.hidden = false; await near(bust);
   const { mountChisaLive } = await import('./chisa-live.js');
@@ -709,18 +762,15 @@ if (chisa) {
   const DEMO = [['Vui', { joy: 0.85 }, 'default'], ['Tò mò', { curiosity: 0.8, joy: 0.3 }, 'default'], ['Buồn → áo rách', { sadness: 0.75, joy: 0.1 }, 'torn'],
     ['Dịu lại', { comfort: 0.8, sadness: 0.1 }, 'default'], ['Rất gắn bó → đồ bơi', { attachment: 0.95, comfort: 0.6, joy: 0.6 }, 'swimsuit']];
   // The pager walks the demo chain both ways; each step is one or more completed turns with a new RESONA state.
-  const dashes = document.getElementById('emo-dashes');
-  dashes.append(...DEMO.map(() => document.createElement('li')));
-  document.getElementById('emo-total').textContent = DEMO.length;
+  const emoStepper = document.getElementById('emo-stepper');
+  renderStepper(emoStepper, { index: -1, total: DEMO.length, label: '' });
   let step = -1;
   const goStep = (i) => {
     step = (i + DEMO.length) % DEMO.length;
     const [name, patch, outfit] = DEMO[step], state = { ...base, ...patch };
     setAll(state); Object.assign(mood, state); chisa.setEmotions(state);
     for (let n = 0; n < 3 && chisa.state().shown !== outfit; n += 1) chisa.turn();
-    document.getElementById('emo-pos').textContent = step + 1;
-    document.getElementById('emo-demo-step').textContent = name;
-    [...dashes.children].forEach((d, j) => { d.setAttribute('aria-current', String(j === step)); d.classList.toggle('done', j < step); });
+    renderStepper(emoStepper, { index: step, total: DEMO.length, label: name });
   };
   document.getElementById('emo-prev').addEventListener('click', () => goStep(step - 1));
   document.getElementById('emo-next').addEventListener('click', () => goStep(step + 1));

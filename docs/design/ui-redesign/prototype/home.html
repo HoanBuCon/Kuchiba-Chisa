@@ -101,8 +101,8 @@
   .hero .act-2 { display: inline-flex; align-items: center; min-block-size: 44px; font-size: var(--text-sm); font-weight: 600; text-decoration: none; border-block-end: var(--orn-thread) solid var(--ink); }
   .hero .scroll { position: absolute; z-index: 2; inset-inline-start: var(--page-margin); inset-block-end: var(--space-5); inline-size: 30%; color: var(--ink-muted); }
 
-  /* capabilities: one field partitioned by rules, the lead bleeds to the rail as a colour band */
-  .caps { position: relative; background: var(--surface-0); border-block-start: 1px solid var(--rule); }
+  /* capabilities: one field parted by spacing, the lead bleeds to the rail as a tone band (spec 3.5.3, no rules) */
+  .caps { position: relative; background: var(--surface-0); }
   /* sections snap to the 12-column grid (spec 3.5): heading columns 1-7, lede and side items 9-12 */
   .caps-head { align-items: end; padding-block: var(--space-8) var(--space-6); }
   .caps-head h2 { grid-column: 1 / span 7; } .caps-head p { grid-column: 9 / -1; }
@@ -112,12 +112,10 @@
   .caps-head > :not(.ghost) { position: relative; }
   .caps-head h2 { font-size: var(--text-section); line-height: var(--lh-section); font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
   .caps-head p { color: var(--ink-muted); max-inline-size: 36ch; }
-  .caps-field { border-block-start: 1px solid var(--rule); }
   .cap { grid-column: 9 / -1; display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-7); }
   .cap h3 { font-size: var(--text-xl); line-height: var(--lh-xl); }
   .cap p { color: var(--ink-muted); max-inline-size: 46ch; }
-  .cap + .cap { border-block-start: 1px solid var(--rule); }
-  .cap--lead { grid-column: 1 / span 8; grid-row: span 2; margin-inline-start: calc(-1 * var(--page-margin)); position: relative; justify-content: flex-end; min-block-size: 600px; padding-inline: var(--page-margin) var(--space-8); background: var(--lead-fill); border-inline-end: 1px solid var(--rule);
+  .cap--lead { grid-column: 1 / span 8; grid-row: span 2; margin-inline-start: calc(-1 * var(--page-margin)); position: relative; justify-content: flex-end; min-block-size: 600px; padding-inline: var(--page-margin) var(--space-8); background: var(--lead-fill);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); }
   .cap-mark, .cap .gicon { inline-size: 40px; block-size: 40px; color: var(--accent); }
   .cap--lead h3 { font-size: var(--text-2xl); line-height: var(--lh-2xl); max-inline-size: 16ch; }
@@ -132,7 +130,7 @@
   .cap .wave { block-size: 40px; inline-size: 100%; }
 
   /* discord and privacy: one full-height diagonal seam splits the band, no boxes */
-  .band { min-block-size: 480px; border-block-start: 1px solid var(--rule); }
+  .band { min-block-size: 480px; margin-block-start: var(--space-8); }
   .band > * { padding-block: var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); }
   .band h2 { font-size: var(--text-2xl); line-height: var(--lh-2xl); }
   .band p { max-inline-size: 42ch; }
@@ -146,11 +144,11 @@
   .privacy { grid-column: 7 / -1; background: var(--block); color: var(--on-block); margin-inline: calc(-1 * (var(--space-9) + var(--grid-gap))) calc(-1 * var(--page-margin));
     clip-path: polygon(var(--space-9) 0, 100% 0, 100% 100%, 0 100%); padding-inline: calc(var(--space-9) + var(--grid-gap)) var(--page-margin); }
   .privacy p { color: var(--on-block-muted); }
-  .privacy ul { display: flex; flex-direction: column; margin-block-start: auto; border-block-start: 1px solid var(--on-block); }
-  .privacy li { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: center; min-block-size: 52px; border-block-end: 1px solid color-mix(in srgb, var(--on-block) 40%, transparent); }
+  .privacy ul { display: flex; flex-direction: column; margin-block-start: auto; }
+  .privacy li { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: center; min-block-size: 52px; }
   .privacy li .o-stitch { background: var(--block-thread); }
   .privacy a { color: var(--on-block); font-weight: 600; }
-  footer { padding: var(--space-6) var(--page-margin); font-size: var(--text-sm); color: var(--ink-muted); border-block-start: 1px solid var(--rule); display: flex; gap: var(--space-5); }
+  footer { padding: var(--space-6) var(--page-margin); font-size: var(--text-sm); color: var(--ink-muted); background: var(--surface-1); display: flex; gap: var(--space-5); }
 
   /* staged entry: the single orchestrated moment of the page */
   @media (prefers-reduced-motion: no-preference) {
