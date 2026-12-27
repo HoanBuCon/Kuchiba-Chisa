@@ -1,7 +1,7 @@
 // Part ids and point colours for the sampled particle stage: node --test docs/design/ui-redesign/prototype/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { partFor, displayColour } from './point-colour.js';
+import { partFor, displayColour, texelAt } from './point-colour.js';
 
 const node = (name, parent = null) => ({ name, parent });
 
@@ -20,4 +20,19 @@ test('red blades tint red, grey stays neutral, black stays dim but visible', () 
   assert.ok(Math.abs(grey[0] - grey[2]) < 1e-9, 'neutral stays neutral');
   const black = displayColour([0.004, 0.004, 0.005]);
   assert.ok(black.every((v) => v >= 0.45 && v < 0.65), 'black parts keep the silhouette');
+});
+
+// 2x1 sRGB image: pure red then pure white.
+const strip = { width: 2, height: 1, data: Uint8ClampedArray.from([255, 0, 0, 255, 255, 255, 255, 255]) };
+
+test('texture lookups return linear colour at texel centres and blend between them', () => {
+  assert.deepEqual(texelAt(strip, 0.25, 0.5).map((v) => +v.toFixed(6)), [1, 0, 0]);
+  assert.deepEqual(texelAt(strip, 0.75, 0.5).map((v) => +v.toFixed(6)), [1, 1, 1]);
+  const mid = texelAt(strip, 0.5, 0.5);
+  assert.ok(Math.abs(mid[1] - 0.5) < 1e-9, 'halfway between texel centres mixes evenly in linear light');
+});
+
+test('UVs outside 0..1 wrap like the GPU repeat mode', () => {
+  assert.deepEqual(texelAt(strip, 1.25, 0.5), texelAt(strip, 0.25, 0.5));
+  assert.deepEqual(texelAt(strip, -0.75, 7.5), texelAt(strip, 0.25, 0.5));
 });

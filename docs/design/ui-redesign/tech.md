@@ -308,8 +308,14 @@ Hợp đồng chuẩn avatar ↔ RESONA: [avatar-resona-contract.md](../avatar-r
 - `features/chisa-model/outfitPolicy.ts`: `OUTFIT_POLICY` (đóng băng, có kiểu), `selectOutfit(state, memo)` thuần theo
   lượt. `features/chisa-model/clipResolver.ts`: `resolveClip(outfit, label, intensity, clips)`. Port test từ
   `prototype/outfit-policy.test.mjs` (9 ca).
-- Asset (gitignore, `manifest.json → models`): `models/kumokiri/kumokiri.glb` + `kumokiri_env.hdr` (dự phòng
-  `kumokiri_env.webp`), node `tassel`; `models/tacet_mark/{tacet_mark.svg,.glb}`; `models/chisa/<outfit>/chisa_<outfit>_web.glb`
+- Asset (gitignore, `manifest.json → models`): `models/kumokiri/kumokiri_norinde.glb` (mesh game, `srcProcedural` là
+  `kumokiri.glb` cũ, `?kumo=procedural` trong bản dựng thử; `kumokiri-source.js`) + `kumokiri_env.hdr` (dự phòng
+  `kumokiri_env.webp`), node `blade_main`, `blade_secondary`, `pivot`, `tassel`. Dựng bằng
+  `chisa_game_assets/_scripts/build_kumokiri_norinde.py` (Blender chạy nền): chỉ đọc object `Scissor` của bản Norinde,
+  reset cảnh trước khi dựng lại nên không phần nào khác của tệp nguồn vào được GLB hay .blend; chia bốn phần theo xương
+  chi phối của từng đảo rời; bỏ tam giác không tia nào từ 64 hướng chạm tới (khép và mở 37°); bản lề ở gốc, mặt lưỡi XY
+  của glTF, mũi về -X; texture JPEG 1024 px; Draco. Lấy màu hạt: `texelAt` (`point-colour.js`, có test) đọc texture màu
+  nền theo UV, lọc song tuyến, lặp như GPU; `models/tacet_mark/{tacet_mark.svg,.glb}`; `models/chisa/<outfit>/chisa_<outfit>_web.glb`
   + `_fallback.webp`. Đường dẫn cũ `chisa/chisa_web.*` đã bỏ; `points/chisa.bin` không còn trong manifest.
 - Nạp: chỉ trang phục đang hiện, tải trước trang phục kế khi cảm xúc gần ngưỡng; tối đa hai file; thiếu thì về
   `default`, rồi `_fallback.webp`. Đổi giữa chừng: mỗi file một `AnimationMixer`, chép `time`/`weight` từng action,

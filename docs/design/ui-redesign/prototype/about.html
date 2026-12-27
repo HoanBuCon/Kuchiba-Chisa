@@ -304,10 +304,12 @@
   /* Dấu ấn study (reference-analysis 20): ?marks=1|2|3. One continuous stage, no seam; the stage itself is the 12-column
      grid, so title, pager, copy and model share column edges. The copy joins the stage grid (display: contents). */
   /* How much of its canvas the object fills (particles.js `scale`, default 1.9). At 1.9 the Kumokiri's lower blade swept
-     past the stage edge at some yaws and the seam clipped it to a stray red fleck; every value here keeps the whole turn inside. */
+     past the stage edge at some yaws and the seam clipped it to a stray red fleck; values are checked with __show.extent(),
+     which sweeps a full auto-turn through the shader's projection. */
   #particles { --marks-scale: 1.55; }
   :is([data-marks="1"], [data-marks="3"]) #particles { --marks-scale: 1.65; }
-  [data-marks="2"] #particles { --marks-scale: 1.62; }
+  [data-marks="2"] #particles { --marks-scale: 2.2; }   /* Tủ kính: the blade large and close (27/12) */
+  @media (max-width: 767px) { [data-marks="2"] #particles { --marks-scale: 1.95; } }   /* a phone stage is width-bound */
   [data-marks="0"] .marks-word { display: none; }
   :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks { row-gap: 0; padding-inline: 0; display: block; }
   :is([data-marks="1"], [data-marks="2"], [data-marks="3"]) .marks > .stage {

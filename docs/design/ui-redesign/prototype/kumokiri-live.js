@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { gltfLoader } from './three-loaders.js';
 import { bindView } from './view-controls.js';
+import { kumokiriSrc } from './kumokiri-source.js';
 
 const ASSETS = '/frontend/public/game-assets/';
 const QUERY = new URLSearchParams(location.search);
@@ -46,7 +47,7 @@ export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = 
   scene.environment = await loadEnvironment(renderer);
 
   const loader = gltfLoader();
-  const gltf = await loader.loadAsync(ASSETS + 'models/kumokiri/kumokiri.glb');
+  const gltf = await loader.loadAsync(ASSETS + kumokiriSrc(location.search));
   const model = gltf.scene, pivot = new THREE.Group(), tilt = new THREE.Group();
   if (LOW_TIER) model.traverse((o) => { if (o.isMesh && o.material.clearcoat) o.material.clearcoat = 0; });
   const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());

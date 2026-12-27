@@ -138,8 +138,9 @@
   const POINT_SIZE_CSS = 2.3;
 
   // Per-model staging: scale, roll (CPU, once), rest yaw, and gain so thin objects do not burn out under additive blending.
-  // Round 9: Kumokiri on a confident 35 deg diagonal filling the stage; the mark larger and tilted so neither reads as a stick.
-  const STAGING = { spool: { scale: 1, roll: 0, rest: 0.5, gain: 1 }, kumokiri: { scale: 1.6, roll: 0.62, rest: -0.12, gain: 0.95, shift: [-0.2, -0.12] }, tacet_mark: { scale: 1.55, roll: 0.18, rest: -0.3, gain: 0.6 } };
+  // Kumokiri (Norinde game mesh, 27/12) on a 29 deg diagonal, lifted so the blade that swings toward the camera during the
+  // auto-turn stays inside the stage; sized with extent() to sweep at most 0.92 of the canvas at pitch 0.
+  const STAGING = { spool: { scale: 1, roll: 0, rest: 0.5, gain: 1 }, kumokiri: { scale: 1.665, roll: 0.5, rest: -0.12, gain: 0.95, shift: [-0.18, 0.47] }, tacet_mark: { scale: 1.45, roll: 0.18, rest: -0.3, gain: 0.6 } };
   function stage(model, name) {
     const st = STAGING[name], c = Math.cos(st.roll), s2 = Math.sin(st.roll), p = model.pos;
     for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1]; p[i] = (x * c - y * s2) * st.scale; p[i + 1] = (x * s2 + y * c) * st.scale; p[i + 2] *= st.scale; }
@@ -375,6 +376,22 @@
       setYaw(v) { inputYaw = yaw = v; schedule(); },
       // Pose for the material view: roll, camera elevation, and the on-screen half-length as a fraction of min(width, height)
       // at z = 0 (persp 1 / 3.6, NDC to px / 2); shift is in units of the model's half-length.
+      // Review hook: the NDC box a model sweeps over a full auto-turn (same projection as the shader, closed blades).
+      extent(name = current, pitch = 0, k = 1, dy = 0, dr = 0) {   // k, dy, dr: try a staging scale factor, lift and extra roll
+        const pos = models[name].pos, w = canvas.clientWidth, h = canvas.clientHeight, m = Math.min(w, h) * (opts.scale || 1.9);
+        const box = [Infinity, Infinity, -Infinity, -Infinity], cp = Math.cos(0.32 + pitch), sp = Math.sin(0.32 + pitch);
+        for (let step = 0; step < 72; step += 1) {
+          const cy = Math.cos((step / 72) * 6.2831853), sy = Math.sin((step / 72) * 6.2831853);
+          for (let i = 0; i < pos.length; i += 3) {
+            const rx = pos[i] * Math.cos(dr) - pos[i + 1] * Math.sin(dr), ry = pos[i] * Math.sin(dr) + pos[i + 1] * Math.cos(dr);
+            const px = rx * k, py = ry * k + dy, pz = pos[i + 2] * k;
+            const x = px * cy + pz * sy, z0 = -px * sy + pz * cy, y = py * cp - z0 * sp, z = py * sp + z0 * cp;
+            const f = 1 / (3.6 - z), nx = x * f * (m / w), ny = y * f * (m / h);
+            box[0] = Math.min(box[0], nx); box[1] = Math.min(box[1], ny); box[2] = Math.max(box[2], nx); box[3] = Math.max(box[3], ny);
+          }
+        }
+        return box.map((v) => +v.toFixed(3));
+      },
       poseOf: (name) => ({ roll: STAGING[name].roll, elevation: 0.32, fill: (STAGING[name].scale * (opts.scale || 1.9)) / 7.2,
         shift: (STAGING[name].shift || [0, 0]).map((v) => v / STAGING[name].scale) }),
       get current() { return current; },

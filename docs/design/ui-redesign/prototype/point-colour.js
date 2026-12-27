@@ -25,3 +25,18 @@ export function displayColour([r, g, b]) {
   const bright = DIM_FLOOR + (1 - DIM_FLOOR) * Math.min(1, luma * LUMA_GAIN);
   return srgb.map((v) => (1 - mix + mix * (v / hi)) * bright);
 }
+
+const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const wrap = (x, n) => ((x % n) + n) % n;
+
+// Linear colour of an 8-bit sRGB RGBA image at a glTF UV (origin top-left, repeat wrap), bilinearly filtered, so a
+// game texture with no flat material colour still gives each point the colour of the surface it sits on.
+export function texelAt({ data, width, height }, u, v) {
+  const x = u * width - 0.5, y = v * height - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+  const out = [0, 0, 0];
+  for (const [dx, dy, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) {
+    const i = (wrap(y0 + dy, height) * width + wrap(x0 + dx, width)) * 4;
+    for (let k = 0; k < 3; k += 1) out[k] += w * srgbToLinear(data[i + k] / 255);
+  }
+  return out;
+}

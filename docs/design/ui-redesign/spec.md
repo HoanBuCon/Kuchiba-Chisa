@@ -902,6 +902,18 @@ trả về bố cục vòng 8.
   Kim loại thành một khối liền. Để so sánh vẫn mở được `about.html?marks=1` (Phòng trưng bày), `?marks=3` (Áp phích tên)
   và `?marks=0` (bản vòng 9). Lý do và ảnh chụp ở reference-analysis mục 20; ảnh bản mặc định là
   `screens/about-marks-default-{1440,2000,375}.jpg`.
+- **Kumokiri lấy từ mesh game (Sếp duyệt 27/12).** Nguồn là object `Scissor` (game `EQianXiaJiandaoMd10011`) trong bản
+  Norinde Chisa 4.4; Sếp đã xem điều khoản, asset vẫn gitignore, không có gì từ game vào git. Bản dựng procedural cũ
+  (`kumokiri.glb`) giữ làm dự phòng, xem lại bằng `?kumo=procedural`.
+- Hạt lấy màu từ texture màu nền theo UV của từng điểm (mesh game không có màu vật liệu riêng), vẫn rải theo diện tích và
+  giữ 48k / 24k / 8k điểm. Tam giác nằm khuất bên trong (không tia nào từ ngoài chạm tới, ở cả tư thế khép và mở) bị bỏ
+  ngay lúc dựng asset, nên không còn lớp vỏ trong nào bị rải điểm. Màn gom bụi và nút Hạt | Kim loại giữ nguyên; chế độ
+  Kim loại dùng texture thật.
+- Cỡ: Tủ kính `--marks-scale` 2,2 (điện thoại 1,95); Kumokiri `scale` 1,665, nghiêng 29°, nâng 0,47 để lưỡi xoay về phía
+  camera vẫn trong khung. Móc duyệt `__show.extent()` tính khung NDC cả vòng tự xoay: Kumokiri ±0,91 ở 1440, ±0,90 ở
+  375; Tacet Mark ±0,87. Khi kéo nghiêng hết ±0,35 rad, lưỡi có thể ra mép trong lúc kéo rồi về khi thả.
+  Ảnh: `screens/about-marks-norinde-{1440,2000,375}.jpg`, `about-marks-norinde-metal-1440.jpg`,
+  `about-intro-marks-norinde-{dust,gather}-1440.jpg`, `about-intro-marks-norinde-gather-375.jpg`.
 - Cả ba dùng một nền sân khấu liền cho cả section, bỏ mép chéo. Sân khấu là lưới 12 cột, câu giới thiệu đi vào lưới đó
   (`display: contents`), nên mọi chữ chung mép cột.
 - Chấm đỏ lạc là mũi lưỡi Kumokiri bị mép sân khấu cắt khi tự xoay. Cỡ hạt giờ là token `--marks-scale` trên `#particles`:
@@ -1706,7 +1718,8 @@ ngay.
 
 ### 10.11 Kumokiri đặc (vòng 6)
 
-Kim loại PBR có clearcoat, cần môi trường lọc trước (`kumokiri_env.hdr`, dự phòng `kumokiri_env.webp`). Lưỡi mở quanh
+Từ 27/12 là mesh game Norinde (`kumokiri_norinde.glb`, xem 6.9): texture màu và normal 1024 px, metallic/roughness đặt tay
+cho từng bộ (sơn đỏ, thép đen). Kim loại PBR có clearcoat, cần môi trường lọc trước (`kumokiri_env.hdr`, dự phòng `kumokiri_env.webp`). Lưỡi mở quanh
 `pivot`, tua `tassel` đung đưa, kéo để xoay và tự xoay theo luật 10.8. Bản dựng thử: 24 khung quay × 2 trạng thái
 (khép, mở) render từ Blender; tua chưa đung đưa được trong ảnh tĩnh.
 
