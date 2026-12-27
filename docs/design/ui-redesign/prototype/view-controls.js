@@ -53,49 +53,66 @@ export function keyCommand(key) {
   }
 }
 
-// Binds pointer, wheel and keyboard input on `el` to a view state { yaw, omega, zoom }. Returns { tick(dt), reset() }.
-export function bindView(el, view, { idleSpeed = 0, limits = { min: 0, max: 1 }, home = { yaw: 0, zoom: 1 }, reduced = false, wheel = true, onScrollHint = null } = {}) {
+// Cooperative zoom for one stage surface (spec 10.11a), shared by every live stage on a page: Ctrl/Cmd + wheel (and
+// trackpad pinch, which browsers send as ctrl + wheel) zooms and is cancelled so the browser never page-zooms; a plain
+// wheel is left alone so the page keeps scrolling, and only shows the hint. Two touch pointers pinch. The listeners sit on
+// `el` alone, so only the stage under the pointer reacts and two stages on one page never fight.
+export function bindZoomGestures(el, { get, set, limits = { min: 0, max: 1 }, onScrollHint = null, keys = false }) {
   const pointers = new Map();
-  let drag = null, pinch = null;
-  const reset = () => { view.yaw = home.yaw; view.zoom = home.zoom; view.omega = 0; };
-
+  let pinch = null, hintShown = null;
+  const apply = (z) => set(clamp(z, limits.min, limits.max));
+  el.addEventListener('wheel', (e) => {
+    if (wheelAction(e) === 'zoom') { e.preventDefault(); apply(zoomFromWheel(get(), e.deltaY, limits)); return; }
+    const now = performance.now();
+    if (onScrollHint && shouldShowHint(now, hintShown)) { hintShown = now; onScrollHint(); }
+  }, { passive: false });
   el.addEventListener('pointerdown', (e) => {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: view.zoom }; drag = null;
-    } else { drag = { x: e.clientX, t: performance.now() }; view.omega = 0; }
-    el.setPointerCapture?.(e.pointerId);
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: get() }; }
   });
   el.addEventListener('pointermove', (e) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch && pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      view.zoom = zoomFromPinch(view.zoom, pinch.zoom, pinch.d, Math.hypot(a.x - b.x, a.y - b.y), limits);
-      return;
-    }
+    if (!pinch || pointers.size !== 2) return;
+    const [a, b] = [...pointers.values()];
+    apply(zoomFromPinch(get(), pinch.zoom, pinch.d, Math.hypot(a.x - b.x, a.y - b.y), limits));
+  });
+  const end = (e) => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null; };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  if (keys) el.addEventListener('keydown', (e) => {
+    const cmd = keyCommand(e.key);
+    if (!cmd?.zoom) return;
+    e.preventDefault(); apply(get() + cmd.zoom);
+  });
+  return { zoomBy: (step) => apply(get() + step), pinching: () => pinch !== null };
+}
+
+// Binds pointer, wheel and keyboard input on `el` to a view state { yaw, omega, zoom }. Returns { tick(dt), reset() }.
+export function bindView(el, view, { idleSpeed = 0, limits = { min: 0, max: 1 }, home = { yaw: 0, zoom: 1 }, reduced = false, onScrollHint = null } = {}) {
+  let drag = null;
+  const reset = () => { view.yaw = home.yaw; view.zoom = home.zoom; view.omega = 0; };
+  // Registered first, so a second finger turns the drag into a pinch before the drag handler below runs.
+  const zoom = bindZoomGestures(el, { get: () => view.zoom, set: (z) => { view.zoom = z; }, limits, onScrollHint });
+
+  el.addEventListener('pointerdown', (e) => {
+    if (zoom.pinching()) { drag = null; return; }
+    drag = { x: e.clientX, t: performance.now() }; view.omega = 0;
+    try { el.setPointerCapture(e.pointerId); } catch { /* synthetic pointers have no capture target */ }
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (zoom.pinching()) { drag = null; return; }
     if (!drag) return;
     const now = performance.now(), d = (e.clientX - drag.x) * RAD_PER_PX;
     view.yaw += d;
     view.omega += (d / Math.max(0.008, (now - drag.t) / 1000) - view.omega) * 0.5;
     drag = { x: e.clientX, t: now };
   });
-  const end = (e) => {
-    pointers.delete(e.pointerId);
-    if (pointers.size < 2) pinch = null;
+  const end = () => {
     if (drag && (performance.now() - drag.t > FLING_HOLD_MS || reduced)) view.omega = 0;
     drag = null;
   };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-  // A plain wheel is never cancelled, so the page keeps scrolling across the canvas; only the modified wheel zooms.
-  let hintShown = null;
-  if (wheel) el.addEventListener('wheel', (e) => {
-    if (wheelAction(e) === 'zoom') { e.preventDefault(); view.zoom = zoomFromWheel(view.zoom, e.deltaY, limits); return; }
-    const now = performance.now();
-    if (onScrollHint && shouldShowHint(now, hintShown)) { hintShown = now; onScrollHint(); }
-  }, { passive: false });
-  const zoomBy = (step) => { view.zoom = clamp(view.zoom + step, limits.min, limits.max); };
+  const zoomBy = zoom.zoomBy;
   el.addEventListener('keydown', (e) => {
     const cmd = keyCommand(e.key);
     if (!cmd) return;
@@ -109,7 +126,7 @@ export function bindView(el, view, { idleSpeed = 0, limits = { min: 0, max: 1 },
     reset,
     zoomBy,
     tick(dt) {
-      if (drag || pinch) return;
+      if (drag || zoom.pinching()) return;
       view.omega = reduced ? 0 : stepOmega(view.omega, idleSpeed, dt);
       view.yaw += view.omega * dt;
     },

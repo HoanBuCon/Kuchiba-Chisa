@@ -5,13 +5,13 @@ import { gltfLoader } from './three-loaders.js';
 import { bindView } from './view-controls.js';
 import { kumokiriSrc } from './kumokiri-source.js';
 import { partFor, partAngle, OPEN_MAX, OPEN_STEP } from './point-colour.js';
+import { snipGesture, initialGesture, createBlades } from './snip.js';
 
 const ASSETS = '/frontend/public/game-assets/';
 const QUERY = new URLSearchParams(location.search);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || QUERY.has('reduced');
 const LOW_TIER = QUERY.get('tier') === 'low' || (navigator.hardwareConcurrency || 8) <= 4;
 const AUTO_YAW_SPEED = THREE.MathUtils.degToRad(6);
-const OPEN_RATE = REDUCED ? 60 : 5;                // 1/s ease towards the open target
 const TASSEL = { stiffness: 30, damping: 5, gain: 0.08, idle: 0.04 }; // spring per axis; gain couples yaw speed into swing
 // Studio rig for the in-stage material view (round 9): warm key top-left, Chisa-red rim from the stage's lit corner, cool fill.
 const LIGHTS = { key: 2.4, rim: 3.2, fill: 0.6, rimColour: '#FF3B53', fillColour: '#8C9CFF' };
@@ -34,10 +34,10 @@ async function loadEnvironment(renderer) {
 
 // staging (optional) matches the particle stage pose: roll in the picture plane, camera elevation, and the model's
 // half-length as a fraction of min(width, height), so switching between the two views does not jump.
-export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = {}) {
+export async function mountKumokiriLive(root, { staging = null, rimSide = 1, zoomLimits = { min: 0.6, max: 1.4 }, onScrollHint = null } = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'live-canvas'; canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label', 'Kumokiri: kéo để xoay, mũi tên lên xuống để mở hoặc gập lưỡi');
+  canvas.setAttribute('aria-label', 'Kumokiri: bấm để cắt, giữ để khép lưỡi, kéo để xoay, mũi tên lên xuống để mở hoặc gập lưỡi');
   root.prepend(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LOW_TIER ? 1 : 2));
@@ -86,12 +86,23 @@ export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = 
   };
 
   const view = { yaw: -0.12, omega: REDUCED ? 0 : AUTO_YAW_SPEED, zoom: 1 };
-  const controls = bindView(canvas, view, { idleSpeed: AUTO_YAW_SPEED, reduced: REDUCED, wheel: false, limits: { min: 0.6, max: 1.4 }, home: { yaw: -0.12, zoom: 1 } });
+  const controls = bindView(canvas, view, { idleSpeed: AUTO_YAW_SPEED, reduced: REDUCED, limits: zoomLimits, home: { yaw: -0.12, zoom: 1 }, onScrollHint });
   let open = 0, openTarget = 0;
+  const blades = createBlades(0, { reduced: REDUCED });
   const swing = { x: 0, vx: 0, z: 0, vz: 0 };
   canvas.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); openTarget = Math.max(0, Math.min(OPEN_MAX, openTarget + (e.key === 'ArrowUp' ? OPEN_STEP : -OPEN_STEP))); }
   });
+  bindSnip(canvas, { hits: (x, y) => hitsModel(x, y), blades });
+
+  // Only a press on the scissors themselves may snip: a ray from the pointer through the current camera.
+  const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function hitsModel(clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    return raycaster.intersectObject(model, true).length > 0;
+  }
 
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -107,7 +118,7 @@ export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = 
     if (!visible || !active || document.hidden) return;
     clock += dt;
     controls.tick(dt); pivot.rotation.y = view.yaw; pivot.scale.setScalar(view.zoom);
-    open += (openTarget - open) * (1 - Math.exp(-dt * OPEN_RATE));
+    open = blades.step(dt, openTarget);
     if (tassel && !REDUCED) {
       // Damped spring: turning speed pushes the tassel sideways, a faint breeze keeps it alive at rest.
       const push = -view.omega * TASSEL.gain + Math.sin(clock * 1.3) * TASSEL.idle;
@@ -122,9 +133,42 @@ export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = 
   return {
     setOpen(v) { openTarget = Math.max(0, Math.min(OPEN_MAX, v)); },
     // The stage hands over yaw and opening (radians, same as its uOpen) so the switch shows the same pose, no ease.
-    setPose({ yaw, open: o }) { view.yaw = yaw; open = openTarget = Math.max(0, Math.min(OPEN_MAX, o)); pose(open); },
+    setPose({ yaw, open: o, zoom = view.zoom }) { view.yaw = yaw; view.zoom = zoom; open = openTarget = Math.max(0, Math.min(OPEN_MAX, o)); blades.jump(open); pose(open); },
+    zoomBy: (step) => controls.zoomBy(step),
     setActive(v) { active = v; if (v) { last = 0; resize(); } },
     resetView: () => controls.reset(),
-    state: () => ({ yaw: +view.yaw.toFixed(3), omega: +view.omega.toFixed(3), open: +open.toFixed(3) }),
+    state: () => ({ yaw: +view.yaw.toFixed(3), omega: +view.omega.toFixed(3), open: +open.toFixed(3), rest: +openTarget.toFixed(3), blades: blades.mode, zoom: +view.zoom.toFixed(3) }),
   };
+}
+
+// Pointer, touch and keyboard (Space or Enter on the focused stage) feed the snip gesture; its commands drive the blades.
+// Rotation keeps its own handlers (bindView), so a drag past the move threshold only turns the model.
+function bindSnip(canvas, { hits, blades }) {
+  let gesture = initialGesture, pointerId = null, frame = 0;
+  const run = (event) => {
+    const { state, command } = snipGesture(gesture, event);
+    gesture = state;
+    if (command === 'snip') blades.close(true);
+    if (command === 'close') blades.close();
+    if (command === 'open') blades.open();
+    if (gesture.phase === 'pending' && !frame) frame = requestAnimationFrame(holdClock);
+  };
+  // The hold is a time threshold, so a frame clock ticks the gesture while a press is still pending.
+  const holdClock = (t) => { frame = 0; run({ type: 'tick', t }); };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (pointerId !== null) { run({ type: 'cancel' }); pointerId = null; return; }   // a second finger is a pinch
+    pointerId = e.pointerId;
+    run({ type: 'down', t: e.timeStamp, x: e.clientX, y: e.clientY, hit: hits(e.clientX, e.clientY) });
+  });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === pointerId) run({ type: 'move', x: e.clientX, y: e.clientY }); });
+  canvas.addEventListener('pointerup', (e) => { if (e.pointerId === pointerId) { run({ type: 'up', t: e.timeStamp }); pointerId = null; } });
+  canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === pointerId) { run({ type: 'cancel' }); pointerId = null; } });
+  const isSnipKey = (e) => e.key === ' ' || e.key === 'Enter';
+  canvas.addEventListener('keydown', (e) => {
+    if (!isSnipKey(e)) return;
+    e.preventDefault();
+    if (!e.repeat) run({ type: 'down', t: e.timeStamp, x: 0, y: 0, hit: true });
+  });
+  canvas.addEventListener('keyup', (e) => { if (isSnipKey(e)) run({ type: 'up', t: e.timeStamp }); });
+  canvas.addEventListener('blur', () => run({ type: 'cancel' }));
 }

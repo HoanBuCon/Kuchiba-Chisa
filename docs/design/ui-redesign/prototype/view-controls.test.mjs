@@ -54,3 +54,40 @@ test('the zoom hint shows once, then waits out its cooldown', () => {
   assert.equal(shouldShowHint(1000 + HINT_COOLDOWN_MS - 1, 1000), false);
   assert.equal(shouldShowHint(1000 + HINT_COOLDOWN_MS, 1000), true);
 });
+
+// bindZoomGestures with a minimal event target: only the bound element reacts, ctrl-wheel is cancelled, a plain wheel is not.
+import { bindZoomGestures } from './view-controls.js';
+function fakeEl() {
+  const handlers = {};
+  return { addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }, fire: (t, e) => (handlers[t] || []).forEach((f) => f(e)) };
+}
+const wheel = (o) => ({ deltaY: -100, ctrlKey: false, metaKey: false, prevented: false, preventDefault() { this.prevented = true; }, ...o });
+
+test('ctrl + wheel zooms the bound stage and blocks browser page zoom; a plain wheel scrolls and only hints', () => {
+  const a = fakeEl(), b = fakeEl(), z = { a: 1, b: 1 };
+  let hints = 0;
+  bindZoomGestures(a, { get: () => z.a, set: (v) => { z.a = v; }, limits: { min: 0.7, max: 1.6 }, onScrollHint: () => { hints += 1; } });
+  bindZoomGestures(b, { get: () => z.b, set: (v) => { z.b = v; }, limits: { min: 0.7, max: 1.6 } });
+  const zoomEvt = wheel({ ctrlKey: true });
+  a.fire('wheel', zoomEvt);
+  assert.ok(zoomEvt.prevented);
+  assert.ok(Math.abs(z.a - 1.15) < 1e-9);
+  assert.equal(z.b, 1);
+  const plain = wheel();
+  a.fire('wheel', plain);
+  assert.equal(plain.prevented, false);
+  assert.equal(hints, 1);
+});
+
+test('two pointers pinch within the limits and report pinching until one lifts', () => {
+  const el = fakeEl(), z = { v: 1 };
+  const g = bindZoomGestures(el, { get: () => z.v, set: (v) => { z.v = v; }, limits: { min: 0.7, max: 1.6 } });
+  el.fire('pointerdown', { pointerId: 1, clientX: 0, clientY: 0 });
+  assert.equal(g.pinching(), false);
+  el.fire('pointerdown', { pointerId: 2, clientX: 100, clientY: 0 });
+  assert.equal(g.pinching(), true);
+  el.fire('pointermove', { pointerId: 2, clientX: 1000, clientY: 0 });
+  assert.equal(z.v, 1.6);
+  el.fire('pointerup', { pointerId: 2 });
+  assert.equal(g.pinching(), false);
+});

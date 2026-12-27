@@ -284,6 +284,9 @@
     // it was left and keeps turning from there with no jump, no zero-velocity frame and no return to a rest pose.
     let inputYaw = STAGING[opts.models[0]].rest, yaw = inputYaw, pitch = 0, omega = REDUCED ? 0 : IDLE_YAW_DIRECTION * AUTO_YAW_SPEED, dragging = false, lastX = 0, lastY = 0, lastMove = 0, lastInput = -1e9, frame = 0, lastT = 0;
     let slow = 0, frozen = false, onScreen = true, enabled = true;
+    // View zoom on top of the staging scale (spec 10.11a); the page binds the gestures (view-controls.js bindZoomGestures).
+    let zoom = 1;
+    const touching = new Set();   // pointers down on the grab surface: a second one is a pinch, never a drag
     // First-view assembly: held at 0 (an empty stage) until the page calls playIntro; 1 is the normal state.
     const INTRO_S = tierName === 'low' ? 1.2 : 2.2;
     let intro = opts.intro ? 0 : 1, introRun = false, introDone = null;
@@ -294,7 +297,7 @@
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
       gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); // additive: overlapping points add light, no bloom pass
-      const cs = getComputedStyle(canvas), m = Math.min(w, h) * (opts.scale || 1.9);
+      const cs = getComputedStyle(canvas), m = Math.min(w, h) * (opts.scale || 1.9) * zoom;
       gl.uniform3fv(U.uInk, hexRgb(cs.getPropertyValue('--stage-ink'))); gl.uniform3fv(U.uRed, hexRgb(cs.getPropertyValue('--stage-thread')));
       gl.uniform2f(U.uAspect, m / w, m / h); gl.uniform1f(U.uSize, POINT_SIZE_CSS * sparseBoost * dpr);
       gl.uniform1f(U.uIntro, intro); gl.uniform1f(U.uYaw, yaw); gl.uniform1f(U.uPitch, pitch); gl.uniform1f(U.uProgress, progress);
@@ -342,11 +345,11 @@
     }
 
     const grab = opts.grab;
-    grab.addEventListener('pointerdown', (e) => { dragging = true; omega = 0; lastMove = performance.now(); lastX = e.clientX; lastY = e.clientY; lastInput = performance.now(); try { grab.setPointerCapture(e.pointerId); } catch { /* synthetic pointers have no capture target */ } grab.classList.add('dragging'); schedule(); });
-    grab.addEventListener('pointermove', (e) => { if (!dragging) return; const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
+    grab.addEventListener('pointerdown', (e) => { touching.add(e.pointerId); if (touching.size > 1) { dragging = false; omega = 0; grab.classList.remove('dragging'); return; } dragging = true; omega = 0; lastMove = performance.now(); lastX = e.clientX; lastY = e.clientY; lastInput = performance.now(); try { grab.setPointerCapture(e.pointerId); } catch { /* synthetic pointers have no capture target */ } grab.classList.add('dragging'); schedule(); });
+    grab.addEventListener('pointermove', (e) => { if (!dragging || touching.size > 1) return; const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
       const t = performance.now(), dts = Math.max(0.008, (t - lastMove) / 1000); lastMove = t;
       inputYaw += dx * RAD_PER_PX; omega += (dx * RAD_PER_PX / dts - omega) * 0.5; if (e.pointerType !== 'touch') pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + dy * RAD_PER_PX * 0.5)); lastInput = performance.now(); schedule(); });
-    const end = () => { dragging = false;
+    const end = (e) => { touching.delete(e.pointerId); if (!dragging) return; dragging = false;
       if (performance.now() - lastMove > 80) omega = 0;   // held still before letting go: no fling
       if (REDUCED) omega = 0; grab.classList.remove('dragging'); lastInput = performance.now(); schedule(); };
     grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
@@ -374,10 +377,14 @@
       freezeAt(p) { frozen = p < 1; progress = p; draw(); },
       setOpen(v) { openTarget = v; schedule(); },
       // The material view hands its pose back on the way out, so the cloud resumes where the metal was, no ease.
-      setPose({ yaw: y, open: o }) { inputYaw = yaw = y; open = openTarget = o; schedule(); },
+      setPose({ yaw: y, open: o, zoom: z = zoom }) { inputYaw = yaw = y; open = openTarget = o; zoom = z; schedule(); },
       // The material view takes over the stage: stop drawing, and hand the facing over in both directions.
       setEnabled(v) { enabled = v; lastT = 0; if (v) schedule(); },
       setYaw(v) { inputYaw = yaw = v; schedule(); },
+      get zoom() { return zoom; },
+      setZoom(v) { zoom = v; schedule(); },
+      // Reset view: the model's rest facing, level pitch and no zoom; the idle turn carries on from there.
+      resetView() { zoom = 1; inputYaw = yaw = STAGING[current].rest; pitch = 0; schedule(); },
       // Pose for the material view: roll, camera elevation, and the on-screen half-length as a fraction of min(width, height)
       // at z = 0 (persp 1 / 3.6, NDC to px / 2); shift and the eye distance (3.6 staged units) in model half-lengths, so
       // the metal view's perspective foreshortens the near tip exactly as the cloud does.
@@ -401,7 +408,7 @@
         shift: (STAGING[name].shift || [0, 0]).map((v) => v / STAGING[name].scale), distance: 3.6 / STAGING[name].scale }),
       get current() { return current; },
       baked: Object.fromEntries(opts.models.map((m) => [m, !!models[m].baked])),
-      state: () => ({ omega: +omega.toFixed(4), onScreen, intro: +intro.toFixed(3), model: current, progress: +progress.toFixed(3), yaw: +yaw.toFixed(3), inputYaw: +inputYaw.toFixed(6), open: +open.toFixed(3), dragging }),
+      state: () => ({ omega: +omega.toFixed(4), onScreen, intro: +intro.toFixed(3), model: current, progress: +progress.toFixed(3), yaw: +yaw.toFixed(3), inputYaw: +inputYaw.toFixed(6), open: +open.toFixed(3), zoom: +zoom.toFixed(3), dragging }),
     };
   };
 })();

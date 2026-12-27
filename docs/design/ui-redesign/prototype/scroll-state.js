@@ -13,6 +13,21 @@
     return current;
   }
 
+  // One continuous step rail (spec 6.9.6): the fill ends at the reading line, so it moves with every scroll pixel and never
+  // jumps between steps. markers: the step markers' viewport y; a marker counts as reached once the fill passes it.
+  const READING_LINE = 0.5;
+  // coverTop: the viewport y where content stops being hidden (the foot of a pinned stage on phones, else 0), so the fill
+  // end is always in the visible part of the column.
+  function readingLine(viewH, coverTop = 0) {
+    const top = Math.min(Math.max(0, coverTop), viewH);
+    return top + (viewH - top) * READING_LINE;
+  }
+  function railProgress({ trackTop, trackHeight, line, markers }) {
+    const fill = trackHeight > 0 ? Math.min(1, Math.max(0, (line - trackTop) / trackHeight)) : 0;
+    const reached = markers.filter((y) => y <= line).length;
+    return { fill, reached, current: Math.max(0, reached - 1) };
+  }
+
   function bindGauge(ids, gauge, onChange) {
     const sections = ids.map((id) => document.getElementById(id)), items = [...gauge.querySelectorAll('li')], pos = gauge.querySelector('.u-num');
     let frame = 0, last = -2;
@@ -34,5 +49,5 @@
     return { update };
   }
 
-  root.ScrollState = { activeSection, bindGauge, PROBE };
+  root.ScrollState = { activeSection, bindGauge, readingLine, railProgress, PROBE, READING_LINE };
 })(globalThis);
