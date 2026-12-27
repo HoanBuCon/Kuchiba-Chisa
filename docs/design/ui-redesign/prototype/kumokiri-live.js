@@ -1,16 +1,16 @@
-// Live solid Kumokiri (spec 10.11, tech 2.15): PBR metal + clearcoat lit by the prefiltered env map, blade open/close
-// about `pivot`, tassel sway driven by turning speed. Same yaw rule as the particle stage, with idle CCW turn.
+// Live solid Kumokiri (spec 10.11, tech 2.15): PBR metal + clearcoat lit by the prefiltered env map, both blades open
+// symmetrically about the hinge exactly as the particle shader does, tassel sway driven by turning speed. Same yaw rule as the particle stage, with idle CCW turn.
 import * as THREE from 'three';
 import { gltfLoader } from './three-loaders.js';
 import { bindView } from './view-controls.js';
 import { kumokiriSrc } from './kumokiri-source.js';
+import { partFor, partAngle, OPEN_MAX, OPEN_STEP } from './point-colour.js';
 
 const ASSETS = '/frontend/public/game-assets/';
 const QUERY = new URLSearchParams(location.search);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || QUERY.has('reduced');
 const LOW_TIER = QUERY.get('tier') === 'low' || (navigator.hardwareConcurrency || 8) <= 4;
 const AUTO_YAW_SPEED = THREE.MathUtils.degToRad(6);
-const OPEN_ANGLE = THREE.MathUtils.degToRad(37);   // from the GLB extras: open = rotate blade_secondary by -angle about local Z
 const OPEN_RATE = REDUCED ? 60 : 5;                // 1/s ease towards the open target
 const TASSEL = { stiffness: 30, damping: 5, gain: 0.08, idle: 0.04 }; // spring per axis; gain couples yaw speed into swing
 // Studio rig for the in-stage material view (round 9): warm key top-left, Chisa-red rim from the stage's lit corner, cool fill.
@@ -60,8 +60,17 @@ export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = 
     const fill = new THREE.DirectionalLight(LIGHTS.fillColour, LIGHTS.fill); fill.position.set(-2.0 * rimSide, 0.6, 1.2);
     scene.add(key, rim, fill);
   }
-  const blade = model.getObjectByName('blade_secondary'), tassel = model.getObjectByName('tassel');
-  const bladeRest = blade ? blade.rotation.z : 0, tasselRest = tassel ? tassel.rotation.clone() : null;
+  const tassel = model.getObjectByName('tassel'), tasselRest = tassel ? tassel.rotation.clone() : null;
+  const hinge = model.getObjectByName('pivot')?.position.clone() ?? new THREE.Vector3();
+  const moving = ['blade_main', 'blade_secondary', 'tassel'].map((n) => model.getObjectByName(n)).filter(Boolean)
+    .map((obj) => ({ obj, part: partFor(obj), arm: obj.position.clone().sub(hinge), restZ: obj.rotation.z }));
+  const swingOf = { z: 0 };
+  // Each part turns about the hinge by the shader's angle; the tassel rides on the main blade, so its cord stays on the ring.
+  const pose = (open) => moving.forEach(({ obj, part, arm, restZ }) => {
+    const a = partAngle(part, open), c = Math.cos(a), s = Math.sin(a);
+    obj.position.set(hinge.x + arm.x * c - arm.y * s, hinge.y + arm.x * s + arm.y * c, hinge.z + arm.z);
+    obj.rotation.z = restZ + a + (obj === tassel ? swingOf.z : 0);
+  });
 
   const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 100);
   const radius = size.length() / 2;
@@ -69,7 +78,10 @@ export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = 
   const frame = (w, h) => {
     if (!staging) return;
     // Half-length on screen = staging.fill * min(w, h) px; the vertical half-FOV maps h / 2 px to d * tan(fov / 2).
-    const d = (halfLength * h) / (2 * staging.fill * Math.min(w, h) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    // With the stage's eye distance the FOV follows from the fill; without it the FOV stays and the distance follows.
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), px = 2 * staging.fill * Math.min(w, h);
+    const d = staging.distance ? staging.distance * halfLength : (halfLength * h) / (px * tanHalf);
+    if (staging.distance) { camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan((halfLength * h) / (px * d))); camera.updateProjectionMatrix(); }
     camera.position.set(0, Math.sin(staging.elevation) * d, Math.cos(staging.elevation) * d); camera.lookAt(0, 0, 0);
   };
 
@@ -78,7 +90,7 @@ export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = 
   let open = 0, openTarget = 0;
   const swing = { x: 0, vx: 0, z: 0, vz: 0 };
   canvas.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); openTarget = e.key === 'ArrowUp' ? 1 : 0; }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); openTarget = Math.max(0, Math.min(OPEN_MAX, openTarget + (e.key === 'ArrowUp' ? OPEN_STEP : -OPEN_STEP))); }
   });
 
   const resize = () => {
@@ -96,21 +108,21 @@ export async function mountKumokiriLive(root, { staging = null, rimSide = 1 } = 
     clock += dt;
     controls.tick(dt); pivot.rotation.y = view.yaw; pivot.scale.setScalar(view.zoom);
     open += (openTarget - open) * (1 - Math.exp(-dt * OPEN_RATE));
-    if (blade) blade.rotation.z = bladeRest - OPEN_ANGLE * open;
     if (tassel && !REDUCED) {
       // Damped spring: turning speed pushes the tassel sideways, a faint breeze keeps it alive at rest.
       const push = -view.omega * TASSEL.gain + Math.sin(clock * 1.3) * TASSEL.idle;
       swing.vz += (-TASSEL.stiffness * (swing.z - push) - TASSEL.damping * swing.vz) * dt; swing.z += swing.vz * dt;
       swing.vx += (-TASSEL.stiffness * (swing.x - Math.sin(clock * 0.9) * TASSEL.idle * 0.5) - TASSEL.damping * swing.vx) * dt; swing.x += swing.vx * dt;
-      tassel.rotation.set(tasselRest.x + swing.x, tasselRest.y, tasselRest.z + swing.z);
+      tassel.rotation.x = tasselRest.x + swing.x; swingOf.z = swing.z;
     }
+    pose(open);
     renderer.render(scene, camera);
   };
   requestAnimationFrame(tick);
   return {
-    setOpen(v) { openTarget = v ? 1 : 0; },
-    // The stage hands over its yaw so the material view starts exactly where the particle cloud was facing.
-    setYaw(v) { view.yaw = v; },
+    setOpen(v) { openTarget = Math.max(0, Math.min(OPEN_MAX, v)); },
+    // The stage hands over yaw and opening (radians, same as its uOpen) so the switch shows the same pose, no ease.
+    setPose({ yaw, open: o }) { view.yaw = yaw; open = openTarget = Math.max(0, Math.min(OPEN_MAX, o)); pose(open); },
     setActive(v) { active = v; if (v) { last = 0; resize(); } },
     resetView: () => controls.reset(),
     state: () => ({ yaw: +view.yaw.toFixed(3), omega: +view.omega.toFixed(3), open: +open.toFixed(3) }),

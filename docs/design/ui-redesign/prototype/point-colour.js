@@ -4,8 +4,11 @@
 // Part ids match the baked points and the vertex shader: 0 main blade, 1 secondary blade (opens), 2 pivot, 3 tassel.
 const PART_PREFIXES = Object.freeze([['blade_secondary', 1], ['pivot', 2], ['tassel', 3]]);
 const TINT = 0.7;            // how far a saturated material pulls its points from white toward its own hue
-const DIM_FLOOR = 0.45;      // a black part still draws at this brightness so the silhouette never has holes
+// A black part still draws, as a dim red-grey rim, so the silhouette never has holes yet it does not read as a white
+// object under additive blending (27/12: the Norinde black blades looked like a second, pale weapon at 0.45 grey).
+const DARK_FLOOR = Object.freeze([0.3, 0.2, 0.22]);
 const LUMA_GAIN = 2.2;       // sRGB luma at which a part reaches full brightness is 1 / LUMA_GAIN
+const BLACK_POINT = 0.08;    // sRGB luma at or below which a texel sits on the dark floor
 
 export function partFor(mesh) {
   for (let o = mesh; o; o = o.parent) {
@@ -15,15 +18,36 @@ export function partFor(mesh) {
   return 0;
 }
 
-// Linear material colour -> premultiplied point colour: a light tint of the real hue, dimmer for dark materials.
-export function displayColour([r, g, b]) {
+// Linear material colour -> premultiplied point colour: a light tint of the real hue that sinks toward the dark
+// red-grey floor as the material gets darker. A neutral metal looks as dark as it renders, not as its grey albedo
+// (the Norinde black blades have a mid-grey texture on metalness 0.75), so its luma is scaled by 1 - metalness;
+// coloured lacquer keeps its brightness because the scaling fades out with saturation.
+export function displayColour([r, g, b], metalness = 0) {
   const srgb = [r, g, b].map((v) => Math.pow(Math.max(0, v), 1 / 2.2));
   const hi = Math.max(...srgb), lo = Math.min(...srgb);
-  if (hi <= 0) return [DIM_FLOOR, DIM_FLOOR, DIM_FLOOR];
+  if (hi <= 0) return [...DARK_FLOOR];
   const saturation = (hi - lo) / hi, mix = TINT * saturation;
+  // Saturated hues brighten by their peak channel, not luma, so a deep red reads as red rather than as the dark floor.
   const luma = 0.2126 * srgb[0] + 0.7152 * srgb[1] + 0.0722 * srgb[2];
-  const bright = DIM_FLOOR + (1 - DIM_FLOOR) * Math.min(1, luma * LUMA_GAIN);
-  return srgb.map((v) => (1 - mix + mix * (v / hi)) * bright);
+  const value = (luma + saturation * (hi - luma)) * (1 - metalness * (1 - saturation));
+  const lit = Math.min(1, Math.max(0, (value - BLACK_POINT) / (1 / LUMA_GAIN - BLACK_POINT)));
+  return srgb.map((v, k) => (1 - mix + mix * (v / hi)) * lit + DARK_FLOOR[k] * (1 - lit));
+}
+
+// Hinge rotation of each part for an opening `open` (radians between the blades), as the vertex shader and the metal
+// view apply it: the main blade carries the tassel, so the charm can never drift away from the ring it hangs on.
+export const OPEN_MAX = (37 * Math.PI) / 180;   // widest opening between the blades, from the game rig's hinge range
+export const OPEN_STEP = 0.17;                  // arrow-key step of the opening, in radians
+
+export function partAngle(part, open) {
+  if (part === 2) return 0;
+  return (part === 1 ? -0.5 : 0.5) * open;
+}
+
+// Sampling weight of a triangle: its area, but never less than a strip `minWidth` wide along its longest edge, so thin
+// connectors (the charm cord, lever arms) get points at the cloud's spacing instead of vanishing into a gap.
+export function sampleWeight(area, longestEdge, minWidth) {
+  return Math.max(area, 0.5 * longestEdge * minWidth);
 }
 
 const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));

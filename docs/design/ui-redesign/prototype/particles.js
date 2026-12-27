@@ -3,6 +3,8 @@
 (function () {
   const params = new URLSearchParams(location.search);
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || params.has('reduced');
+  // Blade opening range and key step in radians; the same values as point-colour.js (this classic script cannot import it).
+  const OPEN_MAX = (37 * Math.PI) / 180, OPEN_STEP = 0.17;
   // Round 9: three times the points, sampled from the GLB surface, so the cloud reads as a solid silhouette (owner 2026-12-26).
   const TIERS = { high: { n: 48000, dpr: 1.5, trails: true }, mid: { n: 24000, dpr: 1, trails: true }, low: { n: 8000, dpr: 1, trails: false } };
   const BASE_N = 16000;         // the count the gains and point size were tuned at in rounds 5-7
@@ -351,7 +353,7 @@
     grab.addEventListener('keydown', (e) => {
       const d = { ArrowLeft: -KEY_STEP, ArrowRight: KEY_STEP }[e.key];
       if (d !== undefined) { e.preventDefault(); inputYaw += d; lastInput = performance.now(); schedule(); return; }
-      if (current === 'kumokiri' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); openTarget = Math.max(0, Math.min(0.66, openTarget + (e.key === 'ArrowUp' ? 0.17 : -0.17))); lastInput = performance.now(); schedule(); }
+      if (current === 'kumokiri' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); openTarget = Math.max(0, Math.min(OPEN_MAX, openTarget + (e.key === 'ArrowUp' ? OPEN_STEP : -OPEN_STEP))); lastInput = performance.now(); schedule(); }
     });
     new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; lastT = 0; if (onScreen) schedule(); }).observe(canvas);
     document.addEventListener('visibilitychange', () => { lastT = 0; if (!document.hidden) schedule(); });
@@ -371,11 +373,14 @@
       // Review hook for screenshots: hold a swap at a fixed progress (not part of the product API).
       freezeAt(p) { frozen = p < 1; progress = p; draw(); },
       setOpen(v) { openTarget = v; schedule(); },
+      // The material view hands its pose back on the way out, so the cloud resumes where the metal was, no ease.
+      setPose({ yaw: y, open: o }) { inputYaw = yaw = y; open = openTarget = o; schedule(); },
       // The material view takes over the stage: stop drawing, and hand the facing over in both directions.
       setEnabled(v) { enabled = v; lastT = 0; if (v) schedule(); },
       setYaw(v) { inputYaw = yaw = v; schedule(); },
       // Pose for the material view: roll, camera elevation, and the on-screen half-length as a fraction of min(width, height)
-      // at z = 0 (persp 1 / 3.6, NDC to px / 2); shift is in units of the model's half-length.
+      // at z = 0 (persp 1 / 3.6, NDC to px / 2); shift and the eye distance (3.6 staged units) in model half-lengths, so
+      // the metal view's perspective foreshortens the near tip exactly as the cloud does.
       // Review hook: the NDC box a model sweeps over a full auto-turn (same projection as the shader, closed blades).
       extent(name = current, pitch = 0, k = 1, dy = 0, dr = 0) {   // k, dy, dr: try a staging scale factor, lift and extra roll
         const pos = models[name].pos, w = canvas.clientWidth, h = canvas.clientHeight, m = Math.min(w, h) * (opts.scale || 1.9);
@@ -393,7 +398,7 @@
         return box.map((v) => +v.toFixed(3));
       },
       poseOf: (name) => ({ roll: STAGING[name].roll, elevation: 0.32, fill: (STAGING[name].scale * (opts.scale || 1.9)) / 7.2,
-        shift: (STAGING[name].shift || [0, 0]).map((v) => v / STAGING[name].scale) }),
+        shift: (STAGING[name].shift || [0, 0]).map((v) => v / STAGING[name].scale), distance: 3.6 / STAGING[name].scale }),
       get current() { return current; },
       baked: Object.fromEntries(opts.models.map((m) => [m, !!models[m].baked])),
       state: () => ({ omega: +omega.toFixed(4), onScreen, intro: +intro.toFixed(3), model: current, progress: +progress.toFixed(3), yaw: +yaw.toFixed(3), inputYaw: +inputYaw.toFixed(6), open: +open.toFixed(3), dragging }),

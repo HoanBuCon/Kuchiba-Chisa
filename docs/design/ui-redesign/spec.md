@@ -914,6 +914,17 @@ trả về bố cục vòng 8.
   375; Tacet Mark ±0,87. Khi kéo nghiêng hết ±0,35 rad, lưỡi có thể ra mép trong lúc kéo rồi về khi thả.
   Ảnh: `screens/about-marks-norinde-{1440,2000,375}.jpg`, `about-marks-norinde-metal-1440.jpg`,
   `about-intro-marks-norinde-{dust,gather}-1440.jpg`, `about-intro-marks-norinde-gather-375.jpg`.
+- **Sửa sau review 27/12.** (1) Tua và dải tay gạt không rời ra: hình học game vẫn liền (dây tua nối vào móc cuối vòng
+  cầm, tay gạt màu be tựa lên chốt đen), nhưng dây chỉ rộng khoảng 0,1% chiều dài nên rải theo diện tích gần như không có
+  điểm, nhìn như tua lơ lửng. Nay mỗi tam giác được tính ít nhất bằng một dải rộng 0,3% chiều dài (`sampleWeight`), dây
+  và chốt có điểm ở cùng mật độ đám mây. Tua thuộc phần lưỡi chính nên xoay theo vòng cầm ở mọi độ mở (`partAngle`).
+  (2) Hạt và Kim loại cùng một tư thế: cùng tâm xoay là gốc node `pivot` (đầu xương Bone_Prop002), cả hai lưỡi mở đối
+  xứng ±½ độ mở như shader, độ mở tính bằng radian, tối đa 37°, phím lên/xuống bước 0,17. Khi chuyển, góc xoay và độ mở
+  được trao ngay cả hai chiều, không có đoạn chuyển động. Máy quay Kim loại đặt cùng khoảng cách mắt 3,6 đơn vị sân
+  khấu nên phối cảnh mũi kéo khớp với đám mây. Mở lưỡi không tự chạy: chỉ đổi khi người dùng bấm phím, trang đặt 0,3 rad
+  lúc vào. (3) Lưỡi đen: kim loại xám trung tính được tính độ sáng nhân (1 − metalness), dưới ngưỡng đen điểm về sàn đỏ
+  xám tối (0,30; 0,20; 0,22) thay cho xám 0,45; đỏ sơn mài sáng theo kênh mạnh nhất nên vẫn đỏ. Ảnh trước/sau cùng góc
+  0,6 rad, mở 0,3: `about-marks-norinde-before-{points,metal}-1440.jpg`, `about-marks-norinde-fix-{points,metal}-1440.jpg`.
 - Cả ba dùng một nền sân khấu liền cho cả section, bỏ mép chéo. Sân khấu là lưới 12 cột, câu giới thiệu đi vào lưới đó
   (`display: contents`), nên mọi chữ chung mép cột.
 - Chấm đỏ lạc là mũi lưỡi Kumokiri bị mép sân khấu cắt khi tự xoay. Cỡ hạt giờ là token `--marks-scale` trên `#particles`:

@@ -618,10 +618,10 @@ function materialView(show) {
   const set = async (on) => {
     points.setAttribute('aria-pressed', String(!on)); metal.setAttribute('aria-pressed', String(on));
     if (on) {
-      const k = await mount(); k?.setYaw?.(show.state().yaw); k?.setActive?.(true);
+      const { yaw, open } = show.state(), k = await mount(); k?.setPose?.({ yaw, open }); k?.setActive?.(true);
       section.classList.add('is-solid'); show.setEnabled(false);
     } else {
-      if (kumo?.state) show.setYaw(kumo.state().yaw);
+      if (kumo?.state) show.setPose(kumo.state());
       section.classList.remove('is-solid'); show.setEnabled(true); kumo?.setActive?.(false);
     }
   };

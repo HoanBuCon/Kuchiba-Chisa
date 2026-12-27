@@ -4,15 +4,19 @@
 // longest half-extent = 1). Denser than the 16k bake and carries what the shader needs for silhouette and tint.
 import * as THREE from 'three';
 import { gltfLoader } from './three-loaders.js';
-import { partFor, displayColour, texelAt } from './point-colour.js';
+import { partFor, displayColour, texelAt, sampleWeight } from './point-colour.js';
 import { kumokiriSrc } from './kumokiri-source.js';
 
 const ASSETS = '/frontend/public/game-assets/';
 const SOURCES = { kumokiri: kumokiriSrc(location.search), tacet_mark: 'models/tacet_mark/tacet_mark.glb' };
+// Thinnest strip, as a share of the model's length, that still gets points: the Norinde charm cord and dial lever are
+// about 0.1% wide, so pure area weighting left gaps that read as the charm floating off the ring (review 27/12).
+const MIN_STRIP = 0.003;
 
-// World-space triangles of one mesh with a cumulative-area table, so a uniform draw lands uniformly on the surface.
+// World-space triangles of one mesh with a cumulative weight table (area, floored for thin strips), so a draw lands
+// uniformly on broad surfaces and still reaches thin connectors.
 // (The vendored three.js ships only loaders and utils, so this replaces the MeshSurfaceSampler addon.)
-function surfaceOf(mesh) {
+function surfaceOf(mesh, minWidth) {
   const { position: pos, normal: nor, uv: tex } = mesh.geometry.attributes, idx = mesh.geometry.index;
   const count = (idx ? idx.count : pos.count) / 3, normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
   const v = new Float32Array(count * 9), n = new Float32Array(count * 9), cum = new Float64Array(count);
@@ -24,7 +28,8 @@ function surfaceOf(mesh) {
     [a, b, c].forEach((p, k) => { p.fromBufferAttribute(pos, ids[k]).applyMatrix4(mesh.matrixWorld); v.set([p.x, p.y, p.z], f * 9 + k * 3); });
     ids.forEach((id, k) => { (nor ? t.fromBufferAttribute(nor, id) : t.set(0, 0, 1)).applyMatrix3(normalMatrix).normalize(); n.set([t.x, t.y, t.z], f * 9 + k * 3); });
     if (uv) ids.forEach((id, k) => uv.set([tex.getX(id), tex.getY(id)], f * 6 + k * 2));
-    total += new THREE.Triangle(a, b, c).getArea(); cum[f] = total;
+    const longest = Math.sqrt(Math.max(a.distanceToSquared(b), b.distanceToSquared(c), c.distanceToSquared(a)));
+    total += sampleWeight(new THREE.Triangle(a, b, c).getArea(), longest, minWidth); cum[f] = total;
   }
   return { v, n, uv, cum, total };
 }
@@ -74,21 +79,27 @@ export async function samplePoints(name, n) {
   const box = new THREE.Box3().setFromObject(root), centre = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const scale = 2 / Math.max(size.x, size.y, size.z);
   const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); });
-  const surfaces = meshes.map(surfaceOf), counts = allocate(surfaces.map((x) => x.total), n);
+  const minWidth = MIN_STRIP * Math.max(size.x, size.y, size.z);
+  const surfaces = meshes.map((mesh) => surfaceOf(mesh, minWidth)), counts = allocate(surfaces.map((x) => x.total), n);
   const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), part = new Float32Array(n);
   const p = [0, 0, 0], q = [0, 0, 0], st = [0, 0], piv = [0, 0, 0], rng = seeded(7), images = new Map();
   let pivots = 0, k = 0;
   meshes.forEach((mesh, m) => {
-    const id = partFor(mesh), tint = mesh.material.color.toArray(), flat = displayColour(tint), map = mesh.material.map;
+    const id = partFor(mesh), tint = mesh.material.color.toArray(), metal = mesh.material.metalness ?? 0, map = mesh.material.map;
+    const flat = displayColour(tint, metal);
     if (map && !images.has(map)) images.set(map, pixelsOf(map));
     const pixels = map && surfaces[m].uv ? images.get(map) : null;
     for (let i = 0; i < counts[m]; i += 1, k += 1) {
       drawPoint(surfaces[m], rng, p, q, st);
-      const rgb = pixels ? displayColour(texelAt(pixels, st[0], st[1]).map((c, j) => c * tint[j])) : flat;
+      const rgb = pixels ? displayColour(texelAt(pixels, st[0], st[1]).map((c, j) => c * tint[j]), metal) : flat;
       const x = (p[0] - centre.x) * scale, y = (p[1] - centre.y) * scale, z = (p[2] - centre.z) * scale;
       pos.set([x, y, z], k * 3); nrm.set(q, k * 3); col.set(rgb, k * 3); part[k] = id;
       if (id === 2) { piv[0] += x; piv[1] += y; piv[2] += z; pivots += 1; }
     }
   });
-  return { pos, nrm, col, part, pivot: pivots ? piv.map((v) => v / pivots) : [0, 0, 0], baked: true, sampled: true };
+  // The hinge is the pivot node's origin (the rig's Bone_Prop002 head), the same point the metal view turns about.
+  const hinge = root.getObjectByName('pivot')?.getWorldPosition(new THREE.Vector3());
+  const pivot = hinge ? [(hinge.x - centre.x) * scale, (hinge.y - centre.y) * scale, (hinge.z - centre.z) * scale]
+    : pivots ? piv.map((v) => v / pivots) : [0, 0, 0];
+  return { pos, nrm, col, part, pivot, baked: true, sampled: true };
 }
