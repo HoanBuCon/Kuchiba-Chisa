@@ -373,11 +373,15 @@ trang phục `default`, clip `idle`. `negative`: `mood_valence < 0` khi có; nul
 trang phục thêm dải trễ: vào < 0, ra ≥ 0,05. Chỉ cập nhật khi `completed` tới, không trong lúc stream. Điểm tích hợp
 Phase 2: `EmotionPanel` trong `frontend/src/App.jsx` đã đọc `emotions`; model nhận cùng dữ liệu đó (chưa sửa code).
 
-**Chuyển động (spec 10.10b).** `emotion-blend.js`: `targetWeights(emotions, outfit, clips)` cho trọng số từng clip (tổng 1,
-liên tục theo giá trị), `createTween()` nội suy ease in-out 0,6 s (giảm chuyển động 0,15 s), đổi hướng giữa chừng không
-nhảy (3 test). Mọi action luôn `play()`, chỉ đổi `setEffectiveWeight`, nên thời gian clip (thở, chớp mắt) không reset;
-action trọng số 0 thì `enabled = false` để mixer bỏ qua. Clip chuyển tiếp: `resolveTransition` trong `outfit-policy.js`,
-chạy `LoopOnce` rồi về trọng số đích sau `duration − 0,6 s`.
+**Chuyển động (spec 10.10b, vòng 11).** `pose-select.js`: `selectPose(emotions, outfit, clips, previous)` trả
+`{label, tier, clip}`, đúng một clip: bậc 0 `idle` (v < 0,25), bậc 1 `<nhãn>_low`, bậc 2 `<nhãn>` (v ≥ 0,5); hằng số
+`TIER_EDGES = [0.25, 0.5]`, `HYSTERESIS = 0.05` (xuống bậc chỉ dưới mốc − 0,05), `LABEL_MARGIN = 0.05` (nhãn đang hiện
+giữ đến khi chiều khác vượt hơn 0,05). `createCrossfade()` trộn từ hỗn hợp đang hiện sang một clip trong
+`CROSSFADE_S = 0.5` s (`REDUCED_CROSSFADE_S = 0.15`), ease smoothstep, rồi chỉ còn clip đó trọng số 1 (6 test). Mọi
+action luôn `play()`, chỉ đổi `setEffectiveWeight`, nên thời gian clip không reset; action trọng số 0 thì
+`enabled = false`. Không trộn xoay khớp giữa các clip ngoài cửa sổ crossfade, nên tiếp xúc (tay nắm, tay chạm ngực/cằm)
+giữ đúng như clip. Clip `trans__*` không được đặt trọng số (chờ Sếp quyết); `resolveTransition` chỉ còn là tham chiếu.
+Code không phụ thuộc tư thế cụ thể: GLB dựng lại cùng tên clip thì chỉ cần tải lại.
 
 **Đổi trang phục.** Mỗi trang phục một `AnimationMixer`; khi đổi, chép `time` từng action theo tên clip, áp trọng số hiện
 tại, `update(0)`, rồi vẽ cả hai lưới chỉ trong lúc chuyển. Dissolve trong `onBeforeCompile` của vật liệu toon: trường nhiễu

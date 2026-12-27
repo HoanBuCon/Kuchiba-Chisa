@@ -1637,7 +1637,7 @@ thủ tục.
   sau 1 lượt, ra sau 2); `swimsuit` khi attachment ≥ 0,90 (ra < 0,85, vào sau 2 lượt, ra sau 1); còn lại `default`.
   Ưu tiên torn > swimsuit > default: Chisa đang buồn không bao giờ mặc đồ ăn mừng.
 - **Chọn clip** `resolveClip(outfit, label, intensity)`: ưu tiên clip riêng `<outfit>__<name>`, rồi clip chung; dưới
-  0,5 dùng `<label>_low`. Trộn theo README: trọng số `_low` = clamp(v/0,5)·(1−h), clip đủ = h, h = clamp((v−0,5)/0,4).
+  0,5 dùng `<label>_low`. Từ vòng 11 mỗi trạng thái phát **đúng một clip nguyên vẹn** (không trộn xoay khớp), xem 10.10b.
 - Đổi trang phục: crossfade ngắn (240 ms), giảm chuyển động thì đổi tức thì. Hạt xoáy chỉ dành cho Kumokiri và Tacet Mark.
 - Vật liệu: giữ `alphaMode`; BLEND thì `depthWrite = false` và vẽ sau; mọi vật liệu hai mặt.
 - Khung hình: panel cảm xúc trang chat (≥ 1280 px) và mục "Cảm xúc" trang Giới thiệu dùng khung ngực trở lên.
@@ -1656,19 +1656,30 @@ clip, checklist cập nhật): [avatar-resona-contract.md](../avatar-resona-cont
 
 Sếp 26/12: đổi cảm xúc phải có chuyển động, không cắt từ tư thế này sang tư thế kia.
 
-1. **Crossfade clip.** Mỗi clip cảm xúc (18 clip, chung kênh xương và 33 morph mặt) chạy liên tục với trọng số; khi chiều
-   trội đổi, trọng số cũ giảm và mới tăng trong 0,6 s (ease in-out). Clip không bao giờ reset nên thở và chớp mắt không
-   giật. Morph mặt nằm trong clip nên ease cùng cửa sổ. Đổi hướng giữa chừng thì bắt đầu từ hỗn hợp đang hiện.
-2. **Cường độ liên tục.** Hỗn hợp `idle` / `<nhãn>_low` / `<nhãn>` theo giá trị RESONA: hiện dần từ 0,15 đến 0,35
-   (dưới đó là idle), rồi `h = clamp((v − 0,5) / 0,4)` chia giữa `_low` và bản đầy đủ. Mỗi lượt tween tới giá trị mới
-   trong 0,6 s (`emotion-blend.js`, 3 test).
-3. **Clip chuyển tiếp.** Agent 3D sẽ giao `trans__<từ>__<tới>` hoặc `trans__to_<tới>` (có thể có tiền tố `<outfit>__`).
-   `resolveTransition` chọn cặp chính xác trước, rồi lối vào chung; có thì chạy một lần rồi crossfade vào vòng lặp đích,
-   không có thì crossfade thường (3 test).
+1. **Phát nguyên clip (vòng 11, Sếp duyệt 27/12).** Trộn nhiều clip theo góc xoay khớp làm vỡ tiếp xúc: tay dừng giữa
+   không trung, hai tay đang nắm tách ra, cử chỉ nửa vời (khảo sát tư thế 27/12: Vui cũ = 0,875 joy + 0,125 joy_low; ở
+   0,6 mọi cử chỉ là ba phần tư `_low`). Nay mỗi trạng thái chọn **đúng một** clip (18 clip, chung kênh xương và 33 morph
+   mặt); hai clip chỉ chồng nhau trong lúc crossfade.
+2. **Dải cường độ** (`pose-select.js`, `selectPose`). Chiều trội v: v < 0,25 → `idle`; 0,25 ≤ v < 0,5 → `<nhãn>_low`;
+   v ≥ 0,5 → `<nhãn>` (0,25 là giữa dải hiện dần cũ 0,15–0,35; 0,5 trùng `LOW_BAND_LIMIT` của `resolveClip` nên ảnh tĩnh
+   và model sống chọn cùng clip). **Trễ:** lên bậc ngay ở mốc, xuống bậc chỉ khi v < mốc − 0,05; nhãn đang hiện giữ đến
+   khi chiều khác vượt hơn 0,05, nên giá trị quanh mốc hay hai chiều gần bằng nhau không nhảy qua lại. Trạng thái null
+   (khách, tắt trí nhớ) là `idle`. Ánh xạ chiều → clip và luật trang phục giữ nguyên.
+3. **Crossfade** (`createCrossfade`): đổi clip thì trộn theo thời gian 0,5 s, ease smoothstep, từ hỗn hợp đang hiện (đổi
+   hướng giữa chừng không giật, kể cả quay lại clip đang mờ đi). Hết 0,5 s chỉ còn một clip trọng số 1. Trong 0,5 s đó
+   tiếp xúc có thể tách thoáng qua; đó là cái giá chấp nhận được. Clip không bao giờ reset, mọi action vẫn `play()`.
+   Morph mặt nằm trong clip nên đi cùng crossfade, liên tục; lớp mặt (miệng, `E_JoyRelax`, chớp mắt v6, morph tắt, morph
+   đồ bơi) đọc nhãn từ cùng lựa chọn đó. Test: `pose-select.test.mjs` (6 test: dải, dự phòng clip, trễ bậc, trễ nhãn,
+   tiến độ crossfade, đổi hướng).
+   Clip `trans__*` vẫn nằm trong GLB nhưng **không phát** cho đến khi Sếp quyết (không xoá, không dùng);
+   `resolveTransition` trong `outfit-policy.js` giữ làm tham chiếu.
+   `avatar-resona-contract.md` (chỉ có trên `HBC`) mục 3 còn ghi luật trộn cũ (hiện dần 0,15–0,35, h, 0,6 s, clip
+   chuyển tiếp): phải sửa theo mục này khi nhánh này merge.
 4. **Đổi trang phục.** Tư thế, thời điểm clip và morph giữ nguyên; chỉ lưới và vật liệu đổi. Hai lưới cùng vẽ chỉ trong lúc
    chuyển, che bằng dissolve 0,8 s: default → torn thì vết rách lan ra từ ba điểm (ngực, tay áo trái, hông phải) với mép
    sáng đỏ Chisa; các cặp khác dissolve nhiễu sạch. Tôn trọng công tắc Q33.
-5. **Giảm chuyển động.** Fade 150 ms, không dissolve (cắt ở nửa thời gian), không clip chuyển tiếp.
+5. **Giảm chuyển động.** Đổi trang phục: fade 150 ms, không dissolve (cắt ở nửa thời gian). Đổi clip: crossfade rút còn
+   0,15 s (không cắt cứng để tránh giật tư thế).
 6. **Thời điểm.** Cảm xúc chỉ đổi khi sự kiện `completed` của lượt tới, không đổi trong lúc đang stream câu trả lời.
    Tiêu cực (áo rách) xét bằng `mood_valence` khi có (vào < 0, ra ≥ 0,05; Q32), không có thì luật nhóm chiều.
 7. **Bản dựng thử.** Giới thiệu → Cảm xúc có nút "Chuỗi mẫu: bước tiếp": vui → tò mò → buồn (rách) → dịu lại → rất gắn bó
@@ -2337,6 +2348,10 @@ liền ở Trí nhớ, Ctrl + cuộn ở Dấu ấn, cột chat căn giữa, b�
 `stepper.js`, `zoom-ui.js`, `snip.js` (kèm test). Ảnh `screens/r10-*`: About từng section sáng/tối 1440/375,
 `r10-about-bgb-*` (phương án B), `r10-marks-metal-{rest,held}-1440`, chat/home/account sau, và `r10-before-*` (trước,
 dựng từ HEAD c895a04).
+
+Vòng 11 (27/12): bỏ trộn tư thế nhiều clip, mỗi trạng thái phát một clip nguyên vẹn với crossfade 0,5 s (10.10b).
+`emotion-blend.js` đổi thành `pose-select.js`. Ảnh `screens/r11-*` (chỉ trang phục thường): `r11-demo-{vui,to-mo,diu-lai}`
+và `r11-emo-<chiều>` cho 8 chiều ở 0,85, mỗi ảnh 1440 và 375; Vui giữ hai tay đan nhau, không còn tay lơ lửng.
 
 Mở bằng một máy chủ tĩnh bất kỳ trong thư mục prototype (font cần http, không mở bằng `file://`); `?theme=dark` hoặc
 `?theme=light` ép chế độ màu. Kết quả phê bình chi tiết ở [prototype/README.md](prototype/README.md).
