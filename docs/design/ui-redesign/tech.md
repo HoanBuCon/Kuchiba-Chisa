@@ -401,11 +401,20 @@ mặt sáng đúng bằng màu texture, sRGB, **không tone map** (Neutral nén 
   `applyOutfitMorphs` (gồm `SILENCED_MORPHS`) → `applyJoyRelax` → `shapeFace`. `applyJoyRelax` chỉ chạy khi tư thế có tên
   `E_JoyRelax` (tức lưới có morph đó trong `morphTargetDictionary`): giá trị clip > 0 thì giữ, ngược lại
   `smoothstep(joy, 0,55, 0,9)` khi joy trội. `shapeFace` kẹp tổng `E_Sad/Anger/Insipid/Stare/Focus/JoyRelax` ở 0,6 và dáng
-  lông mày ≤ 1. Sau đó `composeBlink(pose, blink)` (`blink.js`): `E_Close` = max(clip, thủ tục), các mí trong
-  `EYE_RULES.others` nhân (1 − chớp). `createBlinker({ rng, reduced })` là đồng hồ thuần, RNG tiêm được (`seededRng`);
-  `step(dt, canStart)` với `canStart = !incoming` nên lúc đổi trang phục không bắt đầu lần mới; khung khuất đã thoát sớm
-  nên đồng hồ dừng theo. **Đang tắt** (`BLINK_ENABLED = false`, chờ agent 3D sửa `E_Close` của GLB 22:26): khi tắt,
-  `composeBlink` ép `E_Close` về 0, kể cả giá trị clip.
+  lông mày ≤ 1. Sau đó `composeBlink(pose, blink)` (`blink.js`, 8 test): `blink = { weight, opening }` từ
+  `createBlinker({ rng, reduced }).step(dt, canStart)`; `blinkMorphs` cho `E_Close = w`, `E_CloseHide =
+  smoothstep(0,8; 1; w)` và `E_CloseReopen = opening ? min(2w, 1) · (1 − smoothstep(0,45; 0,8; w)) : 0` (smoothstep kiểu
+  GLSL); chỉ ghi tên mà rig có; các mí trong `EYE_RULES.others` nhân (1 − w), lông mày không chạm. Clip không key
+  `E_Close` nên thủ tục sở hữu hoàn toàn. Nhịp `BLINK_TIMING`: nhắm 0,1 s `t²`, giữ ngẫu nhiên 0,1–0,167 s, mở 0,267 s
+  `1 − (1 − t)³`; chờ 2,5–6 s; chớp đôi 15 %, cách 0,18 s. `canStart = !incoming` nên lúc đổi trang phục không bắt đầu lần
+  mới; khung khuất đã thoát sớm nên đồng hồ dừng theo. **Đang bật** (`BLINK_ENABLED = true`, công tắc lùi); đường ép
+  `E_Close = 0` khi tắt đã bỏ. Móc xem lại `holdBlink({ weight, opening })` ghim một trạng thái để chụp khung, `null` trả về
+  đồng hồ.
+  *Renderer cho chớp mắt:* vật liệu mắt/mi (`/eye|lash/`) là thẻ cắt (`alphaTest = max(nguồn, 0,333)`), không bao giờ
+  trong suốt, ghi depth, `DoubleSide`; không `polygonOffset` (chỉ decal có). Texture mặt v6 là WebP không kênh alpha nên
+  alphaTest hiện không cắt gì; nó giữ đúng luật khi agent 3D giao thẻ mi có alpha. Không dùng stencil hay `renderOrder`:
+  camera chỉ xoay quanh trục đứng, không có góc nhìn cao, và ở 57° với mắt nhắm không lộ nhãn cầu. Viền đã bỏ qua mọi lưới
+  có morph (cả nhãn cầu) nên không cần điều kiện theo `E_CloseHide`.
 - *Lớp miệng* (`shapeMouth`, `MOUTH_RULES`, sau `shapeFace`): làm mờ `M_Smile_L/R` theo max(sadness, irritation) dải
   0,25–0,6; mỗi chiều tiêu cực nâng dáng của nó lên `peak · smoothstep(ramp)` (sadness → `M_Ennui_L/R` 0,35; irritation →
   `M_Anger` 0,25; dải 0,3–0,8), lấy max với giá trị clip; nếu max nhóm cười + max nhóm tiêu cực > 1 thì chia đều cả hai.

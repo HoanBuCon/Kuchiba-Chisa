@@ -4,6 +4,8 @@
 
 export const EYE_RULES = Object.freeze({
   blink: 'E_Close',                                           // procedural blink, never capped
+  blinkHide: 'E_CloseHide',                                   // v6 helper: hides the eyeball near full shut
+  blinkReopen: 'E_CloseReopen',                               // v6 helper: reopening lid shape
   joyRelax: 'E_JoyRelax',                                     // native relaxed upper lid for joy, once the rig has it
   joyRelaxRamp: Object.freeze([0.55, 0.9]),                   // joy value over which the fallback relax goes 0 to full
   others: Object.freeze(['E_Sad', 'E_Anger', 'E_Insipid', 'E_Stare', 'E_Focus', 'E_JoyRelax']), // their sum is capped

@@ -30,6 +30,9 @@ const OUTLINE_SKIP = /hair|bang|face|eye|facial|star|nevus|lash|brow|teeth|tooth
 const OUTLINE_SHADE = 0.32;              // hull colour = base colour x this, instead of pure black
 const RIM = 0.22;
 const FACE_MATERIALS = /face|eye|facial|star|nevus|lash|brow|teeth|tooth|tongue|mouth/i;
+// Eye and lash cards cut out, never blend: a sorted blend layer would pop over the lid as it closes (3D agent, v6 blink).
+const EYE_CARD_MATERIALS = /eye|lash/i;
+const EYE_CARD_ALPHA_TEST = 0.333;
 const DECAL_MATERIALS = /tacet|decal/i;  // the Tacet Mark if it ships as a skinned decal mesh instead of baked skin
 // Toon convention: the lit side shows the texture colour (key/pi + ambient/pi = 1), and no tone curve, so bright
 // albedo such as the swimsuit's skin is not compressed and desaturated the way Neutral mapping did.
@@ -68,12 +71,12 @@ float dField(vec3 p) {
 }`;
 
 function toonize(src, uniforms) {
-  const face = FACE_MATERIALS.test(src.name), decal = DECAL_MATERIALS.test(src.name);
+  const face = FACE_MATERIALS.test(src.name), decal = DECAL_MATERIALS.test(src.name), card = EYE_CARD_MATERIALS.test(src.name);
   const mat = new THREE.MeshToonMaterial({
     name: src.name, color: src.color, map: src.map, alphaMap: src.alphaMap,
     gradientMap: decal ? DECAL_RAMP : face ? FACE_RAMP : BODY_RAMP,
-    transparent: src.transparent || decal, alphaTest: src.alphaTest, opacity: src.opacity, side: THREE.DoubleSide,
-    depthWrite: !src.transparent && !decal, normalMap: face || decal ? null : src.normalMap,
+    transparent: (src.transparent && !card) || decal, alphaTest: card ? Math.max(src.alphaTest, EYE_CARD_ALPHA_TEST) : src.alphaTest,
+    opacity: src.opacity, side: THREE.DoubleSide, depthWrite: (!src.transparent || card) && !decal, normalMap: face || decal ? null : src.normalMap,
   });
   // A decal sits on the skin under the sleeve window: pulled towards the camera in depth so it never z-fights.
   if (decal) Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -347,7 +350,8 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   const leadOf = (o) => emotions && targetWeights(emotions, o.name, o.clips).label;
   // One name-keyed pose per frame, from the clip-driven meshes to every head mesh (face, eyes, lashes, brows, mouth).
   const blinker = createBlinker({ reduced: REDUCED });
-  let blink = 0;
+  const OPEN_EYES = { weight: 0, opening: false };
+  let blink = OPEN_EYES, heldBlink = null;   // heldBlink: review hook that pins one blink state for frame captures
   const poseFace = (o) => {
     const pose = readPose(o.drivers);
     const lead = leadOf(o);
@@ -370,7 +374,7 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
     if (introRun) { introT = Math.min(1, introT + dt / INTRO_S); setIntroDissolve(introT); if (introT >= 1) endIntro(); }
     if (pendingFinal && (pendingFinal.t += dt) >= pendingFinal.at) { tween.retarget(pendingFinal.weights, blendS); pendingFinal = null; }
     const weights = tween.step(dt);
-    blink = BLINK_ENABLED ? blinker.step(dt, !incoming) : 0;   // offscreen frames return above, so the blink clock pauses there too
+    blink = heldBlink ?? (BLINK_ENABLED ? blinker.step(dt, !incoming) : OPEN_EYES);   // offscreen frames return above, so the clock pauses there too
     const shown = incoming ? [current, incoming] : [current];
     for (const o of shown) { o.springs.restore(); applyWeights(o, weights); o.mixer.update(dt); poseFace(o); }
     pivot.updateMatrixWorld(true);
@@ -390,7 +394,8 @@ export async function mountChisaLive(root, { onChange, followEmotion = () => tru
   requestAnimationFrame(tick);
 
   const api = {
-    blinkWeight: () => blink,
+    blinkWeight: () => blink.weight,
+    holdBlink(state) { heldBlink = state ? { weight: +state.weight || 0, opening: !!state.opening } : null; },   // review hook
     freezeIntro(v) { if (introT < 0) return; introRun = false; introT = v; setIntroDissolve(v); },   // review hook for screenshots
     // Runs the first-view materialise once; reduced motion shows her at once. Resolves when she is whole.
     playIntro({ reduced = REDUCED } = {}) {

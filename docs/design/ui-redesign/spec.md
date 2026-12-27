@@ -1652,14 +1652,17 @@ trong GLB; các luật dưới đây giữ đúng dù GLB cũ hay mới.
    rig gốc (chờ Sếp duyệt, chưa có trong GLB): có morph thì lấy giá trị clip, clip không key thì dốc mượt theo joy
    0,55–0,9 khi joy trội; không có morph thì bỏ qua. Tổng `E_Sad`, `E_Anger`, `E_Insipid`, `E_Stare`, `E_Focus`,
    `E_JoyRelax` bị kẹp ở 0,6; chớp mắt và nước mắt được miễn.
-   **Chớp mắt thủ tục (`blink.js`, 6 test), đang TẮT (`BLINK_ENABLED = false`):** cách nhau ngẫu nhiên 2,5–6 s, 15 % chớp
-   đôi (lần hai bắt đầu 180 ms sau khi lần một mở xong); mỗi lần nhắm 70 ms (ease-in), giữ 30 ms, mở 120 ms (ease-out).
-   Trọng số = max(`E_Close` của clip, thủ tục), áp sau lớp kẹp mắt và `E_JoyRelax`; các mí khác nhân (1 − chớp). Dừng khi
-   canvas khuất hoặc tab ẩn và trong lúc đổi trang phục (lần đang chạy được mở xong). Giảm chuyển động vẫn chớp nhưng không
-   chớp đôi. Tắt vì `E_Close` của GLB 22:26 vẫn là dải mắt nhắm cũ (vòng cung mảnh, nét kẻ đỏ vỡ), cùng lỗi "^^" đã bị
-   loại (Sếp 26/12). Khi tắt, `E_Close` bị ép về 0 nên clip cũng không đưa nó lên màn. Bật lại khi agent 3D giao
-   `E_Close` sạch. Ngoại lệ NM14 (quyết định của điều phối): chớp mắt là vi biểu cảm của nhân vật sống, không phải hoạt
-   cảnh trang trí lặp.
+   **Chớp mắt thủ tục (`blink.js`, 8 test), BẬT (`BLINK_ENABLED = true`, 27/12) trên mặt v6:** cả ba GLB dùng chung
+   mặt có `E_Close`, `E_CloseHide`, `E_CloseReopen`. Nhịp đo từng khung từ video game: nhắm 100 ms (ease-in), giữ 133 ms
+   (ngẫu nhiên 100–167 ms mỗi lần), mở ease-out bậc ba trong 267 ms (đã mở trên 90 % sau 150 ms, phần đuôi tới 267 ms).
+   Cách nhau ngẫu nhiên 2,5–6 s, 15 % chớp đôi (lần hai bắt đầu 180 ms sau khi lần một mở xong). Với trọng số w (0 mở,
+   1 nhắm): `E_Close = w`; `E_CloseHide = smoothstep(0,8; 1; w)`; `E_CloseReopen = min(2w, 1) · (1 − smoothstep(0,45;
+   0,8; w))` chỉ khi đang mở lại, bằng 0 lúc nhắm và lúc giữ. Ghi sau mixer (clip không key ba morph này), sau lớp kẹp
+   mắt và `E_JoyRelax`; các mí khác nhân (1 − w), lông mày không đổi. Dừng khi canvas khuất hoặc tab ẩn và trong lúc
+   đổi trang phục (lần đang chạy được mở xong). Giảm chuyển động vẫn chớp nhưng không chớp đôi. `E_Smile_L/R` vẫn câm
+   (không có cười nhắm mắt), `swimsuit__heart_eyes/wink` vẫn câm. Đã xem ở 1440 và 375: nhắm, giữ, mở lại, khi vui, buồn,
+   bực và nghiêng 57°, không lộ nhãn cầu (`screens/live-blink-v6-*`). Ngoại lệ NM14 (quyết định của điều phối): chớp mắt
+   là vi biểu cảm của nhân vật sống, vòng lặp duy nhất được phép.
    Lông mày: các dáng `B_Happy/Sad/Anger/Cheerful/Flat` là thay thế, tổng ≤ 1; `B_*_Add` không kẹp.
    **Miệng (Sếp 26/12, "chỉnh nhẹ"):** clip giữ `M_Smile_L/R` khoảng 0,5 ở mọi trạng thái nên buồn vẫn như cười. Renderer
    nhân `M_Smile` với `1 − smoothstep(0,25; 0,6; max(sadness, irritation))`, thêm `M_Ennui_L/R` tới 0,35 theo sadness
