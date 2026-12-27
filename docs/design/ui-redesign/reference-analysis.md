@@ -643,4 +643,8 @@ phận chưa có trong canon, nên dễ thành lore bịa.
 
 **Khuyến nghị: phương án 1.** Nó cho trang đúng một khoảnh khắc căn giữa (nguyên tắc 19.1 mục 2), tách hai section liền
 nhau cùng đặt chủ thể bên phải mà vòng 9 đã ghi là điểm yếu, và mọi chữ bám mép lưới. Phương án 2 là lựa chọn dự phòng
-nếu Sếp muốn chữ tập trung một khối. Mặc định vẫn là bản hiện tại cho tới khi Sếp chọn.
+nếu Sếp muốn chữ tập trung một khối.
+
+**Quyết định (Sếp, 27/12): phương án 2 Tủ kính.** Đây là bố cục mặc định của `about.html`; `?marks=1`, `?marks=3` và
+`?marks=0` (bản vòng 9) vẫn mở được để so sánh. Ảnh bản mặc định: `screens/about-marks-default-{1440,2000,375}.jpg`.
+Cùng ngày Dấu ấn có thêm màn mở đầu gom bụi thành model (spec 10.12).
